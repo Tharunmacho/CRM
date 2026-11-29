@@ -252,7 +252,7 @@ def inbound_file(message_id: str, download: bool = False, db: Session = Depends(
         WhatsAppMessage.object_key, WhatsAppMessage.content_hash, WhatsAppMessage.content_type, WhatsAppMessage.file_name))
         .where(WhatsAppMessage.id == message_id).with_for_update())
     if row is None or not (row.media_id or row.object_key): raise HTTPException(404, "Media not found")
-    settings = get_settings()
+    settings = whatsapp_settings_for_phone(get_settings(), row.phone_number_id)
     if not row.object_key:
         chat._channel(db, row.phone_number_id, settings, sending=True)
         try:
@@ -278,7 +278,7 @@ def templates(phone_number_id: str | None = None, db: Session = Depends(get_db),
 
 @router.post("/templates/sync")
 def sync_templates(body: SyncIn, db: Session = Depends(get_db), user: User = Depends(require_admin_level())):
-    settings = get_settings()
+    settings = whatsapp_settings_for_phone(get_settings(), body.phoneNumberId)
     if body.phoneNumberId != settings.whatsapp_phone_number_id: raise HTTPException(409, "Choose the WhatsApp number that is set up for this CRM.")
     try: result = chat.sync_templates(db, settings)
     except provider.WhatsAppError as exc: raise HTTPException(503, str(exc)) from None
