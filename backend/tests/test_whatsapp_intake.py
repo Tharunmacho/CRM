@@ -572,3 +572,51 @@ def test_a_whatsapp_file_already_filed_for_a_candidate_is_ignored_with_that_cand
         assert "Asha Nair (CI-139)" in message.last_error and message.last_error.startswith("Duplicate file")
         assert [row.entity_id for row in db.scalars(select(Attachment))] == [holder_id]
         assert db.scalar(select(func.count()).select_from(IntakeAcknowledgement)) == 0
+
+
+def test_copy_waits_for_inflight_file_then_skips_without_ocr(setup):
+    sessions, settings = setup
+    first = receipt(sessions, settings)
+    with sessions() as db:
+        receive_payload(db, payload("wamid.inflight-copy"), settings)
+        copy_id = db.scalar(select(WhatsAppMessage.id).where(WhatsAppMessage.provider_message_id == "wamid.inflight-copy"))
+
+    def cannot_extract(*args, **kwargs):
+        pytest.fail("A copy must not start a second extraction")
+
+    def read_first(*args, **kwargs):
+        process_message(copy_id, sessions=sessions, settings=settings,
+                        fetch_media=lambda *_: (ORIGINAL, "application/pdf"), extract=cannot_extract)
+        with sessions() as db:
+            assert db.get(WhatsAppMessage, copy_id).status == "retry"
+        return extraction(fields={"phone": "9000000002"})
+
+    process_message(first, sessions=sessions, settings=settings,
+                    fetch_media=lambda *_: (ORIGINAL, "application/pdf"), extract=read_first)
+    process_message(copy_id, sessions=sessions, settings=settings, fetch_media=cannot_extract, extract=cannot_extract)
+    with sessions() as db:
+        assert db.get(WhatsAppMessage, first).status == "completed"
+        assert db.get(WhatsAppMessage, copy_id).status == "ignored"
+        assert db.get(WhatsAppMessage, copy_id).candidate_id is None
+
+
+def test_file_already_in_review_skips_ocr(setup):
+    sessions, settings = setup
+    first = receipt(sessions, settings)
+    with sessions() as db:
+        original = db.get(WhatsAppMessage, first)
+        original.status = "needs_review"
+        original.content_hash = hashlib.sha256(ORIGINAL).hexdigest()
+        receive_payload(db, payload("wamid.review-copy"), settings)
+        duplicate = db.scalar(select(WhatsAppMessage.id).where(
+            WhatsAppMessage.provider_message_id == "wamid.review-copy"))
+        db.commit()
+
+    def unexpected_ocr(*args, **kwargs):
+        pytest.fail("A file already awaiting review must not run OCR again")
+
+    process_message(duplicate, sessions=sessions, settings=settings,
+                    fetch_media=lambda *_: (ORIGINAL, "application/pdf"), extract=unexpected_ocr)
+    with sessions() as db:
+        assert db.get(WhatsAppMessage, duplicate).status == "ignored"
+        assert db.get(WhatsAppMessage, duplicate).candidate_id is None

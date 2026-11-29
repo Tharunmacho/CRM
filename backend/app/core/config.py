@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     agency_timezone: str = "Asia/Kolkata"
 
     whatsapp_enabled: bool = False
+    whatsapp_create_channel_on_start: bool = False
     whatsapp_phone_number_id: str | None = None
     whatsapp_business_account_id: str | None = None
     # A supported Graph API version, format vN.N. Override it when your Meta app needs another; an invalid value keeps WhatsApp off (missing_settings).

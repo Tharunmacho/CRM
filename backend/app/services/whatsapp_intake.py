@@ -297,6 +297,7 @@ def process_message(message_id, *, sessions, settings, fetch_media=download_medi
     try:
         with sessions() as db:
             connected_channel(db, phone_id, settings)
+        cached_original = bool(key)
         if key:
             data = read_bytes(settings, key)
             if hashlib.sha256(data).hexdigest() != state.get("originalHash"):
@@ -306,11 +307,18 @@ def process_message(message_id, *, sessions, settings, fetch_media=download_medi
             digest = hashlib.sha256(data).hexdigest()
             key = put_bytes(settings, f"whatsapp/{message_id}/{digest}.bin", data, mime)
             state.update({"originalHash": digest, "sizeKb": (len(data) + 1023) // 1024})
+        if not cached_original or state.get("waitingForFile"):
+            digest = state["originalHash"]
             with sessions() as db:
                 row = db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.id == message_id).with_for_update())
                 if not row or row.status not in {"pending", "processing", "retry"}:
                     return
-                row.object_key, row.content_hash, row.content_type, row.processing_state = key, digest, mime, deepcopy(state)
+                # Serialize the ownership decision only. OCR runs after this transaction commits.
+                db.execute(select(func.pg_advisory_xact_lock(int.from_bytes(bytes.fromhex(digest[:16]), "big", signed=True))))
+                row.object_key, row.content_hash = key, digest
+                if not cached_original:
+                    row.content_type = mime
+                row.processing_state = deepcopy(state)
                 # PRD: skip a file whose hash was already processed. The receipt and original stay for the
                 # audit trail, but nothing is read, no candidate or acknowledgement is created.
                 from app.services.duplicate_files import duplicate_reason, processed_hashes
@@ -323,6 +331,30 @@ def process_message(message_id, *, sessions, settings, fetch_media=download_medi
                                                               "receivedAt": row.received_at.isoformat(), "contentHash": digest, "matched": known}))
                     db.commit()
                     return
+                review_id = db.scalar(select(WhatsAppMessage.id).where(
+                    WhatsAppMessage.id != message_id, WhatsAppMessage.content_hash == digest,
+                    WhatsAppMessage.status == "needs_review",
+                ).limit(1))
+                if review_id:
+                    row.status = "ignored"
+                    row.last_error = f"Duplicate file. Review the original WhatsApp receipt {review_id}."
+                    db.commit()
+                    return
+                owner = db.scalar(select(WhatsAppMessage.id).where(
+                    WhatsAppMessage.id != message_id, WhatsAppMessage.content_hash == digest,
+                    WhatsAppMessage.status.in_(["processing", "pending", "retry"]),
+                    WhatsAppMessage.processing_state["ownsFile"].astext == "true",
+                ).limit(1))
+                if owner:
+                    state["waitingForFile"] = True
+                    row.processing_state = deepcopy(state)
+                    row.status = "retry"
+                    row.next_attempt_at = utcnow() + timedelta(seconds=15)
+                    db.commit()
+                    return
+                state.pop("waitingForFile", None)
+                state["ownsFile"] = True
+                row.processing_state = deepcopy(state)
                 db.commit()
                 connected_channel(db, phone_id, settings)
         output = state.get("output")

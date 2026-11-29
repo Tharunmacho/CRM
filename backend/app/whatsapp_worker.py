@@ -5,6 +5,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 
 from sqlalchemy import select, text, update
+from sqlalchemy.dialects.postgresql import insert
 
 from app.core.config import get_settings
 from app.db.models import WhatsAppChannel, WhatsAppMessage
@@ -48,6 +49,10 @@ def main():
     settings = get_settings()
     if not settings.whatsapp_enabled or missing_settings(settings):
         raise SystemExit("Configure the WhatsApp channel before starting its worker")
+    if settings.whatsapp_create_channel_on_start:
+        with SessionLocal.begin() as db:
+            db.execute(insert(WhatsAppChannel).values(phone_number_id=settings.whatsapp_phone_number_id,
+                                                      enabled=True, auto_ingest=True).on_conflict_do_nothing())
     # Every provider call first persists a send claim. Multiple worker processes
     # are safe, and an interrupted HTTP send is recovered as unknown, never sent
     # a second time automatically.
