@@ -646,3 +646,30 @@ def test_passport_authority_requires_independent_identity_agreement():
     out["extractions"]["passport"]["fields"].update(identity)
     out["extractions"]["passport"]["raw"]["mrz"] = {"all_check_digits_valid": False}
     assert passport_fields_for_intake(out) is out
+
+
+
+@pytest.mark.parametrize("sender", ["919001111111", "919002222222"])
+def test_incoming_line_assigns_new_candidate_to_its_recruiter(setup, sender):
+    from app.db.models import Role
+    sessions, settings = setup
+    data = payload()
+    event = data["entry"][0]["changes"][0]["value"]
+    event["metadata"]["display_phone_number"] = "+91 80000 00159"
+    event["messages"][0]["from"] = sender
+    with sessions() as db:
+        db.add(User(id="line-recruiter", name="Line recruiter", email="line@example.test",
+                    role=Role.staff, active=True, phone="+91-80000-00159"))
+        db.commit()
+        db.get(WhatsAppChannel, settings.whatsapp_phone_number_id).recruiter_id = "line-recruiter"
+        db.commit()
+        assert receive_payload(db, data, settings) == 1
+        message_id = db.scalar(select(WhatsAppMessage.id))
+    process_message(message_id, sessions=sessions, settings=settings,
+                    fetch_media=lambda *_: (ORIGINAL, "application/pdf"),
+                    extract=lambda *args, **kwargs: extraction(fields={"phone": "9000000002"}))
+    with sessions() as db:
+        row = db.get(WhatsAppMessage, message_id)
+        assert row.status == "completed", row.last_error
+        candidate = db.get(Candidate, row.candidate_id)
+        assert candidate.owner_id == candidate.intake_owner_id == "line-recruiter"

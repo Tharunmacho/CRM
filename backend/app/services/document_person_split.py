@@ -724,7 +724,17 @@ def commit_review(db, identifier, user, revision, decisions, settings):
             # client's staff); otherwise the staff member who confirmed it, or the ordinary round-robin.
             from app.services import client_routing
             own = bundle.source_type == "manual" and user.role == Role.staff
-            owner = client_routing.route_new_candidate(db, values.get("designations"), keep_user_id=user.id if own else None)                 or (user if own else next_owner(db, pointer=pointer))
+            from app.db.models import WhatsAppChannel, MailAccount
+            account = None
+            if bundle.source_type == "whatsapp":
+                message = db.get(WhatsAppMessage, bundle.source_id)
+                account = db.get(WhatsAppChannel, message.phone_number_id)
+            elif bundle.source_type == "email":
+                message = db.get(MailMessage, bundle.source_id)
+                account = db.get(MailAccount, message.account_id)
+            line_owner = client_routing.source_recruiter(db, account)
+            owner = (line_owner or client_routing.route_new_candidate(db, values.get("designations"), keep_user_id=user.id if own else None)
+                     or (user if own else next_owner(db, pointer=pointer)))
             from app.services.care_india_id import allocate_care_id
             candidate = Candidate(ref=f"CND-{db.scalar(select(func.nextval('crm_candidate_reference_seq'))):05d}", care_id=allocate_care_id(db), **values,
                 source=Source.email if bundle.source_type == "email" else Source.whatsapp if bundle.source_type == "whatsapp" else Source(group.fields.get("source", "walk_in")),

@@ -1252,3 +1252,24 @@ def test_a_shared_field_does_not_hide_a_file_from_intake(intake, monkeypatch):
     assert calls == [ORIGINAL]
     with intake.sessions() as db:
         assert db.get(EmailIngestionJob, job_id).status == "completed"
+
+
+
+def test_admin_maps_connected_email_to_recruiter_for_new_candidates(intake, monkeypatch):
+    from fastapi import Response
+    from app.api.routers.users import IntakeOwnerIn, assign_intake_owner, intake_accounts
+    from app.db.models import Role, User
+    with intake.sessions() as db:
+        recruiter = User(id="mail-route", name="Mail recruiter", email="route@example.test", role=Role.staff, active=True)
+        db.add(recruiter)
+        db.commit()
+        admin = db.scalar(select(User).where(User.role == Role.admin))
+        assign_intake_owner("email", "account-a", IntakeOwnerIn(recruiter_id=recruiter.id), db, admin)
+        assert any(a["id"] == "account-a" and a["recruiterId"] == recruiter.id
+                   for a in intake_accounts(Response(), db, admin))
+    job_id, _ = receipt(intake)
+    fake_extraction(monkeypatch)
+    run(intake, job_id)
+    with intake.sessions() as db:
+        candidate = db.scalar(select(Candidate))
+        assert candidate.owner_id == candidate.intake_owner_id == "mail-route"

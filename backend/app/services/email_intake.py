@@ -358,7 +358,8 @@ def commit_candidate(db: Session, job: EmailIngestionJob, results: list[dict], n
             raise IntakeReviewError(refusal)
         # Client staff routing first (designation match); otherwise the ordinary round-robin.
         from app.services import client_routing
-        owner = client_routing.route_new_candidate(db, values.get("designations")) or next_owner(db, pointer=pointer)
+        owner = (client_routing.source_recruiter(db, db.get(MailAccount, message.account_id))
+                 or client_routing.route_new_candidate(db, values.get("designations")) or next_owner(db, pointer=pointer))
         # A source-derived reference is stable across retries and cannot collide with
         # the legacy manual count-based CND-1001 references.
         from app.services.care_india_id import allocate_care_id

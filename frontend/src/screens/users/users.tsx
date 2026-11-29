@@ -15,6 +15,7 @@ import type { StaffAvailability } from '@/features/staff/availability-model'
 import { useWorkspaceRead } from '@/features/staff/use-workspace-read'
 import { availabilityWords } from '@/features/staff-directory/model'
 import { autoAssignValue, receivesFlagText } from '@/features/candidates/assignment-labels'
+import { ConnectedIntakeAccounts } from './connected-intake-accounts'
 import { AuditHistory } from './audit-sheet'
 import { SecurityDialog } from './security-dialog'
 import { UserDialog } from './user-dialog'
@@ -193,6 +194,7 @@ function TeamPage() {
 
   return <div className="uv">
     {header(true)}
+    <ConnectedIntakeAccounts users={store.users} />
     <SummaryCards items={[
       { label: 'Team members', value: people.length, icon: Users },
       { label: 'Active accounts', value: activeCount, icon: UserCheck, tone: 'green', onSelect: () => toggleStatus('active'), active: statusFilter === 'active' },

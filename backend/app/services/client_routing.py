@@ -169,3 +169,9 @@ def notify_new_job(db, order: Order, *, actor_id: str | None) -> int:
             db.add(Notification(user_id=user_id, kind="job", title=f"New job for {company_name or 'your client'}",
                                 detail=f"{title} - {order.openings} {'opening' if order.openings == 1 else 'openings'}", link_to=f"/orders/{order.id}"))
     return len(active)
+
+
+def source_recruiter(db, account):
+    """An explicitly assigned, active recruiter owns new candidates from this account."""
+    recruiter = db.get(User, account.recruiter_id) if account and account.recruiter_id else None
+    return recruiter if recruiter and recruiter.active and recruiter.role == Role.staff else None

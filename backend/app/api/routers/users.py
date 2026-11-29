@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.api.schemas import UserOut, Wire
 from app.core.deps import require_role, require_admin_level
 from app.core.roles import parse_role
-from app.db.models import HIDDEN_EMAIL_SUFFIXES, AuditEntry, Role, User, not_deleted_user
+from app.db.models import HIDDEN_EMAIL_SUFFIXES, AuditEntry, MailAccount, Role, User, WhatsAppChannel, not_deleted_user
 from app.db.session import get_db
 from app.services.parallel_reads import parallel_reads
 from app.services import user_admin
@@ -137,6 +137,46 @@ class PasswordIn(Wire):
     @classmethod
     def password_text(cls, value):
         return _usable_password(value)
+
+
+class IntakeOwnerIn(Wire):
+    recruiter_id: str | None = Field(..., max_length=36)
+
+
+@router.get("/intake-accounts")
+def intake_accounts(response: Response, db: Session = Depends(get_db), user: User = Depends(admin)):
+    response.headers["Cache-Control"] = "no-store"
+    rows = []
+    for account in db.scalars(select(MailAccount).where(MailAccount.disconnected_at.is_(None)).order_by(MailAccount.address)):
+        rows.append({"kind": "email", "id": account.id, "label": account.address, "recruiterId": account.recruiter_id,
+                     "autoIngest": account.auto_ingest})
+    for line in db.scalars(select(WhatsAppChannel).where(WhatsAppChannel.enabled.is_(True)).order_by(WhatsAppChannel.display_number)):
+        rows.append({"kind": "whatsapp", "id": line.phone_number_id, "label": line.display_number or line.phone_number_id,
+                     "recruiterId": line.recruiter_id, "autoIngest": line.auto_ingest})
+    return rows
+
+
+@router.patch("/intake-accounts/{kind}/{source_id}")
+def assign_intake_owner(kind: str, source_id: str, body: IntakeOwnerIn, db: Session = Depends(get_db), user: User = Depends(admin)):
+    if kind == "email":
+        query = select(MailAccount).where(MailAccount.id == source_id, MailAccount.disconnected_at.is_(None))
+    elif kind == "whatsapp":
+        query = select(WhatsAppChannel).where(WhatsAppChannel.phone_number_id == source_id, WhatsAppChannel.enabled.is_(True))
+    else:
+        raise HTTPException(404, "Unknown intake channel.")
+    account = db.scalar(query.with_for_update())
+    if account is None:
+        raise HTTPException(404, "This account is no longer connected.")
+    if body.recruiter_id:
+        recruiter = db.get(User, body.recruiter_id)
+        if not recruiter or not recruiter.active or recruiter.role != Role.staff:
+            raise HTTPException(422, "Select an active recruiter.")
+    old = account.recruiter_id
+    account.recruiter_id = body.recruiter_id
+    db.add(AuditEntry(actor_id=user.id, action="Updated intake recruiter", entity_type=kind, entity_id=source_id,
+                      meta={"previousRecruiterId": old, "recruiterId": body.recruiter_id}))
+    db.commit()
+    return {"recruiterId": body.recruiter_id}
 
 
 @router.get('', response_model=list[UserOut])

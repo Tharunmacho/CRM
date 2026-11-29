@@ -897,6 +897,7 @@ class TodoItem(Base, PkMixin):
 
 class MailAccount(Base, PkMixin, TimestampMixin):
     __tablename__ = "email_accounts"
+    recruiter_id: Mapped[str | None] = mapped_column(ForeignKey("auth_users.id", ondelete="SET NULL"))
     __table_args__ = {
         "comment": "Connected email-provider accounts for the inbox and ingestion; these are not CRM sign-in accounts."
     }
@@ -1013,6 +1014,7 @@ class MailReply(Base, PkMixin):
 
 class WhatsAppChannel(Base, TimestampMixin):
     __tablename__ = "whatsapp_channels"
+    recruiter_id: Mapped[str | None] = mapped_column(ForeignKey("auth_users.id", ondelete="SET NULL"))
     phone_number_id: Mapped[str] = mapped_column(String(80), primary_key=True)
     display_number: Mapped[str | None] = mapped_column(String(80))
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
