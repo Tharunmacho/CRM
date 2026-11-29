@@ -5,7 +5,7 @@ from datetime import datetime
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from pydantic import ConfigDict, Field, field_validator
+from pydantic import ConfigDict, Field, StrictBool, field_validator
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -140,7 +140,8 @@ class PasswordIn(Wire):
 
 
 class IntakeOwnerIn(Wire):
-    recruiter_id: str | None = Field(..., max_length=36)
+    recruiter_id: str | None = Field(default=None, max_length=36)
+    auto_ingest: StrictBool | None = None
 
 
 @router.get("/intake-accounts")
@@ -171,12 +172,18 @@ def assign_intake_owner(kind: str, source_id: str, body: IntakeOwnerIn, db: Sess
         recruiter = db.get(User, body.recruiter_id)
         if not recruiter or not recruiter.active or recruiter.role != Role.staff:
             raise HTTPException(422, "Select an active recruiter.")
-    old = account.recruiter_id
-    account.recruiter_id = body.recruiter_id
-    db.add(AuditEntry(actor_id=user.id, action="Updated intake recruiter", entity_type=kind, entity_id=source_id,
-                      meta={"previousRecruiterId": old, "recruiterId": body.recruiter_id}))
+    if not body.model_fields_set or ("auto_ingest" in body.model_fields_set and body.auto_ingest is None):
+        raise HTTPException(422, "Choose a recruiter or set automatic intake on or off.")
+    changes = {}
+    if "recruiter_id" in body.model_fields_set:
+        changes.update(previousRecruiterId=account.recruiter_id, recruiterId=body.recruiter_id)
+        account.recruiter_id = body.recruiter_id
+    if body.auto_ingest is not None:
+        changes.update(previousAutoIngest=account.auto_ingest, autoIngest=body.auto_ingest)
+        account.auto_ingest = body.auto_ingest
+    db.add(AuditEntry(actor_id=user.id, action="Updated intake account", entity_type=kind, entity_id=source_id, meta=changes))
     db.commit()
-    return {"recruiterId": body.recruiter_id}
+    return {"recruiterId": account.recruiter_id, "autoIngest": account.auto_ingest}
 
 
 @router.get('', response_model=list[UserOut])

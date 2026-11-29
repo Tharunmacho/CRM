@@ -673,3 +673,17 @@ def test_incoming_line_assigns_new_candidate_to_its_recruiter(setup, sender):
         assert row.status == "completed", row.last_error
         candidate = db.get(Candidate, row.candidate_id)
         assert candidate.owner_id == candidate.intake_owner_id == "line-recruiter"
+
+
+
+def test_switch_off_records_incoming_document_without_queueing_ocr(setup):
+    from app.api.routers.users import IntakeOwnerIn, assign_intake_owner
+    sessions, settings = setup
+    with sessions() as db:
+        actor = db.get(User, "owner")
+        assign_intake_owner("whatsapp", settings.whatsapp_phone_number_id, IntakeOwnerIn(auto_ingest=False), db, actor)
+        assert receive_payload(db, payload(), settings) == 1
+        assert db.scalar(select(WhatsAppMessage.status)) == "received"
+        assign_intake_owner("whatsapp", settings.whatsapp_phone_number_id, IntakeOwnerIn(auto_ingest=True), db, actor)
+        assert receive_payload(db, payload("wamid.after-switch"), settings) == 1
+        assert db.scalar(select(WhatsAppMessage.status).where(WhatsAppMessage.provider_message_id=="wamid.after-switch")) == "pending"

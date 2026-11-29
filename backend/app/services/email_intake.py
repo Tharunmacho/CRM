@@ -59,7 +59,6 @@ def receive_account(account_id, *, sessions, settings):
         if not account or account.disconnected_at:
             return
         address, cursor = account.address, dict(account.sync_state)
-        auto = account.auto_ingest
         config = account_config(db, settings, account)
         if config is None:
             raise ValueError("The sign-in details for this mailbox are missing. Ask an administrator to reconnect it.")
@@ -124,9 +123,11 @@ def receive_account(account_id, *, sessions, settings):
                             size_kb=(len(part.data) + 1023) // 1024,
                             object_key=key, content_hash=part.content_hash,
                         ))
-                if auto and stored and not db.scalar(select(EmailIngestionJob.id).where(EmailIngestionJob.message_id == message.id)):
-                    _receive_job(db, message, stored)
                 account = db.scalar(select(MailAccount).where(MailAccount.id == account_id).with_for_update())
+                if not account or account.disconnected_at:
+                    return
+                if account.auto_ingest and stored and not db.scalar(select(EmailIngestionJob.id).where(EmailIngestionJob.message_id == message.id)):
+                    _receive_job(db, message, stored)
                 account.sync_state = {**account.sync_state, "last_uid": uid}
                 account.worker_seen_at = now()
                 db.commit()

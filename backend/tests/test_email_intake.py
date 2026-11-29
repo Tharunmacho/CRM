@@ -1265,6 +1265,9 @@ def test_admin_maps_connected_email_to_recruiter_for_new_candidates(intake, monk
         db.commit()
         admin = db.scalar(select(User).where(User.role == Role.admin))
         assign_intake_owner("email", "account-a", IntakeOwnerIn(recruiter_id=recruiter.id), db, admin)
+        for enabled in (False, True):
+            updated = assign_intake_owner("email", "account-a", IntakeOwnerIn(auto_ingest=enabled), db, admin)
+            assert updated == {"autoIngest": enabled, "recruiterId": recruiter.id}
         assert any(a["id"] == "account-a" and a["recruiterId"] == recruiter.id
                    for a in intake_accounts(Response(), db, admin))
     job_id, _ = receipt(intake)
