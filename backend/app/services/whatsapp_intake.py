@@ -169,40 +169,6 @@ def attach_original(db, message, candidate):
     return added
 
 
-def passport_fields_for_intake(output):
-    """Use the scanned passport for its own fields when the CV independently matches its identity."""
-    from app.services.candidate_identity import name_relation, normalize_passport
-    from app.services.document_person_split import _identity_date, _untrusted_reviewed_passport_reasons
-
-    readings = output.get("extractions", {})
-    resume = readings.get("resume", {}).get("fields", {})
-    passport = readings.get("passport", {})
-    fields = passport.get("fields", {})
-    if not normalize_passport(fields.get("passport_no")) or not resume.get("name") or not fields.get("name"):
-        return output
-    dob = _identity_date(resume.get("dob"))
-    if not dob or dob != _identity_date(fields.get("dob")) or name_relation(resume["name"], fields["name"]) == "different":
-        return output
-    if _untrusted_reviewed_passport_reasons({}, passport):
-        return output
-
-    result = deepcopy(output)
-    readings = result["extractions"]
-    warnings = list(result.get("warnings") or [])
-    cv = readings["resume"]["fields"]
-    if cv.get("passport_no") and normalize_passport(cv["passport_no"]) != normalize_passport(fields["passport_no"]):
-        warnings.append("The CV gives another passport number. Passport fields were taken from the scanned passport.")
-        for key in ("passport_no", "passport_issue", "passport_expiry", "passport_place"):
-            cv.pop(key, None)
-    aadhaar = readings.get("aadhaar", {}).get("fields", {})
-    import re
-    if re.fullmatch(r"govern[a-z]*\s+(?:of\s+)?(?:india|dia)", str(aadhaar.get("name") or "").strip(), re.I):
-        aadhaar.pop("name")
-        warnings.append("The Aadhaar name was unreadable. Its government heading was excluded.")
-    result["warnings"] = warnings
-    return result
-
-
 def commit_candidate(db, message, output):
     # Keep WhatsApp aligned with email and reviewed document-bundle intake.
     # `candidate_values` copies only values that survived the shared
@@ -211,7 +177,6 @@ def commit_candidate(db, message, output):
     # India experience and salary even when the document reader had verified
     # them.
     from app.services.email_intake import candidate_values, combine_extractions, IntakeReviewError
-    output = passport_fields_for_intake(output)
     fields, raw, review = combine_extractions([{**output, "source": {
         "channel": "whatsapp", "message_id": message.id, "file_name": message.file_name}}])
     pointer = lock_assignment_cursor(db)

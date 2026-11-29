@@ -204,13 +204,11 @@ def _plan_pdf(data: bytes, covered: set[int], extracted: bool, original_name: st
             planned.append((slots, pages, content))
     # Page accounting: a page that is in no field piece and that the reader did not take (an unread or unclassified page, a duplicate
     # passport page the reader left out) is filed in Other documents, so no page of the attachment is only in the original.
-    filed = set(covered).union(*(set(pages) for _, pages, _ in planned)) if planned else set(covered)
+    planned = [piece for piece in planned if piece[0] != ["other"]]
+    filed = covered.union(*(set(pages) for _, pages, _ in planned))
     remaining = [number for number in everything if number not in filed]
     if remaining:
-        # One "Other documents" file: the engine's own leftover pages and the ones the reader did not take, in page order.
-        pages = sorted(set(remaining).union(*(set(p) for s, p, _ in planned if s == ["other"])))
-        planned = [item for item in planned if item[0] != ["other"]]
-        planned.append((["other"], pages, data if pages == everything else bulk.cut_pdf_pages(data, pages)))
+        planned.append((["other"], remaining, data if remaining == everything else bulk.cut_pdf_pages(data, remaining)))
     return planned, None
 
 

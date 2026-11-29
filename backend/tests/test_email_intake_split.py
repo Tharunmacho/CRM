@@ -412,3 +412,14 @@ def test_whatsapp_combined_pdf_is_filed_the_same_way(setup, monkeypatch):
     process_message(message_id, sessions=sessions, settings=settings, fetch_media=lambda *_: pytest.fail("no refetch"))
     with sessions() as db:
         assert row_count(db, Attachment) == count
+
+
+
+def test_other_excludes_a_page_already_filed_as_passport(monkeypatch):
+    from app.services import intake_documents as docs
+    data = everything(["resume_1", "resume_2"])
+    piece = SimpleNamespace(kinds=["other"], pages=[1, 2], data=data)
+    monkeypatch.setattr(docs.bulk, "split_by_content", lambda *args: SimpleNamespace(split=True, pieces=[piece]))
+    planned, _ = docs._plan_pdf(data, {1}, True, "bundle.pdf")
+    assert [(slots, pages) for slots, pages, _ in planned] == [(["other"], [2])]
+    assert page_texts(planned[0][2]) == page_texts(data)[1:]

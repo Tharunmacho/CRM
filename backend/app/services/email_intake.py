@@ -163,6 +163,41 @@ def _receive_job(db: Session, message: MailMessage, stored) -> None:
 _PASSPORT_KEYS = ("passport_no", "passport_issue", "passport_expiry", "passport_place")
 
 
+def passport_fields_for_intake(output, passport=None):
+    """Use the scanned passport for its own fields when the CV independently matches its identity."""
+    from copy import deepcopy
+    from app.services.candidate_identity import name_relation, normalize_passport
+    from app.services.document_person_split import _identity_date, _untrusted_reviewed_passport_reasons
+
+    readings = output.get("extractions", {})
+    resume = readings.get("resume", {}).get("fields", {})
+    passport = passport or readings.get("passport", {})
+    fields = passport.get("fields", {})
+    if not normalize_passport(fields.get("passport_no")) or not resume.get("name") or not fields.get("name"):
+        return output
+    dob = _identity_date(resume.get("dob"))
+    if not dob or dob != _identity_date(fields.get("dob")) or name_relation(resume["name"], fields["name"]) == "different":
+        return output
+    if _untrusted_reviewed_passport_reasons({}, passport):
+        return output
+
+    result = deepcopy(output)
+    readings = result["extractions"]
+    warnings = list(result.get("warnings") or [])
+    cv = readings["resume"]["fields"]
+    if cv.get("passport_no") and normalize_passport(cv["passport_no"]) != normalize_passport(fields["passport_no"]):
+        warnings.append("The CV gives another passport number. Passport fields were taken from the scanned passport.")
+        for key in ("passport_no", "passport_issue", "passport_expiry", "passport_place"):
+            cv.pop(key, None)
+    aadhaar = readings.get("aadhaar", {}).get("fields", {})
+    import re
+    if re.fullmatch(r"govern[a-z]*\s+(?:of\s+)?(?:india|dia)", str(aadhaar.get("name") or "").strip(), re.I):
+        aadhaar.pop("name")
+        warnings.append("The Aadhaar name was unreadable. Its government heading was excluded.")
+    result["warnings"] = warnings
+    return result
+
+
 def combine_extractions(results: list[dict], *, allow_reviewed_demographic_conflicts: bool = False,
                         tolerated_conflicts: set[str] | None = None) -> tuple[dict, dict, bool]:
     """Merge only evidence for one person. Sender and filenames are never identity.
@@ -179,6 +214,9 @@ def combine_extractions(results: list[dict], *, allow_reviewed_demographic_confl
     needs_review = False
     identity = {}
     demographic_conflicts: set[str] = set()
+    passports = [item["extractions"]["passport"] for item in results if item.get("extractions", {}).get("passport")]
+    if len(passports) == 1:
+        results = [passport_fields_for_intake(result, passports[0]) for result in results]
     for result in results:
         # A file that was set aside (a logo, a vCard) is not a reason to doubt the candidate.
         needs_review = needs_review or result.get("status") == "needs_review" or (
