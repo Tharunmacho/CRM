@@ -40,20 +40,16 @@ const SOURCE_ICON: Record<string, LucideIcon> = { email: Mail, whatsapp: Message
 const STATUS_VIEW: Record<string, { label: string; tone: DotTone }> = {
   new: { label: 'New', tone: 'info' },
   in_process: { label: 'In process', tone: 'info' },
-  not_interested: { label: 'Not interested', tone: 'quiet' },
+  not_interested: { label: 'Closed', tone: 'quiet' },
   deployed: { label: 'Deployed', tone: 'ok' },
-  needs_review: { label: 'Needs review', tone: 'warn' },
+  needs_review: { label: 'New', tone: 'info' },
 }
 
 type Store = ReturnType<typeof useStore>
 
 /** Pipeline status stays visible even when profile details need a separate review. */
 export function candidateStatus(candidate: Candidate): { label: string; tone: DotTone } {
-  const key = candidate.status
-  // "Needs review" is a data-quality flag, not a pipeline stage: the chip reads as a status first.
-  // A candidate waiting for a recruiter is New; one that has a recruiter is being worked, so In process.
-  if (key === 'needs_review') return candidate.ownerId ? STATUS_VIEW.in_process : STATUS_VIEW.new
-  return STATUS_VIEW[key] ?? { label: key, tone: 'quiet' }
+  return STATUS_VIEW[candidate.status] ?? STATUS_VIEW.new
 }
 
 /** Long generated references read as their first 12 characters; the full value stays in the tooltip. */
@@ -129,7 +125,7 @@ export function bankContext(store: Store, options: FormOptions = {}): BankContex
     phone: (value) => formatPhone(value, home),
     ownerName: (id) => (id ? store.user(id)?.name ?? '' : ''),
     agent: (candidate) => agentLabel(candidate.sourceDetail, candidate.source),
-    statusLabel: (candidate) => [candidate.status === 'needs_review' ? '' : candidateStatus(candidate).label,
+    statusLabel: (candidate) => [candidateStatus(candidate).label,
       ...candidateReviewIssues(candidate).map(issue => issue.label)].filter(Boolean).join(' · '),
     sourceLabel: (source, detail) => [SOURCE_LABEL[source] ?? source, sourceProvenance(source, detail)].filter(Boolean).join(' · '),
     optionLabel: (category, value) => { const label = labelFor(options, category, value); return label === value ? humanize(value) : label },

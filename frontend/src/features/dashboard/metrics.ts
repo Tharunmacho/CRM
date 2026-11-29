@@ -3,6 +3,15 @@ export type Period = 'year' | 'quarter' | 'month' | 'week' | 'all'
 export interface Point { label: string; value: number }
 export interface DatedCandidate { addedAt: string; source: string; status: string; needsReview?: boolean; ownerId: string | null }
 
+export function pipelineCounts(candidates: readonly { status?: string }[]) {
+  const counts = { new: 0, in_process: 0, deployed: 0 }
+  for (const { status } of candidates) {
+    if (status === 'in_process' || status === 'deployed') counts[status]++
+    else if (!status || status === 'new' || status === 'needs_review') counts.new++
+  }
+  return counts
+}
+
 const DAY = 86_400_000
 
 export const PERIODS: { value: Period; label: string; short: string }[] = [

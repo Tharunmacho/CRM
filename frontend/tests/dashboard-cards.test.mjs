@@ -28,7 +28,7 @@ test('the dashboard shows the nine cards through the same SummaryCards as the Tr
   const keys = [...dashboard.matchAll(/\{ key: '([a-z]+)', label: '([^']+)'/g)].map((m) => m[1])
   assert.deepEqual(keys, ['inbox', 'requirements', 'clients', 'jobs', 'candidates', 'leads', 'databank', 'tasks', 'travelled'])
   // every card has a route, a tooltip and a spoken name, and none of them passes a `detail` line to SummaryCards
-  assert.equal([...dashboard.matchAll(/, to: '\/[a-z-]+' \}/g)].length, 9)
+  assert.equal([...dashboard.matchAll(/, to: (?:'\/[a-z-]+'|bankPath) \}/g)].length, 9)
   assert.match(dashboard, /href: card\.to, onOpen: \(\) => navigate\(card\.to\), title: text, ariaLabel: text/)
   assert.doesNotMatch(dashboard, /detail: card\.detail|detail: text/)
   // overdue work keeps its red ink and tone

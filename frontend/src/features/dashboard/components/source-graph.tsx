@@ -1,7 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react'
 import { ArrowRight, PieChart, UserCheck } from 'lucide-react'
 import { INTAKE_SOURCES, SOURCE_KEYS, colourOf, number, plural } from '@/features/dashboard/components/intake-model'
-import { PERIODS, inWindow, periodStart, type Period } from '@/features/dashboard/metrics'
+import { PERIODS, pipelineCounts, inWindow, periodStart, type Period } from '@/features/dashboard/metrics'
 
 interface Arrival { addedAt: string; source: string; status?: string; needsReview?: boolean }
 interface Slice { key: string; label: string; color: string; value: number }
@@ -14,14 +14,8 @@ const percent = (part: number, total: number) => (total ? Math.round(part / tota
 const STATUSES = [
   { key: 'new', label: 'New', color: 'var(--ds-blue)' },
   { key: 'in_process', label: 'In process', color: 'var(--ds-violet)' },
-  { key: 'needs_review', label: 'Needs review', color: 'var(--ds-amber)' },
   { key: 'deployed', label: 'Deployed', color: 'var(--ds-green)' },
-  { key: 'not_interested', label: 'Not interested', color: 'var(--ds-slate)' },
 ] as const
-const statusKey = (candidate: Arrival) => {
-  const status = candidate.needsReview ? 'needs_review' : candidate.status ?? 'new'
-  return STATUSES.some(item => item.key === status) ? status : 'new'
-}
 
 const SIZE = 240, STROKE = 20, RADIUS = (SIZE - STROKE) / 2 - 6, CIRCUMFERENCE = 2 * Math.PI * RADIUS
 
@@ -100,7 +94,7 @@ function RoundCard({ title, subtitle, icon: Icon, tone, unit, slices, empty, ope
 
 /**
  * The dashboard's round graphs, over one chosen period: where candidates came from (Email, WhatsApp, Direct, Other) and where
- * they stand (New, In process, Needs review, Deployed, Not interested). Everything is computed from the candidates already
+ * they stand (New, In process, Deployed). Everything is computed from the candidates already
  * loaded, so the graphs follow the workspace live.
  */
 export function DashboardGraphs({ candidates, anchor, onOpen }: { candidates: Arrival[]; anchor?: string; onOpen: () => void }) {
@@ -108,15 +102,19 @@ export function DashboardGraphs({ candidates, anchor, onOpen }: { candidates: Ar
   const { sources, statuses, all } = useMemo(() => {
     const end = Date.now()
     const pool = inWindow(candidates, periodStart(period, new Date(end), candidates), end)
+    const counts = pipelineCounts(pool)
     return {
       all: pool.length,
       sources: INTAKE_SOURCES.map(source => ({ key: source.key, label: source.label, color: colourOf(source.key), value: pool.filter(candidate => sourceKey(candidate.source) === source.key).length })),
-      statuses: STATUSES.map(status => ({ ...status, value: pool.filter(candidate => statusKey(candidate) === status.key).length })),
+      statuses: STATUSES.map(status => ({ ...status, value: counts[status.key] })),
     }
     // The anchor moves whenever the page reloads, so the window always ends at "now".
   }, [candidates, period, anchor])
   const range = (PERIODS.find(option => option.value === period)?.label ?? '').toLowerCase()
   const subtitle = `${plural(all, 'candidate')} · ${range}`
+  const pipelineTotal = statuses.reduce((sum, status) => sum + status.value, 0)
+  const closed = all - pipelineTotal
+  const pipelineSubtitle = [plural(pipelineTotal, 'candidate'), range, closed ? `${number(closed)} closed` : ''].filter(Boolean).join(' \u00b7 ')
   return <div className="sg-section">
     <div className="sg-bar-top">
       <h2>Overview</h2>
@@ -124,7 +122,7 @@ export function DashboardGraphs({ candidates, anchor, onOpen }: { candidates: Ar
     </div>
     <div className="sg-grid">
       <RoundCard title="Where they came from" subtitle={subtitle} icon={PieChart} tone="sg-blue" unit={['candidate', 'candidates']} slices={sources} empty="No candidates in this period yet." openLabel="Open Data Bank" onOpen={onOpen} />
-      <RoundCard title="Where they stand" subtitle={subtitle} icon={UserCheck} tone="sg-violet" unit={['candidate', 'candidates']} slices={statuses} empty="No candidates in this period yet." openLabel="Open Data Bank" onOpen={onOpen} />
+      <RoundCard title="Where they stand" subtitle={pipelineSubtitle} icon={UserCheck} tone="sg-violet" unit={['candidate', 'candidates']} slices={statuses} empty="No candidates in this period yet." openLabel="Open Data Bank" onOpen={onOpen} />
     </div>
   </div>
 }

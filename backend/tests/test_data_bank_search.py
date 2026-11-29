@@ -380,3 +380,25 @@ def test_search_finds_a_candidate_by_care_india_id_serial_or_crm_reference(bank)
     assert 'flown' in ids(bank, '097')
     assert ids(bank, 'CI 07') == {'flown'} and ids(bank, 'ci 7') == {'flown'}
     assert ids(bank, 'CI-1096') == {'second'}
+
+
+def test_pipeline_filters_and_sort_ignore_ownership(bank):
+    groups = {
+        'New': ['a', 'b', 'c'],
+        'In process': ['d'],
+        'Deployed': ['e'],
+        'Closed': ['f'],
+    }
+    for identifier, status, owner in [
+        ('a', 'needs_review', 'asha'), ('b', 'new', 'asha'), ('c', 'needs_review', None),
+        ('d', 'in_process', None), ('e', 'deployed', 'asha'), ('f', 'not_interested', None),
+    ]:
+        add(bank, identifier, status=m.CandidateStatus(status), owner_id=owner)
+    bank.commit()
+    for label, expected in groups.items():
+        assert ids(bank, label) == set(expected)
+        assert ids(bank, '', column_filters=json.dumps({'status': label})) == set(expected)
+    assert ids(bank, '', fresh=True) == set(groups['New'])
+    for direction, expected in [('asc', 'abcdef'), ('desc', 'fedabc')]:
+        rows = search_candidates(bank, Search(sort='status', direction=direction), 0, 10)['items']
+        assert [row['id'] for row in rows] == list(expected)

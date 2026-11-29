@@ -1,15 +1,9 @@
-/**
- * The Data Bank's three stat cards and the filters shown beside the search, as plain functions (no React), so they are unit-tested.
- *
- * Cards: Resumes (everyone on file), Not assigned (no recruiter yet: the pool the admin assigns by hand, so staff never see it)
- * and Needs review. Each card is also a filter: pressing it applies its pool, pressing the active one again returns to everyone.
- * The other pools (No order yet, Not interested, Deployed...) stay available as filters, not as cards.
- */
+/** Primary cards show Resumes and, for supervisors, Not assigned. Profile review is available under More filters. */
 import { NOT_ASSIGNED_LABEL, togglePool, type DataBankPool, type PoolCounts } from './data-bank-pools'
 import { isAdminLevel } from '@/shared/model/role-labels'
 
-export type StatKey = 'resumes' | 'unassigned' | 'needs_review'
-export type StatTone = 'blue' | 'amber' | 'violet'
+export type StatKey = 'resumes' | 'unassigned'
+export type StatTone = 'blue' | 'amber'
 
 export interface StatCard {
   key: StatKey
@@ -25,14 +19,13 @@ export interface StatCard {
 /** Admin and MD see the whole bank and its pools and hand candidates to recruiters. Staff only see their own work. */
 export const isSupervisor = (role: string | null | undefined): boolean => isAdminLevel(role)
 
-export function statCards(counts: Pick<PoolCounts, 'all' | 'unassigned' | 'needs_review'>, pool: DataBankPool, role: string | null | undefined): StatCard[] {
+export function statCards(counts: Pick<PoolCounts, 'all' | 'unassigned'>, pool: DataBankPool, role: string | null | undefined): StatCard[] {
   const cards: StatCard[] = [
     { key: 'resumes', label: 'Resumes', value: counts.all, pool: 'all', tone: 'blue', muted: false, active: pool === 'all' },
   ]
   if (isSupervisor(role)) {
     cards.push({ key: 'unassigned', label: NOT_ASSIGNED_LABEL, value: counts.unassigned, pool: 'unassigned', tone: 'amber', muted: counts.unassigned === 0 && pool !== 'unassigned', active: pool === 'unassigned' })
   }
-  cards.push({ key: 'needs_review', label: 'Needs review', value: counts.needs_review, pool: 'needs_review', tone: 'violet', muted: counts.needs_review === 0 && pool !== 'needs_review', active: pool === 'needs_review' })
   return cards
 }
 
@@ -56,6 +49,6 @@ export const staffForScope = (scope: string, meId: string): string => (scope ===
 
 /** The pool choices of the More filters list; Not assigned is only offered to those who can assign (or while it is the active filter). */
 export function poolChoices(role: string | null | undefined, current: DataBankPool): [DataBankPool, string][] {
-  const all: [DataBankPool, string][] = [['all', 'Everyone'], ['unmapped', 'No order yet'], ['unassigned', NOT_ASSIGNED_LABEL], ['needs_review', 'Needs review'], ['not_interested', 'Not interested']]
+  const all: [DataBankPool, string][] = [['all', 'Everyone'], ['unmapped', 'No order yet'], ['unassigned', NOT_ASSIGNED_LABEL], ['needs_review', 'Profile review'], ['not_interested', 'Closed']]
   return all.filter(([value]) => value !== 'unassigned' || isSupervisor(role) || current === 'unassigned')
 }

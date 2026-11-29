@@ -9,6 +9,7 @@ import { useReportData } from '@/features/reports/report-api'
 import type { LeadSummaryResponse } from '@/features/leads/lead-api'
 import { DashboardGraphs } from '@/features/dashboard/components/source-graph'
 import { candidatesAfterPrescreening, inView } from '@/features/dashboard/summary'
+import { poolCountsPath, type PoolCounts } from '@/features/candidates/data-bank-pools'
 import { inboxCard, type InboxCardData } from '@/features/dashboard/inbox-card'
 import { jobRequirementsCard, type JobRequirementsCardData } from '@/features/dashboard/job-requirements-card'
 import { useTravelled } from '@/features/travelled/travelled-api'
@@ -45,6 +46,9 @@ export default function DashboardPage() {
     const rows = store.visibleTasks.filter(task => !task.completedAt && !task.cancelledAt)
     return { open: rows.length, overdue: rows.filter(task => task.dueAt && Date.parse(task.dueAt) < now).length }
   }, [store.visibleTasks])
+  const bankStaff = isTeam ? undefined : store.me.id
+  const bankPath = bankStaff ? `/data-bank?${new URLSearchParams({ staff: bankStaff })}` : '/data-bank'
+  const bankTotal = useReportData<PoolCounts>(poolCountsPath(bankStaff), store.me.id, '', ['candidates', 'users']).data?.all ?? candidates.length
   const leadTotal = leads.data ? leads.data.total : null
   // Travelled: everyone who has been deployed. Same number as its screen (Follow-up has no card: it is part of Tasks).
   const travelled = useTravelled(EMPTY_FILTERS, store.me.id)
@@ -57,7 +61,7 @@ export default function DashboardPage() {
     { key: 'jobs', label: 'Jobs', value: store.orders.length, note: `${noun(store.orders.length, 'job', 'jobs')} created`, icon: BriefcaseBusiness, tone: 'amber', to: '/jobs' },
     { key: 'candidates', label: 'Candidates', value: afterPrescreening, note: 'from prescreening onward', icon: UserCheck, tone: 'violet', to: '/mapped' },
     { key: 'leads', label: 'Lead sheet', value: leadTotal, note: `${noun(leadTotal, 'lead', 'leads')} on the sheet`, icon: Users, tone: 'blue', to: '/leads' },
-    { key: 'databank', label: 'Data Bank', value: candidates.length, note: `${noun(candidates.length, 'resume', 'resumes')} stored`, icon: Database, tone: 'blue', to: '/data-bank' },
+    { key: 'databank', label: 'Data Bank', value: bankTotal, note: `${noun(bankTotal, 'resume', 'resumes')} stored`, icon: Database, tone: 'blue', to: bankPath },
     { key: 'tasks', label: 'Tasks', value: open, note: overdue > 0 ? `${count(overdue)} overdue` : 'open, none overdue', danger: overdue > 0, icon: ListChecks, tone: overdue > 0 ? 'red' : 'blue', to: '/tasks' },
     { key: 'travelled', label: 'Travelled', value: travelledTotal, note: travelledTotal === null ? 'loading' : `${noun(travelledTotal, 'candidate', 'candidates')} deployed`, icon: Plane, tone: 'green', to: '/travelled' },
   ]
@@ -75,6 +79,6 @@ export default function DashboardPage() {
     </header>
     {leads.error && <div role="alert" className="ds-error">{leads.error}<button type="button" onClick={leads.refresh}>Try again</button></div>}
     <div className="ds-summary"><SummaryCards items={items} /></div>
-    <DashboardGraphs candidates={candidates} anchor={leads.data ? String(leads.data.total) : ''} onOpen={() => navigate('/data-bank')} />
+    <DashboardGraphs candidates={candidates} anchor={leads.data ? String(leads.data.total) : ''} onOpen={() => navigate(bankPath)} />
   </div>
 }

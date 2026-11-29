@@ -1,5 +1,5 @@
 /*
- * Data Bank top: three stat cards, one toolbar row, one filter row. Tokens only (theme.css), so every palette and dark mode follow.
+ * Data Bank top: role-specific stat cards, one toolbar row, one filter row. Tokens only (theme.css), so every palette and dark mode follow.
  * Cards share the Dashboard cards' language: white, 16px radius, neutral border, small tinted icon chip, big number, tiny label.
  * Every control in the toolbar and the filter row is 44px high on one baseline.
  */
@@ -8,15 +8,12 @@
 .dbs {
   --dbs-blue: var(--primary);
   --dbs-amber: color-mix(in srgb, #e39a14 86%, var(--primary));
-  --dbs-violet: color-mix(in srgb, #7c5cd6 84%, var(--primary));
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px;
 }
-.dbs[data-count='2'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .dbs[data-count='1'] { grid-template-columns: minmax(0, 1fr); }
 .dbs-card { --tone: var(--dbs-blue); display: flex; align-items: center; gap: 14px; min-width: 0; padding: 14px 16px; border: 1px solid var(--border-main); border-radius: 16px; background: var(--bg-card); color: var(--text-main); text-align: left; cursor: pointer; transition: border-color .16s, box-shadow .16s, background-color .16s; }
 .dbs-card.is-blue { --tone: var(--dbs-blue); }
 .dbs-card.is-amber { --tone: var(--dbs-amber); }
-.dbs-card.is-violet { --tone: var(--dbs-violet); }
 .dbs-card:hover { border-color: color-mix(in srgb, var(--tone) 45%, var(--border-main)); background: color-mix(in srgb, var(--tone) 4%, var(--bg-card)); }
 .dbs-card:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .dbs-card.is-on, .dbs-card.is-on:hover { border-color: var(--tone); background: color-mix(in srgb, var(--tone) 7%, var(--bg-card)); box-shadow: 0 0 0 1px var(--tone); }

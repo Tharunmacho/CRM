@@ -132,12 +132,14 @@ def search_statement(filters: Search):
     app = displayed_applications()
     source = case((Candidate.source == "email", "Email"), (Candidate.source == "whatsapp", "WhatsApp"),
                   (Candidate.source == "walk_in", "Walk-in"), (Candidate.source == "referral", "Referral"), else_="Other")
+    fresh_status = Candidate.status.in_((CandidateStatus.new, CandidateStatus.needs_review))
     expressions = {
         "name": Candidate.name, "phone": Candidate.phone, "designation": cast(Candidate.designations, String),
         "skills": cast(Candidate.skills, String), "experience": Candidate.total_experience,
         "passport": case((func.length(func.trim(func.coalesce(Candidate.passport_no, ""))) > 0, "Yes"), else_="No"),
         "source": source, "owner": func.coalesce(User.name, UNASSIGNED_LABEL), "order": func.coalesce(Order.ref, "Not mapped"),
-        "stage": func.coalesce(app.c.current_stage, 0), "status": cast(Candidate.status, String),
+        "stage": func.coalesce(app.c.current_stage, 0), "status": case((fresh_status, 0), (Candidate.status == CandidateStatus.in_process, 1),
+                      (Candidate.status == CandidateStatus.deployed, 2), else_=3),
         "added": Candidate.created_at, "country": Candidate.country_preference,
     }
     # Sorted by meaning, not alphabet (Agreed before Pending; More interested before Not interested). Sort only: not column filters.
@@ -157,6 +159,19 @@ def search_statement(filters: Search):
              .outerjoin(Designation, Designation.id == Order.designation_id).outerjoin(Company, Company.id == Order.company_id)
              .outerjoin(Client, Client.id == Company.client_id))
     agent = agency_display_expression()
+
+    def status_matches(lowered: str):
+        statuses = {CandidateStatus(key) for key, label in STATUS_LABELS.items()
+                    if lowered in label.lower() or lowered in key}
+        review = CandidateStatus.needs_review in statuses
+        if CandidateStatus.new in statuses:
+            statuses.add(CandidateStatus.needs_review)
+        if lowered in "closed":
+            statuses.add(CandidateStatus.not_interested)
+        clauses = [Candidate.status.in_(statuses)]
+        if review:
+            clauses.append(Candidate.needs_review.is_(True))
+        return clauses
 
     def term_matches(term: str):
         """True when this one term appears (any case) in at least one of the candidate's details."""
@@ -182,11 +197,7 @@ def search_statement(filters: Search):
         sources = [Source(key) for key, label in SOURCE_LABELS.items() if lowered in label.lower() or lowered in key.replace("_", " ")]
         if sources:
             clauses.append(Candidate.source.in_(sources))
-        statuses = [CandidateStatus(key) for key, label in STATUS_LABELS.items() if lowered in label.lower()]
-        if statuses:
-            clauses.append(Candidate.status.in_(statuses))
-            if CandidateStatus.needs_review in statuses:
-                clauses.append(Candidate.needs_review.is_(True))
+        clauses.extend(status_matches(lowered))
         stages = {stage.no for stage in STAGES if lowered in stage.title.lower()}
         number = re.fullmatch(r"(?:stage\s*)?(\d{1,2})", lowered)
         if number:
@@ -197,7 +208,7 @@ def search_statement(filters: Search):
     if filters.staff:
         query = query.where(Candidate.owner_id == filters.staff)
     if filters.fresh:
-        query = query.where(Candidate.status == CandidateStatus.new)
+        query = query.where(fresh_status)
     if filters.order_id == "none":
         query = query.where(app.c.candidate_id.is_(None))
     elif filters.order_id:
@@ -268,17 +279,12 @@ def search_statement(filters: Search):
             query = query.where(Candidate.created_at >= agency_midnight(term, "Added on"), Candidate.created_at < agency_midnight(term, "Added on", days=1))
             continue
         expression = expressions[key]
-        if key in ("owner", "status"):
-            # Match what the table shows ("Needs assignment", "Needs review") as well as
-            # the stored value ("Unassigned" is the older label, "needs_review" the enum).
-            if key == "status":
-                label = case(*((Candidate.status == value, name) for value, name in STATUS_LABELS.items()), else_=cast(Candidate.status, String))
-            else:
-                label = case((Candidate.owner_id.is_(None), "Unassigned"), else_=User.name)
-            clauses = [literal_contains(cast(expression, String), term.strip()), literal_contains(label, term.strip())]
-            if key == "status" and any(term.strip().lower() in value for value in ("needs_review", "needs review")):
-                clauses.append(Candidate.needs_review.is_(True))
-            query = query.where(or_(*clauses))
+        if key == "status":
+            query = query.where(or_(*status_matches(term.strip().lower())))
+            continue
+        if key == "owner":
+            legacy_label = case((Candidate.owner_id.is_(None), "Unassigned"), else_=User.name)
+            query = query.where(or_(literal_contains(expression, term.strip()), literal_contains(legacy_label, term.strip())))
             continue
         if key in ("experience", "stage"):
             try:

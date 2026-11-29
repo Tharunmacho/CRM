@@ -1,11 +1,11 @@
-import { FileSearch, UserCheck, Users, type LucideIcon } from 'lucide-react'
+import { UserCheck, Users, type LucideIcon } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import type { StatCard, StatKey } from '@/features/candidates/data-bank-stats'
 import '@/styles/data-bank-top.css'
 
-const ICON: Record<StatKey, LucideIcon> = { resumes: Users, unassigned: UserCheck, needs_review: FileSearch }
+const ICON: Record<StatKey, LucideIcon> = { resumes: Users, unassigned: UserCheck }
 
-/** Three compact number cards, each a button that applies its filter: icon chip, big number, tiny label, nothing else. */
+/** Role-specific summary cards, each a button that applies its filter: icon chip, big number, tiny label, nothing else. */
 export function DataBankStats({ cards, onPress }: { cards: StatCard[]; onPress: (card: StatCard) => void }) {
   return (
     <div className="dbs" data-count={cards.length}>

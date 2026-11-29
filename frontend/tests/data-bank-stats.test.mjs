@@ -91,38 +91,32 @@ test('Travel is a select in the main filter bar for every role, with Any travel 
   }
 })
 
-const counts = { all: 4, unassigned: 3, needs_review: 0 }
+const counts = { all: 4, unassigned: 3 }
 
-test('admin and manager see Resumes, Not assigned and Needs review; staff see no Not assigned card', () => {
-  for (const role of ['admin', 'manager']) {
-    assert.deepEqual(stats.statCards(counts, 'all', role).map(card => card.label), ['Resumes', 'Not assigned', 'Needs review'])
+test('primary cards follow the role and Profile review stays in More filters', () => {
+  for (const role of ['admin', 'manager', 'staff']) {
+    const cards = stats.statCards(counts, 'needs_review', role)
+    assert.deepEqual(cards.map(card => card.label), role === 'staff' ? ['Resumes'] : ['Resumes', 'Not assigned'])
+    assert.ok(cards.every(card => !card.active))
+    const tree = components.DataBankFilters(filterProps({ me: { id: 'u1', role }, pool: 'needs_review', moreOpen: true }))
+    const more = descendants(tree).find(node => node.props.id === 'db-more-filters')
+    const reviews = node => descendants(node).filter(child => child.type === 'option' && child.props.children === 'Profile review')
+    assert.equal(reviews(tree).length, 1)
+    assert.equal(reviews(more)[0].props.value, 'needs_review')
   }
-  assert.deepEqual(stats.statCards(counts, 'all', 'staff').map(card => card.label), ['Resumes', 'Needs review'])
-  assert.deepEqual(stats.statCards(counts, 'all', undefined).map(card => card.key), ['resumes', 'needs_review'])
 })
 
-test('the old Jobs, No order yet, Not interested and Deployed cards are gone', () => {
-  const labels = stats.statCards({ all: 9, unassigned: 1, needs_review: 1 }, 'all', 'admin').map(card => card.label)
-  for (const gone of ['Jobs', 'No order yet', 'Not interested', 'Deployed']) assert.ok(!labels.includes(gone), gone)
-})
-
-test('a card is active for its own pool and a zero reads muted unless it is the active filter', () => {
-  const cards = stats.statCards(counts, 'all', 'admin')
-  assert.deepEqual(cards.map(card => card.active), [true, false, false])
-  assert.deepEqual(cards.map(card => card.muted), [false, false, true])
-  const review = stats.statCards(counts, 'needs_review', 'admin')
-  assert.equal(review[2].active, true)
-  assert.equal(review[2].muted, false)
-  assert.equal(review[0].active, false)
-  assert.equal(stats.statCards({ all: 4, unassigned: 0, needs_review: 0 }, 'all', 'admin')[1].muted, true)
-})
-
-test('pressing Resumes shows everyone; pressing another card toggles its pool', () => {
-  const [resumes, unassigned, review] = stats.statCards(counts, 'all', 'admin')
+test('Not assigned toggles its pool and a zero stays muted only while inactive', () => {
+  const empty = { all: 4, unassigned: 0 }
+  const [resumes, unassigned] = stats.statCards(empty, 'all', 'admin')
+  assert.equal(resumes.active, true)
+  assert.equal(unassigned.muted, true)
+  const active = stats.statCards(empty, 'unassigned', 'admin')[1]
+  assert.equal(active.active, true)
+  assert.equal(active.muted, false)
   assert.equal(stats.poolAfterCardPress('needs_review', resumes), 'all')
   assert.equal(stats.poolAfterCardPress('all', unassigned), 'unassigned')
   assert.equal(stats.poolAfterCardPress('unassigned', unassigned), 'all')
-  assert.equal(stats.poolAfterCardPress('unassigned', review), 'needs_review')
 })
 
 test('the visible filters (Travel for everyone) follow the role and Staff is only for admin and manager', () => {

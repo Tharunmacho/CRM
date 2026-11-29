@@ -15,7 +15,7 @@ import type { StaffAvailability } from '@/features/staff/availability-model'
 import { useWorkspaceRead } from '@/features/staff/use-workspace-read'
 import { availabilityWords } from '@/features/staff-directory/model'
 import { autoAssignValue, receivesFlagText } from '@/features/candidates/assignment-labels'
-import { ConnectedIntakeAccounts } from './connected-intake-accounts'
+import { ConnectedIntakeAccounts, useIntakeAccounts } from './connected-intake-accounts'
 import { AuditHistory } from './audit-sheet'
 import { SecurityDialog } from './security-dialog'
 import { UserDialog } from './user-dialog'
@@ -45,6 +45,7 @@ export default function UsersPage() {
 function TeamPage() {
   const store = useStore()
   // A person deleted a moment ago leaves the list at once; the store catches up with its own refresh.
+  const intake = useIntakeAccounts()
   const [goneIds, setGoneIds] = useState<ReadonlySet<string>>(new Set())
   const people = useMemo(() => store.users.filter((u) => !goneIds.has(u.id)), [store.users, goneIds])
   const accountRead = useWorkspaceRead()
@@ -150,6 +151,17 @@ function TeamPage() {
     },
     { key: 'role', header: 'Role', width: '11%', sortable: true, value: (u) => roleRank[u.role], render: (u) => <RolePill role={u.role} /> },
     {
+      key: 'sources', header: 'Assigned intake sources',
+      render: (u) => {
+        if (u.role !== 'staff') return 'N/A'
+        if (intake.loading) return 'Loading...'
+        const sources = intake.accounts.filter(account => account.recruiterId === u.id)
+        return sources.length ? sources.map(account => <div key={account.kind + account.id}>
+          {account.kind === 'email' ? 'Email' : 'WhatsApp'}: {account.label}
+        </div>) : intake.error ? 'Unavailable' : 'None assigned'
+      },
+    },
+    {
       key: 'phone', header: 'Phone', width: '12%',
       render: (u) => u.phone ? <div><a className="uv-phone" href={'tel:' + u.phone.replace(/\s+/g, '')} title={'Call ' + u.name}>{u.phone}</a></div> : <span className="uv-none" aria-label="Phone not set">—</span>,
     },
@@ -194,7 +206,7 @@ function TeamPage() {
 
   return <div className="uv">
     {header(true)}
-    <ConnectedIntakeAccounts users={store.users} />
+    <ConnectedIntakeAccounts intake={intake} users={store.users} />
     <SummaryCards items={[
       { label: 'Team members', value: people.length, icon: Users },
       { label: 'Active accounts', value: activeCount, icon: UserCheck, tone: 'green', onSelect: () => toggleStatus('active'), active: statusFilter === 'active' },

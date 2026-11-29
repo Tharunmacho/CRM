@@ -138,7 +138,6 @@ html:root:root:root .dwb-stat:has(.tone-amber) { --tone: var(--sc-amber); }
 html:root:root:root .dwb-stat:has(.tone-red) { --tone: var(--sc-red); }
 html:root:root:root .dbs-card.is-blue { --tone: var(--sc-blue); }
 html:root:root:root .dbs-card.is-amber { --tone: var(--sc-amber); }
-html:root:root:root .dbs-card.is-violet { --tone: var(--sc-violet); }
 /* The rest take a colour by position. */
 html:root:root:root .workspace-summary > .summary-card:has(.tone-blue):nth-child(5n + 2),
 html:root:root:root .db-kpis > .db-kpi:not(.is-ok, .is-warn, .is-bad, .is-quiet):nth-child(5n + 2),

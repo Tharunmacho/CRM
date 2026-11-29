@@ -86,12 +86,13 @@ test('the Status cell is only the status chip, never a profile-issue link', () =
   assert.match(renderStatus({ status: 'deployed', needsReview: false, phone: '' }), /^<span[^>]*>Deployed<\/span>$/)
 })
 
-test('a needs-review candidate reads as New without a recruiter and In process with one', () => {
+test('a needs-review candidate reads as New regardless of recruiter', () => {
   assert.deepEqual(status.candidateStatus({ status: 'needs_review', ownerId: null }), { label: 'New', tone: 'info' })
   assert.deepEqual(status.candidateStatus({ status: 'needs_review', ownerId: '' }), { label: 'New', tone: 'info' })
-  assert.deepEqual(status.candidateStatus({ status: 'needs_review', ownerId: 'recruiter' }), { label: 'In process', tone: 'info' })
+  assert.deepEqual(status.candidateStatus({ status: 'needs_review', ownerId: 'recruiter' }), { label: 'New', tone: 'info' })
   assert.match(renderStatus({ status: 'needs_review', ownerId: null }), /data-tone="info"[^>]*>New<\/span>/)
-  assert.match(renderStatus({ status: 'needs_review', ownerId: 'recruiter' }), />In process<\/span>/)
+  assert.match(renderStatus({ status: 'needs_review', ownerId: 'recruiter' }), />New<\/span>/)
+  assert.match(renderStatus({ status: 'not_interested' }), />Closed<\/span>/)
   assert.match(renderStatus({ status: 'new', ownerId: null }), />New<\/span>/)
 })
 

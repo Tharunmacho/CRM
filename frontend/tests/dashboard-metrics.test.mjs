@@ -8,11 +8,16 @@ async function loadSource(path) {
   const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } })
   return import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`)
 }
-const { intakeBuckets, axisFor, arrivalGrid, stageReach, countBuckets, countBucketsOpenEnd, inWindow, isVerified, periodStart, previousCount, ratio, seriesFor, trendPercent, verificationSeries } = await loadSource('../src/features/dashboard/metrics.ts')
+const { pipelineCounts, intakeBuckets, axisFor, arrivalGrid, stageReach, countBuckets, countBucketsOpenEnd, inWindow, isVerified, periodStart, previousCount, ratio, seriesFor, trendPercent, verificationSeries } = await loadSource('../src/features/dashboard/metrics.ts')
 
 const DAY = 86_400_000
 const now = new Date('2026-10-24T12:00:00Z')
 const at = (daysAgo, extra = {}) => ({ addedAt: new Date(now.getTime() - daysAgo * DAY).toISOString(), source: 'email', status: 'new', ownerId: 'u3', ...extra })
+
+test('pipeline counts include legacy New and preserve flagged placements, excluding closed candidates', () => {
+  const statuses = ['new', 'needs_review', 'in_process', 'deployed', 'not_interested']
+  assert.deepEqual(pipelineCounts(statuses.map(status => ({ status, needsReview: true }))), { new: 2, in_process: 1, deployed: 1 })
+})
 
 test('period windows start where the picker says', () => {
   assert.equal(periodStart('week', now, []), now.getTime() - 7 * DAY)

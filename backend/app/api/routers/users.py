@@ -150,10 +150,13 @@ def intake_accounts(response: Response, db: Session = Depends(get_db), user: Use
     rows = []
     for account in db.scalars(select(MailAccount).where(MailAccount.disconnected_at.is_(None)).order_by(MailAccount.address)):
         rows.append({"kind": "email", "id": account.id, "label": account.address, "recruiterId": account.recruiter_id,
-                     "autoIngest": account.auto_ingest})
+                     "autoIngest": account.auto_ingest, "lastActivityAt": account.last_sync_at,
+                     "workerSeenAt": account.worker_seen_at, "hasError": bool(account.last_error)})
     for line in db.scalars(select(WhatsAppChannel).where(WhatsAppChannel.enabled.is_(True)).order_by(WhatsAppChannel.display_number)):
         rows.append({"kind": "whatsapp", "id": line.phone_number_id, "label": line.display_number or line.phone_number_id,
-                     "recruiterId": line.recruiter_id, "autoIngest": line.auto_ingest})
+                     "recruiterId": line.recruiter_id, "autoIngest": line.auto_ingest,
+                     "lastActivityAt": line.last_received_at, "workerSeenAt": line.worker_seen_at,
+                     "hasError": bool(line.last_error)})
     return rows
 
 

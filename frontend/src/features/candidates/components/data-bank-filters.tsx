@@ -13,9 +13,8 @@ import '@/styles/data-bank-top.css'
 const STATUS_LABEL: Record<string, string> = {
   new: 'New',
   in_process: 'In process',
-  not_interested: 'Not interested',
   deployed: 'Deployed',
-  needs_review: 'Needs review',
+  not_interested: 'Closed',
 }
 
 const labelOf = (key: string) => PRD_COLUMNS.find((column) => column.key === key)?.label ?? key
