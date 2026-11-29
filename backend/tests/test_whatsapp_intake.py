@@ -730,3 +730,34 @@ def test_secondary_webhook_accepts_only_its_token_signature_and_phone(setup, mon
             assert response.status_code == status
             if count is not None: assert response.json()["received"] == count
     assert whatsapp_settings_for_phone(settings,"67890").whatsapp_access_token == "second-access"
+
+
+@pytest.mark.parametrize(("secondary_secret", "expected"), [("shared", ["12345", "67890"]), ("other", ["12345"])])
+def test_common_callback_routes_only_same_app_numbers(monkeypatch, secondary_secret, expected):
+    from app.api.routers import whatsapp
+    from app.core.config import Settings
+    settings = Settings(_env_file=None, whatsapp_enabled=True, whatsapp_phone_number_id="12345",
+                        whatsapp_app_secret="shared", whatsapp_secondary_phone_number_id="67890",
+                        whatsapp_secondary_access_token="access", whatsapp_secondary_app_secret=secondary_secret,
+                        whatsapp_secondary_verify_token="verify", whatsapp_secondary_business_account_id="second")
+    monkeypatch.setattr(whatsapp, "get_settings", lambda: settings)
+    routed = []
+    def receive(db, event, profile):
+        routed.append(profile.whatsapp_phone_number_id)
+        return sum(change["value"]["metadata"]["phone_number_id"] == profile.whatsapp_phone_number_id
+                   for entry in event["entry"] for change in entry["changes"])
+    monkeypatch.setattr(whatsapp, "receive_chat_payload", receive)
+    app = FastAPI()
+    app.include_router(whatsapp.router)
+    app.dependency_overrides[whatsapp.get_db] = lambda: object()
+    event = payload()
+    event["entry"].extend(payload(phone="67890")["entry"])
+    body = json.dumps(event).encode()
+    signature = hmac.new(b"shared", body, hashlib.sha256).hexdigest()
+    with TestClient(app) as client:
+        path = "/api/whatsapp/webhook"
+        assert client.post(path, content=body).status_code == 401
+        assert not routed
+        response = client.post(path, content=body, headers={"X-Hub-Signature-256": "sha256="+signature})
+        assert response.json() == {"received": len(expected)}
+        assert routed == expected

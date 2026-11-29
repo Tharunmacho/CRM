@@ -66,7 +66,8 @@ def verify_challenge(settings, mode, token, challenge):
 
 @router.post("/webhook")
 async def webhook(request: Request, db: Session = Depends(get_db)):
-    return await receive_webhook(request, db, get_settings())
+    settings = get_settings()
+    return await receive_webhook(request, db, settings, secondary_whatsapp_settings(settings))
 
 
 @router.post("/secondary/webhook")
@@ -74,7 +75,7 @@ async def secondary_webhook(request: Request, db: Session = Depends(get_db)):
     return await receive_webhook(request, db, secondary_profile())
 
 
-async def receive_webhook(request, db, settings):
+async def receive_webhook(request, db, settings, secondary=None):
     # Previously accepted sends must still reconcile after intake/sending is
     # disabled. A signature secret and configured phone are sufficient here.
     if not settings.whatsapp_phone_number_id or not settings.whatsapp_app_secret:
@@ -98,6 +99,10 @@ async def receive_webhook(request, db, settings):
         if payload.get("object") != "whatsapp_business_account":
             return {"received": 0}   # a signed event for another product is acknowledged, never retried
         count = await run_in_threadpool(receive_chat_payload, db, payload, settings)
+        # Meta signs a batch for the app. A second number belonging to that same
+        # app can use the common callback, including in a mixed-number batch.
+        if secondary and hmac.compare_digest(settings.whatsapp_app_secret, secondary.whatsapp_app_secret):
+            count += await run_in_threadpool(receive_chat_payload, db, payload, secondary)
     except (ValueError, TypeError, AttributeError, OverflowError, OSError):
         db.rollback()
         raise HTTPException(400, "Webhook payload is invalid") from None
