@@ -620,3 +620,25 @@ def test_file_already_in_review_skips_ocr(setup):
     with sessions() as db:
         assert db.get(WhatsAppMessage, duplicate).status == "ignored"
         assert db.get(WhatsAppMessage, duplicate).candidate_id is None
+
+
+def test_passport_authority_requires_independent_identity_agreement():
+    from app.services.whatsapp_intake import passport_fields_for_intake
+    from app.services.email_intake import combine_extractions, IntakeReviewError
+    def reading(**fields):
+        return {"raw": {}, "fields": fields}
+    identity = {"name": "Sample Person", "dob": "1990-03-16"}
+    out = {"extractions": {"resume": reading(**identity, passport_no="A1234567"),
+                           "passport": reading(**identity, passport_no="B7654321"),
+                           "aadhaar": reading(name="Governne dia")}}
+    fields, _, review = combine_extractions([passport_fields_for_intake(out)])
+    assert fields["passport_no"] == "B7654321" and review
+    assert out["extractions"]["resume"]["fields"]["passport_no"] == "A1234567"
+    out["extractions"]["aadhaar"]["fields"]["name"] = "Unrelated Applicant"
+    with pytest.raises(IntakeReviewError):
+        combine_extractions([passport_fields_for_intake(out)])
+    out["extractions"]["passport"]["fields"]["dob"] = "1981-01-01"
+    assert passport_fields_for_intake(out) is out
+    out["extractions"]["passport"]["fields"].update(identity)
+    out["extractions"]["passport"]["raw"]["mrz"] = {"all_check_digits_valid": False}
+    assert passport_fields_for_intake(out) is out
