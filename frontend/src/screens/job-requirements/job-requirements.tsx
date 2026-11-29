@@ -16,7 +16,7 @@ import {
 } from '@/features/job-requirements/job-requirements-model'
 import { downloadRequirementForm, downloadRequirements } from '@/features/job-requirements/job-requirements-api'
 import { useJobRequirements } from '@/features/job-requirements/use-job-requirements'
-import { AdCell, ColumnHead, CustomCell, DetailsButton, InlineCell, SaveMark, StatusToggle, dateRead, identity, textRead } from './job-requirement-cells'
+import { AdCell, ColumnHead, CustomCell, DetailsButton, InlineCell, SaveMark, LastEditedStamp, StatusToggle, dateRead, identity, textRead } from './job-requirement-cells'
 import { CloseDialog, ConfirmDialog, FieldDialog, HistoryDrawer } from './job-requirement-dialogs'
 import { JobRequirementForm } from './job-requirement-form'
 import { OwnersCell } from './job-requirement-owners'
@@ -40,7 +40,7 @@ const VIEW_NAMES: Partial<Record<RowFilter, string>> = { dueSoon: 'Due in 7 days
 /**
  * Job requirements: a sheet the recruiters fill in by hand, like a spreadsheet, with the management view on top (summary cards, filters, export).
  * Every cell is typed in place and saved when it is left; "+ New requirement" saves a blank row at once and puts the cursor in its Client name.
- * Columns the team adds sit after Status. Closing asks why; History shows who changed what.
+ * Columns the team adds sit after Status. Under each client name a small "who, when" line shows the last edit (it opens the History, which lists every edit with its time and what it changed). Closing asks why.
  */
 export default function JobRequirementsPage() {
   const store = useStore()
@@ -69,7 +69,8 @@ export default function JobRequirementsPage() {
   const people = useMemo(() => ownerChoices(store.users), [store.users])
   const data = useJobRequirements(sent, people)
   const { items, fields, loading, error } = data
-  const today = useAgencyToday(store.settings.timezone || store.agencyTimezone || 'Asia/Kolkata')   // due-soon / overdue follow the new day at midnight
+  const zone = store.settings.timezone || store.agencyTimezone || 'Asia/Kolkata'
+  const today = useAgencyToday(zone)   // due-soon / overdue follow the new day at midnight
 
   useEffect(() => {
     const wanted = typed.replace(/\s+/g, ' ').trim()
@@ -268,7 +269,7 @@ export default function JobRequirementsPage() {
                       const name = rowName(item, serial)
                       const save = data.rowSave[item.id]
                       return (
-                        <tr key={item.id} className={cn('jr-row', save?.state === 'error' && 'has-error')} title={whoWhen(item) || undefined}>
+                        <tr key={item.id} className={cn('jr-row', save?.state === 'error' && 'has-error')} title={whoWhen(item, zone) || undefined}>
                           <td data-label="S.No" className="jr-serial">{serial}</td>
                           <td data-label="DOC">
                             <InlineCell saved={item.docDate ?? ''} show={isoToText} read={dateRead} shape={shapeDateText} picker placeholder="dd/mm/yyyy" inputMode="numeric" maxLength={10}
@@ -278,6 +279,7 @@ export default function JobRequirementsPage() {
                             <InlineCell multiline centered saved={item.clientName} show={identity} read={textRead} placeholder="Client name" maxLength={200} label={`Client name of ${name}`}
                               inputRef={(node) => { clientBoxes.current[item.id] = node }}
                               onSave={(value) => keep(item.id, { clientName: value })} />
+                            <LastEditedStamp item={item} zone={zone} onOpen={() => setDialog({ kind: 'history', id: item.id })} />
                           </td>
                           <td data-label="Country">
                             <InlineCell multiline centered saved={item.country} show={identity} read={textRead} placeholder="Country" maxLength={100} options={countrySuggestions} label={`Country of ${name}`}
@@ -321,12 +323,12 @@ export default function JobRequirementsPage() {
       </section>
 
       {dialog?.kind === 'details' && (dialogItem ?? lastDialogItem.current) && (
-        <JobRequirementForm item={(dialogItem ?? lastDialogItem.current) as RequirementItem} options={data.options} onCreateOption={(kind, label) => data.createOption(kind, label)} gone={detailsGone} onClose={() => setDialog(null)} onSave={(patch) => data.save((dialogItem ?? lastDialogItem.current as RequirementItem).id, patch)} />
+        <JobRequirementForm item={(dialogItem ?? lastDialogItem.current) as RequirementItem} zone={zone} options={data.options} onCreateOption={(kind, label) => data.createOption(kind, label)} gone={detailsGone} onClose={() => setDialog(null)} onSave={(patch) => data.save((dialogItem ?? lastDialogItem.current as RequirementItem).id, patch)} />
       )}
       {dialog?.kind === 'close' && dialogItem && (
         <CloseDialog item={dialogItem} onClose={() => setDialog(null)} onPick={(reason) => close(dialogItem.id, reason)} />
       )}
-      {dialog?.kind === 'history' && dialogItem && <HistoryDrawer item={dialogItem} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'history' && dialogItem && <HistoryDrawer item={dialogItem} zone={zone} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'field' && (
         <FieldDialog field={dialog.field} fields={fields} onClose={() => setDialog(null)}
           onSave={async (label, type) => { if (dialog.field) await data.renameField(dialog.field.id, label); else await data.addField(label, type) }} />

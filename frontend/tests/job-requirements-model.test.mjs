@@ -358,9 +358,25 @@ test('an optimistic change replaces the positions and general lists wholesale, g
   assert.deepEqual(m.mergePatches({ general: [] }, { clientName: 'k' }), { general: [], clientName: 'k' })
 })
 
-test('the row tooltip says who added it and who last updated it', () => {
-  assert.equal(m.whoWhen(item()), 'Added by Asha on 21 Nov 2026 · last updated by Ravi on 21 Nov 2026')
-  assert.equal(m.whoWhen(item({ updatedBy: null })), 'Added by Asha on 21 Nov 2026')
+test('the row tooltip says who added it and who last updated it, with the time', () => {
+  assert.equal(m.whoWhen(item(), 'UTC'), 'Added by Asha on 21 Nov 2026, 08:00 · last updated by Ravi on 21 Nov 2026, 08:00')
+  assert.equal(m.whoWhen(item({ updatedBy: null }), 'UTC'), 'Added by Asha on 21 Nov 2026, 08:00')
+  assert.equal(m.whoWhen(item({ updatedAt: '2026-11-22T10:12:00Z' }), 'Asia/Kolkata'), 'Added by Asha on 21 Nov 2026, 13:30 · last updated by Ravi on 22 Nov 2026, 15:42', 'times are shown in the agency zone')
+})
+
+test('edit times are written to the minute in the agency zone, and a broken date or zone never throws', () => {
+  assert.equal(m.historyWhen('2026-11-21T08:05:00Z', 'UTC'), '21 Nov 2026, 08:05')
+  assert.equal(m.historyWhen('2026-11-21T18:45:00Z', 'Asia/Kolkata'), '22 Nov 2026, 00:15', 'midnight rolls over with the zone, 24-hour clock')
+  assert.equal(m.historyShort('2026-11-21T08:05:00Z', 'UTC'), '21 Nov, 08:05')
+  assert.equal(m.historyWhen('not a date'), '')
+  assert.equal(m.historyWhen(null), '')
+  assert.equal(m.historyWhen('2026-11-21T08:05:00Z', 'Mars/Phobos'), m.historyWhen('2026-11-21T08:05:00Z'), 'an unknown zone falls back to the browser zone')
+})
+
+test('last edit: the last editor and time, the creator for a row nobody edited since, nothing for an unstamped row', () => {
+  assert.deepEqual(m.lastEdit(item({ updatedAt: '2026-11-22T10:12:00Z' }), 'UTC'), { who: 'Ravi', when: '22 Nov 2026, 10:12' })
+  assert.deepEqual(m.lastEdit(item({ updatedBy: null }), 'UTC'), { who: 'Asha', when: '21 Nov 2026, 08:00' })
+  assert.deepEqual(m.lastEdit(item({ updatedBy: null, createdBy: null, updatedAt: '', createdAt: '' }), 'UTC'), { who: '', when: '' })
 })
 
 test('the dashboard card: active count, due soon and overdue', () => {

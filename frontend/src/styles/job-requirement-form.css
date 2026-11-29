@@ -113,3 +113,8 @@
 
 /* the client's note is pasted text with line breaks and spacing: it reads best left-aligned, in the same 40px box as the date */
 .jrf-last textarea { text-align: left; white-space: pre-wrap; }
+
+/* who added the requirement and who edited it last, with the time */
+.jrf-stamp { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 12px; color: var(--text-muted); font-size: 12.5px; }
+.jrf-stamp:empty { display: none; }
+.jrf-stamp b { color: var(--text-main); font-weight: 700; }

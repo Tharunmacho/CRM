@@ -7,7 +7,7 @@ import { Dialog } from '@/shared/ui/overlay'
 import { SuggestInput } from '@/shared/ui/suggest-input'
 import {
   GENERAL_DEFAULTS, GENERAL_SUGGESTIONS, LIMITS, REQUIREMENT_FIELD_SUGGESTIONS,
-  blankGeneral, blankPosition, blankRequirement, buildPatch, formFor, formProblems, isEmptyPatch, mergeSuggestions,
+  blankGeneral, blankPosition, blankRequirement, buildPatch, formFor, formProblems, historyWhen, isEmptyPatch, mergeSuggestions,
   type GeneralRow, type OptionKind, type Position, type PositionRequirement, type RequirementForm, type RequirementItem, type RequirementOption, type RequirementPatch,
 } from '@/features/job-requirements/job-requirements-model'
 import '@/styles/job-requirement-form.css'
@@ -33,8 +33,10 @@ const RowError = ({ message }: { message?: string }) => (message ? <p className=
  * confirmation. It is a div, not a form: Enter moves to the next box and never saves or closes. The baseline is frozen when the form opens, so Save sends only
  * what THIS person changed (whole positions / general lists, the deadline, the confirmation), never somebody else's newer value written back from a stale copy.
  */
-export function JobRequirementForm({ item, options = [], gone = false, onClose, onSave, onCreateOption }: {
+export function JobRequirementForm({ item, zone, options = [], gone = false, onClose, onSave, onCreateOption }: {
   item: RequirementItem
+  /** The agency's time zone, for the added / last edited times. */
+  zone?: string
   /** The field names staff added (suggested after the built-in ones). */
   options?: readonly RequirementOption[]
   /** Creates a field name for everybody right away; throws with the server's message when it cannot (a duplicate, no connection). */
@@ -144,6 +146,10 @@ export function JobRequirementForm({ item, options = [], gone = false, onClose, 
         <Button variant="primary" onClick={() => void submit()} disabled={saving || gone}>{saving ? 'Saving...' : 'Save'}</Button>
       </>}>
       <div className="jrf" ref={root} onKeyDown={enterMoves}>
+        <p className="jrf-stamp">
+          {item.createdBy?.name && <span>Added by <b>{item.createdBy.name}</b>{historyWhen(item.createdAt, zone) && <> on {historyWhen(item.createdAt, zone)}</>}</span>}
+          {item.updatedBy?.name && item.updatedAt && item.updatedAt !== item.createdAt && <span>Last edited by <b>{item.updatedBy.name}</b> on {historyWhen(item.updatedAt, zone)}</span>}
+        </p>
         {gone && <p role="alert" className="jr-gone">This requirement was deleted by someone else. What you typed is still here, but it can no longer be saved.</p>}
 
         {/* 1 ------------------------------------------------------------ job positions */}

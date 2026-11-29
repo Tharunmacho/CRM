@@ -5,7 +5,7 @@ import { Dialog, Sheet } from '@/shared/ui/overlay'
 import { jobRequirementsApi } from '@/features/job-requirements/job-requirements-api'
 import {
   CLOSED_REASONS, FIELD_LABEL_MAX, FIELD_TYPES, fieldLabelError, historyWhen,
-  type ClosedReason, type FieldType, type HistoryEntry, type RequirementField, type RequirementItem,
+  type ClosedReason, type FieldType, type HistoryChange, type HistoryEntry, type RequirementField, type RequirementItem,
 } from '@/features/job-requirements/job-requirements-model'
 
 /** "+ Add field" and "Rename": a name, and for a new column its type (a type cannot change later: the saved values would not fit). */
@@ -84,8 +84,21 @@ export function CloseDialog({ item, onClose, onPick }: { item: RequirementItem; 
   )
 }
 
-/** The History drawer: who did what and when, newest first, read from the audit entries of this requirement. */
-export function HistoryDrawer({ item, onClose }: { item: RequirementItem; onClose: () => void }) {
+/** One changed value of an edit: the label, the old text struck through and the new text ("added" / "removed" when one side is empty). */
+function ChangeLine({ change }: { change: HistoryChange }) {
+  return (
+    <li className="jr-change">
+      <span className="jr-change-label">{change.label}</span>
+      {change.from && change.to ? <><del>{change.from}</del><span aria-hidden="true"> &rarr; </span><span className="sr-only"> changed to </span><ins>{change.to}</ins></>
+        : change.to ? <><span className="jr-change-tag">added</span><ins>{change.to}</ins></>
+          : change.from ? <><span className="jr-change-tag is-removed">removed</span><del>{change.from}</del></>
+            : null}
+    </li>
+  )
+}
+
+/** The History drawer: who did what and when (to the minute), newest first, with what each edit changed, read from the audit entries of this requirement. */
+export function HistoryDrawer({ item, zone, onClose }: { item: RequirementItem; zone?: string; onClose: () => void }) {
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null)
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -108,7 +121,8 @@ export function HistoryDrawer({ item, onClose }: { item: RequirementItem; onClos
                     <span className="jr-timeline-dot" aria-hidden="true" />
                     <p className="jr-timeline-what">{entry.summary || entry.action}</p>
                     {entry.summary && entry.summary !== entry.action && <p className="jr-timeline-sum">{entry.action}</p>}
-                    <p className="jr-timeline-who">{entry.actorName || 'Someone'} <span aria-hidden="true">&middot;</span> <time dateTime={entry.at}>{historyWhen(entry.at)}</time></p>
+                    <p className="jr-timeline-who">{entry.actorName || 'Someone'} <span aria-hidden="true">&middot;</span> <time dateTime={entry.at}>{historyWhen(entry.at, zone)}</time></p>
+                    {entry.changes && entry.changes.length > 0 && <ul className="jr-changes">{entry.changes.map((change, at) => <ChangeLine key={at} change={change} />)}</ul>}
                   </li>
                 ))}
               </ol>}

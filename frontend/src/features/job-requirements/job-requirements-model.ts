@@ -84,7 +84,9 @@ export type OptionKind = 'requirement' | 'particular'
 
 export interface RequirementsPage { items: RequirementItem[]; fields: RequirementField[]; total: number; summary?: RequirementSummary; options?: RequirementOption[] }
 
-export interface HistoryEntry { at: string; actorId: string | null; actorName: string | null; action: string; summary: string }
+/** One thing an edit changed: the old and the new text (a row that was added has no `from`, one that was removed has no `to`). */
+export interface HistoryChange { label: string; from: string; to: string }
+export interface HistoryEntry { at: string; actorId: string | null; actorName: string | null; action: string; summary: string; changes?: HistoryChange[] }
 
 /** What a PATCH may carry; details are merged by key and custom values by field id on the server. A positions or general list REPLACES the stored one. */
 export interface RequirementPatch {
@@ -317,11 +319,29 @@ export function duplicateBody(item: RequirementItem): RequirementPatch {
   return { clientName: item.clientName, country: item.country, details, ...(positions.length ? { positions } : {}), ...(general.length ? { general } : {}), custom: { ...item.custom } }
 }
 
-/** A line of the History drawer: "21 Nov 2026, 14:05". */
-export function historyWhen(at: string): string {
-  const when = new Date(at)
+/**
+ * An exact moment as "21 Nov 2026, 14:05" in the agency's time zone (so a recruiter, the MD and the Excel export all read the same time);
+ * the browser's own zone when none is given or the name is not a zone. '' for a missing or broken date.
+ */
+export function historyWhen(at: string | null | undefined, zone?: string): string {
+  const when = new Date(at ?? '')
   if (Number.isNaN(when.getTime())) return ''
-  return `${when.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}, ${when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
+  const write = (timeZone?: string) => `${when.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone })}, ${when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone })}`
+  try { return write(zone || undefined) } catch { return write() }
+}
+
+/** The narrow-column form of {@link historyWhen}: "22 Nov, 15:42" (the full date with the year is in the tooltip and the History). */
+export function historyShort(at: string | null | undefined, zone?: string): string {
+  const when = new Date(at ?? '')
+  if (Number.isNaN(when.getTime())) return ''
+  const write = (timeZone?: string) => `${when.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', timeZone })}, ${when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone })}`
+  try { return write(zone || undefined) } catch { return write() }
+}
+
+/** Who last touched a row and when: { who: 'Ravi', when: '22 Nov 2026, 15:42' }; both '' for a row nobody has stamped. */
+export function lastEdit(item: Pick<RequirementItem, 'updatedAt' | 'updatedBy' | 'createdAt' | 'createdBy'>, zone?: string): { who: string; when: string } {
+  const by = item.updatedBy ?? item.createdBy
+  return { who: by?.name?.trim() ?? '', when: historyWhen(item.updatedAt || item.createdAt, zone) }
 }
 
 /* ------------------------------------------------------------------ editing */
@@ -691,12 +711,9 @@ export function adFileError(file: { name: string; size: number; type: string }):
 /** Who may delete a requirement or a column: only admin level (pass the result of isAdminLevel from role-labels). */
 export const canDeleteBy = (adminLevel: boolean): boolean => adminLevel
 
-/** The row's tooltip: "Added by Asha on 21 Nov 2026 \u00B7 last updated by Ravi on 22 Nov 2026". */
-export function whoWhen(item: Pick<RequirementItem, 'updatedAt' | 'updatedBy' | 'createdAt' | 'createdBy'>): string {
-  const day = (value: string | undefined) => {
-    const when = new Date(value ?? '')
-    return Number.isNaN(when.getTime()) ? '' : when.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-  }
+/** The row's tooltip: "Added by Asha on 21 Nov 2026, 10:15 \u00B7 last updated by Ravi on 22 Nov 2026, 15:42". */
+export function whoWhen(item: Pick<RequirementItem, 'updatedAt' | 'updatedBy' | 'createdAt' | 'createdBy'>, zone?: string): string {
+  const day = (value: string | undefined) => historyWhen(value, zone)
   const added = [item.createdBy?.name && `Added by ${item.createdBy.name}`, day(item.createdAt) && `on ${day(item.createdAt)}`].filter(Boolean).join(' ')
   const updated = item.updatedBy?.name ? `last updated by ${item.updatedBy.name}${day(item.updatedAt) ? ` on ${day(item.updatedAt)}` : ''}` : ''
   return [added, updated].filter(Boolean).join(' \u00B7 ')

@@ -471,14 +471,14 @@ def test_export_csv_and_xlsx_with_filters_and_formula_escape(env):
     assert response.status_code == 200 and "attachment" in response.headers["content-disposition"] and "job-requirements.csv" in response.headers["content-disposition"]
     rows = list(csv.reader(io.StringIO(response.content.decode("utf-8-sig"))))
     assert rows[0] == ["S.No", "DOC", "Client name", "Country", "Job positions"] + ["Name of the Position", "No. of Requirements", "Place of Work", "Period of Contract", "Qualification", "Age Preference", "Additional Skills", "Basic Salary", "Working Hours", "Overtime", "OT Calculation", "Food", "Accommodation", "Insurance", "Transport", "Remarks / Special Conditions"] + [
-        "General employment details", "Deadline", "Assigned to", "Status", "Closed reason", "Closed on", "Added by", "Last updated", "Visa type"]
+        "General employment details", "Deadline", "Assigned to", "Status", "Closed reason", "Closed on", "Added by", "Added on", "Last updated", "Visa type"]
     assert len(rows) == 3
     assert rows[1][:3] == ["1", "2026-11-01", "Beta"] and rows[1][23] == "REC2 Person" and rows[1][24] == "Active"   # newest DOC first
     older = rows[2]
     assert older[0] == "2" and older[2].startswith("'=")                                                                      # no formula injection
     assert older[4] == "Welder (5)"                                                                                           # legacy position / vacancies fill "Job positions"
     assert older[5:8] == ["Welder", "5", "Doha"] and older[20] == "Need welders" and older[21] == "" and older[22] == "2026-10-30" and older[23] == "REC Person"
-    assert older[24:26] == ["Closed", "Filled"] and older[26] == today_in_agency().isoformat() and older[27] == "REC Person" and older[29] == "Employment"
+    assert older[24:26] == ["Closed", "Filled"] and older[26].startswith(today_in_agency().isoformat() + " ") and len(older[26]) == 16 and older[27] == "REC Person" and older[28].startswith(today_in_agency().isoformat() + " ") and older[30] == "Employment"
     filtered = list(csv.reader(io.StringIO(env.client.get(f"{API}/export", params={"format": "csv", "status": "closed", "country": "qatar"}).content.decode("utf-8-sig"))))
     assert len(filtered) == 2 and filtered[1][3] == "Qatar"
     workbook = env.client.get(f"{API}/export", params={"format": "xlsx", "owner": "rec2"})
@@ -795,7 +795,42 @@ def test_history_names_the_two_lists(env):
                          "Added the requirement"]
     with env.factory() as db:
         meta = [e.meta for e in db.scalars(select(AuditEntry).where(AuditEntry.entity_id == item["id"], AuditEntry.action == "Edited job requirement").order_by(AuditEntry.at, AuditEntry.id))]
-    assert meta == [{"changed": ["positions"]}, {"changed": ["country", "general"]}, {"changed": ["positions", "general"]}]
+    assert [m["changed"] for m in meta] == [["positions"], ["country", "general"], ["positions", "general"]]
+
+
+def test_history_records_what_each_edit_changed_and_when(env):
+    note = add_field(env, "Agent note")
+    item = make(env, clientName="Al Noor", positions=POSITIONS, general=GENERAL)
+    url = f"{API}/{item['id']}"
+    act_as(env, "rec2")
+    cook, captain = item["positions"][0], item["positions"][1]
+    edited = [
+        {**cook, "vacancies": "5", "requirements": []},
+        {**captain, "requirements": [{**captain["requirements"][0], "details": "Degree in hotel management."}, captain["requirements"][2]]},
+        {"title": "Chef", "vacancies": "2", "salary": "AED 2000", "requirements": [{"field": "Experience", "details": "3 years"}]},
+    ]
+    response = env.client.patch(url, json={"clientName": "Al Noor Trading", "country": "Qatar", "details": {"deadline": "2026-12-01"}, "custom": {note["id"]: "hi"},
+                                           "positions": edited, "general": [{**item["general"][0], "details": "10 hours"}, item["general"][1]]})
+    assert response.status_code == 200
+    assert env.client.patch(url, json={"clientName": "Al Noor Trading"}).status_code == 200      # nothing changed: no entry
+    entries = env.client.get(f"{url}/history").json()["items"]
+    assert [e["action"] for e in entries] == ["Edited job requirement", "Added job requirement"]
+    latest = entries[0]
+    assert latest["actorName"] == "REC2 Person" and latest["at"] and entries[1]["changes"] == []
+    changes = {(c["label"], c["from"], c["to"]) for c in latest["changes"]}
+    assert ("Client name", "Al Noor", "Al Noor Trading") in changes and ("Country", "", "Qatar") in changes
+    assert ("Deadline", "", "2026-12-01") in changes and ("Agent note", "", "hi") in changes
+    assert ("Paratha Master - No. of vacancies", "3", "5") in changes                                    # a position value, old to new
+    assert ("Paratha Master - Practical Skill / Video", "Working video required for dosa and paratha preparation.", "") in changes   # a removed row
+    assert ("Captain - Qualification", "Hotel management qualification.", "Degree in hotel management.") in changes
+    assert ("Captain - Maximum Age", "Up to 30 years.", "") in changes and ("Captain - Experience", "Minimum 5 years.", "Minimum 5 years.") not in changes
+    assert ("Added position", "", "Chef (2) - AED 2000") in changes and ("Chef - Experience", "", "3 years") in changes
+    assert ("Removed position", "Waiter", "") in changes
+    assert ("Working Hours", "12 hours", "10 hours") in changes and ("Visa Type", "Visit cum Employment (Confirm visa arrangement before finalisation)", "") in changes
+    long = "x" * 500
+    assert env.client.patch(url, json={"details": {"remarks": long}}).status_code == 200
+    tail = env.client.get(f"{url}/history").json()["items"][0]["changes"][0]
+    assert len(tail["to"]) == 200 and tail["to"].endswith("…")
 
 
 def test_export_has_job_positions_and_general_columns(env):

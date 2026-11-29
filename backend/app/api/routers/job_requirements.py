@@ -13,7 +13,9 @@ GET    /api/job-requirements/export?format=xlsx|csv  the same filters, a file fo
 GET    /api/job-requirements/{id}/form  one requirement laid out like the client's Job Requirement Form (xlsx, every signed-in role):
                                1. JOB POSITIONS, 2. JOB REQUIREMENTS DETAILS, 3. GENERAL EMPLOYMENT DETAILS and the client-confirmation note
                                (details.remarks); a legacy row with no positions is built from its flat details keys.
-GET    /api/job-requirements/{id}/history  -> {"items": [{at, actorId, actorName, action, summary}]} newest first.
+GET    /api/job-requirements/{id}/history  -> {"items": [{at, actorId, actorName, action, summary, changes}]} newest first. `at` is the exact
+                               time of the edit; `changes` [{label, from, to}] says what each edit changed (old and new text; a list row that was
+                               added has from '' and one that was removed has to ''), so a manager can see how a recruiter worked.
 PATCH also takes ownerIds (a list of active recruiters / MD, in order, deduplicated, at most 15; [] unassigns) and closedReason
 (filled | client_cancelled | expired | other | ''). The old ownerId ('' / null clears, an id means [id]) still works; when both are sent
 ownerIds wins. Item carries ownerIds, owners [{id, name}] (in order) and, for older callers, ownerId / ownerName = the first owner (or null).
@@ -281,6 +283,87 @@ def _general_out(stored: Any) -> list[dict]:
             for line in (stored if isinstance(stored, list) else []) if isinstance(line, dict)]
 
 
+# ---------------------------------------------------------------- what an edit changed (for the history)
+
+DIFF_VALUE = 200     # a stored old / new text is cut here
+DIFF_LINES = 25      # an edit that touches more rows than this says "and N more"
+
+
+def _short(value: Any) -> str:
+    text_ = " ".join(str(value or "").split())
+    return text_ if len(text_) <= DIFF_VALUE else text_[:DIFF_VALUE - 1] + "\u2026"
+
+
+def _change(label: str, before: Any, after: Any) -> dict | None:
+    before, after = _short(before), _short(after)
+    return {"label": label, "from": before, "to": after} if before != after else None
+
+
+def _positions_diff(old: list[dict], new: list[dict]) -> list[dict]:
+    """The rows of the positions list that differ, matched by id: a position or requirement row that is new has from '', one that went has to ''."""
+    out: list[dict | None] = []
+    before = {p["id"]: p for p in old}
+    after_ids = {p["id"] for p in new}
+    for position in new:
+        was = before.get(position["id"])
+        name = position["title"] or "Untitled position"
+        if was is None:
+            vacancies = f" ({position['vacancies']})" if position["vacancies"] else ""
+            out.append(_change("Added position", "", position["title"] + vacancies + (f" - {position['salary']}" if position["salary"] else "")))
+            for row in position["requirements"]:
+                out.append(_change(f"{name} - {row['field'] or 'Requirement'}", "", row["details"] or row["field"]))
+            continue
+        for key, label in (("title", "Job title"), ("vacancies", "No. of vacancies"), ("salary", "Salary")):
+            out.append(_change(f"{name} - {label}", was[key], position[key]))
+        rows = {r["id"]: r for r in was["requirements"]}
+        for row in position["requirements"]:
+            prior = rows.pop(row["id"], None)
+            title = f"{name} - {row['field'] or 'Requirement'}"
+            if prior is None:
+                out.append(_change(title, "", row["details"] or row["field"]))
+                continue
+            if prior["field"] != row["field"]:
+                out.append(_change(f"{name} - Requirement field", prior["field"], row["field"]))
+            out.append(_change(title, prior["details"], row["details"]))
+        for gone in rows.values():
+            out.append(_change(f"{name} - {gone['field'] or 'Requirement'}", gone["details"] or gone["field"], ""))
+    for position in old:
+        if position["id"] not in after_ids:
+            out.append(_change("Removed position", position["title"] or "Untitled position", ""))
+    return [entry for entry in out if entry]
+
+
+def _general_text(row: dict) -> str:
+    """'12 hours (as told by the client)': what a whole particular row says, for a row that was added or removed."""
+    return (row["details"] + (f" ({row['remarks']})" if row["remarks"] else "")).strip() or row["label"]
+
+
+def _general_diff(old: list[dict], new: list[dict]) -> list[dict]:
+    out: list[dict | None] = []
+    before = {g["id"]: g for g in old}
+    after_ids = {g["id"] for g in new}
+    for row in new:
+        prior = before.get(row["id"])
+        name = row["label"] or "Particular"
+        if prior is None:
+            out.append(_change(name, "", _general_text(row)))
+            continue
+        if prior["label"] != row["label"]:
+            out.append(_change("Particular name", prior["label"], row["label"]))
+        out.append(_change(name, prior["details"], row["details"]))
+        out.append(_change(f"{name} - Remarks", prior["remarks"], row["remarks"]))
+    for row in old:
+        if row["id"] not in after_ids:
+            out.append(_change(row["label"] or "Particular", _general_text(row), ""))
+    return [entry for entry in out if entry]
+
+
+def _capped(entries: list[dict]) -> list[dict]:
+    if len(entries) <= DIFF_LINES:
+        return entries
+    return entries[:DIFF_LINES] + [{"label": f"and {len(entries) - DIFF_LINES} more changes", "from": "", "to": ""}]
+
+
 # ---------------------------------------------------------------- output
 
 def _person(users: dict[str, User], user_id: str | None) -> dict | None:
@@ -545,7 +628,7 @@ def _export_table(db: Session, rows: list[JobRequirement], fields: list[JobRequi
     def stamp(value: datetime | None) -> str:
         return value.astimezone(zone).strftime("%Y-%m-%d %H:%M") if value else ""
     header = (["S.No", "DOC", "Client name", "Country", "Job positions"] + [label for _, label in DETAIL_ITEMS] + ["General employment details"] +
-              ["Deadline", "Assigned to", "Status", "Closed reason", "Closed on", "Added by", "Last updated"] + [field.label for field in fields])
+              ["Deadline", "Assigned to", "Status", "Closed reason", "Closed on", "Added by", "Added on", "Last updated"] + [field.label for field in fields])
     table = [header]
     for number, row in enumerate(rows, 1):
         details = row.details or {}
@@ -553,8 +636,8 @@ def _export_table(db: Session, rows: list[JobRequirement], fields: list[JobRequi
         values = ([number, row.doc_date.isoformat() if row.doc_date else "", row.client_name, row.country, _positions_summary(row)] +
                   [details.get(key, "") for key, _ in DETAIL_ITEMS] + [_general_summary(row)] +
                   [details.get("deadline", ""), ", ".join(users[value] for value in _owner_list(row) if value in users), "Active" if row.status == "active" else "Closed",
-                   CLOSED_REASONS.get(row.closed_reason or "", "").capitalize(), stamp(row.closed_at)[:10], users.get(row.created_by, ""),
-                   updated.strip()] + [(row.custom or {}).get(field.id, "") for field in fields])
+                   CLOSED_REASONS.get(row.closed_reason or "", "").capitalize(), stamp(row.closed_at), users.get(row.created_by, ""),
+                   stamp(row.created_at), updated.strip()] + [(row.custom or {}).get(field.id, "") for field in fields])
         table.append([_cell(value) for value in values])
     return table
 
@@ -751,14 +834,18 @@ def edit_requirement(requirement_id: str, body: RequirementIn, user: User = Depe
     row = _row(db, requirement_id, lock=True)
     sent = body.model_fields_set
     changed: list[str] = []
+    diff: list[dict | None] = []   # what each change was, old text to new text, for the history
     previous_status = row.status
     if "docDate" in sent and body.docDate != row.doc_date:
+        diff.append(_change("DOC date", row.doc_date.isoformat() if row.doc_date else "", body.docDate.isoformat() if body.docDate else ""))
         row.doc_date = body.docDate
         changed.append("docDate")
     if "clientName" in sent and (body.clientName or "") != row.client_name:
+        diff.append(_change("Client name", row.client_name, body.clientName or ""))
         row.client_name = body.clientName or ""
         changed.append("clientName")
     if "country" in sent and (body.country or "") != row.country:
+        diff.append(_change("Country", row.country, body.country or ""))
         row.country = body.country or ""
         changed.append("country")
     known = {key: value for key, value in (row.details or {}).items() if key in DETAIL_KEYS}
@@ -768,17 +855,20 @@ def edit_requirement(requirement_id: str, body: RequirementIn, user: User = Depe
     if changes:
         merged = _merge(row.details, changes)
         if merged != (row.details or {}):
+            diff += [_change(_LABELS.get(key, key), (row.details or {}).get(key, ""), value) for key, value in changes.items()]
             row.details = merged
             changed += [f"details.{key}" for key in changes]
     sent_positions = sent_general = None
     if "positions" in sent and body.positions is not None:   # a sent list replaces the stored one; null leaves it alone
         sent_positions = _clean_positions(body.positions)
         if sent_positions != _positions_out(row.positions):
+            diff += _positions_diff(_positions_out(row.positions), sent_positions)
             row.positions = sent_positions
             changed.append("positions")
     if "general" in sent and body.general is not None:
         sent_general = _clean_general(body.general)
         if sent_general != _general_out(row.general):
+            diff += _general_diff(_general_out(row.general), sent_general)
             row.general = sent_general
             changed.append("general")
     if body.rememberNewFields:
@@ -787,6 +877,8 @@ def edit_requirement(requirement_id: str, body: RequirementIn, user: User = Depe
     if custom_changes:
         merged = _merge(row.custom, custom_changes)
         if merged != (row.custom or {}):
+            labels = {f.id: f.label for f in db.scalars(select(JobRequirementField).where(JobRequirementField.id.in_(list(custom_changes))))}
+            diff += [_change(labels.get(key, "Column"), (row.custom or {}).get(key, ""), value) for key, value in custom_changes.items()]
             row.custom = merged
             changed += [f"custom.{key}" for key in custom_changes]
     owner_change = None
@@ -819,7 +911,8 @@ def edit_requirement(requirement_id: str, body: RequirementIn, user: User = Depe
         row.updated_by = user.id
         row.updated_at = func.now()
     if changed:
-        _audit(db, user, "Edited job requirement", row, {"changed": changed})
+        shown = _capped([entry for entry in diff if entry])
+        _audit(db, user, "Edited job requirement", row, {"changed": changed, **({"diff": shown} if shown else {})})
     if owner_change:
         _audit(db, user, "Reassigned job requirement", row, owner_change)
     if status_changed:
@@ -877,6 +970,13 @@ def _history_text(entry: AuditEntry, columns: dict[str, str]) -> str:
     return {"Added job requirement ad": "Ad uploaded", "Replaced job requirement ad": "Ad replaced", "Removed job requirement ad": "Ad removed"}.get(action, "")
 
 
+def _history_changes(entry: AuditEntry) -> list[dict]:
+    """What an edit changed, as recorded when it was made ([] for an older entry or one that only moves status / owners / the ad)."""
+    stored = (entry.meta or {}).get("diff")
+    return [{"label": _s(c.get("label")), "from": _s(c.get("from")), "to": _s(c.get("to"))}
+            for c in (stored if isinstance(stored, list) else []) if isinstance(c, dict)]
+
+
 @router.get("/api/job-requirements/{requirement_id}/history")
 def history(requirement_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     _row(db, requirement_id)
@@ -885,7 +985,7 @@ def history(requirement_id: str, user: User = Depends(current_user), db: Session
     actors = {u.id: u.name for u in db.scalars(select(User).where(User.id.in_({e.actor_id for e in entries if e.actor_id})))} if entries else {}
     columns = {f.id: f.label for f in _fields(db)}
     return {"items": [{"at": e.at.isoformat(), "actorId": e.actor_id, "actorName": actors.get(e.actor_id), "action": e.action,
-                       "summary": _history_text(e, columns)} for e in entries]}
+                       "summary": _history_text(e, columns), "changes": _history_changes(e)} for e in entries]}
 
 
 # ---------------------------------------------------------------- the ad file
