@@ -574,18 +574,25 @@ def test_a_whatsapp_file_already_filed_for_a_candidate_is_ignored_with_that_cand
         assert db.scalar(select(func.count()).select_from(IntakeAcknowledgement)) == 0
 
 
-def test_copy_waits_for_inflight_file_then_skips_without_ocr(setup):
+@pytest.mark.parametrize("other_line", [False, True])
+def test_copy_waits_for_inflight_file_then_skips_without_ocr(setup, other_line):
     sessions, settings = setup
     first = receipt(sessions, settings)
+    copy_settings = deepcopy(settings)
+    if other_line:
+        copy_settings.whatsapp_phone_number_id = "67890"
     with sessions() as db:
-        receive_payload(db, payload("wamid.inflight-copy"), settings)
+        if other_line:
+            db.add(WhatsAppChannel(phone_number_id=copy_settings.whatsapp_phone_number_id, enabled=True))
+            db.commit()
+        receive_payload(db, payload("wamid.inflight-copy", phone=copy_settings.whatsapp_phone_number_id), copy_settings)
         copy_id = db.scalar(select(WhatsAppMessage.id).where(WhatsAppMessage.provider_message_id == "wamid.inflight-copy"))
 
     def cannot_extract(*args, **kwargs):
         pytest.fail("A copy must not start a second extraction")
 
     def read_first(*args, **kwargs):
-        process_message(copy_id, sessions=sessions, settings=settings,
+        process_message(copy_id, sessions=sessions, settings=copy_settings,
                         fetch_media=lambda *_: (ORIGINAL, "application/pdf"), extract=cannot_extract)
         with sessions() as db:
             assert db.get(WhatsAppMessage, copy_id).status == "retry"
@@ -593,7 +600,7 @@ def test_copy_waits_for_inflight_file_then_skips_without_ocr(setup):
 
     process_message(first, sessions=sessions, settings=settings,
                     fetch_media=lambda *_: (ORIGINAL, "application/pdf"), extract=read_first)
-    process_message(copy_id, sessions=sessions, settings=settings, fetch_media=cannot_extract, extract=cannot_extract)
+    process_message(copy_id, sessions=sessions, settings=copy_settings, fetch_media=cannot_extract, extract=cannot_extract)
     with sessions() as db:
         assert db.get(WhatsAppMessage, first).status == "completed"
         assert db.get(WhatsAppMessage, copy_id).status == "ignored"
