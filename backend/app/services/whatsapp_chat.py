@@ -114,6 +114,8 @@ def window(conversation, at=None, margin=timedelta(0)):
 
 def conversation_json(db, row, actor, settings=None, *, at=None, candidate=None, channel=None):
     candidate = candidate or (db.scalar(select(Candidate).options(load_only(Candidate.id, Candidate.ref, Candidate.care_id, Candidate.name, Candidate.owner_id)).where(Candidate.id == row.candidate_id)) if row.candidate_id else None)
+    from app.core.config import whatsapp_settings_for_phone
+    settings = whatsapp_settings_for_phone(settings, row.phone_number_id)
     channel = channel or _channel(db, row.phone_number_id)
     can_send = bool(actor.active and (is_admin_level(actor) or
         (actor.role == Role.staff and candidate and candidate.owner_id == actor.id)))

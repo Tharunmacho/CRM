@@ -226,6 +226,9 @@ def main(*, host="0.0.0.0", port=None, reload_api=False):
                   file=sys.stderr, flush=True)
         else:
             commands.append([sys.executable, "-m", "app.whatsapp_worker"])
+            from app.core.config import secondary_whatsapp_settings
+            if secondary_whatsapp_settings(settings):
+                commands.append([sys.executable, "-m", "app.whatsapp_worker", "--secondary"])
     # Every process has its own connection pool against the shared hosted database. Workers need a handful of
     # connections (a reading thread holds one while it works), not the API's 12 + 6, so size them to their job: the
     # whole stack then stays well under the server's connection limit even with every worker busy.

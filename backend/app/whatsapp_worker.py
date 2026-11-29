@@ -41,13 +41,16 @@ def outbound_loop(stop, settings):
         stop.wait(2)
 
 
-def main():
+def main(*, secondary=False):
     logging.basicConfig(level=logging.INFO)
     stop = threading.Event()
     for name in ("SIGINT", "SIGTERM"):
         signal.signal(getattr(signal, name), lambda *_: stop.set())
     settings = get_settings()
-    if not settings.whatsapp_enabled or missing_settings(settings):
+    if secondary:
+        from app.core.config import secondary_whatsapp_settings
+        settings = secondary_whatsapp_settings(settings)
+    if not settings or not settings.whatsapp_enabled or missing_settings(settings):
         raise SystemExit("Configure the WhatsApp channel before starting its worker")
     if settings.whatsapp_create_channel_on_start:
         with SessionLocal.begin() as db:
@@ -76,4 +79,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    main(secondary="--secondary" in sys.argv[1:])

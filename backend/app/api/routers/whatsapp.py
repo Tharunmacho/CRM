@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, load_only
 from starlette.concurrency import run_in_threadpool
 
 from app.api.routers.candidates import lock_assignment_cursor
-from app.core.config import get_settings
+from app.core.config import get_settings, secondary_whatsapp_settings
 from app.core.deps import current_user, require_role, require_admin_level
 from app.db.models import AuditEntry, Candidate, Role, User, WhatsAppChannel, WhatsAppIgnoredNumber, WhatsAppMessage
 from app.db.session import get_db
@@ -43,6 +43,22 @@ def receive_chat_payload(db, payload, settings):
 @router.get("/webhook", response_class=PlainTextResponse)
 def verify(mode: str = Query(alias="hub.mode"), token: str = Query(alias="hub.verify_token"), challenge: str = Query(alias="hub.challenge")):
     settings = get_settings()
+    return verify_challenge(settings, mode, token, challenge)
+
+
+@router.get("/secondary/webhook", response_class=PlainTextResponse)
+def verify_secondary(mode: str = Query(alias="hub.mode"), token: str = Query(alias="hub.verify_token"), challenge: str = Query(alias="hub.challenge")):
+    return verify_challenge(secondary_profile(), mode, token, challenge)
+
+
+def secondary_profile():
+    settings = secondary_whatsapp_settings(get_settings())
+    if not settings:
+        raise HTTPException(503, "Second WhatsApp line is not configured")
+    return settings
+
+
+def verify_challenge(settings, mode, token, challenge):
     if not settings.whatsapp_enabled or not settings.whatsapp_verify_token or mode != "subscribe" or not hmac.compare_digest(token.encode(), settings.whatsapp_verify_token.encode()):
         raise HTTPException(403, "Webhook verification failed")
     return challenge
@@ -50,7 +66,15 @@ def verify(mode: str = Query(alias="hub.mode"), token: str = Query(alias="hub.ve
 
 @router.post("/webhook")
 async def webhook(request: Request, db: Session = Depends(get_db)):
-    settings = get_settings()
+    return await receive_webhook(request, db, get_settings())
+
+
+@router.post("/secondary/webhook")
+async def secondary_webhook(request: Request, db: Session = Depends(get_db)):
+    return await receive_webhook(request, db, secondary_profile())
+
+
+async def receive_webhook(request, db, settings):
     # Previously accepted sends must still reconcile after intake/sending is
     # disabled. A signature secret and configured phone are sufficient here.
     if not settings.whatsapp_phone_number_id or not settings.whatsapp_app_secret:

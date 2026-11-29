@@ -10,7 +10,7 @@ from sqlalchemy import func, literal, or_, select, union_all
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, load_only
 
-from app.core.config import get_settings
+from app.core.config import get_settings, whatsapp_settings_for_phone
 from app.core.deps import current_user, require_role, require_admin_level
 from app.db.models import (AuditEntry, Candidate, Role, User, WhatsAppChannel, WhatsAppConversation,
     WhatsAppMessage, WhatsAppSendAttempt, WhatsAppTemplate)
@@ -170,7 +170,7 @@ def _queue(db, user, conversation_id, body, request_key, *, kind="text", templat
     conversation = chat.get_conversation(db, conversation_id)
     try:
         row = chat.enqueue(db, conversation.phone_number_id, conversation.peer_number, body, request_key,
-            actor_id=user.id, conversation_id=conversation_id, kind=kind, template=template, media=media, settings=get_settings())
+            actor_id=user.id, conversation_id=conversation_id, kind=kind, template=template, media=media, settings=whatsapp_settings_for_phone(get_settings(), conversation.phone_number_id))
         db.commit()
         return {"message": chat.outbound_json(row)}
     except IntegrityError:

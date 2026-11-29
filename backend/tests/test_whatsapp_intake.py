@@ -687,3 +687,39 @@ def test_switch_off_records_incoming_document_without_queueing_ocr(setup):
         assign_intake_owner("whatsapp", settings.whatsapp_phone_number_id, IntakeOwnerIn(auto_ingest=True), db, actor)
         assert receive_payload(db, payload("wamid.after-switch"), settings) == 1
         assert db.scalar(select(WhatsAppMessage.status).where(WhatsAppMessage.provider_message_id=="wamid.after-switch")) == "pending"
+
+
+
+def test_secondary_webhook_accepts_only_its_token_signature_and_phone(setup, monkeypatch):
+    from app.api.routers import whatsapp
+    from app.core.config import Settings
+    from app.core.config import whatsapp_settings_for_phone
+    sessions, primary = setup
+    settings = Settings(_env_file=None, whatsapp_enabled=True, whatsapp_phone_number_id=primary.whatsapp_phone_number_id,
+                        whatsapp_app_secret="first-secret", whatsapp_verify_token="first-verify",
+                        whatsapp_secondary_phone_number_id="67890", whatsapp_secondary_access_token="second-access",
+                        whatsapp_secondary_app_secret="second-secret", whatsapp_secondary_verify_token="second-verify",
+                        whatsapp_secondary_business_account_id="second-account")
+    monkeypatch.setattr(whatsapp, "get_settings", lambda: settings)
+    app = FastAPI()
+    app.include_router(whatsapp.router)
+    def database():
+        with sessions() as db:
+            yield db
+    app.dependency_overrides[whatsapp.get_db] = database
+    with sessions() as db:
+        db.add(WhatsAppChannel(phone_number_id="67890", enabled=True))
+        db.commit()
+    path = "/api/whatsapp/secondary/webhook"
+    with TestClient(app) as client:
+        params = {"hub.mode":"subscribe","hub.verify_token":"second-verify","hub.challenge":"ok"}
+        assert client.get(path, params=params).text == "ok"
+        assert client.get("/api/whatsapp/webhook", params=params).status_code == 403
+        for phone, secret, status, count in [("67890","first-secret",401,None), ("12345","second-secret",200,0),
+                                             ("67890","second-secret",200,1), ("67890","second-secret",200,0)]:
+            body = json.dumps(payload(phone=phone)).encode()
+            signature = hmac.new(secret.encode(),body,hashlib.sha256).hexdigest()
+            response = client.post(path,content=body,headers={"X-Hub-Signature-256":"sha256="+signature})
+            assert response.status_code == status
+            if count is not None: assert response.json()["received"] == count
+    assert whatsapp_settings_for_phone(settings,"67890").whatsapp_access_token == "second-access"

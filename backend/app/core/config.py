@@ -38,6 +38,12 @@ class Settings(BaseSettings):
     whatsapp_app_secret: str | None = Field(default=None, repr=False)
     whatsapp_verify_token: str | None = Field(default=None, repr=False)
 
+    whatsapp_secondary_phone_number_id: str | None = None
+    whatsapp_secondary_business_account_id: str | None = None
+    whatsapp_secondary_access_token: str | None = Field(default=None, repr=False)
+    whatsapp_secondary_app_secret: str | None = Field(default=None, repr=False)
+    whatsapp_secondary_verify_token: str | None = Field(default=None, repr=False)
+
     # Optional S3-compatible storage; existing local keys remain readable.
     storage_backend: str = "local"
     s3_bucket: str | None = None
@@ -242,3 +248,20 @@ def get_settings() -> Settings:
     if not override.strip() or not Path(override).is_file():
         raise ValueError("CRM_ENV_FILE must name an existing environment file.")
     return Settings(_env_file=Path(override))
+
+def secondary_whatsapp_settings(base):
+    phone = getattr(base, "whatsapp_secondary_phone_number_id", None)
+    if not phone or phone == base.whatsapp_phone_number_id:
+        return None
+    fields = ("phone_number_id", "business_account_id", "access_token", "app_secret", "verify_token")
+    values = {"whatsapp_" + key: getattr(base, "whatsapp_secondary_" + key) for key in fields}
+    if not all(values.values()):
+        return None
+    return base.model_copy(update=values)
+
+
+def whatsapp_settings_for_phone(base, phone_id):
+    if base is None or base.whatsapp_phone_number_id == phone_id:
+        return base
+    secondary = secondary_whatsapp_settings(base)
+    return secondary if secondary and secondary.whatsapp_phone_number_id == phone_id else base
