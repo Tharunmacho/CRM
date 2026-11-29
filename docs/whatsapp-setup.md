@@ -92,11 +92,27 @@ In App > WhatsApp > **Configuration** > Webhook > **Edit**:
 - **Verify token**: the same value as `WHATSAPP_VERIFY_TOKEN`.
 - Click **Verify and save**, then under **Webhook fields** subscribe to **`messages`**. That one field carries both incoming messages and delivery statuses.
 
-**If you already run another WhatsApp bot on the same Meta app or WABA:** Meta lets you set the callback URL per phone number, which overrides the app-level one. Use that for the CRM's number (configured through the Graph API on the phone number, with `webhook_configuration.override_callback_uri` and the verify token), so the existing bot's webhook is not replaced. Do not edit the app-level Callback URL in that case. Ask your developer to do the override call; keep the verify token and access token out of chat when doing so.
+**If the Meta app's Callback URL already belongs to another system** (another CRM or bot on the same app), do not edit it. Set a webhook override on this CRM's WABA instead (section 2.9).
+
+### 2.9 Shared Meta app: webhook override on this CRM's WABA
+
+Meta sends the webhooks of every WABA subscribed to an app to the app's one Callback URL. When that URL belongs to another system, give this CRM's WABA its own callback with an override. Meta looks for a **phone-number override first, then a WABA override**, and falls back to the app's Callback URL. No list of the other system's numbers is needed on either side.
+
+1. **DNS and HTTPS.** Point an `A` record for `bot.<YOUR_CRM_DOMAIN>` at the server that runs this CRM. In Dokploy, add that host as a second **domain of the same application** (container port `8000`, HTTPS on, Let's Encrypt). The bare `https://bot.<YOUR_CRM_DOMAIN>/webhook` is the same callback as `/api/whatsapp/webhook`.
+2. **Server settings** (section 3): `WHATSAPP_ENABLED=true`, the Phone number ID and WABA ID of this CRM's number, the **shared app's** App secret (every call is signed with it), and the verify token as `WA_VERIFY_TOKEN` (or `WHATSAPP_VERIFY_TOKEN`). Redeploy.
+3. **Check the handshake in a browser**, before touching Meta: `https://bot.<YOUR_CRM_DOMAIN>/webhook?hub.mode=subscribe&hub.verify_token=<VERIFY_TOKEN>&hub.challenge=12345` must show only `12345`; a wrong token must give **403**. Meta checks the URL the moment the override is set, so this must work first.
+4. **Set the override** (Graph API Explorer, with a token that can manage this WABA: `whatsapp_business_management`):
+   `POST https://graph.facebook.com/<VERSION>/<WABA_ID>/subscribed_apps` with body `{"override_callback_uri": "https://bot.<YOUR_CRM_DOMAIN>/webhook", "verify_token": "<VERIFY_TOKEN>"}`. The answer is `{"success": true}`.
+5. **Check which callback is in effect** for the number: `GET https://graph.facebook.com/<VERSION>/<PHONE_NUMBER_ID>?fields=webhook_configuration`. A `phone_number` entry there wins over the WABA override; if it points elsewhere, change or remove it.
+6. **Send a test WhatsApp message** to the number. It must appear in this CRM (the channel must be **connected**, section 3 step 5) and not in the other system.
+
+The override uses the app's webhook field subscriptions (`messages`). Some account-level fields (for example template status and account updates) cannot be overridden and still go to the app's Callback URL, so the other system must ignore WABA IDs it does not know and still answer 200. This CRM does the same: a signed event for a number it does not own is answered 200, skipped, and logged by its ids (`WhatsApp webhook: ignored an event ... not a number configured on this CRM`).
+
+To undo the override, call the same `subscribed_apps` endpoint again without `override_callback_uri`.
 
 ## 3. Server settings
 
-The CRM reads seven variables. Only the backend reads them.
+The CRM reads seven variables (plus `WA_VERIFY_TOKEN`, another name for the verify token). Only the backend reads them.
 
 | Variable | Value | Secret? |
 | --- | --- | --- |
@@ -107,6 +123,7 @@ The CRM reads seven variables. Only the backend reads them.
 | `WHATSAPP_ACCESS_TOKEN` | The permanent system-user token. | **yes** |
 | `WHATSAPP_APP_SECRET` | The Meta App secret. | **yes** |
 | `WHATSAPP_VERIFY_TOKEN` | Your random string. | **yes** |
+| `WA_VERIFY_TOKEN` | Optional: the same verify token under the name the webhook-override setup uses (section 2.9). Set this or `WHATSAPP_VERIFY_TOKEN`; when both are set, `WA_VERIFY_TOKEN` is used. A blank value is ignored. | **yes** |
 
 **Where to put them**
 
@@ -160,7 +177,8 @@ A template that is not approved, is paused, or was deleted cannot be sent (sync 
 
 | Symptom | Likely cause and fix |
 | --- | --- |
-| Meta says **webhook verification failed** (the CRM answered **403**) | One of: `WHATSAPP_ENABLED` is not `true` (the most common: redeploy after switching it on); `WHATSAPP_VERIFY_TOKEN` is empty on the server; the token typed in Meta differs from the server value by even one character or space; the request was not a subscribe handshake. Also check the URL is exactly `https://<YOUR_CRM_DOMAIN>/api/whatsapp/webhook` and reachable over HTTPS. |
+| Meta says **webhook verification failed** (the CRM answered **403**) | One of: `WHATSAPP_ENABLED` is not `true` (the most common: redeploy after switching it on); `WHATSAPP_VERIFY_TOKEN` is empty on the server; the token typed in Meta differs from the server value by even one character or space; the request was not a subscribe handshake. If both `WA_VERIFY_TOKEN` and `WHATSAPP_VERIFY_TOKEN` are set, the server uses `WA_VERIFY_TOKEN`. Also check the URL is exactly `https://<YOUR_CRM_DOMAIN>/api/whatsapp/webhook` (or, with the override of section 2.9, `https://bot.<YOUR_CRM_DOMAIN>/webhook`) and reachable over HTTPS. |
+| Messages for this CRM's number still reach the other system | The override is missing or a phone-number override wins over it: run the check in section 2.9 step 5. |
 | Webhook calls answered **401** "signature is invalid" | `WHATSAPP_APP_SECRET` is wrong, or belongs to a different app than the one sending. Copy it again from App settings > Basic. Calls not from Meta are rightly refused. |
 | Webhook calls answered **503** "WhatsApp is not set up on the server yet" | `WHATSAPP_PHONE_NUMBER_ID` or `WHATSAPP_APP_SECRET` is missing. Set them and redeploy. |
 | **413** on the webhook | Body over 4 MiB. Not normal for Meta; investigate what is calling it. |

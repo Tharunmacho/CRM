@@ -83,6 +83,8 @@ services:
       WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
       WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
       WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
+      # The same verify token under its webhook-override name; when set it wins, and left blank it changes nothing.
+      WA_VERIFY_TOKEN: ${WA_VERIFY_TOKEN:-}
     ports:
       - "127.0.0.1:${APP_PORT:-8000}:8000"
     volumes:

@@ -1,6 +1,7 @@
 """WhatsApp inbox, verified receipt webhook and explicit review/retry actions."""
 import hmac
 import json
+import logging
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -22,13 +23,18 @@ from app.services.document_extraction import request_extraction_retry
 from app.services.document_storage import file_response
 from app.services.whatsapp_ignore import key_of
 from app.services.whatsapp_intake import attach_original, receive_payload
-from app.services.whatsapp_chat import record_inbound_payload, reconcile_payload
+from app.services.whatsapp_chat import clean_text, payload_dict, payload_list, record_inbound_payload, reconcile_payload
 from app.services.parallel_reads import parallel_reads
 from app.services.response_cache import cached, scope_of
 from app.core.roles import is_admin_level
 
+log = logging.getLogger(__name__)
 MAX_WEBHOOK_BYTES = 4 * 1024 * 1024
 router = APIRouter(prefix="/api/whatsapp", tags=["WhatsApp"])
+# The Meta app's default callback belongs to another CRM, so this CRM's WABA carries a webhook override
+# (POST /<WABA_ID>/subscribed_apps with override_callback_uri) pointing at the bare https://bot.<domain>/webhook.
+# It is the same verified callback as /api/whatsapp/webhook (the routes are added below).
+callback_router = APIRouter(tags=["WhatsApp"])
 admin = require_admin_level()
 
 
@@ -70,6 +76,10 @@ async def webhook(request: Request, db: Session = Depends(get_db)):
     return await receive_webhook(request, db, settings, secondary_whatsapp_settings(settings))
 
 
+callback_router.add_api_route("/webhook", verify, methods=["GET"], response_class=PlainTextResponse)
+callback_router.add_api_route("/webhook", webhook, methods=["POST"])
+
+
 @router.post("/secondary/webhook")
 async def secondary_webhook(request: Request, db: Session = Depends(get_db)):
     return await receive_webhook(request, db, secondary_profile())
@@ -98,15 +108,38 @@ async def receive_webhook(request, db, settings, secondary=None):
             raise ValueError()
         if payload.get("object") != "whatsapp_business_account":
             return {"received": 0}   # a signed event for another product is acknowledged, never retried
-        count = await run_in_threadpool(receive_chat_payload, db, payload, settings)
+        profiles = [settings]
         # Meta signs a batch for the app. A second number belonging to that same
         # app can use the common callback, including in a mixed-number batch.
         if secondary and hmac.compare_digest(settings.whatsapp_app_secret, secondary.whatsapp_app_secret):
-            count += await run_in_threadpool(receive_chat_payload, db, payload, secondary)
+            profiles.append(secondary)
+        log_foreign_changes(payload, profiles)
+        count = 0
+        for profile in profiles:
+            count += await run_in_threadpool(receive_chat_payload, db, payload, profile)
     except (ValueError, TypeError, AttributeError, OverflowError, OSError):
         db.rollback()
         raise HTTPException(400, "Webhook payload is invalid") from None
     return {"received": count}
+
+
+def log_foreign_changes(payload, profiles):
+    """Log, by ids only, each change for a number none of `profiles` owns; receive_chat_payload skips it and the delivery is still answered 200.
+
+    With the WABA override set, only this CRM's numbers should call here, so such a change means a callback is set up wrongly. An
+    account-level change (template status, account update) has no phone number ID and is ours when its WABA is."""
+    phones = {profile.whatsapp_phone_number_id for profile in profiles}
+    accounts = {profile.whatsapp_business_account_id for profile in profiles if profile.whatsapp_business_account_id}
+    for entry in payload_list(payload.get("entry")):
+        entry = payload_dict(entry)
+        account = clean_text(entry.get("id"), 40)
+        for change in payload_list(entry.get("changes")):
+            change = payload_dict(change)
+            phone = clean_text(payload_dict(payload_dict(change.get("value")).get("metadata")).get("phone_number_id"), 40)
+            if phone in phones or (not phone and account in accounts):
+                continue
+            log.warning("WhatsApp webhook: ignored an event (field %s) for WABA %s, phone number ID %s: not a number configured on this CRM.",
+                        clean_text(change.get("field"), 60) or "unknown", account or "unknown", phone or "none")
 
 
 @router.get("")

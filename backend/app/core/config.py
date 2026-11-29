@@ -2,7 +2,7 @@ from functools import lru_cache
 import os
 from pathlib import Path
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.core.cpus import available_cpus, default_page_workers
@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     whatsapp_access_token: str | None = Field(default=None, repr=False)
     whatsapp_app_secret: str | None = Field(default=None, repr=False)
     whatsapp_verify_token: str | None = Field(default=None, repr=False)
+    # The same handshake token under the name the webhook-override setup uses (WA_VERIFY_TOKEN). When it is set it is the one used.
+    wa_verify_token: str | None = Field(default=None, repr=False)
 
     whatsapp_secondary_phone_number_id: str | None = None
     whatsapp_secondary_business_account_id: str | None = None
@@ -219,6 +221,13 @@ class Settings(BaseSettings):
     def _blank_graph_version_is_the_default(cls, v):
         """`WHATSAPP_GRAPH_VERSION=` (a compose pass-through or a template line left empty) means "not chosen": use the default, not an empty string."""
         return "v24.0" if v is None or (isinstance(v, str) and not v.strip()) else v
+
+    @model_validator(mode="after")
+    def _wa_verify_token_is_the_verify_token(self):
+        """`WA_VERIFY_TOKEN` is `WHATSAPP_VERIFY_TOKEN` under another name; a blank one (a compose pass-through) leaves the other in place."""
+        if self.wa_verify_token and self.wa_verify_token.strip():
+            self.whatsapp_verify_token = self.wa_verify_token
+        return self
 
     @field_validator("database_url")
     @classmethod

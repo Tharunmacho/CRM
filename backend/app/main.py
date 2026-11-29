@@ -178,6 +178,7 @@ app.include_router(job_requirements_router.router)
 app.include_router(workflow.router)
 app.include_router(daily_work_router.router)
 app.include_router(whatsapp.router)
+app.include_router(whatsapp.callback_router)  # the bare /webhook of the WABA override; registered before the SPA's catch-all, which would answer it with index.html
 app.include_router(whatsapp_chat.router)
 app.include_router(document_bundles.router)
 app.include_router(intake_acknowledgements.router)
