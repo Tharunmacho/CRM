@@ -27,8 +27,7 @@ export const FORM_TABS: FormTabDef[] = [
   { id: 'notes', label: 'Notes', anchor: 'af-notes' },
 ]
 
-/** People start on the personal and passport details: that is the work. */
-export const DEFAULT_TAB: FormTab = 'personal'
+export const DEFAULT_TAB: FormTab = 'overview'
 
 /** Invoice and Notes exist only for people the server lets see them. */
 export function availableTabs(allowed: { invoice: boolean; notes: boolean }): FormTab[] {
@@ -57,7 +56,7 @@ export const hashForTab = (tab: FormTab): string => `#${tab}`
 
 /** Where each numbered section of the paper form lives: 1 Personal, 2 Passport, 3 Education, 4 Experience, 5 Documents, 6 and 7 Overview. */
 const SECTION_TABS: Record<number, FormTab> = { 1: 'personal', 2: 'passport', 3: 'education', 4: 'experience', 5: 'documents', 6: 'overview', 7: 'overview' }
-export const tabForSection = (section: number): FormTab => SECTION_TABS[section] ?? DEFAULT_TAB
+export const tabForSection = (section: number): FormTab => SECTION_TABS[section] ?? 'personal'
 
 /** The tab of a "Still missing" item: by the field it names, falling back to its section number. */
 export function tabForMissing(item: Pick<MissingItem, 'key' | 'kind' | 'section'>): FormTab {

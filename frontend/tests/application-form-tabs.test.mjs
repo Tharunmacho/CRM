@@ -20,7 +20,7 @@ test('the page has the eight sections in the owner’s order, each with its old 
   assert.deepEqual(tabs.FORM_TABS.map((tab) => tab.id), ['overview', 'personal', 'passport', 'education', 'experience', 'documents', 'invoice', 'notes'])
   assert.deepEqual(tabs.FORM_TABS.map((tab) => tab.label), ['Overview', 'Personal', 'Passport', 'Education', 'Experience', 'Documents', 'Invoice', 'Notes'])
   assert.deepEqual(tabs.FORM_TABS.map((tab) => tab.anchor), ['af-assignment', 'af-fill-section-1', 'af-fill-section-2', 'af-fill-section-3', 'af-fill-section-4', 'af-documents', 'af-invoice', 'af-notes'])
-  assert.equal(tabs.DEFAULT_TAB, 'personal', 'the first screen is the personal and passport details')
+  assert.equal(tabs.DEFAULT_TAB, 'overview', 'opening the application form starts on Overview')
 })
 
 test('invoice and notes are tabs only for the people who may see them', () => {
