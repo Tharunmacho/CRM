@@ -239,9 +239,8 @@ a.td-link > b::after { content: '·'; margin-left: 6px; font-weight: 400; }
 .td-section-number { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--on-primary); color: var(--primary); }
 .td-section-band h3 { display: flex; align-items: center; justify-content: center; gap: 9px; grid-column: 2; margin: 0; text-align: center; color: inherit; font-size: .85rem; font-weight: 700; }
 .td-section-band .td-sheet-tools { justify-self: end; padding: 0; gap: 4px; }
-.td-sheet-tools .td-add-field, .td-sheet-tools .ui-row-menu-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 36px; padding: 4px 8px; color: var(--on-primary); background: transparent; border: 0; box-shadow: none; border-radius: 4px; font-weight: 600; }
+.td-sheet-tools .ui-row-menu-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 36px; padding: 4px 8px; color: var(--on-primary); background: transparent; border: 0; box-shadow: none; border-radius: 4px; font-weight: 600; }
 .td-sheet-tools button:hover, .td-sheet-tools button:focus-visible { background: color-mix(in srgb, var(--on-primary) 14%, transparent); }
-.td-add-field:disabled { opacity: .5; }
 @media (max-width: 760px) {
   .td-section-band { grid-template-columns: 1fr; justify-items: center; gap: 4px; padding-block: 6px; }
   .td-section-band h3 { grid-column: 1; }

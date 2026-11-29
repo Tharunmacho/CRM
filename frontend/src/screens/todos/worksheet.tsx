@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Dialog } from '@/shared/ui/overlay'
 import { RowMenu } from '@/shared/ui/table'
-import { Plus, Trash2 } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
 import { Button, Input, Select } from '@/shared/ui/primitives'
 import { sectionKeys, sections, type SectionKey } from './organiser'
@@ -49,42 +47,7 @@ export function DailyWorksheet() {
   const [rows, setRows] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  type Column = { key: string; name: string }
-  type Layout = Partial<Record<SectionKey, Column[]>>
-  const storageKey = 'todo-worksheet-fields:' + store.me.id
-  const [layout, setLayout] = useState<Layout>(() => {
-    try { return JSON.parse(localStorage.getItem(storageKey) || '{}') || {} } catch { return {} }
-  })
-  const fields = (section: SectionKey) => layout[section] ?? columns[section].map(key => ({ key, name: key }))
-  const [editing, setEditing] = useState<SectionKey | null>(null)
-  const [draft, setDraft] = useState<Column[]>([])
-  const [fieldError, setFieldError] = useState('')
-  const [focusIndex, setFocusIndex] = useState(0)
-  function editFields(section: SectionKey, add = false) {
-    const existing = fields(section)
-    setFocusIndex(add ? existing.length : 0)
-    setDraft(add ? [...existing, { key: crypto.randomUUID(), name: '' }] : existing)
-    setFieldError('')
-    setEditing(section)
-  }
-  function applyFields() {
-    if (!editing) return
-    const cleaned = draft.map(field => ({ ...field, name: field.name.trim() }))
-    const names = cleaned.map(field => field.name.toLowerCase())
-    if (!names.length) { setFieldError('Keep at least one field in the section.'); return }
-    if (names.includes('') || new Set(names).size !== names.length) {
-      setFieldError('Give each field a unique name.')
-      return
-    }
-    const next = { ...layout, [editing]: cleaned }
-    try { localStorage.setItem(storageKey, JSON.stringify(next)) }
-    catch { setFieldError('Could not save the field layout in this browser.'); return }
-    setLayout(next)
-    setRows(previous => previous.map(row => row.section === editing ? { ...row,
-      values: Object.fromEntries(cleaned.filter(field => Object.prototype.hasOwnProperty.call(row.values, field.key)).map(field => [field.key, row.values[field.key]]))
-    } : row))
-    setEditing(null)
-  }
+  const fields = (section: SectionKey) => columns[section].map(key => ({ key, name: key }))
   function change(row: Row, label: string, value: string) {
     setRows(previous => previous.map(entry => entry.id === row.id
       ? { ...entry, touched: true, values: { ...entry.values, [label]: value } } : entry))
@@ -126,11 +89,7 @@ export function DailyWorksheet() {
         <div className="td-section-band">
           <h3><span className="td-section-number">{index + 1}</span>{sections[section].label}</h3>
           <div className="td-sheet-tools">
-            <button type="button" className="td-add-field" disabled={fields(section).length >= 12} onClick={() => editFields(section, true)}>
-              <Plus size={15} aria-hidden="true" /> Add field
-            </button>
             <RowMenu label={sections[section].label + ' actions'} items={[
-              { label: 'Edit fields', onSelect: () => editFields(section) },
               ...(section === 'review' && rows.some(row => row.section === section) ? [] : [{ label: 'Add row', onSelect: () => setRows(previous => [...previous, blank(section)]) }]),
             ]} />
           </div>
@@ -169,21 +128,5 @@ export function DailyWorksheet() {
       {error && <p role="alert">{error}</p>}
       <Button type="submit" variant="primary" disabled={busy || !rows.some(row => row.touched)}>Save organiser</Button>
     </fieldset>
-    {editing && <Dialog open title={sections[editing].label + ' fields'} onClose={() => setEditing(null)}
-      footer={<><Button type="button" onClick={() => setEditing(null)}>Cancel</Button><Button type="button" variant="primary" onClick={applyFields}>Save fields</Button></>}>
-      <div className="grid gap-2">
-        {draft.map((field, index) => <div className="flex items-center gap-2" key={field.key}>
-          <Input autoFocus={index === focusIndex} aria-label={'Field name ' + (index + 1)} maxLength={60} value={field.name}
-            onChange={event => {
-              const name = event.currentTarget.value
-              setDraft(previous => previous.map(item => item.key === field.key ? { ...item, name } : item))
-            }} />
-          <Button type="button" variant="ghost" aria-label={'Remove ' + field.name}
-            onClick={() => setDraft(previous => previous.filter(item => item.key !== field.key))}><Trash2 size={16} /></Button>
-        </div>)}
-        <Button type="button" disabled={draft.length >= 12} onClick={() => setDraft(previous => [...previous, { key: crypto.randomUUID(), name: '' }])}>Add field</Button>
-        {fieldError && <p role="alert">{fieldError}</p>}
-      </div>
-    </Dialog>}
   </form>
 }
