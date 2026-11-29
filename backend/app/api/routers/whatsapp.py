@@ -101,6 +101,12 @@ async def receive_webhook(request, db, settings, secondary=None):
         if len(body) > MAX_WEBHOOK_BYTES:
             raise HTTPException(413, "Webhook payload is too large")
     if not verify_signature(body, request.headers.get("X-Hub-Signature-256"), settings.whatsapp_app_secret):
+        # A delivery from another Meta app (its own secret) is refused here; the ids it claims are unverified but name the number concerned.
+        try:
+            claimed = describe_changes(json.loads(body))
+        except (ValueError, TypeError, AttributeError):
+            claimed = "unreadable body"
+        log.warning("WhatsApp webhook: refused a delivery with an invalid signature (%s): is it signed by another Meta app?", claimed)
         raise HTTPException(401, "Webhook signature is invalid")
     try:
         payload = json.loads(body)
@@ -120,7 +126,24 @@ async def receive_webhook(request, db, settings, secondary=None):
     except (ValueError, TypeError, AttributeError, OverflowError, OSError):
         db.rollback()
         raise HTTPException(400, "Webhook payload is invalid") from None
+    log.info("WhatsApp webhook: accepted a delivery (%s); %d new message(s) stored.", describe_changes(payload), count)
     return {"received": count}
+
+
+def payload_changes(payload):
+    """(WABA id, phone number ID, field) of each change in a delivery, read defensively: an odd shape yields empty strings, never an error."""
+    for entry in payload_list(payload_dict(payload).get("entry")):
+        entry = payload_dict(entry)
+        account = clean_text(entry.get("id"), 40)
+        for change in payload_list(entry.get("changes")):
+            change = payload_dict(change)
+            phone = clean_text(payload_dict(payload_dict(change.get("value")).get("metadata")).get("phone_number_id"), 40)
+            yield account, phone, clean_text(change.get("field"), 60)
+
+
+def describe_changes(payload):
+    return "; ".join(f"WABA {account or 'unknown'}, phone number ID {phone or 'none'}, field {field or 'unknown'}"
+                     for account, phone, field in payload_changes(payload)) or "no changes"
 
 
 def log_foreign_changes(payload, profiles):
@@ -130,16 +153,11 @@ def log_foreign_changes(payload, profiles):
     account-level change (template status, account update) has no phone number ID and is ours when its WABA is."""
     phones = {profile.whatsapp_phone_number_id for profile in profiles}
     accounts = {profile.whatsapp_business_account_id for profile in profiles if profile.whatsapp_business_account_id}
-    for entry in payload_list(payload.get("entry")):
-        entry = payload_dict(entry)
-        account = clean_text(entry.get("id"), 40)
-        for change in payload_list(entry.get("changes")):
-            change = payload_dict(change)
-            phone = clean_text(payload_dict(payload_dict(change.get("value")).get("metadata")).get("phone_number_id"), 40)
-            if phone in phones or (not phone and account in accounts):
-                continue
-            log.warning("WhatsApp webhook: ignored an event (field %s) for WABA %s, phone number ID %s: not a number configured on this CRM.",
-                        clean_text(change.get("field"), 60) or "unknown", account or "unknown", phone or "none")
+    for account, phone, field in payload_changes(payload):
+        if phone in phones or (not phone and account in accounts):
+            continue
+        log.warning("WhatsApp webhook: ignored an event (field %s) for WABA %s, phone number ID %s: not a number configured on this CRM.",
+                    field or "unknown", account or "unknown", phone or "none")
 
 
 @router.get("")

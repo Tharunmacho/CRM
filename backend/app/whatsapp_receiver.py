@@ -3,6 +3,8 @@
 It answers only on the paths Meta has been given, with the CRM's own verified handlers, and stores signed receipts in the CRM database;
 the CRM's WhatsApp worker reads them from there. The bare /webhook is the WABA override's callback (both lines, the same app),
 /whatsapp/webhook is the second line and /whatsapp/webhook/0159 the primary line. Nothing else of the CRM is served here."""
+import logging
+
 from fastapi import FastAPI
 from fastapi.responses import PlainTextResponse
 from sqlalchemy import text
@@ -27,4 +29,6 @@ def health():
 
 
 if __name__ == "__main__":
+    # The webhook logs one line per delivery (accepted, refused or ignored), by ids only; nothing else configures logging in this process.
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     uvicorn.run(app, host="0.0.0.0", port=8000, access_log=False)

@@ -97,6 +97,26 @@ def test_events_for_numbers_this_crm_does_not_own_are_acknowledged_and_logged(mo
     assert not any(own in line for line in ignored for own in ("12345", "67890", "555", "556"))
 
 
+def test_a_refused_signature_is_logged_with_the_ids_it_claims(monkeypatch, caplog):
+    """Another Meta app's deliveries are signed with its own secret: without this line a 401 to Meta leaves no trace at all."""
+    body = json.dumps({"object": "whatsapp_business_account", "entry": [{"id": "556", "changes": [change("67890")]}]}).encode()
+    with caplog.at_level(logging.INFO), client_for(monkeypatch, settings()) as client:
+        assert client.post("/webhook", content=body, headers={"X-Hub-Signature-256": "sha256=" + "0" * 64}).status_code == 401
+        assert client.post("/webhook", content=b"not json").status_code == 401
+    refused = [record for record in caplog.records if "signature" in record.getMessage()]
+    assert [record.levelno for record in refused] == [logging.WARNING, logging.WARNING]
+    assert "WABA 556" in refused[0].getMessage() and "phone number ID 67890" in refused[0].getMessage()
+    assert "unreadable" in refused[1].getMessage()
+
+
+def test_an_accepted_delivery_is_logged_by_its_ids_and_count(monkeypatch, caplog):
+    body, headers = signed({"object": "whatsapp_business_account", "entry": [{"id": "555", "changes": [change("12345")]}]})
+    with caplog.at_level(logging.INFO), client_for(monkeypatch, settings()) as client:
+        assert client.post("/webhook", content=body, headers=headers).json() == {"received": 1}
+    accepted = [record.getMessage() for record in caplog.records if "accepted" in record.getMessage()]
+    assert accepted == ["WhatsApp webhook: accepted a delivery (WABA 555, phone number ID 12345, field messages); 1 new message(s) stored."]
+
+
 def test_odd_shaped_events_never_fail_the_delivery(monkeypatch, caplog):
     body, headers = signed({"object": "whatsapp_business_account", "entry": [
         None, "x", {"id": 888, "changes": None}, {"changes": [None, {"value": None}, {"value": {"metadata": "x"}}]},
