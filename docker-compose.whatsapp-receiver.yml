@@ -1,0 +1,42 @@
+# The Dokploy service "Care India WhatsApp": Docker Compose, provider GitHub, Compose Path ./docker-compose.whatsapp-receiver.yml.
+# Only the WhatsApp webhook receiver (backend/app/whatsapp_receiver.py): it answers on /webhook (the WABA override, both lines),
+# /whatsapp/webhook (second line) and /whatsapp/webhook/0159 (primary line) and stores signed receipts in the CRM database, where the
+# CRM's own WhatsApp worker reads them. Local development uses docker-compose.yml instead.
+#
+# Values come from the service's Environment tab, with the same values as the Backend's. Each one must be listed below: the container
+# gets nothing else. The second line is served only when all five WHATSAPP_SECONDARY_* values are set (the access token included).
+# Keep the service named "receiver": the bot.<domain> domain in Dokploy is attached to it.
+services:
+  receiver:
+    build:
+      context: .
+      dockerfile: Dockerfile.whatsapp-receiver
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      # A small pool: this process only stores receipts.
+      CRM_DB_POOL_SIZE: "2"
+      CRM_DB_MAX_OVERFLOW: "1"
+      WHATSAPP_ENABLED: ${WHATSAPP_ENABLED:-false}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WHATSAPP_BUSINESS_ACCOUNT_ID: ${WHATSAPP_BUSINESS_ACCOUNT_ID:-}
+      WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+      WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
+      WA_VERIFY_TOKEN: ${WA_VERIFY_TOKEN:-}
+      WHATSAPP_SECONDARY_PHONE_NUMBER_ID: ${WHATSAPP_SECONDARY_PHONE_NUMBER_ID:-}
+      WHATSAPP_SECONDARY_BUSINESS_ACCOUNT_ID: ${WHATSAPP_SECONDARY_BUSINESS_ACCOUNT_ID:-}
+      WHATSAPP_SECONDARY_ACCESS_TOKEN: ${WHATSAPP_SECONDARY_ACCESS_TOKEN:-}
+      WHATSAPP_SECONDARY_APP_SECRET: ${WHATSAPP_SECONDARY_APP_SECRET:-}
+      WHATSAPP_SECONDARY_VERIFY_TOKEN: ${WHATSAPP_SECONDARY_VERIFY_TOKEN:-}
+    networks:
+      - dokploy-network
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+networks:
+  dokploy-network:
+    external: true

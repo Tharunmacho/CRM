@@ -1,0 +1,25 @@
+# syntax=docker/dockerfile:1
+
+# The WhatsApp webhook receiver only (backend/app/whatsapp_receiver.py), built by docker-compose.whatsapp-receiver.yml.
+# It stores signed receipts in the CRM database and the CRM's own WhatsApp worker reads them, so the front end, Tesseract and
+# LibreOffice of the main Dockerfile are not needed here (opencv finds no graphics libraries and the code falls back to Pillow).
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+WORKDIR /app
+
+COPY backend/requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY backend/app ./app
+
+# Run as a non-root user.
+RUN useradd --create-home --uid 10001 appuser
+USER appuser
+
+EXPOSE 8000
+
+CMD ["python", "-m", "app.whatsapp_receiver"]

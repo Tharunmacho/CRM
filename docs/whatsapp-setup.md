@@ -110,6 +110,19 @@ The override uses the app's webhook field subscriptions (`messages`). Some accou
 
 To undo the override, call the same `subscribed_apps` endpoint again without `override_callback_uri`.
 
+### 2.10 The separate receiver service (Dokploy "Care India WhatsApp")
+
+The webhooks can also be received by a small service of their own instead of the CRM: `backend/app/whatsapp_receiver.py`, built from GitHub by `docker-compose.whatsapp-receiver.yml` (image `Dockerfile.whatsapp-receiver`). It answers on `/webhook` (the WABA override, both lines), `/whatsapp/webhook` (second line) and `/whatsapp/webhook/0159` (primary line), stores the signed receipts in the CRM database, and the CRM's WhatsApp worker reads them from there.
+
+| Dokploy setting | Value |
+| --- | --- |
+| Type, provider | Docker Compose, GitHub, the CRM repository, branch `main` |
+| Compose Path | `./docker-compose.whatsapp-receiver.yml` (not `./docker-compose.yml`, which is for local development and has no `receiver` service) |
+| Environment | The same values as the Backend: `DATABASE_URL`, `WHATSAPP_ENABLED`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` (or `WA_VERIFY_TOKEN`) and all five `WHATSAPP_SECONDARY_*` values. The second line is refused (503) unless all five are set, its access token included. |
+| Domain | `bot.<YOUR_CRM_DOMAIN>`, service `receiver`, port `8000`, path `/`. A longer path on the same host attached to another service (for example the Backend's `/api/whatsapp/secondary/webhook`) still goes to that service. |
+
+Deploy after a push to update it: it builds its own image, so it does not follow the Backend's deployments. Only one service may serve a given path on the host: do not also give the Backend a `/webhook` domain on it.
+
 ## 3. Server settings
 
 The CRM reads seven variables (plus `WA_VERIFY_TOKEN`, another name for the verify token). Only the backend reads them.
