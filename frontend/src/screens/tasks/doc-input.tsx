@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
 
 /** "2026-11-19" -> "19/11/2026"; anything that is not a real date -> "". */
 export function docToText(iso: string | null | undefined): string {
@@ -38,30 +38,50 @@ export function DocInput({ value, candidate, onSave }: { value: string | null; c
   // never flips the box back for a moment: the box follows the saved value only while it is neither focused nor being saved.
   const focused = useRef(false)
   const busy = useRef(false)
-  useEffect(() => { busy.current = state === 'saving' }, [state])
-  useEffect(() => { if (focused.current || busy.current) return; setText(saved); setState('idle'); setNote('') }, [saved])
+  const cancelled = useRef(false)
+  const errorId = useId()
+  useEffect(() => {
+    if (focused.current || busy.current) return
+    setText(saved)
+    setState('idle')
+    setNote('')
+  }, [saved])
 
   const commit = async () => {
-    if (text === saved) return
-    if (text === '') {
-      setState('saving')
-      try { await onSave(null); setState('idle') } catch (error) { setState('error'); setNote(error instanceof Error ? error.message : 'Could not save'); setText(saved) }
-      return
-    }
-    const iso = docFromText(text)
-    if (!iso) { setState('error'); setNote('Type the date as dd/mm/yyyy'); return }
+    if (busy.current || text === saved) return
+    const iso = text ? docFromText(text) : null
+    if (text && !iso) { setState('error'); setNote('Enter a valid date as dd/mm/yyyy'); return }
+    busy.current = true
     setState('saving')
-    try { await onSave(iso); setState('idle'); setNote('') } catch (error) { setState('error'); setNote(error instanceof Error ? error.message : 'Could not save the date'); setText(saved) }
+    try {
+      await onSave(iso)
+      setState('idle')
+      setNote('')
+    } catch (error) {
+      setState('error')
+      setNote(error instanceof Error ? error.message : 'Could not save the date. Try again.')
+    } finally {
+      busy.current = false
+    }
   }
   const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Enter') { event.preventDefault(); void commit(); event.currentTarget.blur() }
-    if (event.key === 'Escape') { setText(saved); setState('idle'); setNote(''); event.currentTarget.blur() }
+    if (!(event.key === 'Enter' || event.key === 'Escape')) return
+    event.preventDefault()
+    if (event.key === 'Escape') {
+      cancelled.current = true
+      setText(saved)
+      setState('idle')
+      setNote('')
+    }
+    event.currentTarget.blur()
   }
-  return <input
+  return <><input
     type="text" inputMode="numeric" autoComplete="off" maxLength={10} placeholder="dd/mm/yyyy"
     className={`dw-doc-input tnum${state === 'error' ? ' is-error' : ''}`} value={text}
     aria-label={`Date of commencement for ${candidate}, as dd/mm/yyyy`} aria-invalid={state === 'error' || undefined} aria-busy={state === 'saving' || undefined}
-    disabled={state === 'saving'} title={note || 'Date of commencement: type dd/mm/yyyy and press Enter'}
+    aria-describedby={note ? errorId : undefined} disabled={state === 'saving'} title={note || 'Date of commencement: type dd/mm/yyyy and press Enter'}
     onChange={(event: ChangeEvent<HTMLInputElement>) => { setText(shapeDocText(event.target.value)); if (state === 'error') { setState('idle'); setNote('') } }}
-    onFocus={() => { focused.current = true }} onBlur={() => { focused.current = false; void commit() }} onKeyDown={onKey} />
+    onFocus={() => { focused.current = true }} onBlur={() => { focused.current = false; if (!cancelled.current) void commit(); cancelled.current = false }} onKeyDown={onKey} />
+    {note && <small id={errorId} role="alert">{note}</small>}
+  </>
 }
