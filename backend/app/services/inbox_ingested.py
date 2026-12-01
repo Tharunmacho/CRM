@@ -123,7 +123,7 @@ def _page_query(filters: list, *, with_total: bool = True):
             EmailIngestionJob.candidate_id, EmailIngestionJob.updated_at,
             MailMessage.account_id, MailMessage.received_at, MailMessage.from_name, MailMessage.from_address, MailMessage.subject,
             MailAccount.address.label("account_address"),
-            Candidate.ref, Candidate.care_id, Candidate.name.label("candidate_name"), Candidate.needs_review.label("candidate_review"),
+            Candidate.name.label("candidate_name"), Candidate.needs_review.label("candidate_review"),
             created.label("created"), names.label("attachment_names"), attachment_count.label("attachment_count"),
             filed.label("filed"), *((func.count().over().label("total"),) if with_total else ()),
         )
@@ -183,7 +183,7 @@ def ingested_page(db: Session, *, account: str = "all", status: str = "all", q: 
             "attachments": [{"name": item["name"], "sizeKb": item["sizeKb"]} for item in names[:MAX_ATTACHMENTS]],
             "attachmentCount": row.attachment_count or 0,
             "status": outcome,
-            "candidate": {"id": row.candidate_id, "ref": row.ref, "careId": row.care_id, "name": row.candidate_name} if has_candidate else None,
+            "candidate": {"id": row.candidate_id, "name": row.candidate_name} if has_candidate else None,
             "created": bool(row.created) if outcome == "ingested" else None,
             "note": note_for(outcome, row.last_error, candidate_needs_review=bool(row.candidate_review), attachment_count=row.attachment_count or 0),
             "documentsFiled": (row.filed or 0) if outcome == "ingested" else None,

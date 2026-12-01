@@ -61,16 +61,16 @@ def test_a_folder_whose_documents_show_no_name_gives_a_pending_name_and_ci_named
     assert result["nameSource"] == "pending"
     [candidate] = candidates(env)
     assert candidate.name == PENDING_NAME and candidate.field_sources.get("_provisionalName") == "pending"
-    care = candidate.care_id.replace("-", "_")
-    assert files_of(env, candidate.id) == {"passport": f"{care}-Passport.pdf", "resume": f"{care}-Resume.pdf"}
+    assert candidate.care_id is None
+    assert files_of(env, candidate.id) == {"passport": "Name_not_read_yet-Passport.pdf", "resume": "Name_not_read_yet-Resume.pdf"}
     # the folder's name appears nowhere: not in the name, the file names, the reading data or the field sources
     for text in (candidate.name, json.dumps(files_of(env, candidate.id)), json.dumps(candidate.ocr_data or {}), json.dumps(candidate.field_sources)):
         assert "alnoor" not in text.lower() and "rashid" not in text.lower()
-    # and the first real name replaces the care-id stem of the files
+    # and the first real name replaces the placeholder stem of the files
     from app.services.application_form import rename_imported_files
     with env.sessions() as db:
         row = db.get(Candidate, candidate.id)
-        assert rename_imported_files(db, row, row.care_id, "Rashid Khan Mansur") == 2
+        assert rename_imported_files(db, row, PENDING_NAME, "Rashid Khan Mansur") == 2
         db.commit()
     assert set(files_of(env, candidate.id).values()) == {"Rashid_Khan_Mansur-Passport.pdf", "Rashid_Khan_Mansur-Resume.pdf"}
 
@@ -88,7 +88,7 @@ def test_a_name_from_the_folder_or_the_files_of_the_screen_is_ignored_unless_it_
 def test_two_candidates_with_a_pending_name_are_not_duplicates_of_each_other(env):
     first = post(env, {"Passport.pdf": b"%PDF-1.7 synthetic a"}, folder="one", row={})
     second = post(env, {"Passport.pdf": b"%PDF-1.7 synthetic b"}, folder="two", row={})
-    assert first["status"] == "imported" and second["status"] == "imported" and first["careId"] != second["careId"]
+    assert first["status"] == "imported" and second["status"] == "imported" and first["candidateId"] != second["candidateId"]
     assert [c.name for c in candidates(env)] == [PENDING_NAME, PENDING_NAME]
 
 
@@ -98,18 +98,18 @@ def test_importing_the_same_files_again_creates_no_second_candidate_and_uses_no_
     files = {"Passport.pdf": pdf("tharun", "passport_data", "passport_back"), "Medical.pdf": pdf("tharun", "medical")}
     first = post(env, files, row={})
     again = post(env, files, row={})
-    assert again["status"] == "duplicate" and again["careId"] == first["careId"] and again["candidateId"] == first["candidateId"]
+    assert again["status"] == "duplicate" and again["candidateId"] == first["candidateId"]
     assert again["matchedBy"] == "same file" and again["strength"] == "certain" and "import_anyway" not in again["choices"] and len(candidates(env)) == 1
     assert "Already in the CRM as" in again["message"] and "certain" in again["message"]
     other = post(env, {"Passport.pdf": pdf("meera", "passport_data", "passport_back")}, folder="meera folder", row={})
-    assert other["status"] == "imported" and int(other["careId"].split("-")[1]) == int(first["careId"].split("-")[1]) + 1     # no number was used up
+    assert other["status"] == "imported" and other["candidateId"] != first["candidateId"] and "careId" not in other
     assert len(candidates(env)) == 2
 
 
 def test_the_same_import_key_answers_already_imported_whatever_the_files(env):
     first = post(env, {"Passport.pdf": b"%PDF-1.7 synthetic a"}, row={}, key="attempt-1")
     second = post(env, {"Passport.pdf": b"%PDF-1.7 synthetic different"}, row={}, key="attempt-1")
-    assert second["status"] == "already_imported" and second["matchedBy"] == "import key" and second["careId"] == first["careId"]
+    assert second["status"] == "already_imported" and second["matchedBy"] == "import key" and second["candidateId"] == first["candidateId"]
     assert post(env, {"Passport.pdf": b"%PDF-1.7 synthetic different"}, row={}, key="attempt-2")["status"] == "imported"
     assert len(candidates(env)) == 2
 
@@ -153,7 +153,7 @@ def test_check_flags_a_folder_whose_files_are_already_in_the_crm(env):
                         {"folder": "new", "files": [{"path": "Medical.pdf", "sha256": hashlib.sha256(b"other").hexdigest()}]}], "rows": []}
     plans = {plan["folder"]: plan for plan in env.client.post("/api/candidate-import/check", json=body).json()["plans"]}
     known = plans["again"]["alreadyInCrm"]
-    assert known["matchedBy"] == "same file" and known["files"] == 1 and known["careId"] and plans["again"]["action"] == "skip"
+    assert known["matchedBy"] == "same file" and known["files"] == 1 and known["name"] and "careId" not in known and plans["again"]["action"] == "skip"
     assert any("Already in the CRM as" in issue["message"] for issue in plans["again"]["issues"])
     assert plans["new"]["alreadyInCrm"] is None and plans["new"]["action"] != "skip"
     assert plans["new"]["name"] == PENDING_NAME and plans["new"]["nameSource"] == "pending"      # the folder is not the name
@@ -166,7 +166,7 @@ def test_the_identify_step_flags_a_person_whose_phone_or_passport_is_already_kno
               {"name": "Someone Else", "_match": {"passports": [], "aadhaars": [], "phones": ["9123456780"], "emails": []}}]
     with env.sessions() as db:
         found = router._people_in_crm(db, people)
-    assert set(found) == {0} and found[0]["matchedBy"] == "phone" and found[0]["careId"]
+    assert set(found) == {0} and found[0]["matchedBy"] == "phone" and found[0]["name"] == "Known Person" and "careId" not in found[0]
     assert "9876500555" not in json.dumps(found)
 
 
@@ -240,15 +240,15 @@ def test_named_files_whose_passport_matches_a_deployed_candidate_create_nobody_a
     deployed_tharun(env)
     before = [c.care_id for c in candidates(env)]
     result = post(env, {"Passport.pdf": pdf("tharun", "passport_data", "passport_back"), "Visa.pdf": pdf("tharun", "evisa")}, folder="named files", row={})
-    assert result["status"] == "duplicate" and result["careId"] == "CI-139" and result["candidateId"] == "travelled"
+    assert result["status"] == "duplicate" and "careId" not in result and result["candidateId"] == "travelled"
     assert result["matchedBy"] == "passport" and result["strength"] == "certain" and result["choices"] == ["skip", "add_documents"]
-    assert "CI-139" in result["message"] and "certain: same passport" in result["message"]
+    assert "Tharun Pk Kumar" in result["message"] and "CI-139" not in result["message"] and "certain: same passport" in result["message"]
     assert [c.care_id for c in candidates(env)] == before
     # "import anyway" is never offered for a certain match, and is refused if asked for
     refused = post(env, {"Passport.pdf": pdf("tharun", "passport_data", "passport_back")}, folder="named files", row={}, action="import_anyway")
     assert refused["status"] == "duplicate" and len(candidates(env)) == 1
     nobody_after = post(env, {"Passport.pdf": pdf("meera", "passport_data", "passport_back")}, folder="someone else", row={})
-    assert nobody_after["status"] == "imported" and nobody_after["careId"] == "CI-140"       # nothing was numbered by the refused attempts
+    assert nobody_after["status"] == "imported" and "careId" not in nobody_after and len(candidates(env)) == 2
 
 
 def test_add_documents_files_into_the_existing_candidate_without_touching_its_stages_status_or_owner(env):
@@ -275,4 +275,4 @@ def test_a_phone_only_match_is_possible_and_offers_import_anyway(env):
     deployed_tharun(env)
     result = post(env, {"Passport.pdf": pdf("meera", "passport_data", "passport_back")}, folder="someone", row={"phone": "9000000139"})
     assert result["status"] == "duplicate" and result["matchedBy"] == "phone" and result["strength"] == "possible"
-    assert result["choices"] == ["skip", "add_documents", "import_anyway"] and result["careId"] == "CI-139"
+    assert result["choices"] == ["skip", "add_documents", "import_anyway"] and result["candidateId"] == "travelled"

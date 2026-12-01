@@ -795,7 +795,7 @@ def plan_candidate(db: Session, ctx: Context, *, folder: str, files: list[dict],
             duplicate = db.scalar(select(Candidate).where(func.lower(func.trim(Candidate.name)) == name.lower()).limit(1))
             matched_by = "name" if duplicate is not None else None
         if duplicate is not None:
-            issues.append({"level": "error", "message": f"Already in the CRM as {duplicate.care_id or duplicate.ref} ({duplicate.name}). Nothing is imported for this folder."})
+            issues.append({"level": "error", "message": f"Already in the CRM as {duplicate.name}. Nothing is imported for this folder."})
     owner = ctx.recruiter(row.get("recruiter"))
     if owner is None:
         issues.append({"level": "error", "message": f"Recruiter '{row['recruiter']}' was not found among active users." if row.get("recruiter")
@@ -858,10 +858,10 @@ def plan_candidate(db: Session, ctx: Context, *, folder: str, files: list[dict],
         "order": order.ref if order else (row.get("order") or None), "recruiter": owner.name if owner else (row.get("recruiter") or None),
         "files": planned_files, "issues": issues, "stages": report if action != "documents_only" else [], "level": level,
         "completedThrough": completed if action in {"in_progress", "deploy"} else 0, "currentStage": current if action == "in_progress" else None,
-        "missingDocuments": [gap["label"] for gap in gaps], "action": action, "duplicateOf": duplicate.ref if duplicate else None,
-        "duplicateOfCareId": duplicate.care_id if duplicate else None, "duplicateOfId": duplicate.id if duplicate else None,
+        "missingDocuments": [gap["label"] for gap in gaps], "action": action, "duplicateOf": duplicate.id if duplicate else None,
+        "duplicateOfId": duplicate.id if duplicate else None,
         "nameSource": name_source,
-        "alreadyInCrm": ({"candidateId": duplicate.id, "careId": duplicate.care_id, "ref": duplicate.ref, "name": duplicate.name,
+        "alreadyInCrm": ({"candidateId": duplicate.id, "name": duplicate.name,
                           "matchedBy": matched_by, "files": 0, "strength": "certain" if matched_by == "passport" else "possible"} if duplicate else None),
     }
 
@@ -1359,7 +1359,7 @@ STRONG = ("import key", "same file", "passport")        # the same person for ce
 
 def find_duplicate(db: Session, uploads: list[Upload], identity: "IdentityRead | None", import_key: str | None, row: dict | None = None) -> dict | None:
     """Is this person already in the CRM? Checked inside the import transaction, under the lock that serialises every candidate
-    creation, BEFORE a Care India ID is taken: a double click or two browsers importing one folder make ONE candidate, and a person
+    creation: a double click or two browsers importing one folder make ONE candidate, and a person
     who is already there (a travelled candidate imported earlier, say) is never created again. Evidence, strongest first, never the
     folder or file NAMES:
       * the client's import key, or the very same files (half of them or more are already stored on one candidate): certain;
@@ -1410,9 +1410,9 @@ def find_duplicate(db: Session, uploads: list[Upload], identity: "IdentityRead |
     strength = "certain" if matched in STRONG else "possible"
     wording = {"import key": "this folder was already imported", "same file": "the same files", "passport": "same passport", "phone": "same phone number",
                "email": "same email", "name": "same name"}[matched]
-    return {"candidateId": candidate.id, "careId": candidate.care_id, "ref": candidate.ref, "name": candidate.name, "matchedBy": matched,
+    return {"candidateId": candidate.id, "name": candidate.name, "matchedBy": matched,
             "strength": strength, "files": files, "choices": ["skip", "add_documents"] + (["import_anyway"] if strength == "possible" else []),
-            "message": f"Already in the CRM as {candidate.care_id or candidate.ref} · {candidate.name} ({strength}: {wording})"}
+            "message": f"Already in the CRM as {candidate.name} ({strength}: {wording})"}
 
 
 def add_documents(db: Session, user: User, candidate: Candidate, uploads: list[Upload], written: list[str], settings,
@@ -1492,13 +1492,13 @@ def import_candidate(db: Session, user: User, ctx: Context, *, folder: str, row:
     Names: with `name_source` ("sheet" | "documents" | "pending", what the Import screen's endpoint decided) the folder name is NEVER
     the candidate's name: `row["name"]` holds the sheet's or the document-read name, and without one the candidate is called
     `PENDING_NAME` with the provisional-name marker (the first reading of a document replaces it). Their files are named
-    "<Name>-<Document>.<ext>", or "<Care India ID>-<Document>.<ext>" while no name is known. Without `name_source` (the library
+    "<Name>-<Document>.<ext>", or "<Name not read yet>-<Document>.<ext>" while no name is known. Without `name_source` (the library
     import script) the folder name is the name, as before.
 
-    Duplicates (`find_duplicate`): under the lock that serialises candidate creation, BEFORE a Care India ID is taken, the import
+    Duplicates (`find_duplicate`): under the lock that serialises candidate creation, BEFORE the candidate is created, the import
     key, the files and the passport / phone / email (given by the sheet or read from the documents) are checked against the CRM.
-    A person who is already there is never created again: the answer is {"status": "duplicate" | "already_imported", careId,
-    candidateId, name, matchedBy, strength: "certain" | "possible", choices} and nothing is written or numbered. `on_duplicate`
+    A person who is already there is never created again: the answer is {"status": "duplicate" | "already_imported",
+    candidateId, name, matchedBy, strength: "certain" | "possible", choices} and nothing is written. `on_duplicate`
     is the person's choice from `choices`: "skip" (the default: report only), "add_documents" (file these documents into the
     existing candidate, answer {"status": "documents_added", ...}) or "import_anyway" (only for a "possible" match: create the
     candidate after all).
@@ -1514,8 +1514,7 @@ def import_candidate(db: Session, user: User, ctx: Context, *, folder: str, row:
     from app.api.routers.candidates import lock_assignment_cursor
     from app.api.routers.files import _safe_name
     from app.db.models import Designation
-    from app.services.care_india_id import allocate_care_id
-    from app.services.traveller_id import assign_traveller_id
+    from app.services.candidate_ref import new_candidate_ref
     from app.services.lead_xlsx import agency_zone
     settings = get_settings()
 
@@ -1542,11 +1541,10 @@ def import_candidate(db: Session, user: User, ctx: Context, *, folder: str, row:
     order = ctx.order(row.get("order")) if plan["action"] in {"in_progress", "deploy"} else None
     now = datetime.now(timezone.utc)
 
-    # The slow part (writing every file to the document store) comes BEFORE the Care India ID is taken: that ID holds a global
-    # lock until the commit, so taking it first made every import wait behind the slowest upload.
+    # The slow part (writing every file to the document store) comes before the candidate row is created.
     # A scan that holds several documents goes first, so a dedicated file of the same kind ends up as the current version.
-    # The files are stored under a neutral name; the name they are listed under ("<Name>-<Document>" or "<CI-167>-<Document>") is set
-    # below, once the Care India ID exists.
+    # The files are stored under a neutral name; the name they are listed under ("<Name>-<Document>") is set
+    # below, once the candidate exists.
     to_attach: list[tuple[Upload, str, str, str]] = []
     ordered = sorted(uploads, key=lambda item: (item.kinds == [SOURCE_BUNDLE], len(item.kinds) == 1, item.path.lower()))
     store_started = perf_counter()
@@ -1562,8 +1560,7 @@ def import_candidate(db: Session, user: User, ctx: Context, *, folder: str, row:
 
     phone = plan["phone"] or ""
     candidate = Candidate(
-        ref=f"CND-{db.scalar(select(func.nextval('crm_candidate_reference_seq'))):05d}",
-        care_id=allocate_care_id(db),
+        ref=new_candidate_ref(),
         name=plan["name"], phone=phone, email=plan["email"], passport_no=plan["passportNo"],
         father_name=None, marital_status=None, current_address=None, education=[], work_history=[], experience_india=0,
         native_place=None, family_member_number=None, job_duration_preference=None, country_preference=None,
@@ -1595,10 +1592,9 @@ def import_candidate(db: Session, user: User, ctx: Context, *, folder: str, row:
     stored: dict[str, Attachment] = {}
     packet_files: list[tuple[Upload, Attachment]] = []
     receipt: Attachment | None = None
-    # The listed name of a file: "<Name>-<Document>.<ext>"; "<CI_167>-<Document>.<ext>" while no name was read from the documents
-    # (a later reading renames "<CI_167>-..." to the real name, see application_form.rename_imported_files).
-    from app.services.candidate_review import PENDING_NAME
-    person = candidate.care_id if plan["name"] == PENDING_NAME else plan["name"]
+    # The listed name of a file: "<Name>-<Document>.<ext>"; "<Name_not_read_yet>-<Document>.<ext>" while no name was read from the documents
+    # (a later reading renames those files to the real name, see application_form.rename_imported_files).
+    person = plan["name"]
     taken: set[str] = set()
     named_attach = []
     for upload, _, object_key, digest in to_attach:
@@ -1644,7 +1640,7 @@ def import_candidate(db: Session, user: User, ctx: Context, *, folder: str, row:
     _register_import_packets(db, candidate, packet_files, {item.source for item in duplicates or [] if item.source is not None})
     # The import only SPLITS the files into their documents and stores them. Reading them (OCR) starts when a person asks for
     # it (Extract details on the candidate's form, or "Read the documents" on the Import screen), never by itself.
-    result = {"candidateId": candidate.id, "ref": candidate.ref, "careId": candidate.care_id, "name": candidate.name, "action": plan["action"], "issues": plan["issues"],
+    result = {"candidateId": candidate.id, "name": candidate.name, "action": plan["action"], "issues": plan["issues"],
               "files": sum(1 for upload in uploads if upload.kinds != [SOURCE_BUNDLE]), "order": None, "completedThrough": 0, "currentStage": None,
               "status": "imported", "nameSource": plan["nameSource"],
               # Where the time went (numbers only, files by their position: no names). The endpoint adds what it measured itself.
@@ -1711,8 +1707,7 @@ def import_candidate(db: Session, user: User, ctx: Context, *, folder: str, row:
             amount=data.get("amount") if number == ADVANCE_STAGE and data.get("advanceStatus") != "pending" else None, amount_currency=data.get("amountCurrency") if number == ADVANCE_STAGE else None))
     if deploy:
         _sync_order(db, locked)
-        # They have travelled: they get the next number in the traveller series (CI 01, CI 02 ...).
-        assign_traveller_id(db, candidate)
+        # They have travelled: the Travelled screen numbers them by date of travel (nothing is stored here).
     else:
         # The stage the recruiter continues at: its task, and what the sheet already says as the saved draft.
         if current <= plan["level"]:

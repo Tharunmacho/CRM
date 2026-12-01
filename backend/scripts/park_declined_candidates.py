@@ -33,7 +33,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from sqlalchemy import exists, or_, select  # noqa: E402
+from sqlalchemy import exists, func, or_, select  # noqa: E402
 from sqlalchemy.orm import aliased  # noqa: E402
 
 from app.db.models import Application, ApplicationStatus, AuditEntry, Candidate, CandidateStatus, ClosureReason, User  # noqa: E402
@@ -95,7 +95,7 @@ def find_eligible(db, idents: list[str] | None = None) -> list[tuple[Candidate, 
                         Candidate.call_recorded_at <= Application.updated_at))
              .order_by(Candidate.care_id, Candidate.ref))
     if idents:
-        query = query.where(or_(Candidate.care_id.in_(idents), Candidate.ref.in_(idents)))
+        query = query.where(or_(Candidate.care_id.in_(idents), Candidate.ref.in_(idents), func.upper(Candidate.id).in_(idents)))
     return [(candidate, application, owner) for candidate, application, owner in db.execute(query)]
 
 
@@ -139,11 +139,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {candidate.care_id or candidate.ref}  {candidate.name}  | owner: {owner or '-'}  | closed: {application.closure_reason.value} "
                   f"at stage {application.current_stage}  | status: {candidate.status.value}")
         if args.candidate:
-            listed = {ident for candidate, _, _ in found for ident in (candidate.care_id, candidate.ref)}
+            listed = {ident for candidate, _, _ in found for ident in (candidate.care_id, candidate.ref, candidate.id.upper())}
             for ident in args.candidate:
                 if ident in listed:
                     continue
-                other = db.scalar(select(Candidate).where(or_(Candidate.care_id == ident, Candidate.ref == ident)))
+                other = db.scalar(select(Candidate).where(or_(Candidate.care_id == ident, Candidate.ref == ident, func.upper(Candidate.id) == ident)))
                 print(f"  {ident}: not found" if other is None else f"  {ident}: skipped, {skip_reason(db, other) or 'does not qualify'}")
                 code = 1
         if not args.apply:

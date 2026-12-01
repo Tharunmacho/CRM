@@ -56,9 +56,8 @@ export interface ImportPlan {
   currentStage: number | null
   missingDocuments: string[]
   action: ImportAction
+  /** The id of the candidate already in the CRM, or null. */
   duplicateOf: string | null
-  /** The Care India ID of the candidate already in the CRM (`duplicateOf` is their reference). */
-  duplicateOfCareId?: string | null
   row: Record<string, string>
   hasRow: boolean
   /** The folder these files were picked in (a mixed folder is separated into one candidate per person). */
@@ -81,8 +80,6 @@ export type MatchStrength = 'certain' | 'possible'
 /** What the check found: the candidate already in the CRM (no passport or phone numbers, only what matched). */
 export interface AlreadyInCrm {
   candidateId: string
-  careId: string | null
-  ref: string
   name: string
   matchedBy: string
   files?: number
@@ -131,8 +128,6 @@ export interface ImportResult {
   status: ImportOutcome
   name?: string
   candidateId?: string
-  ref?: string
-  careId?: string | null
   order?: string | null
   completedThrough?: number
   currentStage?: number | null
@@ -180,8 +175,6 @@ export function parseImportResult(raw: unknown): ImportResult {
 export interface ImportedStatus {
   candidateId: string
   name: string
-  careId: string | null
-  ref: string
   /**
    * Where the name came from: the documents (read), the sheet, typed by a person, or 'pending' (no name read yet, the candidate is "Name not read yet").
    * Older servers also say 'files' or 'folder': both mean the same as 'pending' (see `normalizeNameSource`).
@@ -290,7 +283,7 @@ export interface IdentifiedPerson {
   conflicts: { kind: string; message: string; probable?: boolean }[]
   warnings: { kind: string; message: string }[]
   /** This person is already in the CRM (matched by a passport, phone or e-mail; the numbers themselves are not sent). */
-  alreadyInCrm?: { matchedBy: 'passport' | 'phone' | 'email'; strength: MatchStrength; careId: string | null; candidateId: string; name: string } | null
+  alreadyInCrm?: { matchedBy: 'passport' | 'phone' | 'email'; strength: MatchStrength; candidateId: string; name: string } | null
 }
 
 /** Pages (or a whole file, pages null) that nobody owns yet, and why. */

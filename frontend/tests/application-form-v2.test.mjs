@@ -667,17 +667,17 @@ test('the title follows the typed name; the placeholder and an empty name read a
   assert.deepEqual(paper.candidateTitle(undefined, undefined), { text: 'Unnamed candidate', muted: true })
 })
 
-test('the subtitle is the reference, the client and the job, with empty parts left out and no dashes', () => {
+test('the subtitle is the client and the job, with empty parts left out, no dashes and no candidate ID', () => {
   const assignment = model.normalizeForm(v2()).assignment
-  assert.equal(paper.candidateSubtitle('CND-01004', assignment), 'CND-01004 · Al Noor Staffing · Welder')
-  assert.equal(paper.candidateSubtitle('CND-01004', { client: null, job: assignment.job }), 'CND-01004 · Welder')
-  assert.equal(paper.candidateSubtitle('CND-01004', { client: assignment.client, job: null }), 'CND-01004 · Al Noor Staffing')
-  assert.equal(paper.candidateSubtitle('', { client: null, job: { ...assignment.job, title: '', ref: 'ORD-9' } }), 'ORD-9')
-  assert.equal(paper.candidateSubtitle('CND-01004', null), 'CND-01004')
-  assert.equal(paper.candidateSubtitle(undefined, undefined), '')
+  assert.equal(paper.candidateSubtitle(assignment), 'Al Noor Staffing · Welder')
+  assert.equal(paper.candidateSubtitle({ client: null, job: assignment.job }), 'Welder')
+  assert.equal(paper.candidateSubtitle({ client: assignment.client, job: null }), 'Al Noor Staffing')
+  assert.equal(paper.candidateSubtitle({ client: null, job: { ...assignment.job, title: '', ref: 'ORD-9' } }), 'ORD-9')
+  assert.equal(paper.candidateSubtitle(null), '')
+  assert.equal(paper.candidateSubtitle(undefined), '')
   // A job picked a moment ago shows in the bar before the server answers.
   const picked = model.applyAssignmentChange(assignment, { orderId: 'o4' })
-  assert.equal(paper.candidateSubtitle('CND-01004', picked), 'CND-01004 · Doha Projects · Electrician')
+  assert.equal(paper.candidateSubtitle(picked), 'Doha Projects · Electrician')
   assert.equal(paper.completeText(5), '5% complete')
   assert.equal(paper.completeText(100), '100% complete')
 })
@@ -720,14 +720,9 @@ test('import provenance stays out of legacy agency fallbacks while explicit refe
   assert.equal(explicit.assignment.agency.name, 'Bulk import')
 })
 
-test('the reference is shown only when it is a short readable code', () => {
-  assert.equal(paper.readableReference('CND-01004'), 'CND-01004')
-  assert.equal(paper.readableReference('CND-E-f238e22d89f44a5a8fd49f6be920a7a9'), '')
-  assert.equal(paper.readableReference('12345678901234'), '12345678901234')
-  assert.equal(paper.readableReference('123456789012345'), '')
-  assert.equal(paper.readableReference(undefined), '')
-  const assignment = model.normalizeForm(v2()).assignment
-  assert.equal(paper.candidateSubtitle('CND-E-f238e22d89f44a5a8fd49f6be920a7a9', assignment), 'Al Noor Staffing · Welder')
+test('no reference helper is left: the paper model has no candidate reference', () => {
+  assert.equal(paper.readableReference, undefined)
+  assert.equal(paper.MAX_REFERENCE_LENGTH, undefined)
 })
 
 test('the experience totals never produce a warning, a message or a blocking error', () => {

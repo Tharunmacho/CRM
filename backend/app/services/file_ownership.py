@@ -6,7 +6,7 @@ depends on the document field:
 
   * same candidate, same field (any earlier version)  -> nothing is stored; the screen says "This file is already uploaded (version N)".
   * same candidate, another field                      -> allowed (a combined scan is kept in its own fields); a quiet note says so.
-  * another candidate, PERSONAL field                  -> refused (HTTP 409) with the other candidate's Care India ID and name; nothing
+  * another candidate, PERSONAL field                  -> refused (HTTP 409) with the other candidate's name; nothing
                                                           is stored and the only trace is one audit entry "Refused duplicate file".
   * another candidate, SHARED field (group ticket ...) -> allowed, with a quiet note.
 
@@ -40,10 +40,8 @@ def is_personal(slot: str | None) -> bool:
 
 
 def candidate_label(candidate: Candidate) -> str:
-    """"CI-139 · Asha Nair": the Care India ID (the reference while it has none) and the name. Never an internal id."""
-    code = candidate.care_id or candidate.ref or "a candidate"
-    name = (candidate.name or "").strip()
-    return f"{code} · {name}" if name else code
+    """The candidate as a refusal names them: by name. No generated ID exists any more, and an internal id is never shown."""
+    return (candidate.name or "").strip() or "a candidate"
 
 
 def refusal_message(candidate: Candidate) -> str:
@@ -114,7 +112,7 @@ def refuse(db: Session, user: User, candidate: Candidate, slot: str, file_name: 
     """Keep the one audit entry, commit it, and answer 409. Nothing else was written, so there is nothing to undo."""
     other = findings.elsewhere
     db.add(AuditEntry(actor_id=user.id, action="Refused duplicate file", target=(file_name or "file")[:300], entity_type="candidate",
-                      entity_id=candidate.id, meta={"slot": slot, "filedForCandidateId": other.id, "filedForCareId": other.care_id or other.ref,
+                      entity_id=candidate.id, meta={"slot": slot, "filedForCandidateId": other.id,
                                                     "attachmentId": findings.elsewhere_row.id if findings.elsewhere_row is not None else None}))
     db.commit()
     raise HTTPException(409, refusal_message(other))

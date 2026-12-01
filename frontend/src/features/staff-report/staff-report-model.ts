@@ -52,7 +52,7 @@ export interface StaffRow {
     forwarded: number; interviewsScheduled: number; selected: number; visaReceived: number; visaStamped: number; deployed: number
     interviewRejected: number
   }
-  stuck: { count: number; oldestDays: number; examples: { candidateId: string; candidate: string; ref: string; stage: number; stageLabel: string; days: number }[] }
+  stuck: { count: number; oldestDays: number; examples: { candidateId: string; candidate: string; stage: number; stageLabel: string; days: number }[] }
   goals: { candidatesPerDay: number; forwardedPerDay: number; stageMovesPerDay: number; scheduledDays: number }
   /** Absent in a result from an older server. */
   leads?: LeadNumbers
@@ -81,8 +81,6 @@ export interface CandidateRow {
   applicationId: string
   candidateId: string
   candidate: string
-  ref: string
-  careId?: string | null
   order: string
   designation: string
   client: string
@@ -120,7 +118,7 @@ export interface StaffWeeklyReport {
   highlights: Highlight[]
   notes: string[]
   candidates?: { total: number; shown: number; items: CandidateRow[] }
-  moves?: { at: string; stage: number; stageLabel: string; outcome: string | null; candidateId: string; candidate: string; ref: string }[]
+  moves?: { at: string; stage: number; stageLabel: string; outcome: string | null; candidateId: string; candidate: string }[]
 }
 
 /* ------------------------------------------------------------------ weeks */

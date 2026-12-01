@@ -66,10 +66,9 @@ export function sourceProvenance(source: string, detail?: string | null): string
   return ''
 }
 
-/** "REF-1234 · 05 Jan 1990": the muted line under the name. Either part may be missing. */
-export function candidateSubline(ref?: string | null, dobLabel?: string | null): string {
-  const short = (ref ?? '').trim()
-  return [short.length > 12 ? `${short.slice(0, 12)}…` : short, dobLabel ?? ''].filter(Boolean).join(' · ')
+/** "05 Jan 1990": the muted line under the name (the date of birth; there is no candidate ID to put before it). */
+export function candidateSubline(dobLabel?: string | null): string {
+  return (dobLabel ?? '').trim()
 }
 
 /* ---------------------------------------------------------------- job groups */

@@ -207,7 +207,7 @@ def test_waiting_candidates_first_longest_waiting_first_then_the_rest_newest_fir
     first = body["items"][0]
     assert (first["client"], first["country"], first["candidate"], first["position"], first["stage"]) == ("Gulf Builders", "Qatar", "Candidate 0", "Welder", 1)
     assert first["referral"]["label"] == "Walk-in" and first["status"] == "open" and first["remark"] is None
-    assert first["candidateRef"] == "CND-000" and "candidateCareId" in first
+    assert "candidateRef" not in first and "candidateCareId" not in first      # no generated ID travels with the row
     assert ids(listing(desk, "asha")) == ids(body)  # stable
 
 
@@ -408,7 +408,7 @@ def test_a_matched_candidate_keeps_the_orders_values_whatever_the_form_prefers(d
     row = listing(desk, "asha")["items"][0]
     assert (row["kind"], row["client"], row["country"], row["position"]) == ("stage", "Gulf Builders", "Qatar", "Welder")
     assert (row["countrySource"], row["countryIsPreferred"], row["positionSource"], row["positionIsPreferred"], row["locationHint"]) == ("order", False, "order", False, None)
-    assert (row["candidateCareId"], row["candidateRef"]) == ("CI-001", "CND-000")  # Care India ID primary, CRM reference second
+    assert "candidateCareId" not in row and "candidateRef" not in row
 
 
 def test_a_row_cap_only_trims_the_rows_the_counts_stay_exact(desk, monkeypatch):
@@ -596,7 +596,7 @@ def test_a_candidate_moves_from_todays_candidates_to_follow_up_when_prescreening
     assert today["summary"] == {"total": 2, "toWork": 1, "doneToday": 1}
     row = later["items"][0]
     assert ids(later) == ["c0"] and row["stage"] == 2 and row["applicationId"] == apps["c0"] and later["summary"] == {"total": 1}
-    assert (row["client"], row["country"], row["position"], row["candidateRef"]) == ("Gulf Builders", "Qatar", "Welder", "CND-000")
+    assert (row["client"], row["country"], row["position"]) == ("Gulf Builders", "Qatar", "Welder")
     # The next day only Follow-up has it.
     desk.clock["now"] = WEDNESDAY
     assert ids(listing(desk, "asha")) == ["c1"] and ids(follow(desk, "asha")) == ["c0"]

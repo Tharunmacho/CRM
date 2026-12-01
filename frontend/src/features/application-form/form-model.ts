@@ -360,7 +360,7 @@ function normaliseExtraction(raw: unknown): Extraction | null {
     ...(failure ? { failure } : {}),
     identityMismatch: value.identityMismatch === true,
     duplicateOf: typeof rec(value.duplicateOf).candidateId === 'string'
-      ? { candidateId: str(rec(value.duplicateOf).candidateId), careId: str(rec(value.duplicateOf).careId) || null, name: str(rec(value.duplicateOf).name) } : null,
+      ? { candidateId: str(rec(value.duplicateOf).candidateId), name: str(rec(value.duplicateOf).name) } : null,
     identityReasons: identityReasons(value.identityReasons),
     message: str(value.message),
     filled: list(value.filled).map(str),
@@ -523,7 +523,7 @@ export function normalizeForm(raw: unknown): ApplicationFormData {
       email: str(header.email) || 'info@careindiaoverseas.com',
     },
     candidate: {
-      id: str(candidate.id), ref: str(candidate.ref), careId: candidate.careId == null ? null : str(candidate.careId), travellerId: candidate.travellerId == null ? null : str(candidate.travellerId), name: str(candidate.name), status: str(candidate.status),
+      id: str(candidate.id), name: str(candidate.name), status: str(candidate.status),
       needsReview: candidate.needsReview === true, ownerId: str(candidate.ownerId), ownerName: str(candidate.ownerName),
       updatedAt: str(candidate.updatedAt), canEdit: candidate.canEdit === true,
     },
@@ -830,7 +830,7 @@ export function identityActions(extraction: Pick<Extraction, 'identityMismatch' 
   const fields = new Set((extraction.identityReasons ?? []).map((reason) => reason.field))
   if (extraction.duplicateOf) {
     const other = extraction.duplicateOf
-    return [{ kind: 'open_candidate', candidateId: other.candidateId, label: `Open ${other.careId || other.name || 'that candidate'}` }, { kind: 'read_again' }]
+    return [{ kind: 'open_candidate', candidateId: other.candidateId, label: `Open ${other.name || 'that candidate'}` }, { kind: 'read_again' }]
   }
   if (!fields.size || fields.has('candidate')) return [{ kind: 'read_again' }]
   if (fields.has('passport_no') && fields.has('name')) return [{ kind: 'read_again' }, { kind: 'upload' }]
@@ -888,7 +888,7 @@ export function describeExtraction(kind: DocumentKind, slot: Pick<DocumentSlot, 
   const extraction = slot.extraction
   if (extraction?.identityMismatch && extraction.duplicateOf) {
     const other = extraction.duplicateOf
-    return { tone: 'failed', notes: [], text: `Already in the CRM as ${other.careId ? `${other.careId} · ` : ''}${other.name || 'another candidate'}. Open that candidate, or remove the duplicate, then read again.` }
+    return { tone: 'failed', notes: [], text: `Already in the CRM as ${other.name || 'another candidate'}. Open that candidate, or remove the duplicate, then read again.` }
   }
   if (extraction?.identityMismatch) {
     const reasons = (extraction.identityReasons ?? []).map((reason) => describeIdentityReason(reason, kind))

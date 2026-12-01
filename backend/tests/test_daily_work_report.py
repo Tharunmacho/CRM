@@ -463,9 +463,9 @@ def test_drilldown_rows_match_every_number_and_never_carry_id_numbers(env):
     assert {r["candidateId"] for r in forwarded} == {"c1", "c14", "c3", "c13"}   # c13 once (its Thursday completion)
     assert {r["staffName"] for r in forwarded} == {"Asha", "Ravi"} and {r["client"] for r in forwarded} == {"Gulf Builders", "Desert Co"}
     row = next(r for r in forwarded if r["candidateId"] == "c14")
-    assert re.fullmatch(r"CI-\d{3}", row["careId"])   # the public Care ID is the one identifier the row carries (contract)
+    assert "careId" not in row      # no generated ID is carried (contract)
     assert row == {"at": ist(THU, 12, 30).isoformat(), "staffName": "Asha", "kind": "candidate", "candidateId": "c14", "leadId": None,
-                   "careId": row["careId"], "name": "Candidate c14", "client": "Gulf Builders", "job": "Welder",
+                   "name": "Candidate c14", "client": "Gulf Builders", "job": "Welder",
                    "detail": "Forwarded to Gulf Builders"}   # c14 belongs to ravi: the credit is asha's
     details = {r["candidateId"]: r["detail"] for r in everything[4]["rows"]}
     assert details == {"c1": "Interview result: Selected (online)", "c8": "Interview result: Rejected (in person)"}
@@ -1300,7 +1300,7 @@ def test_task_insight_stuck_longest_waiting_and_the_stuck_drilldown(env):
     assert "admin" not in insight["stuckPerStaff"]
     longest = insight["longest"]
     assert len(longest) == 10 and [x["candidateId"] for x in longest[:4]] == ["c18", "c19", "c17", "c20"]
-    assert longest[0] | {"careId": None} == {"candidateId": "c18", "careId": None, "name": "Candidate c18", "staffId": "ravi", "staffName": "Ravi", "stage": 3,
+    assert longest[0] == {"candidateId": "c18", "name": "Candidate c18", "staffId": "ravi", "staffName": "Ravi", "stage": 3,
                           "stageLabel": "Interview scheduling", "since": "2026-10-20T04:30:00+00:00", "days": 16}
     assert [x["days"] for x in longest] == sorted((x["days"] for x in longest), reverse=True)
     # the same figures for one recruiter only
@@ -1432,7 +1432,7 @@ def test_the_task_and_lead_exports_are_the_tabs_as_shown_and_cannot_run_a_formul
     assert "Admin" not in names and names[-1] == "Total" and names[:-1] == sorted(names[:-1], key=str.casefold)
     total = matrix[-1]
     assert total[-1] == 1 and total[-2] == sum(row[-2] for row in matrix[1:-1])
-    assert sheets["Longest waiting"][1][0] == "Candidate c18" and sheets["Longest waiting"][1][2] == "Ravi" and sheets["Longest waiting"][1][4] == 16
+    assert sheets["Longest waiting"][1][0] == "Candidate c18" and sheets["Longest waiting"][1][1] == "Ravi" and sheets["Longest waiting"][1][3] == 16
     assert [row[0] for row in sheets["Stage by stage"][1:3]] == ["1. Prescreening", "2. Forwarded to client"]
 
     lead = get(env, "ravi", "/export/lead", **{"from": "2026-11-05", "to": "2026-11-05"})

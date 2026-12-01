@@ -4,7 +4,6 @@ import { formatPhone } from '@/shared/lib/phone'
 import { useHomeDigits } from '@/shared/state/use-agency'
 import { Button } from '@/shared/ui/primitives'
 import { Dialog } from '@/shared/ui/overlay'
-import { primaryId } from '../candidate-ids'
 import type { CandidateEntryForm } from '../entry-model'
 import type { DuplicateMatch } from '../entry-signals'
 import { EntryAvatar } from './entry-avatar'
@@ -59,7 +58,6 @@ export function DuplicateDialog({ duplicate, form, saving, error, onCancel, onOp
               <p className="ac-dup-name">{duplicate.candidate.name}</p>
               <p className="ac-dup-meta ident" title={formatPhone(duplicate.candidate.phone, home)}>{formatPhone(duplicate.candidate.phone, home)}</p>
               <div className="ac-dup-badges">
-                <Badge>{primaryId(duplicate.candidate)}</Badge>
                 <Badge>Recruiter: {duplicate.candidate.ownerName ?? 'Not assigned yet'}</Badge>
                 {duplicate.matchedOn.map((field) => <Badge key={field} tone="amber">Same {field}</Badge>)}
               </div>

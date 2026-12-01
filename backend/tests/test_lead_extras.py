@@ -301,7 +301,7 @@ def test_late_match_by_phone_email_and_phone_change_in_the_same_transaction(env)
     # the lead drawer / list shows the match, and the candidate page can find its lead
     act_as(env, "admin")
     row = env.client.get(f"/api/leads/{ids[2]}").json()
-    assert row["matchedCandidateId"] == "c-late-1" and row["matchedCandidateRef"] == "CND-L0001"
+    assert row["matchedCandidateId"] == "c-late-1" and "matchedCandidateRef" not in row and "matchedCandidateCareId" not in row
     back = env.client.get("/api/leads/for-candidate/c-late-1").json()["leads"]
     assert [(b["id"], b["campaignName"], b["converted"]) for b in back] == [(ids[2], "Dubai-Chef-03-11", False)]
 

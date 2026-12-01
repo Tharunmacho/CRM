@@ -26,7 +26,7 @@ from app.services import client_routing
 from app.services import form_extraction as form_fx
 from app.services.candidate_identity import identity_matches, enrich_empty, normalize_candidate_values, normalize_phone
 from app.services.candidate_intake_binding import bind_intake, lock_intake_group, saved_candidate, saved_candidate_id
-from app.services.assignment_notifications import candidate_label
+from app.services.candidate_ref import new_candidate_ref
 from app.services.candidate_review import UNNAMED
 from app.services.candidate_search import Pool, Search, search_candidates, export_candidates, candidate_skill_facets, pool_counts, position_groups
 from app.services.candidate_matching import match_candidates
@@ -462,8 +462,6 @@ class DuplicateLookup(CandidateIn):
 
 class DuplicateMatch(Wire):
     id: str
-    ref: str
-    care_id: str | None = None
     name: str
     phone: str
     dob: date | None
@@ -476,8 +474,6 @@ class DuplicateMatch(Wire):
 
 class CandidateOut(Wire):
     id: str
-    ref: str
-    care_id: str | None = None
     name: str
     owner_id: str | None
     owner_name: str | None
@@ -494,7 +490,7 @@ def duplicate_match(db: Session, existing: Candidate, fields: list[str], user: U
     """The existing candidate as the duplicate dialog shows it, including who owns it and whether `user` may combine into it."""
     owner = db.get(User, existing.owner_id) if existing.owner_id else None
     return DuplicateMatch(
-        id=existing.id, ref=existing.ref, care_id=existing.care_id, name=existing.name, phone=existing.phone, dob=existing.dob,
+        id=existing.id, name=existing.name, phone=existing.phone, dob=existing.dob,
         owner_name=owner.name if owner else None, owner_id=existing.owner_id, matched_on=fields,
         can_merge=candidate_work_refusal(db, existing, user) is None,
     ).model_dump(by_alias=True, mode="json")
@@ -612,7 +608,7 @@ def create_candidate_record(body: CandidateCreate, db: Session, user: User, *, c
     if recovered is not None:
         owner = db.get(User, recovered.owner_id) if recovered.owner_id else None
         task_id = db.scalar(select(Task.id).where(Task.candidate_id == recovered.id, Task.kind == TaskKind.initial_call))
-        return CandidateOut(id=recovered.id, ref=recovered.ref, care_id=recovered.care_id, name=recovered.name,
+        return CandidateOut(id=recovered.id, name=recovered.name,
                             owner_id=recovered.owner_id, owner_name=owner.name if owner else None, task_id=task_id)
     match = find_duplicate(db, body.phone, body.dob, body.passport_no, body.email)
     if match is not None:
@@ -650,10 +646,8 @@ def create_candidate_record(body: CandidateCreate, db: Session, user: User, *, c
     # Saved from a document that gave a name and an email or passport but no phone: kept, and flagged for a person to complete.
     incomplete = not body.phone
 
-    from app.services.care_india_id import allocate_care_id
     candidate = Candidate(
-        ref=f"CND-{db.scalar(select(func.nextval('crm_candidate_reference_seq'))):05d}",
-        care_id=allocate_care_id(db),
+        ref=new_candidate_ref(),
         name=body.name.strip(),
         phone=body.phone,
         dob=body.dob,
@@ -739,8 +733,6 @@ def create_candidate_record(body: CandidateCreate, db: Session, user: User, *, c
 
     return CandidateOut(
         id=candidate.id,
-        ref=candidate.ref,
-        care_id=candidate.care_id,
         name=candidate.name,
         owner_id=owner.id if owner else None,
         owner_name=owner.name if owner else None,
@@ -890,7 +882,7 @@ def request_allocation(candidate_id: str, db: Session = Depends(get_db), user: U
     holder = db.scalar(select(User.name).where(User.id == candidate.owner_id)) if candidate.owner_id else None
     for admin_id in admins:
         db.add(Notification(user_id=admin_id, kind="candidate_request", title="A recruiter is asking for a candidate",
-                            detail=f"{user.name} asked you to assign {candidate_label(candidate.name, candidate.care_id, candidate.ref)} to them. "
+                            detail=f"{user.name} asked you to assign {candidate.name} to them. "
                                    + (f"The candidate is with {holder} now." if holder else "The candidate is not assigned to anyone yet.")
                                    + " Open the candidate to assign a recruiter.",
                             link_to=f"/candidates/{candidate.id}/application"))
@@ -917,7 +909,7 @@ def merge_candidate(candidate_id: str, body: CandidateIn, db: Session = Depends(
         raise HTTPException(409, "These documents already belong to another saved candidate.")
     if recovered_id is not None:
         owner = db.get(User, candidate.owner_id) if candidate.owner_id else None
-        return CandidateOut(id=candidate.id, ref=candidate.ref, care_id=candidate.care_id, name=candidate.name, owner_id=candidate.owner_id,
+        return CandidateOut(id=candidate.id, name=candidate.name, owner_id=candidate.owner_id,
                             owner_name=owner.name if owner else None, task_id=None)
     matches = identity_matches(db, body.model_dump())
     if len(matches) != 1 or matches[0][0].id != candidate.id:
@@ -939,7 +931,7 @@ def merge_candidate(candidate_id: str, body: CandidateIn, db: Session = Depends(
                       meta={"filled_fields": changed, "merged_by": user.name, "owner_id": candidate.owner_id}))
     db.commit()
     owner_user = db.get(User, candidate.owner_id) if candidate.owner_id else None
-    return CandidateOut(id=candidate.id, ref=candidate.ref, care_id=candidate.care_id, name=candidate.name, owner_id=candidate.owner_id,
+    return CandidateOut(id=candidate.id, name=candidate.name, owner_id=candidate.owner_id,
                         owner_name=owner_user.name if owner_user else None, task_id=None)
 
 
@@ -1128,7 +1120,7 @@ def delete_candidate(candidate_id: str, background: BackgroundTasks,
                case((exists().where(AuditEntry.action.like("Imported candidate with documents%"),
                                     or_(and_(AuditEntry.entity_type == "candidate", AuditEntry.entity_id == Candidate.id),
                                         and_(AuditEntry.entity_type == "application", AuditEntry.entity_id == Application.id))), "Bulk import"),
-                    else_=Candidate.source_detail), Order.id, Candidate.care_id)
+                    else_=Candidate.source_detail), Order.id)
         .select_from(Candidate)
         .outerjoin(Application, Application.candidate_id == Candidate.id)
         .outerjoin(Order, Order.id == Application.order_id)
@@ -1138,7 +1130,7 @@ def delete_candidate(candidate_id: str, background: BackgroundTasks,
     if not rows:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Candidate not found")
 
-    placements = [(state, order_ref) for _, _, application_id, state, order_ref, _, _, _ in rows if application_id is not None]
+    placements = [(state, order_ref) for _, _, application_id, state, order_ref, _, _ in rows if application_id is not None]
     # An imported candidate without financial history can be taken back out (an import may need
     # redoing); anyone else on an order, or deployed, is kept on record.
     imported = rows[0][5] == "Bulk import"
@@ -1158,19 +1150,18 @@ def delete_candidate(candidate_id: str, background: BackgroundTasks,
     if financial_history:
         raise HTTPException(status.HTTP_409_CONFLICT,
                             "This candidate has a reserved or issued invoice, or recorded payments. Keep the candidate and financial history on record.")
-    order_ids = {order_id for _, _, application_id, _, _, _, order_id, _ in rows if application_id is not None and order_id}
+    order_ids = {order_id for _, _, application_id, _, _, _, order_id in rows if application_id is not None and order_id}
 
     name, ref = rows[0][0], rows[0][1]
-    shown = rows[0][7] or ref      # people read the Care India ID; the CND reference is kept as the technical key
     audit_id = _uuid()
     withdrawn = tuple(sorted({order_ref for state, order_ref in placements
                               if state is ApplicationStatus.active and order_ref})) if withdraw_from_orders else ()
     documents, tasks, stored_keys = _delete_candidate_rows(
-        db, candidate_id, audit_id=audit_id, actor_id=user.id, target=f"{name} ({shown})", ref=ref, applications=len(placements),
+        db, candidate_id, audit_id=audit_id, actor_id=user.id, target=name, ref=ref, applications=len(placements),
         withdrawn_from=withdrawn)
     # Imported: every order they were on. Otherwise only the order(s) just withdrawn from (a closed placement never counted).
     sync_ids = order_ids if imported else (
-        {order_id for _, _, application_id, state, _, _, order_id, _ in rows
+        {order_id for _, _, application_id, state, _, _, order_id in rows
          if application_id is not None and order_id and state is ApplicationStatus.active} if withdrawn else set())
     if sync_ids:
         # A placement that is gone no longer fills an opening: an order that was Filled by it opens again.

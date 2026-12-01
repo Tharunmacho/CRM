@@ -128,7 +128,7 @@ def test_two_people_atomic_commit_correct_pages_tasks_and_replay(env):
     with env.sessions() as db:
         candidates = list(db.scalars(select(Candidate).order_by(Candidate.name)))
         assert len(candidates) == 2 and {row.owner_id for row in candidates} == {env.staff, env.other}
-        assert len({row.care_id for row in candidates}) == 2 and all(row.care_id.startswith("CI-") for row in candidates)
+        assert len({row.ref for row in candidates}) == 2 and all(row.care_id is None for row in candidates)
         tasks = list(db.scalars(select(Task)))
         assert len(tasks) == 2 and all((task.due_at - task.sla_started_at).total_seconds() == 48 * 3600 for task in tasks)
         attachments = list(db.scalars(select(Attachment)))
@@ -202,7 +202,7 @@ def test_duplicate_requires_explicit_merge_and_retains_owner_work(env):
     assert first.status_code == 409, first.text
     duplicates = first.json()["detail"]["duplicates"]
     assert len(duplicates) == 1 and duplicates[0]["candidateId"] == identifier
-    assert duplicates[0]["ref"] == "EXISTING" and duplicates[0]["careId"].startswith("CI-")     # the Care India ID beside the CND ref
+    assert "ref" not in duplicates[0] and "careId" not in duplicates[0] and duplicates[0]["name"]     # no generated ID
     choice = {"groupId": duplicates[0]["groupId"], "candidateId": identifier}
     response = commit(env, bundle, duplicateDecisions=[choice]); assert response.status_code == 200, response.text
     with env.sessions() as db:

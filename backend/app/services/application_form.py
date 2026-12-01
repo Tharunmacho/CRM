@@ -727,7 +727,7 @@ def build_form(db: Session, candidate_id: str, user: User, *, application_id: st
     form = {
         "header": dict(HEADER),
         "capabilities": {"deferredDocumentReading": True},
-        "candidate": {"id": candidate.id, "ref": candidate.ref, "careId": candidate.care_id, "travellerId": candidate.traveller_id, "name": candidate.name if candidate.name != fx.UNNAMED else "",
+        "candidate": {"id": candidate.id, "name": candidate.name if candidate.name != fx.UNNAMED else "",
                       "status": candidate.status.value, "needsReview": bool(candidate.needs_review), "ownerId": candidate.owner_id,
                       "ownerName": owner_name, "updatedAt": _iso(candidate.updated_at), "canEdit": can_edit(user, candidate)},
         "application": ({"id": application.id, "orderId": application.order_id, "orderRef": order.ref,
@@ -1538,9 +1538,10 @@ def rename_imported_files(db: Session, candidate: Candidate, old_name: str, new_
     """A bulk-imported candidate's documents are stored as "<Name>-<Document>.<ext>" with the folder name as a stand-in. When a
     document gives the real name, the files carry it too (the candidate's own copies and the stage copies). Returns how many.
 
-    A candidate whose name could not be read at import is called `PENDING_NAME` and its files carry the care id instead
-    ("CI_167-Passport.pdf"); when `old_name` is that placeholder both stems are "old", so either one becomes the real name. A file
-    whose stem is neither (renamed by a person) is never touched."""
+    A candidate whose name could not be read at import is called `PENDING_NAME` and its files carry that placeholder. Rows imported
+    before the Care India ID was retired carry it instead ("CI_167-Passport.pdf"; the column is kept): when `old_name` is the
+    placeholder both stems are "old", so either one becomes the real name. A file whose stem is neither (renamed by a person) is
+    never touched."""
     from app.services.bulk_candidate_import import name_slug
     from app.services.candidate_review import PENDING_NAME
     new_prefix = f"{name_slug(new_name)}-"

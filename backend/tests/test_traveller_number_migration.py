@@ -16,7 +16,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 from app.db.models import Candidate
-from app.services.traveller_id import assign_traveller_id
 from test_database_naming import _migrate, schema_database  # noqa: F401
 
 PREVIOUS = "0056_stage_order_google_review"
@@ -125,26 +124,6 @@ def test_past_travellers_are_numbered_by_date_of_travel_oldest_first(schema_data
         execute(connection, "DELETE FROM crm_candidates WHERE id = 'probe'")
 
 
-def test_new_travellers_continue_the_same_series_after_the_highest_number(schema_database):
-    engine = schema_database
-    _migrate(engine, PREVIOUS)
-    seed(engine)
-    _migrate(engine, "0057_traveller_number_format")
-    with sessionmaker(bind=engine)() as db:
-        newcomer = Candidate(id="newcomer", ref="CND-NEW", name="newcomer", phone="9000077777", source="walk_in")
-        db.add(newcomer)
-        db.flush()
-        assert assign_traveller_id(db, newcomer) == "CI 12"           # highest ever issued (CI 11) + 1
-        assert assign_traveller_id(db, newcomer) == "CI 12"           # exactly once
-        db.commit()
-        db.delete(newcomer)                                           # a number is never reused, even after the candidate is gone
-        db.commit()
-        other = Candidate(id="other", ref="CND-OTHER", name="other", phone="9000077778", source="walk_in")
-        db.add(other)
-        db.flush()
-        assert assign_traveller_id(db, other) == "CI 13"
-        db.commit()
-        assert db.scalar(select(Candidate.traveller_id).where(Candidate.id == "oldest")) == "CI 01"   # nobody is renumbered by this
 
 
 def test_running_the_migration_body_again_changes_nothing(schema_database):
@@ -152,11 +131,9 @@ def test_running_the_migration_body_again_changes_nothing(schema_database):
     _migrate(engine, PREVIOUS)
     seed(engine)
     _migrate(engine, "0057_traveller_number_format")
-    with sessionmaker(bind=engine)() as db:                           # a traveller who joined AFTER the conversion
-        newcomer = Candidate(id="newcomer", ref="CND-AAA", name="newcomer", phone="9000077777", source="walk_in")
-        db.add(newcomer)
-        db.flush()
-        assign_traveller_id(db, newcomer)
+    with sessionmaker(bind=engine)() as db:                           # a traveller who joined AFTER the conversion (numbered the way the old code did)
+        db.add(Candidate(id="newcomer", ref="CND-AAA", name="newcomer", phone="9000077777", source="walk_in", traveller_id="CI 12"))
+        db.execute(text("UPDATE crm_traveller_id_counters SET last_serial = 12 WHERE series = 'GLOBAL'"))
         db.commit()
     before = numbers(engine)
     assert before["newcomer"] == "CI 12"

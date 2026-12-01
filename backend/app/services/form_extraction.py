@@ -637,7 +637,7 @@ class ApplyResult:
     kept: list[str] = field(default_factory=list)
     conflicts: list[str] = field(default_factory=list)
     # Fields the document HAD a value for that was not put on the form, and why: {"field": "personal.mobileNumber",
-    # "reason": "owned_by_other" | "unreadable" | "withheld" | "differs_from_passport" | "name_differs", "candidate"?: "CI-157"}.
+    # "reason": "owned_by_other" | "unreadable" | "withheld" | "differs_from_passport" | "name_differs"}.
     # Never a value. Each one is also listed in `kept` (the list the screen already carries), so it is never silent.
     skipped: list[dict] = field(default_factory=list)
 
@@ -738,11 +738,10 @@ def _identity_skips(candidate, values: dict[str, Any], db: Session | None, kind:
     for finding in findings:
         kind = finding.get("field")
         if kind == "candidate":
-            care_id = (finding.get("duplicate") or {}).get("careId")
             for label in finding.get("matchedOn") or []:
                 column = _OWNED_LABELS.get(label)
                 if column:
-                    out.append((SPECS[column].key, "owned_by_other", care_id))
+                    out.append((SPECS[column].key, "owned_by_other", None))
         elif kind == "passport_no":
             out.append((SPECS["passport_no"].key, "differs_from_passport", None))
         elif kind == "name":

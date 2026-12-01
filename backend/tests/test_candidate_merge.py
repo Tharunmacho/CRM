@@ -158,9 +158,9 @@ def test_merge_moves_documents_jobs_notes_and_tasks_and_removes_the_duplicate(en
     response = merge(env)
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["mergedInto"] == {"id": TGT, "careId": "CI-139", "name": "Rashid Khan"} and body["removedSource"] is True
+    assert body["mergedInto"] == {"id": TGT, "name": "Rashid Khan"} and body["removedSource"] is True
     assert body["moved"]["documents"] == 3 and body["moved"]["jobs"] == 3 and body["moved"]["notes"] == 2 and body["moved"]["tasks"] == 2
-    assert [item["kind"] for item in body["skipped"]] == ["document", "document"] and "already on CI-139" in body["skipped"][0]["reason"]
+    assert [item["kind"] for item in body["skipped"]] == ["document", "document"] and "already on Rashid Khan" in body["skipped"][0]["reason"]
     with env.sessions() as db:
         assert db.get(m.Candidate, SRC) is None and db.get(m.Candidate, TGT) is not None
         # Documents: the same id and file, now the target's next versions; the identical resume was not copied again.
@@ -212,7 +212,7 @@ def test_target_values_win_and_empty_target_fields_take_the_duplicates(env):
         assert target.gulf_experience == 3
         sources = fx.sources_of(target)
         assert sources["personal.maritalStatus"] == "extracted" and sources["personal.fatherName"] == "manual"
-        assert target.call_remarks == "Called twice\n\nFrom duplicate CI-167: Wants Dubai"
+        assert target.call_remarks == "Called twice\n\nFrom duplicate Rashid Khan Alnoor: Wants Dubai"
         # What was read: the target's own reading stays primary, the duplicate's passport reading is added, nothing is lost.
         assert target.ocr_data["resume"]["kept"] == "target" and target.ocr_data["passport"]["mrz"]["passport_number"] == "K1234567"
         assert target.ocr_data["additional_documents"] == [{"resume": {"name": "Rashid Khan", "kept": "source"}}]
@@ -235,11 +235,11 @@ def test_the_audit_trail_follows_and_both_records_get_an_entry(env):
     seed_pair(env)
     assert merge(env).status_code == 200
     with env.sessions() as db:
-        merged = db.scalar(select(m.AuditEntry).where(m.AuditEntry.action == "Merged duplicate CI-167 into this candidate"))
-        assert merged.entity_id == TGT and merged.actor_id == "admin" and merged.meta["mergedFrom"]["careId"] == "CI-167"
+        merged = db.scalar(select(m.AuditEntry).where(m.AuditEntry.action == "Merged duplicate Rashid Khan Alnoor into this candidate"))
+        assert merged.entity_id == TGT and merged.actor_id == "admin" and merged.meta["mergedFrom"]["name"] == "Rashid Khan Alnoor" and "careId" not in merged.meta["mergedFrom"]
         assert merged.meta["moved"]["documents"] == 3 and merged.meta["renamedFiles"] == 2
         tombstone = db.scalar(select(m.AuditEntry).where(m.AuditEntry.action == "Duplicate candidate merged and removed"))
-        assert tombstone.entity_id == SRC and tombstone.meta["mergedIntoId"] == TGT and tombstone.meta["mergedInto"]["careId"] == "CI-139"
+        assert tombstone.entity_id == SRC and tombstone.meta["mergedIntoId"] == TGT and tombstone.meta["mergedInto"] == {"id": TGT, "name": "Rashid Khan"}
         assert db.scalar(select(m.AuditEntry.entity_id).where(m.AuditEntry.action == "Imported candidate")) == TGT     # history follows
         assert db.scalar(select(m.AuditEntry.entity_id).where(m.AuditEntry.action == "Deleted candidate")) == SRC       # the CRM's own delete entry
 
@@ -385,7 +385,7 @@ def test_a_deployed_existing_candidate_only_receives_documents_and_empty_details
     before = target_state(env)
     plan = merge(env, dryRun=True).json()
     assert plan["allowed"] is True and plan["targetDeployed"] is True
-    assert plan["notice"] == "CI-139 is deployed: documents and empty details are added, its stages are not touched."
+    assert plan["notice"] == "Rashid Khan is deployed: documents and empty details are added, its stages are not touched."
     assert plan["moved"]["applications"] == 0 and plan["moved"]["tasks"] == 0 and plan["moved"]["documents"] == 3
     assert [item["kind"] for item in plan["skipped"] if item["kind"] in ("placement", "task")] == ["placement", "task"]
     assert any("ORD-2" in item["reason"] and "not carried over" in item["reason"] for item in plan["skipped"])
@@ -449,7 +449,7 @@ def test_dry_run_reports_what_would_happen_and_changes_nothing(env):
     assert dry.status_code == 200, dry.text
     plan = dry.json()
     assert plan["dryRun"] is True and plan["allowed"] is True and plan["refusals"] == []
-    assert plan["source"]["careId"] == "CI-167" and plan["mergedInto"]["careId"] == "CI-139"
+    assert plan["source"]["name"] == "Rashid Khan Alnoor" and plan["mergedInto"]["name"] == "Rashid Khan" and "careId" not in plan["source"]
     assert plan["moved"]["documents"] == 3 and plan["moved"]["notes"] == 2 and plan["moved"]["tasks"] == 2 and plan["moved"]["jobs"] == 3
     assert [item["name"] for item in plan["skipped"]] == ["Rashid_Khan_Alnoor-Photo.jpg", "Rashid_Khan_Alnoor-Resume.pdf"]
     assert snapshot(env) == before
@@ -463,7 +463,7 @@ def test_a_retry_after_success_is_safe(env):
     assert merge(env).status_code == 200
     after = snapshot(env)
     again = merge(env)
-    assert again.status_code == 200 and again.json()["alreadyMerged"] is True and again.json()["mergedInto"]["careId"] == "CI-139"
+    assert again.status_code == 200 and again.json()["alreadyMerged"] is True and again.json()["mergedInto"]["name"] == "Rashid Khan"
     assert again.json()["removedSource"] is True
     assert snapshot(env) == after
     assert merge(env, source="never-existed").status_code == 404
@@ -481,7 +481,7 @@ def test_a_passport_read_that_said_already_in_the_crm_is_accepted_on_the_existin
         row = job(db, passport, SRC, output)
         application_form.apply_job_output(db, row, output)
         assert row.status == "needs_review" and row.last_error == IDENTITY_REVIEW_MESSAGE
-        assert row.draft["applicationForm"]["result"]["duplicateOf"]["careId"] == "CI-139"     # "Already in the CRM as CI-139"
+        assert row.draft["applicationForm"]["result"]["duplicateOf"] == {"candidateId": TGT, "name": "Rashid Khan"}
         job_id, attachment_id = row.id, passport.id
         db.commit()
     plan = merge(env, dryRun=True).json()

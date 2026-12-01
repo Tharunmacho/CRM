@@ -8,12 +8,11 @@ import { build } from 'esbuild'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-// One person, ONE visible ID per screen: the Data Bank ID everywhere except Travelled, which shows only the Traveller ID.
+// No generated candidate ID is shown anywhere. The Traveller number (CI 01 .. CI N) is shown on the Travelled screen only.
 const root = fileURLToPath(new URL('../', import.meta.url))
 const bundle = await build({
   stdin: { contents: `
     export { CandidateCell } from './src/features/candidates/components/data-bank-columns'
-    export { CandidateIds } from './src/screens/tasks/daily-table'
     export { TravellerIdChip } from './src/features/candidates/components/candidate-id-chip'
   `, resolveDir: root, loader: 'tsx' },
   bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic',
@@ -23,32 +22,29 @@ const bundle = await build({
 })
 const compiled = { exports: {} }
 new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(createRequire(import.meta.url), compiled, compiled.exports)
-const { CandidateCell, CandidateIds, TravellerIdChip } = compiled.exports
+const { CandidateCell, TravellerIdChip } = compiled.exports
 const render = (type, props) => renderToStaticMarkup(React.createElement(type, props))
 const read = (file) => readFile(new URL(file, import.meta.url), 'utf8')
 
 const person = { id: 'c1', name: 'Asha Rao', ref: 'CND-01096', careId: 'CI-078', travellerId: 'CI 94', dob: '1990-01-05', phone: '+910000000001', passportNo: 'P1234567' }
 
-test('the Data Bank row shows only the Data Bank ID: no CND reference, no Traveller ID, in the text or the tooltip', () => {
+test('the Data Bank row shows the name and the date of birth and no ID: no Data Bank ID, no CND reference, no Traveller ID', () => {
   const html = render(CandidateCell, { candidate: person })
-  assert.match(html, /<b class="cid-main">CI-078<\/b>/)
-  assert.doesNotMatch(html, /CND-|CI 94|Traveller/)
-  assert.match(html, /title="[^"]*CI-078/)
+  assert.match(html, /Asha Rao/)
+  assert.match(html, /05 Jan 1990/)
+  assert.doesNotMatch(html, /CND-|CI-078|CI 94|Traveller|cid-main/)
 })
 
-test('the Data Bank row of a very old candidate without a Data Bank ID shows the reference instead, never both', () => {
+test('an old row that still carries the retired IDs does not show them either', () => {
   const html = render(CandidateCell, { candidate: { ...person, careId: null } })
-  assert.match(html, /CND-01096/)
-  assert.doesNotMatch(html, /CI-078|CI 94/)
+  assert.doesNotMatch(html, /CND-01096|CI-078|CI 94/)
 })
 
-test('the Tasks row (Today\'s candidates and Follow-up) shows only the Data Bank ID', () => {
-  const html = render(CandidateIds, { item: { candidateCareId: 'CI-078', candidateRef: 'CND-01096' } })
-  assert.match(html, /CI-078/)
-  assert.doesNotMatch(html, /CND-|·/)
-  const old = render(CandidateIds, { item: { candidateCareId: null, candidateRef: 'CND-01096' } })
-  assert.match(old, /CND-01096/)
-  assert.equal(render(CandidateIds, { item: { candidateCareId: null, candidateRef: '' } }).includes('cid-main'), false)
+test('the Tasks rows carry the candidate name only, no ID', async () => {
+  const table = await read('../src/screens/tasks/daily-table.tsx')
+  assert.doesNotMatch(table, /CandidateIds|primaryId|candidateCareId|candidateRef/)
+  const follow = await read('../src/screens/tasks/follow-up-table.tsx')
+  assert.doesNotMatch(follow, /CandidateIds|primaryId/)
 })
 
 test('the Travelled row shows the passport number and, below it, the Traveller number', async () => {
@@ -65,11 +61,10 @@ test('the Travelled row shows the passport number and, below it, the Traveller n
   assert.doesNotMatch(row, /primaryId|careIdOf|row\.careId|row\.ref\b|Care India ID/)
 })
 
-test('the profile and the application form header carry the Data Bank ID only', async () => {
+test('the profile and the application form header carry no ID', async () => {
   const profile = await read('../src/screens/candidates/candidate-profile.tsx')
-  assert.match(profile, /<span className="cid-main">\{primaryId\(cand\)\}<\/span><\/p>/)
-  assert.doesNotMatch(profile, /secondaryId|TravellerIdChip|cid-ref/)
+  assert.doesNotMatch(profile, /primaryId|secondaryId|TravellerIdChip|cid-ref|cid-main/)
   const form = await read('../src/screens/candidates/application-form.tsx')
-  assert.match(form, /candidateSubtitle\(careIdOf\(ids\) \? '' : ids\.ref, form\?\.assignment\)/)
-  assert.doesNotMatch(form, /TravellerIdChip|travellerId/)
+  assert.match(form, /candidateSubtitle\(form\?\.assignment\)/)
+  assert.doesNotMatch(form, /careIdOf|primaryId|TravellerIdChip|travellerId/)
 })

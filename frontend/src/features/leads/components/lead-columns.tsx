@@ -4,7 +4,6 @@ import { useNavigate } from 'react-router-dom'
 import { cn } from '@/shared/lib/cn'
 import { Dialog } from '@/shared/ui/overlay'
 import { whatsappHref } from '@/features/candidates/data-bank-view'
-import { primaryId } from '@/features/candidates/candidate-ids'
 import { WhatsAppTemplateButton } from './wa-template'
 import { Avatar, RowMenu } from '@/features/candidates/components/db-parts'
 import {
@@ -231,14 +230,14 @@ export function ResumeCell({ lead, block, onUpload, onConvert }: { lead: Lead; b
   if (lead.candidateId) {
     return (
       <button type="button" className="ld-cand" title="Open the candidate" onClick={(event) => { event.stopPropagation(); navigate(`/candidates/${lead.candidateId}`) }}>
-        <span>Candidate</span><b>{primaryId({ careId: lead.candidateCareId, ref: lead.candidateRef }) || 'open'}</b>
+        <span>Candidate</span><b>{lead.candidateName || 'open'}</b>
       </button>
     )
   }
   // Not interested, not reachable and not contacted leads can still be sent a resume; only a converted lead (above) has nothing to upload.
   const closed = isClosed(lead.status)
   const match = lead.matchedCandidateId
-    ? <button type="button" className="ld-match" title={`${lead.matchedCandidateName || 'A candidate'} with this phone or email is already in the Data Bank`} onClick={(event) => { event.stopPropagation(); navigate(`/candidates/${lead.matchedCandidateId}`) }}>In Data Bank {primaryId({ careId: lead.matchedCandidateCareId, ref: lead.matchedCandidateRef })}</button>
+    ? <button type="button" className="ld-match" title={`${lead.matchedCandidateName || 'A candidate'} with this phone or email is already in the Data Bank`} onClick={(event) => { event.stopPropagation(); navigate(`/candidates/${lead.matchedCandidateId}`) }}>In Data Bank</button>
     : null
   if (lead.hasResume) {
     return (

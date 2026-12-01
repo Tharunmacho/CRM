@@ -36,7 +36,7 @@ def render(snapshot: dict) -> bytes:
         <h2>TAX INVOICE</h2><table><tr><td><b>Invoice no.</b> {e(snapshot['number'])}</td>
         <td><b>Date</b> {e(snapshot['date'])}</td></tr></table>
         <p><b>Bill to</b><br>{e(recipient['name'])}<br>{e(recipient.get('address'))}<br>
-        Candidate: {e(recipient['ref'])}<br>Passport: {e(recipient.get('passport'))}</p>
+        Passport: {e(recipient.get('passport'))}</p>
         <p>Place of supply: {e(issuer.get('placeOfSupply'))}<br>Order: {e(snapshot.get('orderRef'))}</p>
         <table><tr><th>Description</th><th>SAC</th><th class="amount">Amount (INR)</th></tr>
         <tr><td>{e(snapshot.get('description') or 'Recruitment service fee')}</td><td>{e(issuer.get('sacCode'))}</td><td class="amount">{e(sums['subtotal'])}</td></tr>

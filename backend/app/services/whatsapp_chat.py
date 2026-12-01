@@ -113,7 +113,7 @@ def window(conversation, at=None, margin=timedelta(0)):
 
 
 def conversation_json(db, row, actor, settings=None, *, at=None, candidate=None, channel=None):
-    candidate = candidate or (db.scalar(select(Candidate).options(load_only(Candidate.id, Candidate.ref, Candidate.care_id, Candidate.name, Candidate.owner_id)).where(Candidate.id == row.candidate_id)) if row.candidate_id else None)
+    candidate = candidate or (db.scalar(select(Candidate).options(load_only(Candidate.id, Candidate.name, Candidate.owner_id)).where(Candidate.id == row.candidate_id)) if row.candidate_id else None)
     from app.core.config import whatsapp_settings_for_phone
     settings = whatsapp_settings_for_phone(settings, row.phone_number_id)
     channel = channel or _channel(db, row.phone_number_id)
@@ -126,7 +126,7 @@ def conversation_json(db, row, actor, settings=None, *, at=None, candidate=None,
     opened, expiry = window(row, at, WINDOW_SAFETY)   # the same margin dispatch uses: the screen never offers a free-form message dispatch would cancel
     return {"id": row.id, "phoneNumberId": row.phone_number_id, "peerNumber": row.peer_number,
         "displayName": row.display_name, "lastInboundAt": row.last_inbound_at, "lastMessageAt": row.last_message_at,
-        "lastPreview": row.last_preview, "candidate": {"id": candidate.id, "ref": candidate.ref, "careId": candidate.care_id,
+        "lastPreview": row.last_preview, "candidate": {"id": candidate.id,
             "name": candidate.name, "ownerId": candidate.owner_id} if candidate else None,
         "canSend": can_send, "readOnlyReason": reason, "channelEnabled": bool(connected),
         "serviceWindowOpen": opened, "serviceWindowExpiresAt": expiry}
@@ -278,7 +278,7 @@ def conversation_context(db, *where, order=()):
     row = db.execute(select(WhatsAppConversation, Candidate, WhatsAppChannel)
         .outerjoin(Candidate, Candidate.id == WhatsAppConversation.candidate_id)
         .join(WhatsAppChannel, WhatsAppChannel.phone_number_id == WhatsAppConversation.phone_number_id)
-        .options(load_only(Candidate.id, Candidate.ref, Candidate.care_id, Candidate.name, Candidate.owner_id),
+        .options(load_only(Candidate.id, Candidate.name, Candidate.owner_id),
                  load_only(WhatsAppChannel.phone_number_id, WhatsAppChannel.enabled))
         .where(*where).order_by(*order).limit(1)).first()
     return tuple(row) if row else None
@@ -382,7 +382,7 @@ def notify_owner_of_reply(db, conversation, message, *, at=None) -> bool:
     if db.scalar(select(Notification.id).where(Notification.user_id == owner.id, Notification.kind == REPLY_KIND,
                                                Notification.link_to == link, Notification.created_at >= at - REPLY_NOTICE_EVERY).limit(1)):
         return False
-    label = candidate_label(candidate.name, getattr(candidate, "care_id", None), getattr(candidate, "ref", None))
+    label = candidate_label(candidate.name)
     db.add(Notification(user_id=owner.id, kind=REPLY_KIND, title=f"{label} replied on WhatsApp"[:200], detail=said, link_to=link))
     return True
 

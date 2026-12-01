@@ -251,7 +251,7 @@ def identity_findings(record, values: dict, db=None, *, kind: str | None = None,
         if found:
             other = found[0][0]
             findings.append({"field": "candidate", "matchedOn": list(found[0][1] or []),
-                             "duplicate": {"candidateId": getattr(other, "id", None), "careId": getattr(other, "care_id", None),
+                             "duplicate": {"candidateId": getattr(other, "id", None),
                                            "name": getattr(other, "name", None)}})
     return findings
 

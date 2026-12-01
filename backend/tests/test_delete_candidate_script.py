@@ -150,7 +150,7 @@ def test_dry_run_changes_nothing_and_previews_without_personal_numbers(env, caps
     assert before == snapshot(env)
     assert "dry run" in text.lower() and "DRY RUN: nothing was changed" in text
     assert f"{env.engine.url.host}:{env.engine.url.port}/{env.engine.url.database}" in text
-    assert "Person target" in text and REF in text and "Care India ID: CI-0" in text and "Recruiter Raj" in text
+    assert "Person target" in text and REF in text and "Care India ID" not in text and "Recruiter Raj" in text
     assert "ORD-2026-00036" in text and "Machine Tool Operator" in text and "Supreme Packaging" in text and "stage 1" in text
     assert "0 of 2 before, 0 of 2 after (free openings 2 before, 2 after)" in text
     assert "documents / attachments: 2" in text and "reading (OCR / extraction) jobs: 1" in text

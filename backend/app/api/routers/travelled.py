@@ -35,7 +35,7 @@ from app.services.application_form import LEGACY_SLOTS, required_for_deployment
 from app.services.invoice_access import can_see_invoices
 from app.services.parallel_reads import parallel_reads
 from app.services.response_cache import cached, scope_of
-from app.services.traveller_id import format_traveller_id
+from app.services.traveller_id import format_traveller_id, traveller_numbers
 
 router = APIRouter(prefix="/api/travelled", tags=["travelled"])
 
@@ -124,7 +124,7 @@ class Filters:
         if self.q:
             needle = self.q.lower()
             if not any(needle in (row[key] or "").lower() for key in (
-                    "name", "ref", "travellerId", "careId", "passportNumber", "orderRef", "pnr", "client", "job", "agency", "country", "airline")):
+                    "name", "travellerId", "passportNumber", "orderRef", "pnr", "client", "job", "agency", "country", "airline")):
                 # "CI 7" (or "ci7") finds the traveller number "CI 07": the stored numbers are zero-padded.
                 typed = re.fullmatch(r"ci\s*(\d+)", needle)
                 if not (typed and int(typed.group(1)) >= 1 and row["travellerId"] == format_traveller_id(int(typed.group(1)))):
@@ -171,10 +171,10 @@ def _read_rows(db: Session, user: User) -> list[dict]:
         ranked.c.rank == 1, ranked.c.reopened_reason.is_(None)).subquery()
     travel = ticket.c.data["travelDate"].as_string()
     statement = (
-        select(Application.id, Application.status, Candidate.id, Candidate.ref, Candidate.name,
+        select(Application.id, Application.status, Candidate.id, Candidate.name,
                agency_display_expression().label("agency"), Order.ref, Order.country, Company.name, Company.country, Client.id, Designation.title,
                User.name, travel, ticket.c.data["airline"].as_string(), ticket.c.data["pnr"].as_string(),
-               Candidate.passport_no, Order.id, Candidate.traveller_id, Candidate.care_id, Application.commencement_date)
+               Candidate.passport_no, Order.id, Application.commencement_date)
         .select_from(Application)
         .join(Candidate, Candidate.id == Application.candidate_id)
         .join(Order, Order.id == Application.order_id)
@@ -188,10 +188,13 @@ def _read_rows(db: Session, user: User) -> list[dict]:
     if user.role.value == "staff":
         statement = statement.where(Application.owner_id == user.id)
     stored_statement = _stored_documents_statement(user)
-    found, stored_rows = parallel_reads(db, lambda session: session.execute(statement).all(), lambda session: session.execute(stored_statement).all())
+    # The traveller number is the candidate's rank by date of travel among EVERYONE who has travelled (not just the rows this user may
+    # see), so it is read on its own, side by side with the rows (see services/traveller_id.py).
+    found, stored_rows, numbers = parallel_reads(db, lambda session: session.execute(statement).all(),
+                                                 lambda session: session.execute(stored_statement).all(), traveller_numbers)
     rows = []
-    for (app_id, status, cand_id, ref, name, agency, order_ref, order_country, company, company_country, client_id,
-         job, recruiter, travel_date, airline, pnr, passport, order_id, traveller_id, care_id, commencement) in found:
+    for (app_id, status, cand_id, name, agency, order_ref, order_country, company, company_country, client_id,
+         job, recruiter, travel_date, airline, pnr, passport, order_id, commencement) in found:
         day = None
         if isinstance(travel_date, str) and _DAY.fullmatch(travel_date):
             try:
@@ -199,7 +202,7 @@ def _read_rows(db: Session, user: User) -> list[dict]:
             except ValueError:
                 pass
         rows.append({
-            "applicationId": app_id, "candidateId": cand_id, "ref": ref, "travellerId": traveller_id, "careId": care_id, "name": name, "client": company, "clientId": client_id,
+            "applicationId": app_id, "candidateId": cand_id, "travellerId": numbers.get(cand_id), "name": name, "client": company, "clientId": client_id,
             "country": _text(order_country) or _text(company_country), "job": job, "orderRef": order_ref,
             "orderId": order_id, "passportNumber": passport or None,
             "agency": agency,

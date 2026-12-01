@@ -3,7 +3,6 @@ import { AlertTriangle, LoaderCircle, SearchX } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
 import { ApiError } from '@/shared/api/client'
 import { PageHeader } from '@/shared/ui/display'
-import { primaryId } from '@/features/candidates/candidate-ids'
 import {
   groupPicked, hashPicked, importApi, listCounts, newImportKey, openReadings, peopleFor, readAgainMessage,
   type CheckResponse, type DuplicateChoice, type IdentifyResult, type ImportedStatus, type ImportPlan, type ImportResult, type Placement, type PickedFolders, type SheetRows,
@@ -383,10 +382,6 @@ export default function ImportCandidatesPage() {
   const toolbar = showToolbar(plans.length)
   const visible = useMemo(() => (toolbar ? filterItems(items, filter, query) : items), [items, filter, query, toolbar])
 
-  const existingByRef = useMemo(() => {
-    if (!plans.some((p) => p.duplicateOf)) return new Map<string, string>()
-    return new Map(candidates.map((c) => [c.ref, c.id]))
-  }, [plans, candidates])
 
   const batch = useMemo(() => batchReading(importedIds.flatMap((id) => (live[id] ? [live[id]] : []))), [importedIds, live])
   const summary = useMemo(() => readingSummary(importedIds.flatMap((id) => (live[id] ? [live[id]] : [])), importedIds.length, rereading), [importedIds, live, rereading])
@@ -509,7 +504,7 @@ export default function ImportCandidatesPage() {
                     const expanded = open === plan.folder
                     const state = progress[plan.folder]
                     const id = state?.result?.candidateId
-                    const dupId = plan.duplicateOf ? existingByRef.get(plan.duplicateOf) ?? null : null
+                    const dupId = plan.duplicateOf ?? null
                     return (
                       <CandidateCard
                         key={plan.folder}
@@ -523,7 +518,7 @@ export default function ImportCandidatesPage() {
                         touched={touchedParents.has(parent)}
                         readResult={identified[parent]}
                         soleCandidate={(parents.get(parent)?.length ?? 0) === 1}
-                        existing={plan.duplicateOf ? { id: dupId, label: primaryId({ ref: plan.duplicateOf, careId: plan.duplicateOfCareId }) } : undefined}
+                        existing={plan.duplicateOf ? { id: dupId, label: plan.alreadyInCrm?.name || (candidates.find((c) => c.id === plan.duplicateOf)?.name ?? '') || 'this candidate' } : undefined}
                         choice={planChoices[plan.folder]}
                         canReadFiles={!identified[parent] && reading === null && !readInfo.get(parent)?.needs}
                         open={expanded ? openData(plan) : undefined}

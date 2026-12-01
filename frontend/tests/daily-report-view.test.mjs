@@ -301,14 +301,14 @@ test('CSV cells are quoted when needed and a leading = + - @ is kept as text (no
 
 test('the CSV of a list: header, one line per row, agency date and time, CRLF', () => {
   const csv = v.buildCsv([
-    { at: '2026-11-17T13:12:00Z', staffName: 'Meera Nair', kind: 'candidate', candidateId: 'c1', leadId: null, careId: 'CI-00042', name: 'Rashid, K', client: 'Al Noor', job: 'Welder', detail: 'Sent to client' },
-    { at: '2026-11-16T22:30:00Z', staffName: 'Anil', kind: 'lead', candidateId: null, leadId: 'l1', careId: null, name: 'Lead One', client: null, job: null, detail: '' },
+    { at: '2026-11-17T13:12:00Z', staffName: 'Meera Nair', kind: 'candidate', candidateId: 'c1', leadId: null, name: 'Rashid, K', client: 'Al Noor', job: 'Welder', detail: 'Sent to client' },
+    { at: '2026-11-16T22:30:00Z', staffName: 'Anil', kind: 'lead', candidateId: null, leadId: 'l1', name: 'Lead One', client: null, job: null, detail: '' },
   ], 'Asia/Kolkata')
   const lines = csv.split('\r\n')
-  assert.equal(lines[0], 'Date,Time,Recruiter,Name,Candidate ID,Type,Client,Job,Detail')
-  assert.equal(lines[1], '2026-11-17,18:42,Meera Nair,"Rashid, K",CI-00042,Candidate,Al Noor,Welder,Sent to client')
-  assert.equal(lines[2], '2026-11-17,04:00,Anil,Lead One,,Lead,,,')
-  assert.equal(v.buildCsv([]), 'Date,Time,Recruiter,Name,Candidate ID,Type,Client,Job,Detail')
+  assert.equal(lines[0], 'Date,Time,Recruiter,Name,Type,Client,Job,Detail')
+  assert.equal(lines[1], '2026-11-17,18:42,Meera Nair,"Rashid, K",Candidate,Al Noor,Welder,Sent to client')
+  assert.equal(lines[2], '2026-11-17,04:00,Anil,Lead One,Lead,,,')
+  assert.equal(v.buildCsv([]), 'Date,Time,Recruiter,Name,Type,Client,Job,Detail')
   assert.equal(v.csvFileName('Visas received', '2026-11-01', '2026-11-17'), 'visas-received-2026-11-01-to-2026-11-17.csv')
 })
 

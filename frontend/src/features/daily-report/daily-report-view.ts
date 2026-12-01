@@ -652,7 +652,7 @@ export function csvCell(value: unknown): string {
   if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
-export const CSV_HEAD = ['Date', 'Time', 'Recruiter', 'Name', 'Candidate ID', 'Type', 'Client', 'Job', 'Detail'] as const
+export const CSV_HEAD = ['Date', 'Time', 'Recruiter', 'Name', 'Type', 'Client', 'Job', 'Detail'] as const
 /** The CSV heading row: for a snapshot figure (where candidates wait now) the date columns say "Waiting since", not a plain "Date" / "Time" that would read as the period. */
 export function csvHead(metric?: string): string[] {
   if (!metric || !isSnapshotMetric(metric)) return [...CSV_HEAD]
@@ -665,7 +665,7 @@ export function buildCsv(rows: DrillRow[], timeZone: string = AGENCY_TIMEZONE, m
     const date = new Date(row.at)
     const valid = !Number.isNaN(date.getTime())
     lines.push([
-      valid ? dayInZone(date, timeZone) : '', valid ? clockTime(date, timeZone) : '', row.staffName, row.name, row.careId ?? '',
+      valid ? dayInZone(date, timeZone) : '', valid ? clockTime(date, timeZone) : '', row.staffName, row.name,
       row.kind === 'lead' ? 'Lead' : 'Candidate', row.client ?? '', row.job ?? '', row.detail,
     ].map(csvCell).join(','))
   }

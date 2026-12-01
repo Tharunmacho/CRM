@@ -279,7 +279,7 @@ def test_a_phone_that_belongs_to_another_candidate_is_not_copied_and_the_result_
     result = fx.apply_values(candidate, "resume", fx.resume_values(raw), db=object())
     assert not candidate.phone and candidate.dob is None                    # the identity rule is unchanged: nothing is copied
     assert result.conflicts and result.filled == []
-    assert result.skipped == [{"field": "personal.mobileNumber", "reason": "owned_by_other", "candidate": "CI-157"}]
+    assert result.skipped == [{"field": "personal.mobileNumber", "reason": "owned_by_other"}]
     assert "98765" not in repr(result)                                      # never the number itself
 
 
@@ -289,7 +289,7 @@ def test_an_e_mail_or_passport_owned_by_another_candidate_is_named_by_field_only
     result = fx.apply_values(person(id="mine"), "resume", fx.resume_values(
         raw_resume(contact={"emails": ["x@y.com"]}, passport_details={"passport_number": "K1234567"})), db=object())
     assert {entry["field"] for entry in result.skipped} == {"personal.email", "passport.passportNumber"}
-    assert all(entry["candidate"] == "CI-9" for entry in result.skipped)
+    assert all("candidate" not in entry for entry in result.skipped)
 
 
 def test_apply_result_merge_keeps_skipped_without_duplicates():

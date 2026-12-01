@@ -7,7 +7,6 @@ import { Button, Select } from '@/shared/ui/primitives'
 import { RecordIdentity } from '@/shared/ui/workspace'
 import { DocInput } from './doc-input'
 import { STAGES, TOTAL_STAGES } from '@/shared/workflow/stages'
-import { primaryId } from '@/features/candidates/candidate-ids'
 import {
   advanceLabel, agencyLabel, clientCell, clientCountry, clockTime, countryCell, docLabel, outcomeDetail, outcomeOf, positionCell, rowAction,
   type DailyItem,
@@ -131,7 +130,7 @@ function ItemRow({ item, serial, zone, showStaff, staffName, canWork, onOpen, on
     <tr className={cn('dw-row', done && 'is-done', serial % 2 === 0 && 'is-alt')}>
       <td className="is-num tnum" data-label="S NO">{serial}</td>
       <td data-label="CLIENT" className={cn('is-left', !item.client && 'is-empty')}><ClientCell item={item} /></td>
-      <td data-label="CANDIDATE NAME" className="is-left"><RecordIdentity name={item.candidate} detail={<CandidateIds item={item} />} /></td>
+      <td data-label="CANDIDATE NAME" className="is-left"><RecordIdentity name={item.candidate} /></td>
       {showStaff && <td data-label="Recruiter" className="is-left">{staffName ? <OwnerTag name={staffName} /> : <span className="dw-none">—</span>}</td>}
       <td data-label="JOB" className={cn('is-left', !item.position && 'is-empty')}><PositionCellView item={item} /></td>
       <td data-label="REF" className={cn(!item.orderRef && 'is-empty')}><OrderRefCell item={item} /></td>
@@ -154,13 +153,6 @@ function ItemRow({ item, serial, zone, showStaff, staffName, canWork, onOpen, on
       </td>
     </tr>
   )
-}
-
-/** The ONE ID of the candidate: the Data Bank ID. The CRM reference (CND-...) shows only for an old row that has no Data Bank ID. */
-export function CandidateIds({ item }: { item: Pick<DailyItem, 'candidateCareId' | 'candidateRef'> }) {
-  const id = primaryId({ careId: item.candidateCareId, ref: item.candidateRef })
-  if (!id) return null
-  return <b className="cid-main" title={id}>{id}</b>
 }
 
 /**

@@ -122,7 +122,7 @@ def test_a_duplicate_of_another_candidate_can_never_be_confirmed_and_read_again_
     again = identity(desk, attachment_id, "read_again")
     assert again.status_code == 200
     extraction = again.json()["documents"]["resume"]["extraction"]
-    assert extraction["identityMismatch"] is True and extraction["duplicateOf"]["careId"] == "CI-157"
+    assert extraction["identityMismatch"] is True and "careId" not in extraction["duplicateOf"] and extraction["duplicateOf"]["candidateId"]
     assert {reason["field"] for reason in extraction["identityReasons"]} == {"candidate", "name"}
     with desk.sessions() as db:
         assert db.get(DocumentExtractionJob, job_id).status == "needs_review"

@@ -81,9 +81,9 @@ def test_manual_assignment_snapshot_due_time_notifications_and_sequence(db):
     assert candidate.created_by == 'admin'
     assert (task.due_at - task.sla_started_at).total_seconds() == 48 * 3600
     assert task.owner_id == 'a'
-    assert candidate.ref.startswith('CND-')
-    assert response.care_id == candidate.care_id
-    assert candidate.care_id == 'CI-001'
+    assert candidate.ref.startswith('CND-') and len(candidate.ref) == 36      # an opaque internal key, never shown
+    assert not hasattr(response, 'care_id') and not hasattr(response, 'ref')
+    assert candidate.care_id is None and candidate.traveller_id is None      # no generated ID
     # Only the new owner is told: the admin who made the candidate is not notified of their own action and gets no copy.
     assert set(db.scalars(select(m.Notification.user_id))) == {'a'}
 
@@ -178,8 +178,7 @@ def test_manual_creation_persists_phone_normalization_used_by_duplicate_lookup(d
         'whatsapp': '\uff19\uff10\uff10\uff10\uff10\uff10\uff10\uff10\uff10\uff12',
     })
     assert first.status_code == 201, first.text
-    assert first.json()['ref'].startswith('CND-')
-    assert first.json()['careId'] == 'CI-001'
+    assert 'ref' not in first.json() and 'careId' not in first.json()
     candidate = db.get(m.Candidate, first.json()['id'])
     assert candidate.phone == "+919000000001" and candidate.whatsapp == "+919000000002"  # canonical form; matching still compares digits
     duplicate = make_client(db).post('/api/candidates', json={'name': 'Same number', 'phone': '9000000001'})

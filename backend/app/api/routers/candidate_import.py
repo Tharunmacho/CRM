@@ -316,10 +316,10 @@ def check(body: CheckIn, db: Session = Depends(get_db), user: User = Depends(cur
         held = bulk.candidates_with_files(db, [{item.sha256.lower()} for item in unit.files if item.sha256])
         if held is not None and plan.get("alreadyInCrm") is None:
             candidate, count = held
-            plan["alreadyInCrm"] = {"candidateId": candidate.id, "careId": candidate.care_id, "ref": candidate.ref, "name": candidate.name,
+            plan["alreadyInCrm"] = {"candidateId": candidate.id, "name": candidate.name,
                                     "matchedBy": "same file", "files": count, "strength": "certain"}
-            plan["duplicateOf"], plan["duplicateOfCareId"], plan["duplicateOfId"] = candidate.ref, candidate.care_id, candidate.id
-            plan["issues"].append({"level": "error", "message": f"Already in the CRM as {candidate.care_id or candidate.ref} ({candidate.name}): "
+            plan["duplicateOf"] = plan["duplicateOfId"] = candidate.id
+            plan["issues"].append({"level": "error", "message": f"Already in the CRM as {candidate.name}: "
                                                                  f"{count} of its files are the same files. Nothing is imported for this folder."})
             plan["action"] = "skip"
         # The notes below are about file NAMES: a person found by reading the files has none of them (see by_name).
@@ -370,7 +370,7 @@ async def _take_identify_slot() -> None:
 
 
 def _people_in_crm(db: Session, people: list[dict]) -> dict[int, dict]:
-    """{index of a person: {candidateId, careId, name, matchedBy: 'passport'|'phone'|'email', files: 0}} for the people the identify step
+    """{index of a person: {candidateId, name, matchedBy: 'passport'|'phone'|'email', files: 0}} for the people the identify step
     read whose passport number, phone or email is already on a candidate of the CRM. The numbers themselves are never returned. Never
     raises: a failed look-up just flags nobody. (A candidate keeps no Aadhaar number of its own until the reading, so it is not matched.)"""
     from app.services.candidate_identity import identity_matches
@@ -383,7 +383,7 @@ def _people_in_crm(db: Session, people: list[dict]) -> dict[int, dict]:
                     hits = identity_matches(db, {key: value}, lock=False)
                     if hits:
                         candidate = hits[0][0]
-                        found[index] = {"candidateId": candidate.id, "careId": candidate.care_id, "ref": candidate.ref, "name": candidate.name,
+                        found[index] = {"candidateId": candidate.id, "name": candidate.name,
                                         "matchedBy": label, "files": 0, "strength": "certain" if label == "passport" else "possible"}
                         break
                 if index in found:
@@ -644,9 +644,9 @@ def import_one(spec: str = Form(...), files: list[UploadFile] = File(default=[])
         db.rollback()
         bulk.discard_written(settings, written)
         answer = {"action": "skip", "folder": parsed.folder, "name": refused.plan["name"], "issues": refused.plan["issues"] + dropped}
-        if refused.plan.get("alreadyInCrm"):    # the CRM already has this person: the screen shows "Skip: already in the CRM as CI-167"
+        if refused.plan.get("alreadyInCrm"):    # the CRM already has this person: the screen shows "Skip: already in the CRM as <name>"
             known = refused.plan["alreadyInCrm"]
-            answer.update(status="duplicate", careId=known["careId"], candidateId=known["candidateId"], matchedBy=known["matchedBy"],
+            answer.update(status="duplicate", candidateId=known["candidateId"], matchedBy=known["matchedBy"],
                           strength=known.get("strength", "possible"), alreadyInCrm=known)
         return answer
     except Exception as exc:
@@ -775,7 +775,7 @@ def status_of(body: StatusIn, db: Session = Depends(get_db), user: User = Depend
                        else ({"files": "files", "documents": "documents", "pending": "pending"}.get(sources.get(fx.PROVISIONAL_NAME), "folder")
                              if fx.provisional_name(candidate) else "sheet"))
         items.append({
-            "candidateId": candidate.id, "name": candidate.name, "careId": candidate.care_id, "ref": candidate.ref,
+            "candidateId": candidate.id, "name": candidate.name,
             "nameSource": name_source, "needsReview": bool(candidate.needs_review), "phone": candidate.phone or None,
             "documents": [{"slot": slot, "label": bulk.KIND_LABELS.get(slot, slot), "fileName": row.file_name, "versions": row.version}
                           for slot, row in latest.get(candidate.id, {}).items()],

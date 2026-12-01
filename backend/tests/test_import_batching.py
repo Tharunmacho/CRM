@@ -14,7 +14,7 @@ from fastapi import Depends
 from sqlalchemy import event, text
 
 from app.db.models import Role
-from app.services import bulk_candidate_import as bulk, care_india_id, people_by_content as pbc
+from app.services import bulk_candidate_import as bulk, people_by_content as pbc
 from test_bulk_candidate_import import TWO_PEOPLE, _check, _read_again, _status, env, import_only_stores, send, subject  # noqa: F401  (the fixture and helpers)
 from test_database_naming import schema_database  # noqa: F401
 
@@ -200,24 +200,20 @@ def test_a_folder_whose_every_file_was_moved_or_left_out_plans_nothing(env):
     assert [p["folder"] for p in _check(env, "pair", TWO_PEOPLE, assign={"pair/Ramesh-resume.pdf": "", "pair/Ramesh-passport.pdf": ""})] == ["pair / Suresh"]
 
 
-# ------------------------------------------------------------------ the Care India ID is taken after the files are stored
+# ------------------------------------------------------------------ the candidate row is created after the files are stored
 
-def test_the_care_india_id_lock_is_taken_after_every_file_is_stored(env):
+def test_no_candidate_id_is_generated_and_the_row_is_created_after_every_file_is_stored(env):
     events = []
-    store, allocate = bulk._store_bytes, care_india_id.allocate_care_id
+    store = bulk._store_bytes
 
     def storing(*args, **kwargs):
         events.append("store")
         return store(*args, **kwargs)
 
-    def allocating(db):
-        events.append("care_id")
-        return allocate(db)
-
-    with patch.object(bulk, "_store_bytes", storing), patch.object(care_india_id, "allocate_care_id", allocating):
+    with patch.object(bulk, "_store_bytes", storing):
         result = send(env, "Order", ["Resume.pdf", "Passport.pdf", "Medical.pdf"], {"phone": "9876500999"})
-    assert events == ["store", "store", "store", "care_id"]
-    assert result["careId"].startswith("CI-")
+    assert events == ["store", "store", "store"]
+    assert "careId" not in result and "ref" not in result
 
 
 # ------------------------------------------------------------------ what the screen and the profile are told

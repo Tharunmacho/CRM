@@ -168,7 +168,6 @@ def preview(db: Session, row) -> list:
     out("PREVIEW - this candidate would be deleted PERMANENTLY")
     out(f"  Candidate : {row.name}")
     out(f"  CRM ref   : {row.ref}")
-    out(f"  Care India ID: {row.care_id or '(none)'}")
     out(f"  Owner (recruiter)  : {user_name(db, row.owner_id)}")
     out(f"  Intake recruiter   : {user_name(db, row.intake_owner_id)}")
     rows = placements(db, row.id)

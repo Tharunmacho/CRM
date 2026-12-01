@@ -73,7 +73,7 @@ def fixed_audits(env, candidate_id):
 
 def test_dry_run_changes_nothing_and_prints_every_old_to_new_name(fix, capsys):
     result = old_import(fix)
-    cid, care = result["candidateId"], result["careId"]
+    cid, care = result["candidateId"], result["candidateId"]
     before, names = state(fix, cid), _file_names(fix, cid)
     assert run("--candidate", care) == 0
     out = capsys.readouterr().out
@@ -88,7 +88,7 @@ def test_dry_run_changes_nothing_and_prints_every_old_to_new_name(fix, capsys):
 
 def test_apply_renames_the_candidate_every_attachment_and_the_stage_file_references(fix, capsys):
     result = old_import(fix)
-    cid, care = result["candidateId"], result["careId"]
+    cid, care = result["candidateId"], result["candidateId"]
     other = send(fix, "Ravi Kumar", ["Passport.pdf", "Resume.pdf"], {"phone": "9876500081"}, default_order="ORD-1")
     names, refs, others_before = _file_names(fix, cid), _file_references(fix, cid), state(fix, other["candidateId"])
     with fix.sessions() as db:           # files the import did not make: a stage file added by hand, a document of an unknown slot
@@ -141,11 +141,11 @@ def test_files_that_do_not_follow_the_pattern_get_standard_names_and_a_second_fi
         resume = db.scalar(select(m.Attachment).where(m.Attachment.entity_id == cid, m.Attachment.slot == "resume"))
         resume.file_name = "cv final (1).pdf"
         db.commit()
-    assert run("--candidate", result["careId"]) == 0
+    assert run("--candidate", result["candidateId"]) == 0
     out = capsys.readouterr().out
     assert "IMG 001.PDF  ->  Gunavelan_R-Passport.pdf" in out and "IMG 002.PDF  ->  Gunavelan_R-Passport-2.pdf" in out
     assert "cv final (1).pdf  ->  Gunavelan_R-Resume.pdf" in out
-    assert run("--candidate", result["careId"], "--apply") == 0
+    assert run("--candidate", result["candidateId"], "--apply") == 0
     names = _file_names(fix, cid)
     assert names[("candidate", "passport", 1)] == "Gunavelan_R-Passport.pdf" and names[("candidate", "passport", 2)] == "Gunavelan_R-Passport-2.pdf"
     assert names[("candidate", "resume", 1)] == "Gunavelan_R-Resume.pdf"
@@ -155,7 +155,7 @@ def test_files_that_do_not_follow_the_pattern_get_standard_names_and_a_second_fi
 
 def test_a_second_run_changes_nothing_and_writes_no_audit_entry(fix, capsys):
     result = old_import(fix)
-    cid, care = result["candidateId"], result["careId"]
+    cid, care = result["candidateId"], result["candidateId"]
     assert run("--candidate", care, "--apply") == 0
     first = state(fix, cid)
     capsys.readouterr()
@@ -173,7 +173,7 @@ def test_the_name_is_cleaned_from_the_passport_and_the_passport_outranks_the_aad
     result = old_import(fix, folder="rashid khan-alnoor", names=["Passport.pdf", "Resume.pdf"], phone="9876500082", reading=reading)
     names = _file_names(fix, result["candidateId"])
     assert all(n.startswith("rashid_khan_alnoor-") for n in names.values())
-    assert run("--candidate", result["careId"], "--apply") == 0
+    assert run("--candidate", result["candidateId"], "--apply") == 0
     with fix.sessions() as db:
         assert db.get(m.Candidate, result["candidateId"]).name == "Rashidkhan Nawazkhan Mansur"
     assert {n for (o, _, _), n in _file_names(fix, result["candidateId"]).items() if o == "candidate"} == {
@@ -195,7 +195,7 @@ def test_a_candidate_whose_name_is_already_the_document_name_only_gets_the_file_
     with fix.sessions() as db:
         db.get(m.Candidate, cid).name = "Gunavelan R"
         db.commit()
-    assert run("--candidate", result["careId"], "--apply") == 0
+    assert run("--candidate", result["candidateId"], "--apply") == 0
     out = capsys.readouterr().out
     assert "name: 'Gunavelan R' (unchanged" in out
     assert not any(n.startswith("Gunavelan_alnoor-") for n in _file_names(fix, cid).values())      # the old slug is gone from the files
@@ -204,7 +204,7 @@ def test_a_candidate_whose_name_is_already_the_document_name_only_gets_the_file_
 
 def test_a_name_typed_by_a_person_is_kept_and_the_files_take_it_unless_name_is_given(fix):
     result = old_import(fix, phone="9876500084")
-    cid, care = result["candidateId"], result["careId"]
+    cid, care = result["candidateId"], result["candidateId"]
     with fix.sessions() as db:
         candidate = db.get(m.Candidate, cid)
         candidate.name, candidate.field_sources = "Gunavelan Ganesan", {NAME_KEY: "manual"}
@@ -235,7 +235,7 @@ def set_name_state(env, cid, name, sources):
 
 def test_a_name_that_came_with_the_import_sheet_is_kept_and_the_files_take_it_not_the_passport_name(fix, capsys):
     result = old_import(fix, phone="9876500101")        # the passport says "Gunavelan R"
-    cid, care = result["candidateId"], result["careId"]
+    cid, care = result["candidateId"], result["candidateId"]
     set_name_state(fix, cid, "Rahul Kumar", {})         # imported WITH a sheet name: no field source, nothing provisional
     assert run("--candidate", care) == 0
     out = capsys.readouterr().out
@@ -254,7 +254,7 @@ def test_a_name_that_came_with_the_import_sheet_is_kept_and_the_files_take_it_no
 
 def test_a_name_already_read_from_the_resume_is_not_replaced_by_the_passport_spelling_unless_it_is_provisional(fix, capsys):
     result = old_import(fix, phone="9876500102")
-    cid, care = result["candidateId"], result["careId"]
+    cid, care = result["candidateId"], result["candidateId"]
     # Read from the resume (field source "extracted"): kept, even with a hyphen in it.
     set_name_state(fix, cid, "Abdul-Rahman", {NAME_KEY: "extracted"})
     assert run("--candidate", care, "--apply") == 0
@@ -279,7 +279,7 @@ def test_a_folder_like_name_with_no_field_source_is_a_stand_in_and_is_replaced(f
     result = old_import(fix, phone="9876500103")
     set_name_state(fix, result["candidateId"], stand_in, {})
     assert script.looks_like_folder_name(stand_in)
-    assert run("--candidate", result["careId"], "--apply") == 0
+    assert run("--candidate", result["candidateId"], "--apply") == 0
     assert KEPT not in capsys.readouterr().out
     with fix.sessions() as db:
         assert db.get(m.Candidate, result["candidateId"]).name == "Gunavelan R"
@@ -294,7 +294,7 @@ def test_plain_names_do_not_look_like_a_folder_name():
 
 def test_name_replaces_a_kept_sheet_name_and_stays_manual(fix, capsys):
     result = old_import(fix, phone="9876500104")
-    cid, care = result["candidateId"], result["careId"]
+    cid, care = result["candidateId"], result["candidateId"]
     set_name_state(fix, cid, "Rahul Kumar", {})
     assert run("--candidate", care, "--name", "Rahul K Singh", "--apply") == 0
     assert KEPT not in capsys.readouterr().out
@@ -306,7 +306,7 @@ def test_name_replaces_a_kept_sheet_name_and_stays_manual(fix, capsys):
 
 def test_the_original_upload_kept_as_received_is_never_renamed(fix, capsys):
     result = old_import(fix, phone="9876500105")
-    cid, care = result["candidateId"], result["careId"]
+    cid, care = result["candidateId"], result["candidateId"]
     with fix.sessions() as db:
         db.add(m.Attachment(id="bundle-1", entity_type="candidate", entity_id=cid, slot="source_bundle", version=1, file_name="Original scan (1).pdf",
                             size_kb=1, content_type="application/pdf", object_key="extra/bundle-1", content_hash="bundle-1", uploaded_by="admin"))
@@ -325,7 +325,7 @@ def test_the_original_upload_kept_as_received_is_never_renamed(fix, capsys):
 def test_file_names_are_at_most_150_characters_and_keep_their_extension(fix, capsys):
     long_name = " ".join(["Abcdefghij"] * 20)                               # 219 characters, cut to 200 by the script
     result = old_import(fix, phone="9876500106")
-    cid, care = result["candidateId"], result["careId"]
+    cid, care = result["candidateId"], result["candidateId"]
     assert run("--candidate", care, "--name", long_name, "--apply") == 0
     capsys.readouterr()
     with fix.sessions() as db:
@@ -365,7 +365,7 @@ def test_the_applications_and_stages_are_locked_before_their_file_references_are
     import time
 
     result = old_import(fix, phone="9876500107")
-    cid, care = result["candidateId"], result["careId"]
+    cid, care = result["candidateId"], result["candidateId"]
     with fix.sessions() as db:
         stage_id = db.scalar(text("SELECT id FROM crm_application_stages WHERE data::text LIKE '%Gunavelan_alnoor%' ORDER BY id LIMIT 1"))
     assert stage_id
@@ -401,7 +401,7 @@ def test_the_applications_and_stages_are_locked_before_their_file_references_are
 
 def test_name_sets_the_name_of_one_candidate_whose_documents_have_no_readable_name(fix, capsys):
     result = old_import(fix, phone="9876500085", reading={"passport": {"mrz": {}}})
-    cid, care = result["candidateId"], result["careId"]
+    cid, care = result["candidateId"], result["candidateId"]
     before = state(fix, cid)
     assert run("--candidate", care, "--apply") == 0                      # nothing readable and no --name: nothing at all changes
     out = capsys.readouterr().out
@@ -418,9 +418,9 @@ def test_name_sets_the_name_of_one_candidate_whose_documents_have_no_readable_na
 def test_name_is_refused_for_several_candidates_and_when_empty(fix, capsys):
     a, b = old_import(fix, phone="9876500086"), old_import(fix, folder="Ravi-alnoor", names=["Passport.pdf"], phone="9876500087")
     before = state(fix, a["candidateId"]), state(fix, b["candidateId"])
-    assert run("--candidate", a["careId"], b["careId"], "--name", "Someone", "--apply") == 2
+    assert run("--candidate", a["candidateId"], b["candidateId"], "--name", "Someone", "--apply") == 2
     assert "only be used with one candidate" in capsys.readouterr().err
-    assert run("--candidate", a["careId"], "--name", "   ", "--apply") == 2
+    assert run("--candidate", a["candidateId"], "--name", "   ", "--apply") == 2
     assert (state(fix, a["candidateId"]), state(fix, b["candidateId"])) == before
 
 
@@ -431,15 +431,15 @@ def test_a_candidate_who_was_not_bulk_imported_is_refused_and_untouched(fix, cap
         db.get(m.Candidate, cid).source_detail = "Walk-in desk"
         db.commit()
     before = state(fix, cid)
-    assert run("--candidate", result["careId"], "--apply") == 1
+    assert run("--candidate", result["candidateId"], "--apply") == 1
     assert "not a bulk-imported candidate" in capsys.readouterr().out
-    assert run("--candidate", result["careId"], "--name", "Someone Else", "--apply") == 1
+    assert run("--candidate", result["candidateId"], "--name", "Someone Else", "--apply") == 1
     assert state(fix, cid) == before
 
 
 def test_an_unknown_candidate_is_reported_and_the_others_are_still_fixed(fix, capsys):
     result = old_import(fix, phone="9876500089")
-    assert run("--candidate", "CI-9999", result["careId"].lower(), "--apply") == 1           # IDs are case-insensitive
+    assert run("--candidate", "CI-9999", result["candidateId"], "--apply") == 1           # an id and an unknown one together
     out = capsys.readouterr().out
     assert "CI-9999" in out and "not found" in out
     with fix.sessions() as db:
@@ -460,9 +460,9 @@ def test_one_candidate_failing_does_not_stop_the_others_and_leaves_nothing_half_
         return real(db, candidate, name)
 
     monkeypatch.setattr(script, "plan_files", broken)
-    assert run("--candidate", a["careId"], b["careId"], "--apply") == 3
+    assert run("--candidate", a["candidateId"], b["candidateId"], "--apply") == 3
     captured = capsys.readouterr()
-    assert "FAILED" in captured.err and a["careId"] in captured.err
+    assert "FAILED" in captured.err and a["candidateId"] in captured.err
     assert state(fix, a["candidateId"]) == before_a                                  # rolled back
     with fix.sessions() as db:
         assert db.get(m.Candidate, b["candidateId"]).name == "Ravi Kumar"
@@ -474,9 +474,9 @@ def test_the_shared_database_is_refused_without_allow_remote(fix, monkeypatch, c
     cid = result["candidateId"]
     monkeypatch.setattr(script, "shared_database_reason", lambda: "this is the shared database.")
     before = state(fix, cid)
-    assert run("--candidate", result["careId"], "--apply") == 2
-    assert run("--candidate", result["careId"]) == 2                                  # not even a dry run reads it
+    assert run("--candidate", result["candidateId"], "--apply") == 2
+    assert run("--candidate", result["candidateId"]) == 2                                  # not even a dry run reads it
     assert "Refused" in capsys.readouterr().err and state(fix, cid) == before
-    assert run("--candidate", result["careId"], "--apply", "--allow-remote") == 0
+    assert run("--candidate", result["candidateId"], "--apply", "--allow-remote") == 0
     with fix.sessions() as db:
         assert db.get(m.Candidate, cid).name == "Gunavelan R"

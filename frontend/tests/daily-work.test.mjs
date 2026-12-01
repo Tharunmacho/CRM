@@ -75,10 +75,9 @@ test('the table has the agreed sheet columns and no Deadline column; the Recruit
   assert.doesNotMatch(table, /Referral|'S\.No'/)
   assert.match(table, /key: 'staff', title: 'Recruiter', width: \d+, supervisor: true/)
   assert.doesNotMatch(table, /Deadline|countdown|overdue|Postponed|sessionLabel|slotNo|dueAt/i)
-  // ONE ID per candidate: the Data Bank ID (the shared helper); the CND reference is not rendered next to it.
-  assert.match(table, /import \{ primaryId \} from/)
-  assert.match(table, /cid-main/)
-  assert.doesNotMatch(table, /secondaryId|cid-ref/)
+  // No candidate ID at all: not the Data Bank ID, not the CND reference.
+  assert.doesNotMatch(table, /primaryId|candidateCareId|candidateRef/)
+  assert.doesNotMatch(table, /cid-main|secondaryId|cid-ref/)
   // Open goes to the application form, the row menu keeps both entries, remarks stay.
   const screen = await code('../src/screens/tasks/daily-work.tsx')
   assert.match(screen, /row\.applicationId \? setOpenApp\(.*navigate\(applicationFormHref\(row\.candidateId\)\)/)

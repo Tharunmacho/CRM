@@ -47,7 +47,7 @@ from pathlib import Path, PurePosixPath
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from sqlalchemy import or_, select  # noqa: E402
+from sqlalchemy import func, or_, select  # noqa: E402
 from sqlalchemy.orm import undefer  # noqa: E402
 
 from app.api.routers.files import _safe_name  # noqa: E402
@@ -290,7 +290,7 @@ def set_name(candidate: Candidate, name: str, source: str | None, from_kind: str
 def fix_one(db, ident: str, args) -> tuple[int, Totals]:
     """Plan (and with --apply, write) one candidate. Returns (exit code, what changed)."""
     totals = Totals()
-    statement = (select(Candidate).where(or_(Candidate.care_id == ident, Candidate.ref == ident))
+    statement = (select(Candidate).where(or_(Candidate.care_id == ident, Candidate.ref == ident, func.upper(Candidate.id) == ident))
                  .options(undefer(Candidate.ocr_data), undefer(Candidate.field_sources)))
     candidate = db.scalar(statement.with_for_update() if args.apply else statement)
     print(f"\n== {ident}")
@@ -347,7 +347,7 @@ def fix_one(db, ident: str, args) -> tuple[int, Totals]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--candidate", nargs="+", required=True, help="CI-156 style IDs (or CND-00123 references)")
+    parser.add_argument("--candidate", nargs="+", required=True, help="candidate ids (older rows: CI-156 style IDs or CND-00123 references)")
     parser.add_argument("--name", help="use this name instead of reading it from the documents (one candidate only)")
     parser.add_argument("--apply", action="store_true", help="write the change (without it, only show it)")
     parser.add_argument("--allow-remote", action="store_true", help="allow the shared database")

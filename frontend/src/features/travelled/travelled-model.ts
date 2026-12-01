@@ -10,9 +10,7 @@
 export interface TravelledRow {
   applicationId: string
   candidateId: string
-  ref: string
-  /** Care India ID and Traveller ID; absent from servers that do not send them yet. */
-  careId?: string | null
+  /** The Traveller number (CI 01 ... CI N): the candidate's rank by date of travel among everyone who has travelled. The only ID shown in the CRM. */
   travellerId?: string | null
   name: string
   client: string

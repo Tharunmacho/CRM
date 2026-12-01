@@ -75,29 +75,29 @@ test('a choice between cards names the person read from the documents, else the 
   assert.equal(candidateLabel(aPlan()), 'Files of "rashid khan-alnoor"')
 })
 
-test('after the import the title is the name the server gives, else "Name not read yet · CI-167" with the note', () => {
+test('after the import the title is the name the server gives, else "Name not read yet" with the note', () => {
   const reading = { total: 0, open: 0, done: 0, review: 0, failed: 0 }
-  assert.deepEqual(importedTitle({ name: 'Rashid Khan', nameSource: 'documents', reading }, 'CI-167', null), { title: 'Rashid Khan', read: true, note: null })
-  assert.equal(importedTitle({ name: 'Rashid Khan', nameSource: 'typed', reading }, 'CI-167', null).read, true)
+  assert.deepEqual(importedTitle({ name: 'Rashid Khan', nameSource: 'documents', reading }, null), { title: 'Rashid Khan', read: true, note: null })
+  assert.equal(importedTitle({ name: 'Rashid Khan', nameSource: 'typed', reading }, null).read, true)
   for (const source of ['pending', 'folder', 'files']) {
-    assert.deepEqual(importedTitle({ name: 'rashid khan-alnoor', nameSource: source, reading }, 'CI-167', null), { title: 'Name not read yet · CI-167', read: false, note: NAME_READ_NOTE })
+    assert.deepEqual(importedTitle({ name: 'rashid khan-alnoor', nameSource: source, reading }, null), { title: 'Name not read yet', read: false, note: NAME_READ_NOTE })
   }
-  assert.equal(importedTitle({ name: NAME_NOT_READ, nameSource: 'documents', reading }, 'CI-167', null).read, false)
-  assert.equal(importedTitle({ name: NAME_NOT_READ, nameSource: 'pending', reading }, null, null).title, 'Name not read yet')
+  assert.equal(importedTitle({ name: NAME_NOT_READ, nameSource: 'documents', reading }, null).read, false)
+  assert.equal(importedTitle({ name: NAME_NOT_READ, nameSource: 'pending', reading }, null).title, 'Name not read yet')
   // not loaded yet: the name read on this screen, else not read yet
-  assert.deepEqual(importedTitle(undefined, 'CI-167', 'Rashid Khan'), { title: 'Rashid Khan', read: true, note: null })
-  assert.equal(importedTitle(undefined, 'CI-167', null).title, 'Name not read yet · CI-167')
+  assert.deepEqual(importedTitle(undefined, 'Rashid Khan'), { title: 'Rashid Khan', read: true, note: null })
+  assert.equal(importedTitle(undefined, null).title, 'Name not read yet')
   // the status follows the reading: the new name replaces the pending one
   const pending = { name: NAME_NOT_READ, nameSource: 'pending', reading: { ...reading, total: 2, open: 2 } }
-  assert.equal(importedTitle(pending, 'CI-167', null).note, NAME_READ_NOTE)
-  assert.equal(importedTitle({ ...pending, name: 'Rashid Khan', nameSource: 'documents', reading: { ...reading, total: 2, done: 2 } }, 'CI-167', null).title, 'Rashid Khan')
+  assert.equal(importedTitle(pending, null).note, NAME_READ_NOTE)
+  assert.equal(importedTitle({ ...pending, name: 'Rashid Khan', nameSource: 'documents', reading: { ...reading, total: 2, done: 2 } }, null).title, 'Rashid Khan')
   // read, and still no name
-  assert.match(importedTitle({ ...pending, reading: { ...reading, total: 2, done: 2 } }, 'CI-167', null).note, /No name could be read/)
+  assert.match(importedTitle({ ...pending, reading: { ...reading, total: 2, done: 2 } }, null).note, /No name could be read/)
 })
 
 test('the texts of the screen', () => {
   assert.equal(NAME_TO_BE_READ, 'Name will be read from the documents')
-  assert.equal(FILES_CAPTION, 'Files are named after the candidate once the name is read from the documents. Until then they carry the Care India ID.')
+  assert.equal(FILES_CAPTION, 'Files are named after the candidate once the name is read from the documents. Until then they carry the words "Name not read yet".')
 })
 
 test('the picked folder is named after the first part of the path', () => {
@@ -430,7 +430,7 @@ test('a name that needs a look is "low confidence" when one document gives it, t
 
 test('"Already in the CRM" is information, not an error; real errors stay errors', () => {
   const issues = [
-    { level: 'error', message: 'Already in the CRM as CI-162 (Meera Nair). Nothing is imported for this folder.' },
+    { level: 'error', message: 'Already in the CRM as Meera Nair. Nothing is imported for this folder.' },
     { level: 'error', message: 'No recruiter could be chosen.' },
     { level: 'warning', message: '2 files are marked Passport.' },
     { level: 'info', message: '1 file with no clue in the name will be checked.' },
@@ -455,7 +455,7 @@ test('"Checked against the CRM while importing" is shown quietly, not as a note'
 // ------------------------------------------------------------------------------ the result track
 
 const status = (over = {}) => ({
-  candidateId: 'c1', name: 'Meera', careId: 'CI-1', ref: 'CND-1', nameSource: 'pending', needsReview: false, phone: null,
+  candidateId: 'c1', name: 'Meera', nameSource: 'pending', needsReview: false, phone: null,
   documents: [{ slot: 'resume', label: 'Resume', fileName: 'cv.pdf', versions: 1 }],
   reading: { total: 0, open: 0, done: 0, review: 0, failed: 0 }, detailsFound: 0, experience: { total: null, india: null, abroad: null }, ...over,
 })
@@ -656,17 +656,17 @@ test('a long name is kept as it is, up to the 150 characters the server stores',
   assert.equal(plannedStoredName('N'.repeat(300), pf('a.pdf', ['Resume']), new Set()).name.length, 150)
 })
 
-test('until the name is read, files carry the Care India ID and never the folder name; the -2 numbering still works', () => {
+test('until the name is read, files carry the words Name not read yet and never the folder name; the -2 numbering still works', () => {
   const taken = new Set()
-  assert.deepEqual(plannedStoredName(null, pf('rashid khan-alnoor-pp.pdf', ['Passport']), taken), { name: 'CI-…-Passport.pdf' })
-  assert.equal(plannedStoredName(null, pf('x/other.PDF', ['Passport']), taken).name, 'CI-…-Passport-2.pdf')
-  assert.equal(plannedStoredName(null, pf('photo.JPEG', ['Photo']), new Set()).name, 'CI-…-Photo.jpeg')
+  assert.deepEqual(plannedStoredName(null, pf('rashid khan-alnoor-pp.pdf', ['Passport']), taken), { name: 'Name_not_read_yet-Passport.pdf' })
+  assert.equal(plannedStoredName(null, pf('x/other.PDF', ['Passport']), taken).name, 'Name_not_read_yet-Passport-2.pdf')
+  assert.equal(plannedStoredName(null, pf('photo.JPEG', ['Photo']), new Set()).name, 'Name_not_read_yet-Photo.jpeg')
   const planned = plannedStoredName(null, pf('scan.pdf', ['Signed offer', 'Passport']), new Set())
-  assert.equal(planned.name, 'CI-…-Signed_offer_Passport.pdf')
-  assert.deepEqual(planned.pieces, ['CI-…-Signed_offer.pdf', 'CI-…-Passport.pdf'])
+  assert.equal(planned.name, 'Name_not_read_yet-Signed_offer_Passport.pdf')
+  assert.deepEqual(planned.pieces, ['Name_not_read_yet-Signed_offer.pdf', 'Name_not_read_yet-Passport.pdf'])
   const names = plannedStoredNames({ files: [pf('b.pdf', ['Passport']), pf('a.pdf', ['Passport'])] }, null)
-  assert.equal(names.get('a.pdf').name, 'CI-…-Passport.pdf')
-  assert.equal(names.get('b.pdf').name, 'CI-…-Passport-2.pdf')
+  assert.equal(names.get('a.pdf').name, 'Name_not_read_yet-Passport.pdf')
+  assert.equal(names.get('b.pdf').name, 'Name_not_read_yet-Passport-2.pdf')
   assert.equal(plannedStoredName(null, pf('scan1.pdf', [], { kinds: [], guessed: true }), new Set()).pending, true)
   // the name read from the documents replaces the placeholder
   assert.equal(plannedStoredNames({ files: [pf('a.pdf', ['Passport'])] }, 'Rashid Khan').get('a.pdf').name, 'Rashid_Khan-Passport.pdf')
@@ -761,10 +761,10 @@ test('polling every 3 s while anything is read, never when settled or hidden, an
 // ------------------------------------------------------------------------------ candidates already in the CRM
 
 const STATUS_LABEL_OF = (key) => view.STATUS_LABEL[key]
-const found = (over = {}) => ({ candidateId: 'c-139', careId: 'CI-139', ref: 'CND-139', name: 'Meera Nair', matchedBy: 'passport', files: 2, strength: 'certain', ...over })
+const found = (over = {}) => ({ candidateId: 'c-139', name: 'Meera Nair', matchedBy: 'passport', files: 2, strength: 'certain', ...over })
 const dupResult = (over = {}) => ({
-  status: 'duplicate', action: 'skip', careId: 'CI-139', candidateId: 'c-139', ref: 'CND-139', name: 'Meera Nair', matchedBy: 'passport', strength: 'certain', files: 2,
-  choices: ['skip', 'add_documents'], message: 'Already in the CRM as CI-139 · Meera Nair (certain: same passport)', folder: 'Meera', issues: [], ...over,
+  status: 'duplicate', action: 'skip', candidateId: 'c-139', name: 'Meera Nair', matchedBy: 'passport', strength: 'certain', files: 2,
+  choices: ['skip', 'add_documents'], message: 'Already in the CRM as Meera Nair (certain: same passport)', folder: 'Meera', issues: [], ...over,
 })
 
 test('a certain match never offers "import anyway"; a possible one does, and Skip is always first', () => {
@@ -777,22 +777,22 @@ test('a certain match never offers "import anyway"; a possible one does, and Ski
 })
 
 test('the duplicate buttons say what they do', () => {
-  assert.equal(duplicateChoiceLabel('skip', 'CI-139'), 'Skip')
-  assert.equal(duplicateChoiceLabel('add_documents', 'CI-139'), 'Add these documents to CI-139')
-  assert.equal(duplicateChoiceLabel('import_anyway', 'CI-139'), 'Import as a new candidate anyway')
+  assert.equal(duplicateChoiceLabel('skip', 'Meera Nair'), 'Skip')
+  assert.equal(duplicateChoiceLabel('add_documents', 'Meera Nair'), 'Add these documents to Meera Nair')
+  assert.equal(duplicateChoiceLabel('import_anyway', 'Meera Nair'), 'Import as a new candidate anyway')
   assert.equal(DUPLICATE_CONFIRM, 'This looks like the same person, only the phone or e-mail matches. Import anyway?')
 })
 
 test('duplicateState reads the "duplicate" answer: the server message is the headline, the choices come from the server (never import anyway for certain)', () => {
   const dup = duplicateState(dupResult())
-  assert.equal(dup.headline, 'Already in the CRM as CI-139 · Meera Nair (certain: same passport)')
-  assert.equal(dup.careLabel, 'CI-139')
+  assert.equal(dup.headline, 'Already in the CRM as Meera Nair (certain: same passport)')
+  assert.equal(dup.careLabel, 'Meera Nair')
   assert.equal(dup.candidateId, 'c-139')
   assert.deepEqual(dup.choices, ['skip', 'add_documents'])
   assert.deepEqual(duplicateState(dupResult({ strength: 'possible', matchedBy: 'phone', choices: ['skip', 'add_documents', 'import_anyway'] })).choices, ['skip', 'add_documents', 'import_anyway'])
   assert.deepEqual(duplicateState(dupResult({ choices: ['skip', 'add_documents', 'import_anyway'] })).choices, ['skip', 'add_documents'])
   // without a message the headline is built from what matched
-  assert.equal(duplicateState(dupResult({ message: undefined })).headline, 'Already in the CRM as CI-139 · Meera Nair (certain: same passport)')
+  assert.equal(duplicateState(dupResult({ message: undefined })).headline, 'Already in the CRM as Meera Nair (certain: same passport)')
   // any other answer is not a duplicate
   assert.equal(duplicateState({ status: 'imported' }), null)
   assert.equal(duplicateState({ status: 'already_imported' }), null)
@@ -803,13 +803,13 @@ test('duplicateState reads the "duplicate" answer: the server message is the hea
 test('planDuplicate turns the alreadyInCrm of the check into the same card, Skip by default', () => {
   assert.equal(planDuplicate({ issues: [] }), null)
   assert.equal(planDuplicate({ issues: [], alreadyInCrm: null }), null)
-  const dup = planDuplicate({ issues: [{ level: 'error', message: 'Already in the CRM as CI-139 · Meera Nair (certain: same file)' }], alreadyInCrm: found({ matchedBy: 'same file' }) })
-  assert.equal(dup.headline, 'Already in the CRM as CI-139 · Meera Nair (certain: same file)')
+  const dup = planDuplicate({ issues: [{ level: 'error', message: 'Already in the CRM as Meera Nair (certain: same file)' }], alreadyInCrm: found({ matchedBy: 'same file' }) })
+  assert.equal(dup.headline, 'Already in the CRM as Meera Nair (certain: same file)')
   assert.deepEqual(dup.choices, ['skip', 'add_documents'])
   assert.equal(dup.candidateId, 'c-139')
   const possible = planDuplicate({ issues: [], alreadyInCrm: found({ strength: 'possible', matchedBy: 'phone' }) })
   assert.deepEqual(possible.choices, ['skip', 'add_documents', 'import_anyway'])
-  assert.match(possible.headline, /CI-139 · Meera Nair \(possible: same phone\)/)
+  assert.match(possible.headline, /Already in the CRM as Meera Nair \(possible: same phone\)/)
 })
 
 test('a duplicate card is its own state: Duplicate before and after the import, Skipped and Documents added after a choice', () => {
@@ -886,17 +886,17 @@ test('the live polling ignores skipped and waiting duplicates (their answer carr
 })
 
 test('documents added: lists the added files and the ones already filed', () => {
-  const result = { status: 'documents_added', careId: 'CI-139', candidateId: 'c-139', documents: [
+  const result = { status: 'documents_added', name: 'Meera Nair', candidateId: 'c-139', documents: [
     { slot: 'passport', label: 'Passport', fileName: 'Meera-Passport.pdf', pages: 2, added: true, alreadyFiled: false },
     { slot: 'aadhaar', label: 'Aadhaar', fileName: 'Meera-Aadhaar.pdf', pages: 1, added: false, alreadyFiled: true, note: 'same file' },
   ] }
-  assert.equal(addedHeadline(result), 'Documents added to CI-139')
+  assert.equal(addedHeadline(result), 'Documents added to Meera Nair')
   assert.deepEqual(addedDocuments(result).added.map((d) => d.slot), ['passport'])
   assert.deepEqual(addedDocuments(result).already.map((d) => d.slot), ['aadhaar'])
   assert.equal(addedReadable(result), true)
   assert.equal(addedReadable({ documents: [{ slot: 'photo', added: true }] }), false)
   assert.equal(addedReadable({ documents: [{ slot: 'passport', added: false, alreadyFiled: true }] }), false)
-  assert.equal(addedHeadline({ careId: 'CI-139', documents: [{ slot: 'photo', added: false, alreadyFiled: true }] }), 'No new documents for CI-139')
+  assert.equal(addedHeadline({ name: 'Meera Nair', documents: [{ slot: 'photo', added: false, alreadyFiled: true }] }), 'No new documents for Meera Nair')
   assert.equal(ADDED_KEPT_NOTE, 'The candidate’s stages, status and owner were not changed.')
 })
 
@@ -912,8 +912,8 @@ test('repeated pages are counted and worded, and the originals note follows the 
 })
 
 test('an "already imported" answer says so', () => {
-  assert.equal(alreadyImportedNote({ status: 'already_imported', careId: 'CI-150' }), 'Already imported as CI-150')
-  assert.equal(alreadyImportedNote({ status: 'imported', careId: 'CI-150' }), null)
+  assert.equal(alreadyImportedNote({ status: 'already_imported', name: 'Meera Nair' }), 'Already imported as Meera Nair')
+  assert.equal(alreadyImportedNote({ status: 'imported', name: 'Meera Nair' }), null)
   assert.equal(alreadyImportedNote(undefined), null)
 })
 

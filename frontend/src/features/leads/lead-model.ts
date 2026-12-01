@@ -56,13 +56,10 @@ export interface Lead {
   callCount?: number | null
   notes?: string | null
   candidateId?: string | null
-  candidateRef?: string | null
-  /** The Data Bank ID of the linked candidate: the one ID screens show; the reference above is only the fallback for a row without one. */
-  candidateCareId?: string | null
+  /** The name of the linked candidate (there is no candidate ID to show). */
+  candidateName?: string | null
   /** A Data Bank candidate with the same phone or email, found at import; not yet linked. */
   matchedCandidateId?: string | null
-  matchedCandidateRef?: string | null
-  matchedCandidateCareId?: string | null
   matchedCandidateName?: string | null
   hasResume?: boolean
   resumeReceivedAt?: string | null

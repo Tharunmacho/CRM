@@ -4,7 +4,6 @@ import { AlertTriangle, ChevronDown, CircleAlert, ExternalLink, Info, LoaderCirc
 import { Badge, type Tone } from '@/shared/ui/display'
 import { Button, Field, Select } from '@/shared/ui/primitives'
 import { cn } from '@/shared/lib/cn'
-import { primaryId } from '@/features/candidates/candidate-ids'
 import { countOf, fileTooLarge, type DuplicateChoice, type IdentifyResult, type ImportedStatus, type ImportPlan, type ImportResult } from '../import-api'
 import {
   FILES_CAPTION, NAME_TO_BE_READ, STATUS_LABEL, alreadyImportedNote, cardStatus, docChips, duplicateState, folderTag, giveAllNote, importedTitle, nameQuality, normalizeNameSource, planCounts, planDuplicate, plannedStoredNames, readChip, readName, readingText, splitIssues, unnamedDetail, unplacedForSoleCandidate,
@@ -200,8 +199,7 @@ export const CandidateCard = memo(function CandidateCard({ plan, actions, state,
   const tag = folderTag(plan, read)
   const placed = state?.status === 'done'
   // After the import the title is whatever the server says (it follows the reading of the documents); before it, only a name read from the documents.
-  const careId = status?.careId ?? state?.result?.careId
-  const after = placed ? importedTitle(status, careId, read) : null
+  const after = placed ? importedTitle(status, read) : null
   const name = after ? after.title : read ?? (quality === 'unnamed' ? 'Unnamed candidate' : NAME_TO_BE_READ)
   const nameKnown = after ? after.read : read !== null
   const detail = !placed && quality === 'unnamed' ? unnamedDetail(plan.name) : null
@@ -292,7 +290,7 @@ export const CandidateCard = memo(function CandidateCard({ plan, actions, state,
           <div className="ic-info" role="note">
             <Info aria-hidden="true" />
             <div>
-              <b>Already in the CRM · {existing?.label ?? plan.duplicateOfCareId ?? plan.duplicateOf}</b>
+              <b>Already in the CRM · {existing?.label ?? plan.name}</b>
               <span>This person is already saved, so nothing is imported for this card.</span>
             </div>
             {existing?.id && <Link to={`/candidates/${existing.id}`} className="ic-link"><ExternalLink aria-hidden="true" />Open candidate</Link>}
@@ -332,7 +330,7 @@ export const CandidateCard = memo(function CandidateCard({ plan, actions, state,
             <div className="ic-result-head">
               <span className="ic-result-id">
                 {state?.result?.candidateId
-                  ? <Link to={`/candidates/${state.result.candidateId}`} className="ic-link"><ExternalLink aria-hidden="true" />Open candidate · {primaryId({ ref: state.result.ref, careId: status?.careId ?? state.result.careId })}</Link>
+                  ? <Link to={`/candidates/${state.result.candidateId}`} className="ic-link"><ExternalLink aria-hidden="true" />Open candidate</Link>
                   : null}
                 {state?.result?.action === 'deploy' && <Plane className="ic-deployed" aria-label="Deployed" />}
               </span>
@@ -353,7 +351,7 @@ export const CandidateCard = memo(function CandidateCard({ plan, actions, state,
           <div className="ic-filed">
             <p>{countOf(status.documents.length, 'document')} filed</p>
             {!after?.read && (
-              <p className="ic-filed-note">These files carry the Care India ID for now. They are renamed after the candidate once the name is read from the documents.</p>
+              <p className="ic-filed-note">These files carry the words “Name not read yet” for now. They are renamed after the candidate once the name is read from the documents.</p>
             )}
             <ul>
               {status.documents.map((doc) => (

@@ -122,7 +122,7 @@ def test_original_and_selected_documents_candidate_owner_and_replay(setup):
         assert row.status == "completed", row.last_error
         candidate = db.get(Candidate, row.candidate_id)
         assert candidate.name == "Document Identity"
-        assert candidate.care_id.startswith("CI-")
+        assert candidate.care_id is None      # no Data Bank ID is generated
         assert candidate.phone == "+919000000002"  # stored canonically (+91XXXXXXXXXX). Sender is separate provenance.
         assert not candidate.whatsapp   # the document has its own phone (not the sender's): the forwarder's number is never copied onto the candidate
         assert candidate.father_name == "Document Parent" and candidate.marital_status == "Married"
@@ -569,7 +569,7 @@ def test_a_whatsapp_file_already_filed_for_a_candidate_is_ignored_with_that_cand
     with sessions() as db:
         message = db.get(WhatsAppMessage, message_id)
         assert message.status == "ignored" and message.candidate_id is None
-        assert "Asha Nair (CI-139)" in message.last_error and message.last_error.startswith("Duplicate file")
+        assert "Asha Nair" in message.last_error and "CI-139" not in message.last_error and message.last_error.startswith("Duplicate file")
         assert [row.entity_id for row in db.scalars(select(Attachment))] == [holder_id]
         assert db.scalar(select(func.count()).select_from(IntakeAcknowledgement)) == 0
 
