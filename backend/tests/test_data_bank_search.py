@@ -81,7 +81,8 @@ def test_search_ignores_case_in_every_field(people):
     assert ids(people, 'al noor') == {'ravi-a', 'meena'}      # company
     assert ids(people, 'doha builders') == {'ravi-b'}         # client
     assert ids(people, 'qatar') == {'ravi-b'}                 # country of the position
-    assert ids(people, 'ord-elec') == {'ravi-b'}              # order reference
+    assert ids(people, 'ord-elec') == set()                   # an order has no reference to search by; its job and company are searched
+    assert ids(people, 'electrician') == {'ravi-b'}
     assert ids(people, 'RAVI.A@EXAMPLE') == {'ravi-a'}
     assert ids(people, 'tig') == {'meena'}                    # skills
     assert ids(people, 'referral') == {'ravi-a', 'ravi-b'}    # source label

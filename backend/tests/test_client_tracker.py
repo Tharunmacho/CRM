@@ -64,7 +64,7 @@ def env(schema_database):
                 titles[job] = Designation(id=f"d-{job}", title=job)
                 db.add(titles[job])
                 db.flush()
-            order = Order(id=f"o-{key}", ref=f"ORD-{number:02d}", company_id=company, designation_id=titles[job].id, openings=2,
+            order = Order(id=f"o-{key}", company_id=company, designation_id=titles[job].id, openings=2,
                           country=None if key == "voided" else companies[company][1])    # the company's country stands in for the order's
             candidate = Candidate(id=f"c-{key}", ref=f"CND-{number:05d}", name=name, phone=f"90000000{number:02d}", source=source,
                                   source_detail=agency, owner_id=owner, care_id=f"CI-{number:03d}")
@@ -131,10 +131,10 @@ def test_the_sheet_lists_what_is_in_progress_and_travelled_by_client_with_runnin
     body = get(env)
     assert body["columns"] == COLUMNS
     assert [(row["sNo"], row["client"], row["name"]) for row in body["rows"]] == [
-        (1, "Finesco Test", "Mahmood Sample"), (2, "Finesco Test", "Dollar Person"),          # by client, then by order (ORD-02, ORD-07)
-        (3, "Gurair Test", "Rama Example"), (4, "Gurair Test", "Voided Receipt Person"), (5, "Gurair Test", "Plain Person"),
-        (6, "Tawseel Test", "Benny Test"), (7, "Tawseel Test", "Call Stage Person"),
-        (8, "Thinnai Test", "Vikram Invented"), (9, "Thinnai Test", "Late Traveller")]
+        (1, "Finesco Test", "Mahmood Sample"), (2, "Finesco Test", "Dollar Person"),          # by client, then by job (Electrician, Welder)
+        (3, "Gurair Test", "Voided Receipt Person"), (4, "Gurair Test", "Plain Person"), (5, "Gurair Test", "Rama Example"),
+        (6, "Tawseel Test", "Call Stage Person"), (7, "Tawseel Test", "Benny Test"),
+        (8, "Thinnai Test", "Late Traveller"), (9, "Thinnai Test", "Vikram Invented")]
     assert body["total"] == 9    # the closed (rejected) placement is not there
     assert "Closed Person" not in by_name(body)
 
@@ -193,7 +193,7 @@ def test_a_recruiter_sees_only_the_placements_they_own(env):
 def test_filters_narrow_the_sheet_and_the_numbers_start_again_at_one(env):
     assert [r["name"] for r in get(env, client="finesco test")["rows"]] == ["Mahmood Sample", "Dollar Person"]
     kuwait = get(env, country="Kuwait")
-    assert [(r["sNo"], r["name"]) for r in kuwait["rows"]] == [(1, "Mahmood Sample"), (2, "Dollar Person"), (3, "Benny Test"), (4, "Call Stage Person")]
+    assert [(r["sNo"], r["name"]) for r in kuwait["rows"]] == [(1, "Mahmood Sample"), (2, "Dollar Person"), (3, "Call Stage Person"), (4, "Benny Test")]
     assert sorted(r["name"] for r in get(env, agency="Sigma")["rows"]) == ["Benny Test", "Call Stage Person", "Dollar Person"]
     assert [r["name"] for r in get(env, stage=5)["rows"]] == ["Rama Example"]
     no_travel = get(env, include_travelled="false")
@@ -241,7 +241,7 @@ def test_the_csv_download_has_the_same_columns_and_guards_formulas(env):
     table = list(csv.reader(StringIO(response.content.decode("utf-8-sig"))))
     assert table[0] == COLUMNS and len(table) == 10
     call = next(row for row in table if row[3] == "Call Stage Person")
-    assert call == ["7", "Tawseel Test", "Kuwait", "Call Stage Person", "Cook", "Sigma", "Pending/15k", "Prescreening", "'=Call back after Diwali"]
+    assert call == ["6", "Tawseel Test", "Kuwait", "Call Stage Person", "Cook", "Sigma", "Pending/15k", "Prescreening", "'=Call back after Diwali"]
 
 
 def test_the_advance_wording_comes_from_the_stage_6_rules():

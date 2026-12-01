@@ -94,7 +94,7 @@ def blockers(db: Session, candidate_id: str, traveller_id: str | None) -> list[s
     """Why this candidate must be kept on record. The CRM's own blocks, plus 'deployed' also for an imported candidate."""
     reasons: list[str] = []
     deployed = db.execute(
-        select(order_label_sql(Designation.title, Company.name)).join(Application, Application.order_id == Order.id)
+        select(order_label_sql(Designation.title, Company.name)).select_from(Order).join(Application, Application.order_id == Order.id)
         .join(Designation, Designation.id == Order.designation_id).join(Company, Company.id == Order.company_id)
         .where(Application.candidate_id == candidate_id, Application.status == ApplicationStatus.deployed)).scalars().all()
     if deployed:

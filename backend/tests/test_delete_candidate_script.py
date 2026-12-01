@@ -44,8 +44,8 @@ def env(schema_database, tmp_path, monkeypatch):
         db.flush()
         db.add_all([m.Company(id="co", client_id="cl", name="Supreme Packaging LLC"), m.Designation(id="de", title="Machine Tool Operator")])
         db.flush()
-        db.add_all([m.Order(id="o36", ref="ORD-2026-00036", company_id="co", designation_id="de", openings=2),
-                    m.Order(id="o37", ref="ORD-2026-00037", company_id="co", designation_id="de", openings=1)])
+        db.add_all([m.Order(id="o36", company_id="co", designation_id="de", openings=2),
+                    m.Order(id="o37", company_id="co", designation_id="de", openings=1)])
         db.commit()
         yield SimpleNamespace(db=db, url=url, storage=tmp_path, engine=schema_database)
 
@@ -74,7 +74,7 @@ def stored_file(env, entity, entity_id, name):
 
 
 def seed(env):
-    """CND-01006 active at stage 1 on ORD-2026-00036 with documents, tasks and links; neighbours that must survive."""
+    """CND-01006 active at stage 1 on a Machine Tool Operator job with documents, tasks and links; neighbours that must survive."""
     db = env.db
     candidate(db, "target", REF)
     candidate(db, "mate", "CND-01005")      # another candidate on the same order
@@ -151,7 +151,7 @@ def test_dry_run_changes_nothing_and_previews_without_personal_numbers(env, caps
     assert "dry run" in text.lower() and "DRY RUN: nothing was changed" in text
     assert f"{env.engine.url.host}:{env.engine.url.port}/{env.engine.url.database}" in text
     assert "Person target" in text and REF in text and "Care India ID: CI-0" in text and "Recruiter Raj" in text
-    assert "ORD-2026-00036" in text and "Machine Tool Operator" in text and "Supreme Packaging" in text and "stage 1" in text
+    assert "ORD-2026" not in text and "Machine Tool Operator" in text and "Supreme Packaging" in text and "stage 1" in text
     assert "0 of 2 before, 0 of 2 after (free openings 2 before, 2 after)" in text
     assert "documents / attachments: 2" in text and "reading (OCR / extraction) jobs: 1" in text
     assert "tasks: 1" in text and "remarks: 1" in text and "notifications: 2" in text and "daily-work items: 1" in text
@@ -310,10 +310,10 @@ def test_confirmed_execute_deletes_only_the_target_and_frees_the_order(env, caps
     assert count(db, m.Application, m.Application.order_id == "o36") == 1
     audit = db.scalar(select(m.AuditEntry).where(m.AuditEntry.action == "Deleted candidate"))
     assert audit.actor_id == "admin" and audit.entity_id == "target"          # first active admin by email order
-    assert audit.meta["withdrawnFromOrders"] == ["ORD-2026-00036"] and audit.meta["ref"] == REF and audit.meta["documents"] == 2
+    assert audit.meta["withdrawnFromOrders"] == ["Machine Tool Operator · Supreme Packaging LLC"] and audit.meta["ref"] == REF and audit.meta["documents"] == 2
     assert count(db, m.AuditEntry, m.AuditEntry.action == "Deleted candidate") == 1
     assert "Recorded under admin: Admin One" in text and "candidate CND-01006 gone: yes" in text
-    assert "ORD-2026-00036: status open, 0 of 2 openings filled, 2 free, 1 candidate(s) still working on it" in text
+    assert "Machine Tool Operator · Supreme Packaging LLC: status open, 0 of 2 openings filled, 2 free, 1 candidate(s) still working on it" in text
     assert "RESULT: candidate permanently deleted" in text
     assert "90000" not in text and "@example.test" not in text
 
@@ -341,7 +341,7 @@ def test_a_filled_order_that_the_removal_leaves_with_a_free_opening_opens_again(
     db.expire_all()
     assert db.get(m.Order, "o36").status is m.OrderStatus.open
     assert "order status filled -> open" in text
-    assert "ORD-2026-00036: status open, 1 of 2 openings filled, 1 free" in text
+    assert "Machine Tool Operator · Supreme Packaging LLC: status open, 1 of 2 openings filled, 1 free" in text
     assert db.get(m.Application, "a-flown").status is m.ApplicationStatus.deployed
 
 
@@ -366,7 +366,7 @@ def test_deployed_candidate_is_refused(env, capsys):
     for flags in ((), ("--execute",)):
         code, prompts = run(env, "--candidate", REF, *flags, typed=PHRASE)
         assert code == 1 and prompts == []
-    assert "was deployed through ORD-2026-00037" in capsys.readouterr().err
+    assert "was deployed through Machine Tool Operator · Supreme Packaging LLC" in capsys.readouterr().err
     assert before == snapshot(env)
 
 
