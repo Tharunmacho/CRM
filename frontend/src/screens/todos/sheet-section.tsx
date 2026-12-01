@@ -40,7 +40,7 @@ export function SheetColgroup() {
 export function ActivitySelect({ section, value, onChange, label }: { section: SectionKey; value: string; onChange: (value: string) => void; label: string }) {
   const options = SECTIONS.find(item => item.key === section)?.activities ?? []
   return <select className={cn('td-activity', !value && 'is-empty')} aria-label={label} title={value || 'Choose the activity'} value={value} onChange={event => onChange(event.target.value)}>
-    <option value="">Activity</option>
+    <option value="">Select</option>
     {options.map(option => <option key={option} value={option}>{option}</option>)}
     {value && !options.includes(value) && <option value={value}>{value}</option>}
   </select>
