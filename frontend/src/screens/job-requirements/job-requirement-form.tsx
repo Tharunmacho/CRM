@@ -150,7 +150,7 @@ export function JobRequirementForm({ item, options = [], gone = false, onClose, 
         <section className="jrf-section" aria-labelledby="jrf-h1">
           <Band no={1} id="jrf-h1" title="Job positions" />
           <div className="jrf-box">
-            <div className="jrf-head jrf-pos" aria-hidden="true"><span>S.No</span><span>Job title</span><span>No. of vacancies</span><span>Salary</span><span /></div>
+            <div className="jrf-head jrf-pos" aria-hidden="true"><span>S.No</span><span>Job title</span><span>No. of vacancies</span><span>Salary</span><span className="jrf-h-rm">Delete</span></div>
             {form.positions.map((position, index) => {
               const error = problemOf(position.id)
               return (
@@ -195,11 +195,12 @@ export function JobRequirementForm({ item, options = [], gone = false, onClose, 
                     <span className="jrf-pcard-no" aria-hidden="true">{index + 1}</span>
                     <h4>{name}</h4>
                   </div>
-                  {position.requirements.length > 0 && <div className="jrf-head jrf-req" aria-hidden="true"><span>Requirement field</span><span>Details</span><span /></div>}
+                  {position.requirements.length > 0 && <div className="jrf-head jrf-req" aria-hidden="true"><span>S.No</span><span>Requirement field</span><span>Details</span><span className="jrf-h-rm">Delete</span></div>}
                   {position.requirements.map((row, at) => {
                     const error = problemOf(row.id)
                     return (
                       <div key={row.id} className={cn('jrf-row jrf-req', error && 'has-error')} role="group" aria-label={`Requirement ${at + 1} of ${name}`}>
+                        <span className="jrf-no"><span className="jrf-no-word">Requirement </span>{at + 1}</span>
                         <div className="jrf-cell" data-area="field">
                           <span className="jrf-m" aria-hidden="true">Requirement field</span>
                           <SuggestInput value={row.field} options={requirementNames} maxLength={LIMITS.field} onCreate={onCreateOption ? (typed) => void createField('requirement', row.id, typed) : undefined} createLabel={createLabel('requirement')} placeholder="e.g. Qualification" data-fk={`${row.id}-field`}
@@ -228,7 +229,7 @@ export function JobRequirementForm({ item, options = [], gone = false, onClose, 
         <section className="jrf-section" aria-labelledby="jrf-h3">
           <Band no={3} id="jrf-h3" title="General employment details" />
           <div className="jrf-box">
-            <div className="jrf-head jrf-gen" aria-hidden="true"><span>S.No</span><span>Particulars</span><span>Details</span><span>Remarks</span><span /></div>
+            <div className="jrf-head jrf-gen" aria-hidden="true"><span>S.No</span><span>Particulars</span><span>Details</span><span>Remarks</span><span className="jrf-h-rm">Delete</span></div>
             {form.general.map((row, index) => {
               const error = problemOf(row.id)
               return (
