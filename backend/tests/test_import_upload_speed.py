@@ -182,7 +182,7 @@ def test_importing_the_same_candidate_again_uploads_nothing(env, monkeypatch):
     assert first["status"] == "imported"
     uploaded = store.started
     second = post(env, "Twice", names, {"phone": "9876500004"}).json()
-    assert second["status"] in {"duplicate", "already_imported"} and second.get("careId") == first["careId"]
+    assert second["status"] in {"duplicate", "already_imported"} and second.get("candidateId") == first["candidateId"]
     assert store.started == uploaded                                       # the duplicate is found before anything is uploaded
     with env.sessions() as db:
         assert db.scalar(select(func.count()).select_from(Candidate)) == 1

@@ -140,7 +140,7 @@ def _identity(draft: dict) -> tuple[list[dict], dict | None]:
     other = saved.get("duplicateOf")
     duplicate = None
     if isinstance(other, dict):
-        duplicate = {"candidateId": safe_text(other.get("candidateId"), 40) or None, "careId": safe_text(other.get("careId"), 40) or None}
+        duplicate = {"candidateId": safe_text(other.get("candidateId"), 40) or None}
     return reasons, duplicate
 
 

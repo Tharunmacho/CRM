@@ -46,7 +46,6 @@ import { conversationHref } from '@/features/whatsapp/chat-types'
 import { LeadOriginBadge } from '@/features/leads/components/lead-origin-badge'
 import '@/styles/candidate-v2.css'
 import '@/styles/candidate-ids.css'
-import { primaryId } from '@/features/candidates/candidate-ids'
 import { callAnswerWords } from '@/features/candidates/call-outcome'
 import { roleLabel } from '@/shared/model/role-labels'
 
@@ -335,7 +334,7 @@ export default function CandidateProfilePage() {
           <div className="cp-id">
             <PersonAvatar name={cand.name} photoUrl={photo?.url} size={72} />
             <div className="cp-id-copy">
-              <p className="cp-eyebrow">Candidate · <span className="cid-main">{primaryId(cand)}</span></p>
+              <p className="cp-eyebrow">Candidate</p>
               <h1>{cand.name}</h1>
               {(model.designation || model.meta.length > 0) && <p className="cp-sub">{[model.designation, ...model.meta].filter(Boolean).join(' · ')}</p>}
               <div className="cp-pills">

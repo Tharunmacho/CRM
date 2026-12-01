@@ -29,7 +29,7 @@ with patch("app.core.config.get_settings", return_value=SimpleNamespace(
 )):
     from app.api.routers import application_form as form_router, document_jobs, files as files_router
 
-REFUSED = ("This file is already filed for CI-139 · Asha Nair. A file cannot belong to two candidates. "
+REFUSED = ("This file is already filed for Asha Nair. A file cannot belong to two candidates. "
            "Open that candidate, or delete it first.")
 
 
@@ -165,7 +165,7 @@ def test_a_personal_document_that_is_another_candidates_is_refused_and_nothing_i
     refused = send(desk, data, "passport", name="whatever.pdf")
     assert refused.status_code == 409, refused.text
     assert refused.json()["detail"] == REFUSED
-    assert not any(character.isdigit() for character in refused.json()["detail"].replace("CI-139", ""))   # no internal id numbers
+    assert not any(character.isdigit() for character in refused.json()["detail"])   # no internal id numbers
     assert rows(desk) == [] and stored_files(desk) == before               # no attachment row, no storage object
     entries = refusals(desk)
     assert len(entries) == 1 and entries[0].entity_id == "candidate" and entries[0].meta["slot"] == "passport"
@@ -198,7 +198,7 @@ def test_a_group_document_in_a_shared_field_may_belong_to_several_candidates_wit
         assert send(desk, ticket, "air_ticket", candidate="other").status_code == 201
         second = send(desk, ticket, "air_ticket", candidate="candidate")
     assert second.status_code == 201, second.text
-    assert second.json()["notes"] == ["This file is also filed for CI-139 · Asha Nair. Shared documents such as a group ticket can belong to several candidates."]
+    assert second.json()["notes"] == ["This file is also filed for Asha Nair. Shared documents such as a group ticket can belong to several candidates."]
     assert [(row.slot, row.version) for row in rows(desk)] == [("air_ticket", 1)]
     assert refusals(desk) == []
     for slot in ("undertaking_letter", "insurance", "google_review", "emigration", "visa", "signed_offer"):
@@ -217,7 +217,7 @@ def test_a_personal_file_held_in_a_shared_field_of_another_candidate_is_only_a_n
     data = page("filed as a group visa")
     file_for(desk, "other", "visa", data)
     response = send(desk, data, "resume")
-    assert response.status_code == 201 and "CI-139 · Asha Nair" in response.json()["notes"][0]
+    assert response.status_code == 201 and "Asha Nair" in response.json()["notes"][0]
 
 
 def test_a_deleted_candidates_files_no_longer_block_the_same_file(desk):

@@ -55,7 +55,7 @@ def env(schema_database):
             order = Order(id=f"o{number}", company_id=company, designation_id="job", openings=5, country=country)
             candidate = Candidate(id=f"c{number}", ref=f"CND-{number:05d}", name=name, phone=f"90000000{number:02d}", source=source,
                                   source_detail=agency, owner_id=recruiter, passport_no="P7654321" if number == 1 else None,
-                                  care_id=f"CI-{number:03d}", traveller_id="CI 01" if number == 1 else None)
+                                  )
             db.add_all([order, candidate])
             db.flush()
             application = Application(id=f"a{number}", candidate_id=candidate.id, order_id=order.id, owner_id=recruiter, current_stage=13,
@@ -105,11 +105,12 @@ def names(body):
 def test_every_travelled_placement_is_listed_old_to_new_with_its_client_and_agency(env):
     body = get(env)
     # in-progress Shijo (no date, not deployed) is not travelled; the deployed one without a date is listed, last
-    assert names(body) == ["Akash Murugesan", "Gladwin Gnanaraj", "=Formula Name", "Arun Kumar", "Selvam Balraj", "Sivakumar K", "Visakh Kumar"]
+    assert names(body) == ["Gladwin Gnanaraj", "Akash Murugesan", "Arun Kumar", "=Formula Name", "Selvam Balraj", "Sivakumar K", "Visakh Kumar"]
+    assert [row["travellerId"] for row in body["rows"]] == [f"CI {n:02d}" for n in range(1, 8)]      # CI 01 .. CI 07: one per traveller, by date of travel
     assert body["total"] == 7
     akash = next(row for row in body["rows"] if row["name"] == "Akash Murugesan")
     assert akash == {
-        "applicationId": "a1", "candidateId": "c1", "ref": "CND-00001", "travellerId": "CI 01", "careId": "CI-001", "name": "Akash Murugesan", "client": "Century Mechanical Systems Factory LLC",
+        "applicationId": "a1", "candidateId": "c1", "travellerId": "CI 02", "name": "Akash Murugesan", "client": "Century Mechanical Systems Factory LLC",
         "clientId": "client", "country": "UAE", "job": "Machine Operator", "orderId": "o1", "passportNumber": "P7654321", "agency": "Star Agency",
         "travelDate": "2026-05-09", "commencementDate": "2026-06-01", "airline": "Air Arabia G9472", "pnr": "6ZA8JH", "recruiter": "Staff", "status": "deployed",
         "documents": {"have": 11, "required": 11, "missing": []}}
@@ -225,7 +226,7 @@ def test_each_row_says_which_mandatory_documents_are_missing(env):
 def test_only_candidates_with_missing_documents_can_be_asked_for(env):
     assert names(get(env, incomplete="true")) == [n for n in names(get(env)) if n != "Akash Murugesan"]
     assert get(env, incomplete="false")["total"] == get(env)["total"]
-    assert names(get(env, incomplete="true", year=2026, month=5, day=12)) == ["=Formula Name", "Arun Kumar"]
+    assert names(get(env, incomplete="true", year=2026, month=5, day=12)) == ["Arun Kumar", "=Formula Name"]
     assert get(env, incomplete="true", agency="Star Agency")["total"] == 2          # Arun and Gladwin; Akash is complete
     assert get(env, incomplete="true")["options"] == get(env)["options"]           # the pickers never shrink
 
@@ -259,7 +260,7 @@ def test_totals_by_year_month_day_client_agency_and_country(env):
 def test_filter_by_year_month_and_day(env):
     assert names(get(env, year=2025)) == ["Gladwin Gnanaraj"]
     assert set(names(get(env, year=2026, month=5))) == {"Selvam Balraj", "=Formula Name", "Arun Kumar", "Akash Murugesan"}
-    assert names(get(env, year=2026, month=5, day=12)) == ["=Formula Name", "Arun Kumar"]
+    assert names(get(env, year=2026, month=5, day=12)) == ["Arun Kumar", "=Formula Name"]       # same day: a stable order, by candidate id
     assert names(get(env, year=2026, month=6, day=1)) == ["Sivakumar K"]
 
 
@@ -275,7 +276,7 @@ def test_a_month_needs_a_year_and_a_day_needs_a_month(env):
 
 
 def test_from_and_to_are_inclusive(env):
-    assert names(get(env, **{"from": "2026-05-12", "to": "2026-05-19"})) == ["=Formula Name", "Arun Kumar", "Selvam Balraj"]
+    assert names(get(env, **{"from": "2026-05-12", "to": "2026-05-19"})) == ["Arun Kumar", "=Formula Name", "Selvam Balraj"]
     assert names(get(env, **{"from": "2026-06-01"})) == ["Sivakumar K"]
     assert names(get(env, to="2025-12-30")) == ["Gladwin Gnanaraj"]
 
@@ -291,7 +292,8 @@ def test_filter_by_client_agency_country_and_search(env):
     assert set(names(get(env, agency="Gulf Link"))) == {"Sivakumar K", "=Formula Name"}
     assert set(names(get(env, agency="Not recorded"))) == {"Selvam Balraj", "Visakh Kumar"}
     assert set(names(get(env, country="Kuwait"))) == {"Sivakumar K"}
-    assert names(get(env, q="cnd-00002")) == ["Arun Kumar"]
+    assert names(get(env, q="cnd-00002")) == []              # the CRM reference is not searchable: nobody sees it
+    assert names(get(env, q="arun")) == ["Arun Kumar"]
     assert names(get(env, q="fglzxe")) == ["Sivakumar K"]
     assert names(get(env, country="UAE", agency="Star Agency", year=2026)) == ["Akash Murugesan", "Arun Kumar"]
     assert get(env, client="Nobody")["total"] == 0
@@ -343,31 +345,34 @@ def test_csv_export_follows_the_filters_and_is_safe_for_spreadsheets(env):
     assert rows[0] == ["Traveller ID", "Date of travel", "Candidate", "Client", "Country", "Job", "Referral agency", "Airline and flight",
                        "PNR", "Recruiter", "Status", "Missing documents", "Passport"]
     col = rows[0].index
-    assert [r[col("Candidate")] for r in rows[1:]] == ["'=Formula Name", "Arun Kumar"]       # a name starting with "=" is not run as a formula
-    assert rows[2][col("Date of travel"):col("Date of travel") + 4] == ["2026-05-12", "Arun Kumar", "Century Mechanical Systems Factory LLC", "UAE"]
+    assert [r[col("Candidate")] for r in rows[1:]] == ["Arun Kumar", "'=Formula Name"]       # a name starting with "=" is not run as a formula
+    assert rows[1][col("Date of travel"):col("Date of travel") + 4] == ["2026-05-12", "Arun Kumar", "Century Mechanical Systems Factory LLC", "UAE"]
     assert "CND-00002" not in text and "CI-002" not in text      # the export shows the Traveller ID only, never the CND reference or the Care India ID
-    assert rows[2][col("Referral agency")] == "Star Agency"
-    assert rows[2][col("Missing documents")] == "Signed offer, Police clearance certificate (PCC), Air ticket, Undertaking letter, Emigration, Insurance, Invoice"
-    assert rows[1][col("Missing documents")].startswith("Resume, Passport, Medical, Signed offer, Police clearance")   # nothing on file: all eleven
+    assert rows[1][col("Referral agency")] == "Star Agency"
+    assert rows[1][col("Missing documents")] == "Signed offer, Police clearance certificate (PCC), Air ticket, Undertaking letter, Emigration, Insurance, Invoice"
+    assert rows[2][col("Missing documents")].startswith("Resume, Passport, Medical, Signed offer, Police clearance")   # nothing on file: all eleven
 
 
 def test_rows_carry_the_traveller_id_and_it_can_be_searched_and_exported(env):
     rows = {row["name"]: row for row in get(env)["rows"]}
-    assert rows["Akash Murugesan"]["travellerId"] == "CI 01"
-    assert all(row["travellerId"] is None for name, row in rows.items() if name != "Akash Murugesan")   # not numbered yet: null, never missing
-    assert names(get(env, q="ci 1")) == ["Akash Murugesan"]          # the typed number is not zero-padded
-    assert names(get(env, q="CI 01")) == ["Akash Murugesan"] and names(get(env, q="ci01")) == ["Akash Murugesan"]
-    assert names(get(env, q="ci 2")) == []
-    exported = list(csv.reader(StringIO(env.client.get("/api/travelled/export", params={"format": "csv", "q": "CI 01"}).content.decode("utf-8-sig"))))
-    assert exported[0][0] == "Traveller ID" and len(exported) == 2 and exported[1][0] == "CI 01"
+    assert rows["Gladwin Gnanaraj"]["travellerId"] == "CI 01" and rows["Akash Murugesan"]["travellerId"] == "CI 02"
+    assert names(get(env, q="ci 2")) == ["Akash Murugesan"]          # the typed number is not zero-padded
+    assert names(get(env, q="CI 02")) == ["Akash Murugesan"] and names(get(env, q="ci02")) == ["Akash Murugesan"]
+    assert names(get(env, q="ci 9")) == []
+    exported = list(csv.reader(StringIO(env.client.get("/api/travelled/export", params={"format": "csv", "q": "CI 02"}).content.decode("utf-8-sig"))))
+    assert exported[0][0] == "Traveller ID" and len(exported) == 2 and exported[1][0] == "CI 02"
 
 
-def test_rows_carry_the_care_india_id(env):
+def test_rows_carry_no_data_bank_id_and_no_crm_reference(env):
     rows = get(env)["rows"]
-    assert rows and all("careId" in row for row in rows)
-    by_ref = {row["ref"]: row["careId"] for row in rows}
-    assert by_ref["CND-00001"] == "CI-001"
-    assert all(care_id == f"CI-{int(ref[-5:]):03d}" for ref, care_id in by_ref.items())
+    assert rows and all("careId" not in row and "ref" not in row for row in rows)
+
+
+def test_a_recruiter_sees_the_agency_wide_number_not_a_private_one(env):
+    """The number is the rank among EVERY traveller: a recruiter who sees only their own placements still sees CI 02 for Akash, not CI 01."""
+    env.actor = SimpleNamespace(id="staff", role=Role.staff)
+    rows = {row["name"]: row["travellerId"] for row in get(env)["rows"]}
+    assert rows["Akash Murugesan"] == "CI 02" and "Gladwin Gnanaraj" not in rows
 
 
 def test_xlsx_export_holds_every_row_and_respects_staff_visibility(env):
@@ -401,7 +406,7 @@ def test_relationships_and_document_counts_do_not_query_per_candidate(env):
         assert get(env)["total"] == 7
     finally:
         event.remove(engine, "before_cursor_execute", record)
-    assert len(statements) == 2
+    assert len(statements) == 3        # the rows, the documents, and the agency-wide traveller numbers
 
 
 def test_the_invoice_is_a_required_document_for_admin_and_md_but_not_for_recruiters(env):
@@ -417,18 +422,17 @@ def test_the_invoice_is_a_required_document_for_admin_and_md_but_not_for_recruit
         assert "Invoice" not in text
 
 
-def test_the_list_runs_old_to_new_by_traveller_number(env):
-    """CI 01 first; the numbers compare as numbers (CI 9 before CI 10 before CI 100); nobody without a number comes before a numbered traveller."""
-    with env.sessions() as db:
-        for candidate_id, number in (("c3", "CI 100"), ("c2", "CI 10"), ("c4", "CI 09")):
-            db.get(Candidate, candidate_id).traveller_id = number
-        db.commit()
+def test_the_list_runs_old_to_new_by_traveller_number_which_is_the_rank_by_date_of_travel(env):
+    """CI 01 first; the numbers are 1..N, the dated ones in date order, a placement with no date after all the dated ones."""
     body = get(env)
-    assert names(body)[:4] == ["Akash Murugesan", "Sivakumar K", "Arun Kumar", "Selvam Balraj"]        # CI 01, CI 09, CI 10, CI 100
-    unnumbered = [row for row in body["rows"] if row["travellerId"] is None]
-    assert names(body)[4:] == [row["name"] for row in unnumbered]
-    # unnumbered travellers: oldest travel date first, the undated last, ties by name
-    assert [row["travelDate"] for row in unnumbered] == ["2025-12-30", "2026-05-12", None]
-    assert [row["travelDate"] for row in body["rows"][:4]] == ["2026-05-09", "2026-06-01", "2026-05-12", "2026-05-19"]
+    assert [row["travellerId"] for row in body["rows"]] == [f"CI {n:02d}" for n in range(1, 8)]
+    assert [row["travelDate"] for row in body["rows"]] == ["2025-12-30", "2026-05-09", "2026-05-12", "2026-05-12", "2026-05-19", "2026-06-01", None]
     exported = list(csv.reader(StringIO(env.client.get("/api/travelled/export", params={"format": "csv"}).content.decode("utf-8-sig"))))
-    assert [row[0] for row in exported[1:5]] == ["CI 01", "CI 09", "CI 10", "CI 100"]            # the file keeps the screen's order
+    assert [row[0] for row in exported[1:]] == [f"CI {n:02d}" for n in range(1, 8)]            # the file keeps the screen's order
+    with env.sessions() as db:                      # one placement leaves the list: everyone after them moves up, no CI 03 gap
+        db.get(Application, "a3").status = ApplicationStatus.active
+        db.commit()
+    from app.services.response_cache import clear as clear_all
+    clear_all()
+    again = get(env)
+    assert [row["travellerId"] for row in again["rows"]] == [f"CI {n:02d}" for n in range(1, 7)]

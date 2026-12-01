@@ -248,7 +248,7 @@ def upload_document(candidate_id: str, response: Response, slot: str = Form(...)
         raise HTTPException(400, "The file is empty.")
     # One path for every file: the upload checks, under the candidate's lock, whether these exact bytes are already filed. In this field
     # (any version) it stores nothing and answers `alreadyUploaded` (and puts a failed reading of that file back in the queue); as a
-    # personal document of another candidate it answers 409 with that candidate's Care India ID and name.
+    # personal document of another candidate it answers 409 with that candidate's name.
     file.file.seek(0)
     stored = files_router.upload(entity_type="candidate", entity_id=candidate_id, slot=slot, file=file, defer_extraction=defer_extraction, db=db, user=user)
     split = stored.get("split") if isinstance(stored, dict) else None

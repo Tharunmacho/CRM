@@ -2,7 +2,7 @@
 
 Every notice goes to the one person who has to act on it and says what happened, to what, and who did it:
 
-  * the NEW owner:      "Administrator assigned you SUBRAMANIAN (CI-045). Reason: ..."
+  * the NEW owner:      "Administrator assigned you SUBRAMANIAN. Reason: ..."
   * the PREVIOUS owner: "SUBRAMANIAN (...) was moved from you to Gayathri by Administrator."
   * nobody else. The person who made the change is never notified of their own action, and administrators do not
     get a copy of routine assignments (they only hear about things an admin must do: a candidate nobody could take,
@@ -23,11 +23,9 @@ DEFAULT_REASONS = {"assigned manually"}
 NAMES_SHOWN = 3
 
 
-def candidate_label(name, care_id=None, ref=None) -> str:
-    """'NAME (CI-045)': people see only the Care India ID. The CND reference is shown only as a last resort, for a
-    candidate that somehow has no Care India ID, so the label never loses its identifier."""
-    shown = care_id or ref
-    return f"{name} ({shown})" if shown else str(name)
+def candidate_label(name) -> str:
+    """How a notice names a candidate: by name. The agency has no generated candidate ID any more (see candidate_ref)."""
+    return str(name)
 
 
 def typed_reason(reason) -> str | None:
@@ -124,11 +122,7 @@ def _emit(db, kind: _Kind, items, *, actor_id, actor_name, reason, how, users) -
 
 
 def _candidate_items(db, changes):
-    identifiers = {change[0] for change in changes}
-    known = {row.id: row for row in db.execute(
-        select(Candidate.id, Candidate.care_id, Candidate.ref).where(Candidate.id.in_(identifiers))).all()}
-    return [(identifier, candidate_label(name, getattr(known.get(identifier), "care_id", None), getattr(known.get(identifier), "ref", None)),
-             previous, target) for identifier, name, previous, target in changes]
+    return [(identifier, candidate_label(name), previous, target) for identifier, name, previous, target in changes]
 
 
 def notify_assignment_changes(db, changes, *, actor_id=None, actor_name=None, reason=None, how=None, users=None) -> int:
@@ -210,7 +204,7 @@ def notify_new_candidate(db, candidate, owner, *, actor_id=None, actor_name=None
 
     With an owner: only the owner is told (nobody tells the person who created it about their own action; admins get no
     copy). With no owner: the admins and MDs are told it is waiting for them to assign (again not the creator)."""
-    label = candidate_label(candidate.name, getattr(candidate, "care_id", None), getattr(candidate, "ref", None))
+    label = candidate_label(candidate.name)
     link = CANDIDATES.link(candidate.id)
     if owner is not None:
         if owner.id == actor_id:

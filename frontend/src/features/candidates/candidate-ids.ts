@@ -1,19 +1,16 @@
 /**
- * The Care India identifiers of a candidate, and which one a screen shows. No React and no imports, so it is tested on its own.
+ * The ONE ID the agency shows: the Traveller number ("CI 01" ... "CI 94"), and only on the Travelled screen and its exports. No React
+ * and no imports, so it is tested on its own.
  *
- * One person, ONE visible ID per screen:
- *  - Data Bank ID (`careId`, "CI-078"): every candidate has one. Every screen except Travelled shows only this; the string is shown
- *    exactly as the API sends it (no format assumptions here).
- *  - Traveller ID (`travellerId`, "CI 94"): only candidates who have travelled, numbered by date of travel. Only the Travelled screen shows it.
- *  - The CRM reference (`ref`, "CND-01092") is never shown while a Data Bank ID exists. It is the fallback for very old rows that
- *    have no Data Bank ID, and it stays searchable (idSearchText) so people can still find a candidate by a reference they know.
+ * There is no other generated candidate ID any more: not the Data Bank ID ("CI-078") and not the CRM reference ("CND-01092"). A
+ * candidate is recognised by name, phone, passport and the like; the server keeps an internal key per row but never sends it to be shown.
  *
- * Every field is optional and may be null (an older server, or a candidate that has not travelled), so nothing here throws.
+ * The Traveller number is not stored: the server ranks everyone who has travelled by date of travel every time it reads the list, so
+ * with 94 travelled candidates the numbers are exactly CI 01 .. CI 94 (see backend/app/services/traveller_id.py). This file only
+ * formats and parses the text the API sends. Every field is optional and may be null, so nothing here throws.
  */
 
 export interface CandidateIds {
-  ref?: string | null
-  careId?: string | null
   travellerId?: string | null
 }
 
@@ -29,34 +26,20 @@ export const travellerSerialOf = (value: unknown): number | null => {
   return match ? Number(match[1]) : null
 }
 
-const clean = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
+export const travellerIdOf = (candidate: CandidateIds | null | undefined): string =>
+  typeof candidate?.travellerId === 'string' ? candidate.travellerId.trim() : ''
 
-export const careIdOf = (candidate: CandidateIds | null | undefined): string => clean(candidate?.careId)
-export const travellerIdOf = (candidate: CandidateIds | null | undefined): string => clean(candidate?.travellerId)
-
-/** The ONE ID a screen shows for a candidate: the Data Bank ID, or the CRM reference only when there is no Data Bank ID. */
-export const primaryId = (candidate: CandidateIds | null | undefined): string => careIdOf(candidate) || clean(candidate?.ref)
-
-/** The single ID as plain text for tooltips, pickers and search results; the same value primaryId gives. */
-export const idLine = (candidate: CandidateIds | null | undefined): string => primaryId(candidate)
-
-/** Every identifier on one string, for a search haystack (search still finds a candidate by the CRM reference or Traveller ID). */
-export const idSearchText = (candidate: CandidateIds | null | undefined): string =>
-  [careIdOf(candidate), travellerIdOf(candidate), clean(candidate?.ref)].filter(Boolean).join(' ')
-
-/** True when the (already lower-cased) search text appears in the Data Bank ID, Traveller ID or CRM reference. */
-export const matchesIdText = (candidate: CandidateIds | null | undefined, text: string): boolean => {
+/** True when the (already lower-cased) search text appears in the Traveller number. "ci 7" and "ci7" find "CI 07": the numbers are zero-padded. */
+export const matchesTravellerText = (candidate: CandidateIds | null | undefined, text: string): boolean => {
   if (!text) return false
-  if (idSearchText(candidate).toLowerCase().includes(text.toLowerCase())) return true
-  // "ci 7" finds the traveller number "CI 07": the stored numbers are zero-padded.
+  const id = travellerIdOf(candidate)
+  if (!id) return false
+  if (id.toLowerCase().includes(text.toLowerCase())) return true
   const typed = /^ci\s*(\d+)$/i.exec(text.trim())
-  return Boolean(typed) && Number(typed![1]) >= 1 && travellerSerialOf(travellerIdOf(candidate)) === Number(typed![1])
+  return Boolean(typed) && Number(typed![1]) >= 1 && travellerSerialOf(id) === Number(typed![1])
 }
 
-/** The paper form's header line: "Care India ID CI-078", or "Reference CND-01092" for a row with no Data Bank ID. */
-export function paperIdLine(candidate: CandidateIds | null | undefined, readable: (reference: string) => string = (reference) => reference): string {
-  const care = careIdOf(candidate)
-  if (care) return `Care India ID ${care}`
-  const ref = readable(clean(candidate?.ref))
-  return ref ? `Reference ${ref}` : ''
-}
+/** @deprecated No generated ID is shown for a candidate any more; kept only so a caller that has not been updated still compiles. Always ''. */
+export const idLine = (_candidate?: unknown): string => ''
+/** @deprecated See idLine. Always ''. Search a candidate by name, phone and passport. */
+export const idSearchText = (_candidate?: unknown): string => ''

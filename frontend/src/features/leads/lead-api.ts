@@ -34,7 +34,7 @@ export type LeadSummaryResponse = LeadSummary & { dailyWorkGate?: LeadGate | nul
 
 export interface ConvertResponse {
   lead: Lead
-  candidate: { id: string; ref: string; careId?: string | null; name: string; ownerId?: string | null; ownerName?: string | null; taskId?: string | null }
+  candidate: { id: string; name: string; ownerId?: string | null; ownerName?: string | null; taskId?: string | null }
   resumeAttached: boolean
   resumeError?: string | null
 }
@@ -42,7 +42,7 @@ export interface ConvertResponse {
 export interface UnconvertCheck {
   allowed: boolean
   reason: string | null
-  candidate: { id: string; ref: string; careId?: string | null; name: string } | null
+  candidate: { id: string; name: string } | null
   restoredStatus: string | null
 }
 
@@ -62,8 +62,6 @@ export const unconvertLead = (id: string, candidateId: string, reason: string) =
 /** The candidate a 409 `candidate_exists` names. */
 export interface ExistingCandidate {
   id: string
-  ref: string
-  careId?: string | null
   name: string
   phone?: string | null
   ownerId?: string | null

@@ -13,7 +13,6 @@ function Who({ row }: { row: DrillRow }) {
   const href = drillHref(row)
   return <>
     {href ? <Link to={href} className="dr-link">{row.name || 'Unnamed'}</Link> : <span>{row.name || 'Unnamed'}</span>}
-    {row.careId && <small className="dr-ci">{row.careId}</small>}
     {row.kind === 'lead' && <small className="dr-ci is-lead">Lead</small>}
   </>
 }

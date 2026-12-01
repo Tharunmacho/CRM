@@ -16,7 +16,7 @@ const NOW = Date.parse('2026-11-17T12:00:00Z')
 const item = (over = {}) => ({
   id: 'i1', messageId: 'm1', accountId: 'a1', accountAddress: 'hr@care.in', receivedAt: '2026-11-17T11:00:00Z', processedAt: null,
   from: { name: 'Anil Kumar', address: 'anil@mail.com' }, subject: 'Resume', attachments: [], attachmentCount: 0,
-  status: 'ingested', candidate: { id: 'c1', ref: 'CAN-9', careId: 'CI-103', name: 'Anil Kumar' }, created: true, note: null, documentsFiled: null, ...over,
+  status: 'ingested', candidate: { id: 'c1', name: 'Anil Kumar' }, created: true, note: null, documentsFiled: null, ...over,
 })
 
 // ------------------------------------------------------------------------------ request
@@ -42,12 +42,12 @@ test('every status has its own coloured badge, and only Waiting spins', () => {
   assert.deepEqual([waiting.tone, waiting.label, waiting.spinner], ['blue', 'Waiting', true])
 })
 
-test('an ingested row reads "Candidate created · CI-103 · Name" and documents added says how many were filed', () => {
-  assert.equal(v.candidateLabel(item().candidate), 'CI-103 · Anil Kumar')
-  assert.equal(v.candidateLabel({ id: 'c', ref: 'CAN-9', careId: '', name: 'Anil' }), 'CAN-9 · Anil')
+test('an ingested row reads "Candidate created · Name" and documents added says how many were filed', () => {
+  assert.equal(v.candidateLabel(item().candidate), 'Anil Kumar')
+  assert.equal(v.candidateLabel({ id: 'c', name: 'Anil' }), 'Anil')
   assert.equal(v.candidateLabel(null), '')
-  assert.deepEqual(v.resultText(item()), { headline: 'Candidate created · CI-103 · Anil Kumar', detail: '' })
-  assert.deepEqual(v.resultText(item({ created: false, documentsFiled: 2 })), { headline: 'Documents added · CI-103 · Anil Kumar', detail: '2 documents filed' })
+  assert.deepEqual(v.resultText(item()), { headline: 'Candidate created · Anil Kumar', detail: '' })
+  assert.deepEqual(v.resultText(item({ created: false, documentsFiled: 2 })), { headline: 'Documents added · Anil Kumar', detail: '2 documents filed' })
   assert.equal(v.resultText(item({ created: false, documentsFiled: 1 })).detail, '1 document filed')
   assert.equal(v.resultText(item({ candidate: null })).headline, 'Candidate created')
 })

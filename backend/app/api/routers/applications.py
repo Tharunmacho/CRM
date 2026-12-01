@@ -25,7 +25,6 @@ from app.domain.orders import reopen_blocker
 from app.domain.stages import ADVANCE_STAGE, FILE_FIELDS, PASSPORT_STAGE, PCC_STAGE, REVIEW_STAGE, TOTAL_STAGES, blocked_message, stage_by_no, validate_payload
 from app.services import agency_settings
 from app.services import document_storage
-from app.services.traveller_id import assign_traveller_id
 
 # Closure reasons where the candidate themselves turned the placement down (stage exits "Declined", "Offer declined",
 # "Candidate not interested", "Not travelling").
@@ -532,10 +531,8 @@ def complete_stage(application_id: str, body: CompleteIn,
             app.status = ApplicationStatus.deployed
             candidate.status = CandidateStatus.deployed
             _sync_order(db, order)
-            # The candidate has travelled: they get the next Traveller ID (CI 01, CI 02 ...) now, and never before.
-            # Last, so the counter row is the final lock this transaction takes; a second completion after a reopen
-            # returns the number they already hold.
-            assign_traveller_id(db, candidate)
+            # The candidate has travelled. Nothing is numbered here: the Travelled screen ranks everyone by date of travel
+            # when it is read (services/traveller_id.py), so the number is always 1..N and always follows the dates.
         else:
             app.current_stage += 1
             # A stage the candidate has already completed (live record, not the medical retest marker) is skipped: this only happens to

@@ -36,7 +36,6 @@ export function LongestWaitingPanel({ rows, line }: { rows: LongestWaiting[]; li
             {rows.map(item => <tr key={item.candidateId} className="dwm-row">
               <th scope="row" className="dwr-name">
                 <Link to={`/candidates/${encodeURIComponent(item.candidateId)}`} className="rp-name-link" title={`Open ${item.name}`}>{item.name}</Link>
-                {item.careId && <small className="rp-sub">{item.careId}</small>}
               </th>
               <td className="is-num"><span className="rp-wrap">{item.staffName}</span></td>
               <td className="is-num"><span className="rp-wrap" title={`Stage ${item.stage}: ${item.stageLabel}`}>{item.stage} {'·'} {item.stageLabel}</span></td>

@@ -51,7 +51,6 @@ from app.core.roles import is_admin_level
 logger = logging.getLogger(__name__)
 
 TOMBSTONE_ACTION = "Duplicate candidate merged and removed"
-_CARE_ID_LOCK_KEY = 7_340_001   # the key `care_india_id.allocate_care_id` takes: the Care India ID series stays consistent
 
 # Plain profile columns outside fx.SPECS that an empty target takes from the source.
 _FILL_PLAIN = ("expected_salary", "resume_text", "call_called", "call_interested", "call_recorded_at")
@@ -60,11 +59,12 @@ _FILL_PLAIN = ("expected_salary", "resume_text", "call_called", "call_interested
 # ------------------------------------------------------------------------------------------------ small helpers
 
 def _short(candidate) -> str:
-    return candidate.care_id or candidate.ref
+    return candidate.name
 
 
 def _label(candidate) -> str:
-    return f"{_short(candidate)} · {candidate.name}"
+    """How a refusal or an audit entry names a candidate: the name, and the phone number to tell two people of one name apart."""
+    return f"{candidate.name} ({candidate.phone})" if candidate.phone else candidate.name
 
 
 def _refusal(code: str, message: str, *, can_confirm: bool = False) -> dict:
@@ -252,8 +252,8 @@ def _plan(db: Session, source: Candidate, target: Candidate, confirm: bool) -> S
 
 def _summary(source: Candidate, target: Candidate, plan: SimpleNamespace) -> dict:
     return {
-        "source": {"id": source.id, "careId": source.care_id, "name": source.name},
-        "mergedInto": {"id": target.id, "careId": target.care_id, "name": target.name},
+        "source": {"id": source.id, "name": source.name},
+        "mergedInto": {"id": target.id, "name": target.name},
         "moved": {"documents": len(plan.moves), "jobs": plan.counts["jobs"],
                   "notes": plan.counts["feedback"] + plan.counts["remarks"], "tasks": len(plan.tasks),
                   "applications": plan.counts["applications"], "links": plan.counts["links"]},
@@ -452,7 +452,6 @@ def merge_candidate(db: Session, actor: User, source_id: str, target_id: str, *,
 
     from app.api.routers import candidates as candidate_routes
     candidate_routes.lock_assignment_cursor(db)          # same first lock as every create, save and delete
-    db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _CARE_ID_LOCK_KEY})
     pair = _load_pair(db, source_id, target_id, lock=True)
     source, target = pair.get(source_id), pair.get(target_id)
     if target is None:
@@ -472,7 +471,7 @@ def merge_candidate(db: Session, actor: User, source_id: str, target_id: str, *,
         raise HTTPException(409, " ".join(refusal["message"] for refusal in plan.refusals))
 
     source_name, source_label, target_label = source.name, _label(source), _label(target)
-    source_snapshot = {"id": source.id, "ref": source.ref, "careId": source.care_id, "name": source.name}
+    source_snapshot = {"id": source.id, "ref": source.ref, "name": source.name}
     summary = _summary(source, target, plan)
     moved_attachment_ids = [document.id for document, _ in plan.moves] + list(plan.remap.values())
     try:

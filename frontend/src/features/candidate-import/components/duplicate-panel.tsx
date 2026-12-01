@@ -78,7 +78,7 @@ const pagesText = (pages: ResultDocument['pages']) => (Array.isArray(pages) ? pa
 /** Documents were added to a candidate already in the CRM: which ones, which were there already, and that nothing else about the candidate changed. */
 export function AddedPanel({ result, status, readLine }: { result: ImportResult; status?: ImportedStatus; readLine: (status: ImportedStatus) => string }) {
   const { added, already } = addedDocuments(result)
-  const label = (result.careId || result.ref || '').trim() || 'the candidate'
+  const label = (result.name ?? '').trim() || 'the candidate'
   const readable = addedReadable(result)
   return (
     <div className="ic-added" role="status">

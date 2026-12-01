@@ -52,7 +52,7 @@ def test_the_recruiter_is_told_who_assigned_which_candidate_with_both_ids(env):
     assert response.status_code == 200, response.text
     arrived = [row for row in notices(env, "b") if row.kind == "candidate_assigned"]
     assert len(arrived) == 1
-    assert arrived[0].detail == "Asha Admin assigned you PRADEEP KUMAR (CI-042)."
+    assert arrived[0].detail == "Asha Admin assigned you PRADEEP KUMAR."
 
 
 def test_no_notification_text_says_reassigned(env):

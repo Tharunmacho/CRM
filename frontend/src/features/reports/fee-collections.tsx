@@ -10,7 +10,7 @@ import '@/styles/fee-collections.css'
 import '@/styles/ops-tables.css'
 
 interface FeeCollectionRow {
-  invoiceId: string | null; candidateId: string; applicationId: string | null; name: string; ref: string; careId?: string | null; invoiceNo: string | null
+  invoiceId: string | null; candidateId: string; applicationId: string | null; name: string; invoiceNo: string | null
   status: string; paymentStatus: string; fee: string | null; gst: string | null; total: string | null; totalInvoiced: string
   received: string; balance: string | null; credit: string; issuedAt: string | null; downloadUrl: string | null
 }

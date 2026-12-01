@@ -20,7 +20,7 @@ export interface IngestedItem {
   attachments: { name: string; sizeKb: number }[]
   attachmentCount: number
   status: IngestedStatus
-  candidate: { id: string; ref: string; careId: string; name: string } | null
+  candidate: { id: string; name: string } | null
   /** true: a new candidate was made; false: documents were added to an existing one; null: no candidate. */
   created: boolean | null
   note: string | null

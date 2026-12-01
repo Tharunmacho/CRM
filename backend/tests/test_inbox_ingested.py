@@ -116,12 +116,11 @@ def test_list_shows_every_outcome_newest_first_with_the_documented_shape(intake,
 
     created = next(item for item in body["items"] if by_job[item["id"]]["kind"] == "created" and item["attachmentCount"] == 2)
     i = by_job[created["id"]]["i"]
-    assert created["candidate"] == {"id": by_job[created["id"]]["candidate"], "ref": f"CND-E-{created['id'].replace('-', '')}",
-                                    "careId": f"CI-{i + 1:03d}", "name": f"Created Person {i}"}
+    assert created["candidate"] == {"id": by_job[created["id"]]["candidate"], "name": f"Created Person {i}"}
     assert created["created"] is True and created["documentsFiled"] == 2 and created["note"] is None
 
     existing = next(item for item in body["items"] if by_job[item["id"]]["kind"] == "existing")
-    assert existing["candidate"]["name"] == "Existing Person" and existing["candidate"]["careId"] == "CI-900"
+    assert existing["candidate"] == {"id": existing["candidate"]["id"], "name": "Existing Person"}
     assert existing["created"] is False and existing["documentsFiled"] == 0
 
     for item in body["items"]:

@@ -369,19 +369,15 @@ def test_travelled_filter_endpoints_and_export_follow_it(bank):
     assert {row['id'] for row in staff.json()['items']} == flown
 
 
-def test_search_finds_a_candidate_by_care_india_id_serial_or_crm_reference(bank):
+def test_search_does_not_find_a_candidate_by_any_generated_id(bank):
     add(bank, 'first', ref='CND-01096', name='Serial Match', care_id='CI-096', phone='9000000011')
     add(bank, 'second', ref='CND-01097', name='Other Person', care_id='CI-1096', phone='9000000012')
     add(bank, 'flown', ref='CND-01098', name='Flown Person', care_id='CI-097', traveller_id='CI 07', phone='9000000013')
     bank.commit()
-    assert ids(bank, 'CND-01096') == {'first'}                 # the CRM reference stays searchable
-    assert ids(bank, 'CI-096') == {'first'}                    # the Care India ID, any case
-    assert ids(bank, 'ci-096') == {'first'}
-    assert ids(bank, 'CI-96') == {'first'}                     # unpadded: the stored ID is zero-padded
-    assert 'first' in ids(bank, '96') and 'flown' not in ids(bank, '96')    # the bare serial finds CI-096 (a plain substring search also meets CI-1096)
-    assert 'flown' in ids(bank, '097')
-    assert ids(bank, 'CI 07') == {'flown'} and ids(bank, 'ci 7') == {'flown'}
-    assert ids(bank, 'CI-1096') == {'second'}
+    for text in ('CND-01096', 'CI-096', 'ci-096', 'CI-96', 'CI 07', 'ci 7', 'CI-1096'):
+        assert ids(bank, text) == set(), text                  # no generated ID is searchable here (old rows keep theirs, unseen)
+    assert ids(bank, 'Serial Match') == {'first'}               # a candidate is found by name (and phone, passport ...)
+    assert ids(bank, '9000000012') == {'second'}
 
 
 def test_pipeline_filters_and_sort_ignore_ownership(bank):

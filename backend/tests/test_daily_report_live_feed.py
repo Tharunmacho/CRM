@@ -19,7 +19,6 @@ from sqlalchemy import select, text
 
 from app.db import models as m
 from app.services import change_feed
-from app.services.traveller_id import assign_traveller_id
 from lead_sheet_fixtures import meta_rows
 from test_change_feed import Listener
 from test_daily_work import as_user, desk, finish, mapped_candidates, owned_candidates  # noqa: F401  (fixtures and helpers)
@@ -153,18 +152,16 @@ def test_a_traveller_being_deployed_publishes_one_event_with_the_candidate(desk,
     apps = mapped_candidates(desk, 1)
     (candidate_id, app_id), = apps.items()
     listener = listening(desk.sessions.kw["bind"])
-    with desk.sessions() as db:   # the same writes as completing stage 13: the stage row, the placement deployed, the Traveller ID
+    with desk.sessions() as db:   # the same writes as completing stage 13: the stage row, the placement deployed
         application = db.get(m.Application, app_id)
         candidate = db.get(m.Candidate, candidate_id)
         db.add(m.ApplicationStage(application_id=app_id, stage=13, attempt=1, outcome="Booked", completed_by="asha", owner_id="asha",
                                   completed_at=datetime.now(timezone.utc), data={"travelDate": "2026-12-01"}))
         application.current_stage, application.status = 13, m.ApplicationStatus.deployed
         candidate.status = m.CandidateStatus.deployed
-        assign_traveller_id(db, candidate)
         db.commit()
-        assert candidate.traveller_id
     event = one_event(listener, includes=["applications", "candidates", "reports"], ids={"applications": [app_id], "candidates": [candidate_id]})
-    assert candidate.traveller_id not in str(event)   # the Traveller ID itself is never in an event
+    assert "CI 0" not in str(event)   # no Traveller number is in an event
 
 
 # ------------------------------------------------------------------ the day close

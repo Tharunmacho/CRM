@@ -18,8 +18,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 from app.db.models import Candidate
-from app.services.care_india_id import allocate_care_id
-from app.services.traveller_id import allocate_traveller_id, assign_traveller_id
 from test_database_naming import _migrate, schema_database  # noqa: F401
 
 PREVIOUS = "0043_stage_stop_exits"
@@ -111,62 +109,10 @@ def test_a_candidate_deleted_before_the_migration_leaves_no_gap_and_ties_follow_
         assert counters(connection, "crm_traveller_id_counters") == {"GLOBAL": 3}
 
 
-def test_an_empty_database_gets_zero_counters_so_the_first_numbers_are_001(schema_database):
-    engine = schema_database
-    _migrate(engine, "head")
-    with engine.begin() as connection:
-        assert counters(connection, "crm_candidate_id_counters") == {"GLOBAL": 0}
-        assert counters(connection, "crm_traveller_id_counters") == {"GLOBAL": 0}
-    with sessionmaker(bind=engine)() as db:
-        assert allocate_care_id(db) == "CI-001" and allocate_traveller_id(db) == "CI 01"
-        db.commit()
 
 
-def test_new_ids_continue_after_the_maximum_and_the_deleted_tail_numbers_are_given_again(schema_database):
-    engine = schema_database
-    _migrate(engine, PREVIOUS)
-    seed(engine)
-    _migrate(engine, "head")
-    with sessionmaker(bind=engine)() as db:
-        new = Candidate(id="g", ref="CND-g", name="g", phone="90000000200", source="walk_in", care_id=allocate_care_id(db))
-        db.add(new)
-        db.flush()
-        assert new.care_id == "CI-007"                                   # max (CI-006) + 1
-        assert assign_traveller_id(db, new) == "CI 05"                   # the next deployed candidate: CI 04 + 1
-        assert assign_traveller_id(db, new) == "CI 05"                   # exactly once, idempotent on retry
-        db.commit()
-        # A direct insert that forgets the ID is numbered by the database trigger from the same counter.
-        assert db.execute(text("INSERT INTO crm_candidates (id, ref, name, phone, source) VALUES ('h', 'CND-h', 'h', '90000000300', 'walk_in') RETURNING care_id")).scalar_one() == "CI-008"
-        db.commit()
-        # Deleting the highest candidates frees their Data Bank numbers: the next one is the Data Bank maximum (CI-006) + 1.
-        # Traveller numbers are a separate series and are still never reused: CI 05 went to g and stays used.
-        db.delete(db.get(Candidate, "g"))
-        db.delete(db.get(Candidate, "h"))
-        db.commit()
-        assert allocate_care_id(db) == "CI-007"
-        assert allocate_traveller_id(db) == "CI 06"
-        db.commit()
-        assert counters(db.connection(), "crm_candidate_id_counters") == {"GLOBAL": 7}   # the counter row equals the number just given
 
 
-def test_ids_grow_naturally_past_999(schema_database):
-    engine = schema_database
-    _migrate(engine, "head")
-    with sessionmaker(bind=engine)() as db:
-        # The Data Bank holds CI-998 as its highest number; the Care India number is read from there (the counter row is ignored).
-        db.execute(text("INSERT INTO crm_candidates (id, ref, care_id, name, phone, source) VALUES ('top', 'CND-TOP', 'CI-998', 'top', '90000000399', 'walk_in')"))
-        db.execute(text("INSERT INTO crm_traveller_id_counters (series, last_serial) VALUES ('GLOBAL', 98) ON CONFLICT (series) DO UPDATE SET last_serial = 98"))
-        given = []
-        for index in range(3):
-            given.append(allocate_care_id(db))
-            db.add(Candidate(id=f"n{index}", ref=f"CND-N{index}", name="n", phone=f"9000000040{index}", source="walk_in", care_id=given[-1]))
-            db.flush()
-        assert given == ["CI-999", "CI-1000", "CI-1001"]
-        assert [allocate_traveller_id(db) for _ in range(3)] == ["CI 99", "CI 100", "CI 101"]      # two digits at least, then it simply grows wider
-        # The database-side backstop agrees (it must not truncate to three digits).
-        db.execute(text("UPDATE crm_candidate_id_counters SET last_serial = 1001"))
-        assert db.execute(text("INSERT INTO crm_candidates (id, ref, name, phone, source) VALUES ('big', 'CND-BIG', 'big', '90000000410', 'walk_in') RETURNING care_id")).scalar_one() == "CI-1002"
-        db.commit()
 
 
 def test_format_constraints_and_immutability_survive_the_renumbering(schema_database):
@@ -256,26 +202,6 @@ def test_downgrade_restores_a_valid_old_format_and_upgrading_again_gives_the_sam
         assert counters(connection, "crm_candidate_id_counters") == {"GLOBAL": 6}
 
 
-def test_concurrent_creations_never_share_a_care_id_or_traveller_number(schema_database):
-    engine = schema_database
-    _migrate(engine, "head")
-    sessions = sessionmaker(bind=engine)
-
-    def create(index):
-        with sessions() as db:
-            person = Candidate(id=f"p{index}", ref=f"CND-P{index}", name=f"P{index}", phone=f"9100000{index:04d}", source="walk_in", care_id=allocate_care_id(db))
-            db.add(person)
-            db.flush()
-            assign_traveller_id(db, person)
-            db.commit()
-            return person.care_id, person.traveller_id
-
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        results = list(pool.map(create, range(16)))
-    assert sorted(care for care, _ in results) == [f"CI-{n:03d}" for n in range(1, 17)]
-    assert sorted(traveller for _, traveller in results) == [f"CI {n:02d}" for n in range(1, 17)]
-    with sessions() as db:
-        assert {row.care_id for row in db.scalars(select(Candidate))} == {f"CI-{n:03d}" for n in range(1, 17)}
 
 
 def test_a_deployed_candidate_with_no_traveller_id_is_numbered_after_the_existing_travellers(schema_database):

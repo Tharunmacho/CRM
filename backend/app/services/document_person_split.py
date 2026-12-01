@@ -678,7 +678,7 @@ def commit_review(db, identifier, user, revision, decisions, settings):
                 raise HTTPException(422, f"{group.label}: {unreadable}")
         refusal = candidate_work_refusal(db, target, user) if target else None
         if target and decisions.get(group.id) != target.id:
-            duplicates.append({"groupId": group.id, "label": group.label, "candidateId": target.id, "name": target.name, "ref": target.ref, "careId": target.care_id,
+            duplicates.append({"groupId": group.id, "label": group.label, "candidateId": target.id, "name": target.name,
                                "phone": target.phone, "matchedOn": matches[0][1], "canMerge": refusal is None,
                                "ownerName": db.scalar(select(User.name).where(User.id == target.owner_id)) if target.owner_id else None,
                                **({"refusal": refusal} if refusal else {})})
@@ -735,8 +735,8 @@ def commit_review(db, identifier, user, revision, decisions, settings):
             line_owner = client_routing.source_recruiter(db, account)
             owner = (line_owner or client_routing.route_new_candidate(db, values.get("designations"), keep_user_id=user.id if own else None)
                      or (user if own else next_owner(db, pointer=pointer)))
-            from app.services.care_india_id import allocate_care_id
-            candidate = Candidate(ref=f"CND-{db.scalar(select(func.nextval('crm_candidate_reference_seq'))):05d}", care_id=allocate_care_id(db), **values,
+            from app.services.candidate_ref import new_candidate_ref
+            candidate = Candidate(ref=new_candidate_ref(), **values,
                 source=Source.email if bundle.source_type == "email" else Source.whatsapp if bundle.source_type == "whatsapp" else Source(group.fields.get("source", "walk_in")),
                 source_detail=f"person_review:{bundle.id}", created_by=user.id,
                 owner_id=owner.id if owner else None, intake_owner_id=owner.id if owner else None,

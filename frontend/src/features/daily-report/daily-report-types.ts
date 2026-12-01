@@ -127,7 +127,7 @@ export interface DailyReport {
 /* ---------------------------------------------------------------- the management reading (additive keys of the report) */
 
 export interface WaitingStage { no: number; label: string; count: number; stuck: number; avgDays: number | null }
-export interface LongestWaiting { candidateId: string; careId: string | null; name: string; staffId: string | null; staffName: string; stage: number; stageLabel: string; since: string | null; days: number }
+export interface LongestWaiting { candidateId: string; name: string; staffId: string | null; staffName: string; stage: number; stageLabel: string; since: string | null; days: number }
 export interface ExitReason { label: string; count: number }
 export interface Compared { value: number }
 /** The Task report's management figures: how long candidates have waited at their stage now, how many are stuck, what was completed and lost in the period. */
@@ -164,7 +164,6 @@ export interface DrillRow {
   kind: 'candidate' | 'lead'
   candidateId: string | null
   leadId: string | null
-  careId: string | null
   name: string
   client: string | null
   job: string | null

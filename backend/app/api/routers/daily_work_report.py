@@ -54,7 +54,7 @@ previousUntil are null, period.partial false, period.allTime true), series by we
     that call (its audit entry, at the call's own time, credited to whoever recorded it, once per candidate and answer) is counted as Prescreening
     completed and stopped, in the cards, the matrix, the exit reasons and these lists; report.taskInsight.workDone = {perStaff: [{id, completed, stopped, total, lost}], totals: {...}} has those numbers).
     {"metric","label","total","page","pageSize","rows": [{"at": ISO, "staffName", "kind": "candidate"|"lead", "candidateId"|null,
-      "leadId"|null, "careId"|null, "name", "client"|null, "job"|null, "detail"}]}   newest first; never a phone/passport/ID number.
+      "leadId"|null, "name", "client"|null, "job"|null, "detail"}]}   newest first; never a phone/passport/ID number.
 
 (3) POST /api/reports/daily-work/submit {"date": "YYYY-MM-DD" (today or yesterday), "note": str|null (<= 500)}
     -> {"date","submittedAt": ISO,"figures": {<8 keys>: int, "interviewsOnline": int},"note"}; only for oneself; idempotent per
@@ -66,7 +66,7 @@ previousUntil are null, period.partial false, period.allTime true), series by we
     (matrix, stage by stage, where candidates are lost, longest waiting, summary) or Lead sheet report (matrix, aging leads, summary).
 
 MANAGEMENT READING (additive keys of (1), team view): "taskInsight" {stuckDays, waiting {total, stuck, byStage [{no,label,count,stuck,avgDays}], busiest},
-    stuckPerStaff {id: n}, longest [{candidateId,careId,name,staffId,staffName,stage,stageLabel,since,days}] (10), completed / stopped {value, previous},
+    stuckPerStaff {id: n}, longest [{candidateId,name,staffId,staffName,stage,stageLabel,since,days}] (10), completed / stopped {value, previous},
     exitReasons [{label,count,previous}], exitOther} and "leadInsight" {staleDays, stale {total, unassigned, perStaff}, aging [{leadId,name,staffId,staffName,
     since,days}] (10), previous {interested, notInterested}}. Administrator-owned figures are left out. Drill-down metrics: stuck, stuck:<1-13>,
     leadsStale, leadsFollowUp.

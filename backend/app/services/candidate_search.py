@@ -16,8 +16,6 @@ from app.domain.stages import STAGES
 from app.services import agency_settings
 from app.services.candidate_identity import normalize_phone, normalized_labels
 from app.services.phone_format import format_phone
-from app.services.care_india_id import format_care_id
-from app.services.traveller_id import format_traveller_id
 from app.services.agency_display import agency_display_expression
 from app.services.order_label import order_label_sql
 from app.services.parallel_reads import parallel_reads
@@ -82,7 +80,7 @@ class Search:
 def has_travelled():
     """True for a candidate with a deployed placement: the SAME rule as the Travelled report (api/routers/travelled.py).
 
-    A placement counts as travelled when its application is deployed (stage 13, the air ticket, which also hands out the Traveller ID).
+    A placement counts as travelled when its application is deployed (stage 13, the air ticket).
     It is decided per candidate over all of their applications, not by the one placement the Data Bank row displays, so
     someone with a new active order after an earlier flight is still a traveller. A candidate marked `deployed` with no
     deployed application is not counted, exactly as the report leaves them out."""
@@ -177,7 +175,7 @@ def search_statement(filters: Search):
     def term_matches(term: str):
         """True when this one term appears (any case) in at least one of the candidate's details."""
         lowered = term.lower()
-        text_fields = [Candidate.name, Candidate.phone, Candidate.whatsapp, Candidate.email, Candidate.passport_no, Candidate.ref, Candidate.care_id, Candidate.traveller_id, Candidate.nationality,
+        text_fields = [Candidate.name, Candidate.phone, Candidate.whatsapp, Candidate.email, Candidate.passport_no, Candidate.nationality,
                        Candidate.current_city, Candidate.country_preference, cast(Candidate.skills, String), cast(Candidate.designations, String), agent, User.name, intake.name,
                        Designation.title, Company.name, Client.name, Order.country, Order.city]
         clauses = [literal_contains(field, term) for field in text_fields]
@@ -188,13 +186,8 @@ def search_statement(filters: Search):
         digits = re.sub(r"\D", "", term)
         if len(digits) >= 4 and re.fullmatch(r"[\d\s+\-()]+", term):  # a phone typed with spaces or a country code
             clauses += [literal_contains(func.regexp_replace(field, r"\D", "", "g"), digits) for field in (Candidate.phone, Candidate.whatsapp)]
-        # "CI-96", "ci 96" and a bare "96" all find CI-096; "CI 7" and the old "CI-T-7" find the traveller number "CI 07" (the stored IDs are zero-padded).
-        care_serial = re.fullmatch(r"(?:ci[-\s]?)?(\d{1,6})", lowered)
-        traveller_serial = re.fullmatch(r"ci(?:[-\s]?t[-\s]?|\s)(\d{1,6})", lowered)
-        if care_serial and int(care_serial.group(1)) >= 1:
-            clauses.append(Candidate.care_id == format_care_id(int(care_serial.group(1))))
-        if traveller_serial and int(traveller_serial.group(1)) >= 1:
-            clauses.append(Candidate.traveller_id == format_traveller_id(int(traveller_serial.group(1))))
+        # No generated ID is searched here (not the Data Bank ID, not the CRM reference): a candidate is found by name, phone, passport and
+        # the other details above. The Traveller number belongs to the Travelled screen, which searches it itself.
         sources = [Source(key) for key, label in SOURCE_LABELS.items() if lowered in label.lower() or lowered in key.replace("_", " ")]
         if sources:
             clauses.append(Candidate.source.in_(sources))
@@ -448,7 +441,7 @@ def export_candidates(db, filters):
         read_uploaded,
     )
     home = agency_settings.home_digits(db)
-    rows = [["Care India ID", "Traveller ID", "Name", "Phone", "Email", "Designation", "Skills", "Experience", "Exact source wording", "Passport available", "Source", "Assigned recruiter", "Mapped order", "Stage", "Status", "Added at",
+    rows = [["Name", "Phone", "Email", "Designation", "Skills", "Experience", "Exact source wording", "Passport available", "Source", "Assigned recruiter", "Mapped order", "Stage", "Status", "Added at",
              "Date of birth", "WhatsApp", "Preferred country", "Service charges", "Interest level", "Agency", "Profile review issues",
              *[label + " document" for _slot, label in required], "Missing mandatory documents"]]
     for candidate in candidates:
@@ -470,7 +463,7 @@ def export_candidates(db, filters):
             if not review:
                 review.append("Profile check pending")
         exact = "; ".join(f"{key}: {value}" for key, value in sorted((candidate.source_claims or {}).items()))
-        rows.append([candidate.care_id or "", candidate.traveller_id or "", candidate.name, format_phone(candidate.phone, home), candidate.email, ", ".join(candidate.designations), ", ".join(candidate.skills),
+        rows.append([candidate.name, format_phone(candidate.phone, home), candidate.email, ", ".join(candidate.designations), ", ".join(candidate.skills),
                      candidate.total_experience, exact, "Yes" if candidate.passport_no else "No", candidate.source.value,
                      users.get(candidate.owner_id, UNASSIGNED_LABEL), orders.get(app.order_id, "") if app else "", app.current_stage if app else "",
                      candidate.status.value, candidate.created_at.isoformat(),
@@ -479,9 +472,9 @@ def export_candidates(db, filters):
                      *["Uploaded" if slot in saved else "Wrong document" if slot in wrong else "Marked manually (no file attached)" if slot in marked else "Missing" for slot, _label in required],
                      ", ".join(label for slot, label in required if slot not in saved | marked)])
     from app.services.application_form import SLOT_LABELS
-    confirmations = [["Care India ID", "Document", "Manual status", "Marked by", "Marked at", "Note"]]
+    confirmations = [["Candidate", "Document", "Manual status", "Marked by", "Marked at", "Note"]]
     for candidate in candidates:
-        confirmations.extend([candidate.care_id or "", SLOT_LABELS.get(slot, slot), "Uploaded" if record["uploaded"] else "Pending",
+        confirmations.extend([candidate.name, SLOT_LABELS.get(slot, slot), "Uploaded" if record["uploaded"] else "Pending",
                               record["by"]["name"], record["at"], record["note"]]
                              for slot, record in manual_records.get(candidate.id, {}).items())
     return xlsx_rows([("Candidates", rows), ("Filters", [[key, str(val)] for key, val in vars(filters).items()]),

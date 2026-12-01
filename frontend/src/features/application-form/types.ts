@@ -160,7 +160,7 @@ export interface Extraction {
   failure?: ReaderFailure
   identityMismatch?: boolean
   /** The document's passport / phone / e-mail already belongs to this other candidate (the same person imported twice). */
-  duplicateOf?: { candidateId: string; careId: string | null; name: string } | null
+  duplicateOf?: { candidateId: string; name: string } | null
   /** Why the document was rejected. Never holds a passport, phone or e-mail value, only which one. Empty on an older reading. */
   identityReasons?: IdentityReason[]
   message: string
@@ -314,7 +314,7 @@ export interface OptionalDocument { slot: string; label: string; uploaded: boole
 export interface ApplicationFormData {
   capabilities?: { deferredDocumentReading: boolean }
   header: { company: string; title: string; address: string; phone: string; email: string }
-  candidate: { id: string; ref: string; careId?: string | null; travellerId?: string | null; name: string; status: string; needsReview: boolean; ownerId: string; ownerName: string; updatedAt: string; canEdit: boolean }
+  candidate: { id: string; name: string; status: string; needsReview: boolean; ownerId: string; ownerName: string; updatedAt: string; canEdit: boolean }
   application: ApplicationRef | null
   applications: ApplicationRef[]
   personal: PersonalDetails

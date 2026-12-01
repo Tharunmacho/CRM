@@ -39,7 +39,6 @@ import { FormSheet } from '@/features/application-form/components/form-sheet'
 import { SidePanel } from '@/features/application-form/components/side-panel'
 import type { FormContext } from '@/features/application-form/components/sections'
 import '@/styles/application-form.css'
-import { careIdOf, primaryId } from '@/features/candidates/candidate-ids'
 import '@/styles/application-form-v2.css'
 import '@/styles/candidate-records.css'
 import '@/styles/application-stages.css'
@@ -109,11 +108,9 @@ export default function ApplicationFormPage() {
   // The top bar follows the draft as it is typed: the name, then the reference, client and job.
   const title = candidateTitle(draft ? draft.personal.candidateName : undefined, form?.candidate.name || candidate?.name)
   const name = title.text
-  // ONE ID in the header: the Data Bank ID, then the client and job. The CRM reference only stands in for a row with no Data Bank ID; no Traveller ID here.
-  const ids = { ref: form?.candidate.ref || candidate?.ref, careId: form?.candidate.careId || candidate?.careId }
-  const idText = careIdOf(ids)
-  const subline = candidateSubtitle(careIdOf(ids) ? '' : ids.ref, form?.assignment)
-  const subtitle = [idText, subline].filter(Boolean).join(' · ')
+  // No ID in the header (the agency has no generated candidate ID; the Traveller number is shown on the Travelled screen only): the client and job.
+  const subline = candidateSubtitle(form?.assignment)
+  const subtitle = subline
 
   // The overlay covers the shell: lock its scroll and give the print stylesheet a hook to hide it.
   useEffect(() => {
@@ -293,7 +290,6 @@ export default function ApplicationFormPage() {
         <div className="af-bar-title">
           <span className="af-bar-nameline">
             <h1 className={cn('af-bar-name', title.muted && 'is-muted')}>{name}</h1>
-            {idText && <span className="af-bar-id tnum" title="Data Bank ID">{idText}</span>}
           </span>
           {subline && <small className="af-bar-sub">{subline}</small>}
         </div>
@@ -304,7 +300,7 @@ export default function ApplicationFormPage() {
           </span>
         </div>
         <div className="af-bar-actions">
-          {SHOW_MERGE_UI && form && isAdminLevel(me.role) && <MergeIntoPicker sourceId={id} sourceLabel={primaryId(ids) || name} />}
+          {SHOW_MERGE_UI && form && isAdminLevel(me.role) && <MergeIntoPicker sourceId={id} sourceLabel={name} />}
           <Button ref={previewButton} onClick={() => setPreviewOpen(true)} icon={<Eye />} disabled={!form} aria-haspopup="dialog">Preview form</Button>
           {/* The paper form is always rendered, so this prints it from anywhere. */}
           <Button onClick={() => window.print()} icon={<Printer />} disabled={!form}>Print or save as PDF</Button>
@@ -354,7 +350,7 @@ export default function ApplicationFormPage() {
               </div>
               <div className="af-pane af-card af-work" id="af-pane-documents" role="tabpanel" aria-labelledby="af-tab-documents" hidden={!here('documents')}>
                 <DocumentsSection form={form} canUpload={canWork} onUpload={upload} onRemove={removeDocument} busyKinds={busyKinds} onManualStatus={state.markDocument} onIdentity={state.checkIdentity} onExtract={form.capabilities?.deferredDocumentReading ? state.extractDocuments : undefined} readError={state.readError} />
-                <RecordDownloads candidateId={id} applicationId={form.application?.id} recordName={[primaryId(ids), name].filter(Boolean).join('-')} dirty={dirty} canDownload={canWork} />
+                <RecordDownloads candidateId={id} applicationId={form.application?.id} recordName={name} dirty={dirty} canDownload={canWork} />
               </div>
               {canSeeInvoice && (
                 <div className="af-pane af-card af-work" id="af-pane-invoice" role="tabpanel" aria-labelledby="af-tab-invoice" hidden={!here('invoice')}>

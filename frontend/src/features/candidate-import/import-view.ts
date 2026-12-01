@@ -35,9 +35,9 @@ export const NAME_TO_BE_READ = 'Name will be read from the documents'
 /** The note under an imported candidate whose name has not been read yet. */
 export const NAME_READ_NOTE = 'The name is read from the documents when you press Read the documents'
 /** The caption over the "Will be saved as" column. */
-export const FILES_CAPTION = 'Files are named after the candidate once the name is read from the documents. Until then they carry the Care India ID.'
-/** What a stored file name starts with while the Care India ID is not known yet (it is assigned at import). */
-export const CI_PLACEHOLDER = 'CI-…'
+export const FILES_CAPTION = 'Files are named after the candidate once the name is read from the documents. Until then they carry the words "Name not read yet".'
+/** What a stored file name starts with while no name has been read from the documents (the server's PENDING_NAME). */
+export const NAME_PLACEHOLDER = NAME_NOT_READ
 
 export type NameOrigin = 'documents' | 'sheet' | 'typed' | 'pending'
 
@@ -75,7 +75,7 @@ export function candidateLabel(plan: Pick<ImportPlan, 'name' | 'folder' | 'paren
 }
 
 export interface ImportedTitle {
-  /** The card's title: the name the server gives, or "Name not read yet · CI-167". */
+  /** The card's title: the name the server gives, or "Name not read yet". */
   title: string
   /** The name has been read (from the documents, the sheet or typed). */
   read: boolean
@@ -84,16 +84,15 @@ export interface ImportedTitle {
 }
 
 /** The title of an imported candidate's card, from the status the server gives (it follows the reading of the documents as the status is asked again). */
-export function importedTitle(status: Pick<ImportedStatus, 'name' | 'nameSource' | 'reading'> | undefined, careId: string | null | undefined, fallback: string | null): ImportedTitle {
-  const id = (careId ?? '').trim()
+export function importedTitle(status: Pick<ImportedStatus, 'name' | 'nameSource' | 'reading'> | undefined, fallback: string | null): ImportedTitle {
   if (!status) {
-    return fallback ? { title: fallback, read: true, note: null } : { title: `${NAME_NOT_READ}${id ? ` · ${id}` : ''}`, read: false, note: NAME_READ_NOTE }
+    return fallback ? { title: fallback, read: true, note: null } : { title: NAME_NOT_READ, read: false, note: NAME_READ_NOTE }
   }
   const origin = normalizeNameSource(status.nameSource)
   const name = (status.name ?? '').trim()
   if (origin !== 'pending' && name && name.toLowerCase() !== NAME_NOT_READ.toLowerCase()) return { title: name, read: true, note: null }
   const readingDone = status.reading.total > 0 && status.reading.open === 0
-  return { title: `${NAME_NOT_READ}${id ? ` · ${id}` : ''}`, read: false, note: readingDone ? 'No name could be read from the documents. Check them on the candidate’s page.' : NAME_READ_NOTE }
+  return { title: NAME_NOT_READ, read: false, note: readingDone ? 'No name could be read from the documents. Check them on the candidate’s page.' : NAME_READ_NOTE }
 }
 
 /** The name of the folder that was picked (the first part of every file's path). */
@@ -443,7 +442,7 @@ function extensionOf(path: string): string {
 const STORED_NAME_LIMIT = 150
 
 export interface StoredName {
-  /** "Name-Document.ext" (or "CI-…-Document.ext" while the name is not read), as the server will save it; null when the document is only known during the import. */
+  /** "Name-Document.ext" (or "Name_not_read_yet-Document.ext" while the name is not read), as the server will save it; null when the document is only known during the import. */
   name: string | null
   /** The file is only sorted during the import (its name says nothing), so its stored name is not known yet. */
   pending?: boolean
@@ -452,11 +451,11 @@ export interface StoredName {
   note?: string
 }
 
-/** Mirrors the server's `import_file_name` + `_safe_name`: "<Name or CI id>-<Document labels joined with _>[-2].<ext>"; adds the name to `taken`. */
+/** Mirrors the server's `import_file_name` + `_safe_name`: "<Name or Name not read yet>-<Document labels joined with _>[-2].<ext>"; adds the name to `taken`. */
 function storedNameOf(person: string | null, labels: string[], original: string, taken: Set<string>): string {
   const label = labels.map(nameSlug).join('_') || 'Document'
   const extension = extensionOf(original)
-  const stem = `${person ? nameSlug(person) : CI_PLACEHOLDER}-${label}`
+  const stem = `${nameSlug(person || NAME_PLACEHOLDER)}-${label}`
   let candidate = `${stem}${extension}`
   let number = 1
   while (taken.has(candidate.toLowerCase())) {
@@ -478,7 +477,7 @@ function labelsOf(file: Pick<PlannedFile, 'kind' | 'kinds' | 'labels' | 'label' 
 
 /**
  * The name one file will be saved under. `name` is the name read from the documents; null while it is not known, and then the file carries
- * the Care India ID the import assigns ("CI-…-Passport.pdf"), never the folder name. `taken` holds the names already used for this candidate (lower-cased; this call adds to it),
+ * the words "Name not read yet" ("Name_not_read_yet-Passport.pdf"), never the folder name. `taken` holds the names already used for this candidate (lower-cased; this call adds to it),
  * so a second passport becomes "-2". A file that is only sorted during the import has no name yet (`pending`); a scan of several documents
  * is cut by page into one file per document (`pieces`), and `name` is what it would be called if it were kept whole.
  */
@@ -953,7 +952,7 @@ export const ADDED_KEPT_NOTE = 'The candidate’s stages, status and owner were 
 /** What a card shows for a candidate that is already in the CRM (from the check, or from the import's answer). */
 export interface DuplicateView {
   headline: string
-  /** "CI-139": the Care India ID, else the reference. */
+  /** The candidate already in the CRM, by name. */
   careLabel: string
   candidateId: string | null
   name: string
@@ -982,16 +981,17 @@ export function duplicateChoiceLabel(choice: DuplicateChoice, careLabel: string)
   return 'Import as a new candidate anyway'
 }
 
-const careLabelOf = (found: { careId?: string | null; ref?: string | null }) => (found.careId || found.ref || '').trim()
+/** How the duplicate is named on a button or headline: by the candidate's name (the agency has no candidate ID). */
+const careLabelOf = (found: { name?: string | null }) => (found.name ?? '').trim()
 
 function duplicateHeadline(label: string, name: string, strength: MatchStrength | null, matchedBy: string): string {
-  const who = [label, name].filter(Boolean).join(' · ')
+  const who = [label, name].filter((part, index, all) => part && all.indexOf(part) === index).join(' · ')
   const why = strength || matchedBy ? ` (${[strength, matchedBy ? `same ${matchedBy}` : ''].filter(Boolean).join(': ')})` : ''
   return `Already in the CRM as ${who || 'another candidate'}${why}`
 }
 
 /** The duplicate the import answered with ("status: duplicate": nothing was created), or null for any other answer. */
-export function duplicateState(result: Pick<ImportResult, 'status' | 'message' | 'careId' | 'ref' | 'candidateId' | 'name' | 'strength' | 'matchedBy' | 'choices'> | undefined | null): DuplicateView | null {
+export function duplicateState(result: Pick<ImportResult, 'status' | 'message' | 'candidateId' | 'name' | 'strength' | 'matchedBy' | 'choices'> | undefined | null): DuplicateView | null {
   if (!result || result.status !== 'duplicate') return null
   const careLabel = careLabelOf(result)
   const strength = result.strength ?? null
@@ -1020,8 +1020,8 @@ export function addedDocuments(result: Pick<ImportResult, 'documents'>): { added
   return { added: documents.filter((doc) => doc.added), already: documents.filter((doc) => !doc.added && doc.alreadyFiled) }
 }
 
-/** "Documents added to CI-139", or what really happened when nothing new was filed. */
-export function addedHeadline(result: Pick<ImportResult, 'documents' | 'careId' | 'ref'>): string {
+/** "Documents added to Asha Nair", or what really happened when nothing new was filed. */
+export function addedHeadline(result: Pick<ImportResult, 'documents' | 'name'>): string {
   const label = careLabelOf(result) || 'the candidate'
   return addedDocuments(result).added.length > 0 ? `Documents added to ${label}` : `No new documents for ${label}`
 }
@@ -1047,7 +1047,7 @@ export const ORIGINALS_NOTE = 'The original files are kept as they were uploaded
 export const keepsOriginals = (duplicates: Pick<RepeatedPage, 'originalKept'>[] | undefined) => (duplicates ?? []).some((item) => Boolean(item.originalKept))
 
 /** What the card says for an answer of "already imported": the same import answered again, not a second candidate. */
-export function alreadyImportedNote(result: Pick<ImportResult, 'status' | 'careId' | 'ref'> | undefined): string | null {
+export function alreadyImportedNote(result: Pick<ImportResult, 'status' | 'name'> | undefined): string | null {
   return result?.status === 'already_imported' ? `Already imported as ${careLabelOf(result) || 'this candidate'}` : null
 }
 

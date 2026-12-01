@@ -7,7 +7,6 @@ import { homeDigits } from '@/shared/lib/agency'
 import { formatPhone } from '@/shared/lib/phone'
 import { useStore } from '@/shared/state/crm-store'
 import { canWorkCandidate } from '@/features/candidates/candidate-access'
-import { idLine, idSearchText } from '@/features/candidates/candidate-ids'
 
 export interface SearchPage { label: string; to: string; icon: typeof Search }
 
@@ -33,9 +32,9 @@ export function CommandSearch({ open, onClose, pages }: { open: boolean; onClose
     if (!text) return pageHits.slice(0, 8)
     const people = store.candidates
       .filter((candidate) => canWorkCandidate(store.me, candidate)
-        && `${candidate.name} ${idSearchText(candidate)} ${candidate.phone} ${candidate.email ?? ''}`.toLowerCase().includes(text))
+        && `${candidate.name} ${candidate.phone} ${candidate.email ?? ''}`.toLowerCase().includes(text))
       .slice(0, 6)
-      .map((candidate) => ({ key: `c:${candidate.id}`, label: candidate.name, detail: [idLine(candidate), formatPhone(candidate.phone, home)].filter(Boolean).join(' · '), to: `/candidates/${candidate.id}`, kind: 'candidate' as const, icon: User }))
+      .map((candidate) => ({ key: `c:${candidate.id}`, label: candidate.name, detail: formatPhone(candidate.phone, home), to: `/candidates/${candidate.id}`, kind: 'candidate' as const, icon: User }))
     return [...people, ...pageHits].slice(0, 9)
   }, [query, pages, store, home])
 

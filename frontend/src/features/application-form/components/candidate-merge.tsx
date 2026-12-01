@@ -4,7 +4,6 @@ import { GitMerge } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
 import { Button } from '@/shared/ui/primitives'
 import { Dialog } from '@/shared/ui/overlay'
-import { primaryId } from '@/features/candidates/candidate-ids'
 import { applicationFormHref } from '../form-model'
 import { SHOW_MERGE_UI, findMergeTargets, mergeButtonLabel, mergeDialogView, mergeDoneText, mergeOffer, type MergePhase, type MergePlan } from '../duplicate-merge'
 import { mergeCandidate, previewMerge } from '../merge-api'
@@ -82,7 +81,7 @@ function MergeDialog({ sourceId, sourceLabel, target, onClose }: { sourceId: str
  * Beside "Already in the CRM as CI-139 · Name": an admin gets the primary "Merge into CI-139" button; anybody else is told to ask one.
  * The candidate being merged away is the one whose page this is (the route's :id).
  */
-export function DuplicateMergeAction({ duplicate }: { duplicate: { candidateId: string; careId: string | null; name: string } }) {
+export function DuplicateMergeAction({ duplicate }: { duplicate: { candidateId: string; name: string } }) {
   const store = useStore()
   const { id = '' } = useParams()
   const [open, setOpen] = useState(false)
@@ -93,13 +92,13 @@ export function DuplicateMergeAction({ duplicate }: { duplicate: { candidateId: 
   return (
     <>
       <button type="button" className="af-docbtn is-primary" onClick={() => setOpen(true)}><GitMerge aria-hidden="true" />{mergeButtonLabel(offer.targetLabel)}</button>
-      {open && <MergeDialog sourceId={id} sourceLabel={primaryId(here) || here?.name || 'this candidate'} target={{ id: offer.targetId, label: offer.targetLabel }} onClose={() => setOpen(false)} />}
+      {open && <MergeDialog sourceId={id} sourceLabel={here?.name || 'this candidate'} target={{ id: offer.targetId, label: offer.targetLabel }} onClose={() => setOpen(false)} />}
     </>
   )
 }
 
 /**
- * "Merge duplicate into…" in the page header (admins): search the candidate that should keep the records (by name, Care India ID or
+ * "Merge duplicate into…" in the page header (admins): search the candidate that should keep the records (by name or
  * phone), then the same dry-run and confirmation as above. The candidate whose page this is goes away.
  */
 export function MergeIntoPicker({ sourceId, sourceLabel }: { sourceId: string; sourceLabel: string }) {
@@ -116,13 +115,13 @@ export function MergeIntoPicker({ sourceId, sourceLabel }: { sourceId: string; s
       {open && !target && (
         <Dialog open onClose={closeAll} title={`Merge ${sourceLabel} into…`} description="Search for the candidate that already exists and should keep everything." width="md" footer={<Button variant="ghost" onClick={closeAll}>Cancel</Button>}>
           <div className="af-merge">
-            <input className="ui-input" type="search" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, Care India ID or phone number" aria-label="Search the candidate to merge into" />
+            <input className="ui-input" type="search" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name or phone number" aria-label="Search the candidate to merge into" />
             {query.trim().length >= 2 && !results.length && <p>No other candidate matches.</p>}
             <ul className="af-merge-results">
               {results.map((candidate) => (
                 <li key={candidate.id}>
-                  <Button variant="ghost" onClick={() => setTarget({ id: candidate.id, label: primaryId(candidate) || candidate.name })}>
-                    <b>{primaryId(candidate)}</b>&nbsp;{candidate.name}{candidate.phone ? ` · ${candidate.phone}` : ''}
+                  <Button variant="ghost" onClick={() => setTarget({ id: candidate.id, label: candidate.name })}>
+                    <b>{candidate.name}</b>{candidate.phone ? ` · ${candidate.phone}` : ''}
                   </Button>
                 </li>
               ))}

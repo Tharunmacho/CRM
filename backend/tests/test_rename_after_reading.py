@@ -1,4 +1,4 @@
-"""A candidate whose name could not be read at import is "Name not read yet" and its files are "<CI_167>-<Document>.ext".
+"""A candidate whose name could not be read at import is "Name not read yet". Its files carry that placeholder (rows imported before the Care India ID was retired carry their care id instead: "<CI_167>-<Document>.ext"; both are renamed to the real name).
 
 When the first reading names the person, every file carrying the care id stem (or the placeholder's) is renamed to the real name:
 the candidate's own copies, the stage copies and the stage / draft references to them. DB-backed (disposable PostgreSQL).

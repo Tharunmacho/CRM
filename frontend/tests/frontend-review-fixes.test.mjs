@@ -110,10 +110,10 @@ const view = await load('features/daily-report/daily-report-view.ts')
 test('the drill-down file says "Waiting since" for a snapshot figure and is named by its day, not by the chosen period', () => {
   assert.deepEqual(view.csvHead('stage:6').slice(0, 2), ['Waiting since (date)', 'Waiting since (time)'])
   assert.deepEqual(view.csvHead('completed').slice(0, 2), ['Date', 'Time'])
-  assert.deepEqual(view.csvHead(), ['Date', 'Time', 'Recruiter', 'Name', 'Candidate ID', 'Type', 'Client', 'Job', 'Detail'])
+  assert.deepEqual(view.csvHead(), ['Date', 'Time', 'Recruiter', 'Name', 'Type', 'Client', 'Job', 'Detail'])
   assert.equal(view.csvFileName('Advance', '2026-11-20', '2026-11-23', '2026-11-23'), 'advance-as-of-2026-11-23.csv')
   assert.equal(view.csvFileName('Stages completed', '2026-11-23', '2026-11-23'), 'stages-completed-2026-11-23.csv')
-  const csv = view.buildCsv([{ at: '2026-11-05T10:00:00Z', staffName: 'A', name: 'N', careId: null, kind: 'candidate', client: null, job: null, detail: 'd' }], 'Asia/Kolkata', 'stage:6')
+  const csv = view.buildCsv([{ at: '2026-11-05T10:00:00Z', staffName: 'A', name: 'N', kind: 'candidate', client: null, job: null, detail: 'd' }], 'Asia/Kolkata', 'stage:6')
   assert.match(csv.split('\r\n')[0], /^Waiting since \(date\),Waiting since \(time\),Recruiter/)
 })
 

@@ -552,7 +552,7 @@ def _entered_stage():
 
 
 def stage_now_union(staff_id: str | None, now: datetime):
-    """Rows for every candidate CURRENTLY at a stage, as one UNION query, in ONE shape (kind, owner, stage, n, stuck, days, candidate, name, care id, since):
+    """Rows for every candidate CURRENTLY at a stage, as one UNION query, in ONE shape (kind, owner, stage, n, stuck, days, candidate, name, since):
     'agg' = (owner, stage) groups with the candidates there, those waiting longer than STUCK_DAYS and the days they have waited together; 'top' = the
     INSIGHT_LIST candidates who have waited longest (Administrator-owned ones left out). Stage 1-13: the current stage of each ACTIVE application.
     Stage 0 ('Not on an order yet'): workable candidates (new / in process / needs review, the Daily work list's WORKABLE) with no active application that
@@ -565,10 +565,10 @@ def stage_now_union(staff_id: str | None, now: datetime):
     none_text = lambda name: cast(None, String).label(name)   # noqa: E731
     placed = (select(literal("agg").label("kind"), owner.label("owner"), A.current_stage.label("stage"), func.count().label("n"),
                      func.count().filter(days > STUCK_DAYS).label("stuck"), func.coalesce(func.sum(days), 0.0).label("days"),
-                     none_text("cid"), none_text("cname"), none_text("care"), cast(None, DateTime(timezone=True)).label("since"))
+                     none_text("cid"), none_text("cname"), cast(None, DateTime(timezone=True)).label("since"))
               .select_from(A).join(C, C.id == A.candidate_id).where(A.status == m.ApplicationStatus.active).group_by(owner, A.current_stage))
     unmapped = (select(literal("agg"), C.owner_id, literal(0), func.count(), literal(0), literal(0.0), none_text("cid"), none_text("cname"),
-                       none_text("care"), cast(None, DateTime(timezone=True)))
+                       cast(None, DateTime(timezone=True)))
                 .where(C.owner_id.is_not(None), C.status.in_(WORKABLE),
                        ~exists().where(A.candidate_id == C.id, A.status == m.ApplicationStatus.active).correlate(C), ~_parked())
                 .group_by(C.owner_id))
@@ -576,7 +576,7 @@ def stage_now_union(staff_id: str | None, now: datetime):
         placed, unmapped = placed.where(owner == staff_id), unmapped.where(C.owner_id == staff_id)
     admins = select(m.User.id).where(m.User.role == m.Role.admin)
     longest = (select(literal("top").label("kind"), owner.label("owner"), A.current_stage.label("stage"), literal(1).label("n"), literal(0).label("stuck"),
-                      days.label("days"), C.id.label("cid"), C.name.label("cname"), C.care_id.label("care"), since.label("since"))
+                      days.label("days"), C.id.label("cid"), C.name.label("cname"), since.label("since"))
                .select_from(A).join(C, C.id == A.candidate_id).where(A.status == m.ApplicationStatus.active, or_(owner.is_(None), owner.not_in(admins))))
     if staff_id:
         longest = longest.where(owner == staff_id)
@@ -782,9 +782,9 @@ def _build(db, viewer, from_date, to_date, staff, client, zone, now, force_self,
     stage_counts: dict[str, dict[int, int]] = defaultdict(lambda: defaultdict(int))
     waiting_rows: dict[tuple, tuple[int, int, float]] = {}
     longest_rows: list[tuple] = []
-    for kind, uid, stage_no, n, stuck, days, cid, cname, care, since in raw.get("stage_now", []):
+    for kind, uid, stage_no, n, stuck, days, cid, cname, since in raw.get("stage_now", []):
         if kind == "top":
-            longest_rows.append((uid, int(stage_no), cid, cname, care, since, float(days or 0)))
+            longest_rows.append((uid, int(stage_no), cid, cname, since, float(days or 0)))
         elif uid is not None:
             stage_counts[uid][int(stage_no)] += int(n)
             waiting_rows[(uid, int(stage_no))] = (int(n), int(stuck), float(days or 0))
@@ -984,9 +984,9 @@ def _build(db, viewer, from_date, to_date, staff, client, zone, now, force_self,
             "stuckDays": STUCK_DAYS,
             "waiting": {"total": sum(x["count"] for x in by_stage), "stuck": sum(x["stuck"] for x in by_stage), "byStage": by_stage, "busiest": busiest},
             "stuckPerStaff": {uid: sum(waiting_rows.get((uid, no), (0, 0, 0.0))[1] for no in range(1, TOTAL_STAGES + 1)) for uid in sorted(shown)},
-            "longest": [{"candidateId": cid, "careId": care, "name": cname or "No name", "staffId": uid, "staffName": names.get(uid) or "Unassigned",
+            "longest": [{"candidateId": cid, "name": cname or "No name", "staffId": uid, "staffName": names.get(uid) or "Unassigned",
                          "stage": no, "stageLabel": STAGE_NOW_KEYS[no][1], "since": since.isoformat() if since else None, "days": int(days)}
-                        for uid, no, cid, cname, care, since, days in longest_rows],
+                        for uid, no, cid, cname, since, days in longest_rows],
             "workDone": _work_done(flow_staff, shown),
             "completed": {"value": completed, "previous": None if p.all_time else sum(flow_prev["done"].get(uid, 0) for uid in shown)},
             "stopped": {"value": stopped, "previous": None if p.all_time else sum(flow_prev["ended"].get(uid, 0) for uid in shown)},
@@ -1164,15 +1164,15 @@ def _stage_rows(session, key, p, staff_id, client_id, offset, limit):
     who, conditions = _stage_filters(AS, p, p.start, staff_id, client_id, only=key)
     mode = _interview_mode(AS) if key == "interviews" else cast(None, String)
     rows = session.execute(
-        select(AS.completed_at, m.User.name, C.id, C.name, C.care_id, m.Company.name, m.Designation.title, AS.outcome, mode,
+        select(AS.completed_at, m.User.name, C.id, C.name, m.Company.name, m.Designation.title, AS.outcome, mode,
                AS.data["travelDate"].as_string(), func.count().over())
         .select_from(AS).join(A, A.id == AS.application_id).join(C, C.id == A.candidate_id).join(O, O.id == A.order_id)
         .join(m.Company, m.Company.id == O.company_id).join(m.Designation, m.Designation.id == O.designation_id)
         .outerjoin(m.User, m.User.id == who).where(*conditions)
         .order_by(AS.completed_at.desc(), AS.id).offset(offset).limit(limit)).all()
     return [{"at": r[0].isoformat(), "staffName": r[1] or "Unknown user", "kind": "candidate", "candidateId": r[2], "leadId": None,
-             "careId": r[4], "name": r[3], "client": r[5], "job": r[6], "detail": _stage_detail(key, r[7], r[5], r[8], r[9])}
-            for r in rows], (int(rows[0][10]) if rows else 0)
+             "name": r[3], "client": r[4], "job": r[5], "detail": _stage_detail(key, r[6], r[4], r[7], r[8])}
+            for r in rows], (int(rows[0][9]) if rows else 0)
 
 
 _LEAD_ROWS_SQL = text(f"""
@@ -1194,7 +1194,7 @@ SELECT f.at, u.name AS staff_name, l.id AS lead_id, l.name, l.position_applied, 
 def _lead_rows(session, p, staff_id, offset, limit):
     rows = session.execute(_LEAD_ROWS_SQL, {"staff": staff_id, "cur_start": p.start, "end": p.end, "offset": offset, "limit": limit}).all()
     return [{"at": r.at.isoformat(), "staffName": r.staff_name or "Unknown user", "kind": "lead", "candidateId": None, "leadId": r.lead_id,
-             "careId": None, "name": r.name or "No name", "client": None, "job": r.position_applied,
+             "name": r.name or "No name", "client": None, "job": r.position_applied,
              "detail": f"Outcome: {OUTCOME_LABELS[classify(r.raw, bool(r.follow))]}"} for r in rows], (int(rows[0].total) if rows else 0)
 
 
@@ -1257,7 +1257,7 @@ def _lead_list_rows(session, metric, p, staff_id, offset, limit, now):
                                  "stale_before": now - timedelta(days=STALE_LEAD_DAYS)}).all()
     verb = LEAD_LIST_METRICS[metric][1]
     return [{"at": r.at.isoformat(), "staffName": r.owner_name or "Unassigned", "kind": "lead", "candidateId": None, "leadId": r.id,
-             "careId": None, "name": r.name or "No name", "client": None, "job": r.position_applied,
+             "name": r.name or "No name", "client": None, "job": r.position_applied,
              "detail": f"{verb}: {r.status_label or LEAD_STATUS_LABELS.get(r.status, r.status)}"} for r in rows], (int(rows[0].total) if rows else 0)
 
 
@@ -1269,7 +1269,7 @@ def _owned_lead_rows(session, staff_id, offset, limit):
     if staff_id:
         query = query.where(L.owner_id == staff_id)
     rows = session.execute(query.order_by(at.desc(), L.id).offset(offset).limit(limit)).all()
-    return [{"at": r[0].isoformat(), "staffName": r[1], "kind": "lead", "candidateId": None, "leadId": r[2], "careId": None,
+    return [{"at": r[0].isoformat(), "staffName": r[1], "kind": "lead", "candidateId": None, "leadId": r[2],
              "name": r[3] or "No name", "client": None, "job": r[4],
              "detail": f"Status: {r[6] or LEAD_STATUS_LABELS.get(r[5], r[5])}"} for r in rows], (int(rows[0][7]) if rows else 0)
 
@@ -1283,7 +1283,7 @@ def _task_rows(session, metric, p, staff_id, now, offset, limit):
         condition, at, verb = is_open, T.created_at, "Task pending"
     else:
         condition, at, verb = and_(is_open, T.due_at < now), T.due_at, "Task overdue"
-    query = (select(at, m.User.name, C.id, C.name, C.care_id, m.Company.name, m.Designation.title, T.title, func.count().over())
+    query = (select(at, m.User.name, C.id, C.name, m.Company.name, m.Designation.title, T.title, func.count().over())
              .select_from(T).join(C, C.id == T.candidate_id).outerjoin(m.User, m.User.id == T.owner_id)
              .outerjoin(m.Application, m.Application.id == T.application_id).outerjoin(m.Order, m.Order.id == m.Application.order_id)
              .outerjoin(m.Company, m.Company.id == m.Order.company_id).outerjoin(m.Designation, m.Designation.id == m.Order.designation_id)
@@ -1292,8 +1292,8 @@ def _task_rows(session, metric, p, staff_id, now, offset, limit):
         query = query.where(T.owner_id == staff_id)
     rows = session.execute(query.order_by(at.desc(), T.id).offset(offset).limit(limit)).all()
     return [{"at": r[0].isoformat(), "staffName": r[1] or "Unknown user", "kind": "candidate", "candidateId": r[2], "leadId": None,
-             "careId": r[4], "name": r[3], "client": r[5], "job": r[6], "detail": f"{verb}: {r[7]}"} for r in rows], \
-        (int(rows[0][8]) if rows else 0)
+             "name": r[3], "client": r[4], "job": r[5], "detail": f"{verb}: {r[6]}"} for r in rows], \
+        (int(rows[0][7]) if rows else 0)
 
 
 def _day_text(value, zone: str | None = None) -> str:
@@ -1315,7 +1315,7 @@ def _stage_now_rows(session, number, staff_id, offset, limit, zone: str | None =
     if number == 0:
         closed = (select(func.max(func.coalesce(A.closed_at, A.updated_at))).where(A.candidate_id == C.id, A.status == m.ApplicationStatus.closed).correlate(C).scalar_subquery())
         since = func.coalesce(closed, C.created_at)   # not on an order since: the last placement ended, else since they were added
-        query = (select(since, m.User.name, C.id, C.name, C.care_id, cast(None, String).label("client"),
+        query = (select(since, m.User.name, C.id, C.name, cast(None, String).label("client"),
                         cast(None, String).label("job"), func.count().over())
                  .select_from(C).join(m.User, m.User.id == C.owner_id)
                  .where(C.status.in_(WORKABLE), ~exists().where(A.candidate_id == C.id, A.status == m.ApplicationStatus.active).correlate(C),
@@ -1323,11 +1323,11 @@ def _stage_now_rows(session, number, staff_id, offset, limit, zone: str | None =
         if staff_id:
             query = query.where(C.owner_id == staff_id)
         rows = session.execute(query.order_by(since.desc(), C.id).offset(offset).limit(limit)).all()
-        return [{"at": r[0].isoformat(), "staffName": r[1], "kind": "candidate", "candidateId": r[2], "leadId": None, "careId": r[4],
-                 "name": r[3], "client": None, "job": None, "detail": f"Not on an order yet · since {_day_text(r[0], zone)}"} for r in rows], (int(rows[0][7]) if rows else 0)
+        return [{"at": r[0].isoformat(), "staffName": r[1], "kind": "candidate", "candidateId": r[2], "leadId": None,
+                 "name": r[3], "client": None, "job": None, "detail": f"Not on an order yet · since {_day_text(r[0], zone)}"} for r in rows], (int(rows[0][6]) if rows else 0)
     owner = func.coalesce(C.owner_id, A.owner_id)
     since = _entered_stage()
-    query = (select(since, m.User.name, C.id, C.name, C.care_id, m.Company.name, m.Designation.title, func.count().over())
+    query = (select(since, m.User.name, C.id, C.name, m.Company.name, m.Designation.title, func.count().over())
              .select_from(A).join(C, C.id == A.candidate_id).outerjoin(O, O.id == A.order_id).outerjoin(m.Company, m.Company.id == O.company_id)
              .outerjoin(m.Designation, m.Designation.id == O.designation_id).outerjoin(m.User, m.User.id == owner)
              .where(A.status == m.ApplicationStatus.active, A.current_stage == number))
@@ -1335,7 +1335,7 @@ def _stage_now_rows(session, number, staff_id, offset, limit, zone: str | None =
     rows = session.execute(query.order_by(since.desc(), A.id).offset(offset).limit(limit)).all()
     title = STAGE_NOW_KEYS[number][1]
     return [{"at": r[0].isoformat(), "staffName": r[1] or "Unknown user", "kind": "candidate", "candidateId": r[2], "leadId": None,
-             "careId": r[4], "name": r[3], "client": r[5], "job": r[6], "detail": f"At stage {number}: {title} · since {_day_text(r[0], zone)}"} for r in rows], (int(rows[0][7]) if rows else 0)
+             "name": r[3], "client": r[4], "job": r[5], "detail": f"At stage {number}: {title} · since {_day_text(r[0], zone)}"} for r in rows], (int(rows[0][6]) if rows else 0)
 
 
 def _flow_rows(session, kind: str, which: str, p: Period, staff_id, client_id, offset, limit):
@@ -1359,7 +1359,7 @@ def _flow_rows(session, kind: str, which: str, p: Period, staff_id, client_id, o
         conditions.append(who == staff_id)
     if client_id:
         conditions.append(AS.application_id.in_(select(A.id).join(O, O.id == A.order_id).where(O.company_id == client_id)))
-    stage_part = (select(AS.completed_at.label("at"), m.User.name.label("who"), C.id.label("cid"), C.name.label("cname"), C.care_id.label("care"),
+    stage_part = (select(AS.completed_at.label("at"), m.User.name.label("who"), C.id.label("cid"), C.name.label("cname"),
                          m.Company.name.label("client"), m.Designation.title.label("job"), AS.stage.label("stage"), AS.outcome.label("outcome"),
                          cast(AS.id, String).label("rid"))
                   .select_from(AS).outerjoin(A, A.id == AS.application_id).outerjoin(C, C.id == A.candidate_id).outerjoin(O, O.id == A.order_id)
@@ -1371,14 +1371,14 @@ def _flow_rows(session, kind: str, which: str, p: Period, staff_id, client_id, o
         latest = (select(AE.at.label("at"), AE.actor_id.label("actor"), AE.entity_id.label("entity"), label.label("outcome"), cast(AE.id, String).label("rid"))
                   .where(*_call_stop_conditions(p, p.start, staff_id), AE.actor_id.not_in(hidden))
                   .distinct(AE.actor_id, AE.entity_id, label).order_by(AE.actor_id, AE.entity_id, label, AE.at.desc(), AE.id).subquery("call_stops"))
-        parts.append(select(latest.c.at, m.User.name, C.id, C.name, C.care_id, cast(None, String), cast(None, String), literal(1), latest.c.outcome, latest.c.rid)
+        parts.append(select(latest.c.at, m.User.name, C.id, C.name, cast(None, String), cast(None, String), literal(1), latest.c.outcome, latest.c.rid)
                      .select_from(latest).outerjoin(C, C.id == latest.c.entity).outerjoin(m.User, m.User.id == latest.c.actor))
     joined = union_all(*parts).subquery("flow")
     rows = session.execute(select(*joined.c, func.count().over()).order_by(joined.c.at.desc(), joined.c.rid).offset(offset).limit(limit)).all()
     verb = "Stopped" if kind == "lost" else "Completed"
-    return [{"at": r[0].isoformat(), "staffName": r[1] or "Unknown user", "kind": "candidate", "candidateId": r[2], "leadId": None, "careId": r[4],
-             "name": r[3] or "No name", "client": r[5], "job": r[6],
-             "detail": f"{verb} stage {r[7]}: {STAGE_NOW_KEYS[r[7]][1]}" + (f" · {r[8]}" if r[8] else "")} for r in rows], (int(rows[0][10]) if rows else 0)
+    return [{"at": r[0].isoformat(), "staffName": r[1] or "Unknown user", "kind": "candidate", "candidateId": r[2], "leadId": None,
+             "name": r[3] or "No name", "client": r[4], "job": r[5],
+             "detail": f"{verb} stage {r[6]}: {STAGE_NOW_KEYS[r[6]][1]}" + (f" · {r[7]}" if r[7] else "")} for r in rows], (int(rows[0][9]) if rows else 0)
 
 
 def _stuck_rows(session, number, staff_id, now, offset, limit):
@@ -1388,7 +1388,7 @@ def _stuck_rows(session, number, staff_id, now, offset, limit):
     since = _entered_stage()
     days = extract("epoch", literal(now, DateTime(timezone=True)) - since) / 86400.0
     admins = select(m.User.id).where(m.User.role == m.Role.admin)
-    query = (select(since, m.User.name, C.id, C.name, C.care_id, m.Company.name, m.Designation.title, A.current_stage, days, func.count().over())
+    query = (select(since, m.User.name, C.id, C.name, m.Company.name, m.Designation.title, A.current_stage, days, func.count().over())
              .select_from(A).join(C, C.id == A.candidate_id).join(O, O.id == A.order_id).join(m.Company, m.Company.id == O.company_id)
              .join(m.Designation, m.Designation.id == O.designation_id).outerjoin(m.User, m.User.id == owner)
              .where(A.status == m.ApplicationStatus.active, days > STUCK_DAYS, or_(owner.is_(None), owner.not_in(admins))))
@@ -1397,9 +1397,9 @@ def _stuck_rows(session, number, staff_id, now, offset, limit):
     if staff_id:
         query = query.where(owner == staff_id)
     rows = session.execute(query.order_by(since.asc(), A.id).offset(offset).limit(limit)).all()
-    return [{"at": r[0].isoformat(), "staffName": r[1] or "Unknown user", "kind": "candidate", "candidateId": r[2], "leadId": None, "careId": r[4],
-             "name": r[3], "client": r[5], "job": r[6],
-             "detail": f"Waiting {int(r[8])} days at stage {r[7]}: {STAGE_NOW_KEYS[r[7]][1]}"} for r in rows], (int(rows[0][9]) if rows else 0)
+    return [{"at": r[0].isoformat(), "staffName": r[1] or "Unknown user", "kind": "candidate", "candidateId": r[2], "leadId": None,
+             "name": r[3], "client": r[4], "job": r[5],
+             "detail": f"Waiting {int(r[7])} days at stage {r[6]}: {STAGE_NOW_KEYS[r[6]][1]}"} for r in rows], (int(rows[0][8]) if rows else 0)
 
 
 def drilldown(db, viewer, metric: str, from_date, to_date, staff, client, page: int, page_size: int, zone: str, now: datetime,
@@ -1581,8 +1581,8 @@ def task_report_workbook(report: dict) -> bytes:
     reasons += [[x["label"], x["count"], x["previous"]] for x in insight.get("exitReasons", [])]
     if insight.get("exitOther"):
         reasons.append(["Other reasons", insight["exitOther"], None])
-    longest = [["Candidate", "Candidate ID", "Recruiter", "Stage", "Days waiting", "Waiting since"]]
-    longest += [[x["name"], x["careId"] or "", x["staffName"], f'{x["stage"]}. {x["stageLabel"]}', x["days"], (x["since"] or "")[:10]]
+    longest = [["Candidate", "Recruiter", "Stage", "Days waiting", "Waiting since"]]
+    longest += [[x["name"], x["staffName"], f'{x["stage"]}. {x["stageLabel"]}', x["days"], (x["since"] or "")[:10]]
                 for x in insight.get("longest", [])]
 
     done, lost, waiting = insight.get("completed") or {}, insight.get("stopped") or {}, insight.get("waiting") or {}

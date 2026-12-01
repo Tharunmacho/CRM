@@ -25,7 +25,6 @@ import { bankApplication, bankFormApplication } from '@/features/candidates/data
 import { BANK_TABLE_COLUMNS, PLACEHOLDER_NAME, agentLabel, bankColumnWidth, candidateSubline, isPlaceholderName, sourceProvenance } from '@/features/candidates/data-bank-table'
 import '@/styles/data-bank-table.css'
 import '@/styles/candidate-ids.css'
-import { careIdOf, idLine } from '@/features/candidates/candidate-ids'
 
 export const SOURCE_LABEL: Record<string, string> = {
   email: 'Email',
@@ -210,23 +209,21 @@ interface CellProps {
 const plain = (text: string): ReactNode => text
 
 /**
- * Name in bold over the ONE ID the candidate has here, the Data Bank ID (darker), then the date of birth in muted text. The CRM
- * reference (CND-...) is never shown while a Data Bank ID exists; a very old row without one shows the reference instead.
+ * Name in bold over the date of birth in muted text. There is no candidate ID (no Data Bank ID, no CRM reference).
  * A name the intake could not read shows muted and italic with a "Needs review" pill.
  */
 export function CandidateCell({ candidate, mark = plain }: CellProps) {
   const dob = dobParts(candidate.dob)
-  const care = careIdOf(candidate)
-  const rest = candidateSubline(care ? '' : candidate.ref, dob?.label)
+  const rest = candidateSubline(dob?.label)
   const unread = isPlaceholderName(candidate.name)
   return (
-    <span className="dbt-stack" title={`${unread ? PLACEHOLDER_NAME : candidate.name}${dob ? ` · born ${dob.label} (${dob.age} years)` : ''} · ${idLine(candidate)}`}>
+    <span className="dbt-stack" title={`${unread ? PLACEHOLDER_NAME : candidate.name}${dob ? ` · born ${dob.label} (${dob.age} years)` : ''}`}>
       <span className="dbt-line">
         {unread
           ? <em className="dbt-main is-unread">Name missing or unreadable</em>
           : <strong className="dbt-main">{mark(candidate.name)}</strong>}
       </span>
-      {(care || rest) && <small className="dbt-sub">{care && <b className="cid-main">{mark(care)}</b>}{care && rest && ' · '}{rest}</small>}
+      {rest && <small className="dbt-sub">{rest}</small>}
     </span>
   )
 }

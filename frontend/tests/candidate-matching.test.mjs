@@ -15,7 +15,7 @@ const idsUrl = moduleUrl(await readFile(new URL('../src/features/candidates/cand
 const source = await readFile(new URL('../src/features/jobs/candidate-matching.ts', import.meta.url), 'utf8')
 const { matchesCandidate } = await import(moduleUrl(source.replace('@/features/candidates/candidate-skills', skillsUrl).replace('@/features/candidates/candidate-ids', idsUrl)))
 const candidate = {
-  name: 'Ravi Kumar', ref: 'CAN-009', phone: '9876543210', email: 'ravi@example.test',
+  name: 'Ravi Kumar', phone: '9876543210', email: 'ravi@example.test',
   passportNo: 'P123456', currentCity: 'New Delhi', designations: ['TIG Welder'],
   totalExperience: 3.5, skills: ['TIG Welding', 'Pipe Fitting'],
   ownerId: 'staff-2', resumeText: 'Experience operating a crane.',
@@ -26,7 +26,7 @@ const filters = {
 
 test('all order filters apply together using recorded facts and normalized labels', () => {
   const selected = { ...filters, designation: ' tig  welder ', minExperience: '3.5', passport: 'present', owner: 'staff-2', location: ' DELHI ', skills: ['tig welding', 'pipe fitting'] }
-  assert.equal(matchesCandidate(candidate, selected, 'CAN-009'), true)
+  assert.equal(matchesCandidate(candidate, selected, 'Ravi'), true)
   for (const changed of [
     { designation: 'Welder' }, { minExperience: '4' }, { passport: 'missing' },
     { owner: 'staff-1' }, { location: 'Mumbai' }, { skills: ['TIG Welding', 'CNC'] },
@@ -57,8 +57,8 @@ test('contact, passport, designation, and location are searchable without invent
   assert.equal(matchesCandidate(candidate, filters, 'Java developer'), false)
 })
 
-test('the Care India ID, the Traveller ID and the CRM reference all find the candidate', () => {
+test('no generated ID (Data Bank ID, Traveller ID, CRM reference) finds a candidate; the name does', () => {
   const withIds = { ...candidate, careId: 'CI-26-27-001', travellerId: 'CI 01' }
-  for (const query of ['CI-26-27-001', 'ci 01', 'CAN-009']) assert.equal(matchesCandidate(withIds, filters, query), true, query)
-  assert.equal(matchesCandidate(candidate, filters, 'CI-26-27-001'), false)
+  for (const query of ['CI-26-27-001', 'ci 01', 'CAN-009']) assert.equal(matchesCandidate(withIds, filters, query), false, query)
+  assert.equal(matchesCandidate(candidate, filters, candidate.name.split(' ')[0].toLowerCase()), true)
 })

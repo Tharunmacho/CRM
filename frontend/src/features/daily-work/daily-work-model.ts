@@ -37,10 +37,6 @@ export interface DailyItem {
   /** Current city/address, sent only when no country is known, so the screen can still recognise one in it. */
   locationHint: string | null
   candidate: string
-  /** The CRM reference (CND-01092): never shown while a Data Bank ID exists; only the fallback for a row without one. */
-  candidateRef: string
-  /** The Data Bank ID (CI-078): the one ID shown; null on an older record. */
-  candidateCareId: string | null
   /** The order's position, else the candidate's first preferred job, else their first skill. */
   position: string | null
   positionSource: 'order' | 'preference' | 'skill' | null
@@ -142,8 +138,6 @@ export interface FollowUpItem {
   positionSource: 'order' | 'preference' | 'skill' | null
   positionIsPreferred: boolean
   candidate: string
-  candidateRef: string
-  candidateCareId: string | null
   /** The recorded agency, or null. Older servers may omit this field. */
   agency?: string | null
   /** Advance the candidate paid (stage 9) on this placement; null when none is recorded. Never an invoice figure. */

@@ -16,7 +16,7 @@ export const SHOW_MERGE_UI = false
 export interface MergeRefusal { code: string; message: string; canConfirm: boolean }
 export interface MergedCounts { documents: number; jobs: number; notes: number; tasks: number; applications: number }
 export interface MergeSkip { kind: string; name: string; reason: string }
-export interface MergeParty { id: string; careId: string | null; name: string }
+export interface MergeParty { id: string; name: string }
 
 export interface MergePlan {
   allowed: boolean
@@ -40,7 +40,7 @@ const str = (value: unknown): string => (typeof value === 'string' ? value : '')
 
 function party(value: unknown): MergeParty | null {
   const entry = rec(value)
-  return typeof entry.id === 'string' ? { id: entry.id, careId: str(entry.careId) || null, name: str(entry.name) } : null
+  return typeof entry.id === 'string' ? { id: entry.id, name: str(entry.name) } : null
 }
 
 /** The server's answer, whatever it holds, as a plan that can always be read. */
@@ -90,10 +90,10 @@ export type MergeOffer =
  * What a person is offered beside "Already in the CRM as CI-139 · Name": an admin gets the primary Merge button, everybody else is told
  * to ask one. Nothing when the document names this very candidate (no merge with oneself).
  */
-export function mergeOffer(duplicate: { candidateId: string; careId: string | null; name: string } | null | undefined, viewer: { isAdmin: boolean; candidateId: string }): MergeOffer | null {
+export function mergeOffer(duplicate: { candidateId: string; name: string } | null | undefined, viewer: { isAdmin: boolean; candidateId: string }): MergeOffer | null {
   if (!duplicate || !duplicate.candidateId || duplicate.candidateId === viewer.candidateId) return null
   if (!viewer.isAdmin) return { kind: 'ask_admin', text: 'Ask an admin to merge it' }
-  return { kind: 'merge', targetId: duplicate.candidateId, targetLabel: duplicate.careId || duplicate.name || 'that candidate' }
+  return { kind: 'merge', targetId: duplicate.candidateId, targetLabel: duplicate.name || 'that candidate' }
 }
 
 /** The label on the button that opens the merge: "Merge into CI-139". */
@@ -156,22 +156,19 @@ export function mergeDoneText(plan: Pick<MergePlan, 'identityCheck'>, labels: { 
   return parts.join(' ')
 }
 
-export interface MergeSearchable { id: string; ref?: string | null; careId?: string | null; name: string; phone?: string | null }
+export interface MergeSearchable { id: string; name: string; phone?: string | null }
 
 const digits = (value: string) => value.replace(/\D/g, '')
 
-/** The candidates to offer when someone searches for the one to merge into: by name, Care India ID, CRM reference or phone number. */
+/** The candidates to offer when someone searches for the one to merge into: by name or phone number. */
 export function findMergeTargets<T extends MergeSearchable>(candidates: readonly T[], query: string, excludeId: string, limit = 8): T[] {
   const text = query.trim().toLowerCase()
   if (text.length < 2) return []
   const number = digits(text)
   const rank = (candidate: T): number => {
-    const care = (candidate.careId ?? '').toLowerCase()
-    if (care === text || (candidate.ref ?? '').toLowerCase() === text) return 0
-    if (care.includes(text) || (candidate.ref ?? '').toLowerCase().includes(text)) return 1
-    if (candidate.name.toLowerCase().startsWith(text)) return 2
-    if (candidate.name.toLowerCase().includes(text)) return 3
-    if (number.length >= 4 && digits(candidate.phone ?? '').includes(number)) return 4
+    if (candidate.name.toLowerCase().startsWith(text)) return 0
+    if (candidate.name.toLowerCase().includes(text)) return 1
+    if (number.length >= 4 && digits(candidate.phone ?? '').includes(number)) return 2
     return 9
   }
   return candidates

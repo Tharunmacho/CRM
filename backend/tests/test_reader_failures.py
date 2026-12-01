@@ -360,7 +360,7 @@ def test_the_diagnostics_report_lists_every_document_and_holds_no_name_or_number
         assert reading["readerJobs"][0]["pagesSent"] == [1, 2] and reading["readerJobs"][0]["errorClass"] == "reader_timeout"
         assert reading["localPages"] == [{"page": 1, "status": "read", "kind": "passport"}, {"page": 2, "status": "read", "kind": "unknown"}]
         assert [r["field"] for r in reading["identityReasons"]] == ["name", "candidate"] and reading["identityReasons"][1]["matchedOn"] == ["passport number"]
-        assert reading["duplicateOf"] == {"candidateId": "other-id", "careId": "CI-12"}
+        assert reading["duplicateOf"] == {"candidateId": "other-id"}
         assert slots["aadhaar"]["reading"]["status"] == "retry" and body["documents"][0]["slot"] in {"aadhaar", "passport"}
         assert "reader failure: errorClass=reader_timeout" in body["report"] and "job job-pass" in body["report"]
         # someone who cannot edit this candidate gets nothing

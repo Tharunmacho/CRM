@@ -151,16 +151,18 @@ def test_someone_who_has_flown_is_recorded_as_travelled_even_without_the_offer_c
              ("Air ticket.pdf", ["air_ticket"])]
     result = _historical_import(env, "Ravi", files, {"order": "o2", "travel_date": "09/05/2026", "airline": "Air Arabia G9472", "pnr": "6ZA8JH"})
     assert (result["action"], result["completedThrough"]) == ("deploy", 13)
-    assert result["careId"] == "CI-001"
+    assert "careId" not in result and "ref" not in result      # no generated ID is returned
     application, stages = _stage_rows(env, result["candidateId"])
     assert application.status == ApplicationStatus.deployed and [s.stage for s in stages] == list(range(1, 14))
     assert stages[12].data["travelDate"] == "2026-05-09" and stages[12].data["pnr"] == "6ZA8JH"
     assert "file" not in stages[4].data and "receipt" not in stages[5].data and "file" not in stages[11].data   # nothing invented for the missing papers
     assert "amount" not in stages[5].data
     assert '"id": "history"' not in json.dumps([s.data for s in stages])                                       # the stand-in is never stored
-    with env.sessions() as db:   # travelled: the first Traveller ID of the continuous series, separate from the Care India ID
+    with env.sessions() as db:   # travelled: nothing is generated or stored; the Travelled screen ranks them by date of travel
         candidate = db.get(Candidate, result["candidateId"])
-        assert candidate.traveller_id == "CI 01" and candidate.care_id == "CI-001"
+        assert candidate.traveller_id is None and candidate.care_id is None
+        from app.services.traveller_id import traveller_numbers
+        assert traveller_numbers(db) == {result["candidateId"]: "CI 01"}
 
 
 def test_someone_the_office_says_has_flown_but_has_no_ticket_is_travelled_with_the_date_left_blank(env):
@@ -174,8 +176,9 @@ def test_someone_the_office_says_has_flown_but_has_no_ticket_is_travelled_with_t
     application, stages = _stage_rows(env, flown["candidateId"])
     assert application.status == ApplicationStatus.deployed
     assert "travelDate" not in stages[12].data and "file" not in stages[12].data and '"id": "history"' not in json.dumps([s.data for s in stages])
-    with env.sessions() as db:   # no travel date on file: still numbered, as the next traveller
-        assert db.get(Candidate, flown["candidateId"]).traveller_id == "CI 01"
+    with env.sessions() as db:   # no travel date on file: still a traveller, numbered after everyone who has a date
+        from app.services.traveller_id import traveller_numbers
+        assert traveller_numbers(db) == {flown["candidateId"]: "CI 01"}
 
 
 def test_a_complete_folder_becomes_a_deployed_candidate_with_all_thirteen_stages(env):
@@ -184,7 +187,7 @@ def test_a_complete_folder_becomes_a_deployed_candidate_with_all_thirteen_stages
     with env.sessions() as db:
         candidate = db.get(Candidate, result["candidateId"])
         assert (candidate.name, candidate.status, candidate.owner_id) == ("Rahul Kumar", CandidateStatus.deployed, "staff")
-        assert candidate.traveller_id == "CI 01"   # numbering follows the order people become travellers, not the travel date
+        assert candidate.traveller_id is None      # nothing is stored: the Travelled screen ranks by date of travel
         assert candidate.designations == ["Welder"]
         application = db.scalar(select(Application).where(Application.candidate_id == candidate.id))
         assert application.status == ApplicationStatus.deployed and application.current_stage == 13
@@ -261,7 +264,7 @@ def test_no_order_means_documents_and_an_initial_call_only(env):
     result = send(env, "Dev", ["Resume.pdf", "Passport.pdf"], {"phone": "9876500004"})
     assert result["action"] == "documents_only"
     with env.sessions() as db:
-        assert db.get(Candidate, result["candidateId"]).care_id.startswith("CI-")
+        assert db.get(Candidate, result["candidateId"]).care_id is None      # no Data Bank ID is generated any more
         assert db.scalar(select(func.count()).select_from(Application).where(Application.candidate_id == result["candidateId"])) == 0
         assert db.scalar(select(Task.kind).where(Task.candidate_id == result["candidateId"])) == TaskKind.initial_call
 
@@ -847,7 +850,7 @@ def test_a_name_from_the_sheet_is_not_provisional(env):
 
 STANDARD_FOLDER = ["Gunavelan-signed offer,pp,aadhar.pdf", "Passport.pdf", "Passport copy.pdf", "Aadhaar.pdf", "Gunavelan-Steel fixer.pdf", "Photo.jpg",
                    "Offer letter.pdf", "Visa.pdf", "Air ticket.pdf", "Advance receipt.pdf"]
-OLD_PREFIX, NEW_PREFIX = "CI_001-", "Gunavelan_R-"      # the files of a candidate with no name read yet carry the Care India ID
+OLD_PREFIX, NEW_PREFIX = "Name_not_read_yet-", "Gunavelan_R-"      # the files of a candidate with no name read yet carry the placeholder name
 
 
 def _file_names(env, candidate_id):
@@ -1097,7 +1100,7 @@ def test_status_follows_a_screen_import_from_the_folder_name_to_the_name_read_fr
 
     # (1) right after the import: the folder name, every filed document under the standard name, nothing read yet
     item = _one_status(env, candidate_id)
-    assert item["candidateId"] == candidate_id and item["careId"] and item["ref"]
+    assert item["candidateId"] == candidate_id and "careId" not in item and "ref" not in item
     assert item["nameSource"] == "pending" and item["name"] == PENDING_NAME
     with env.sessions() as db:
         filed = {row.slot: (row.file_name, row.version) for row in db.scalars(
@@ -1105,7 +1108,7 @@ def test_status_follows_a_screen_import_from_the_folder_name_to_the_name_read_fr
     assert len(filed) == len(names) and {d["slot"] for d in item["documents"]} == set(filed) and len(item["documents"]) == len(names)
     for document in item["documents"]:
         assert document["fileName"] == filed[document["slot"]][0] and document["versions"] == filed[document["slot"]][1] == 1
-        assert document["fileName"].startswith("CI_001-") and document["label"]
+        assert document["fileName"].startswith("Name_not_read_yet-") and document["label"]
     assert {d["slot"] for d in item["documents"]} == {"resume", "passport", "signed_offer", "visa"}
     assert item["reading"] == {"total": 0, "open": 0, "done": 0, "review": 0, "failed": 0}
     assert item["needsReview"] and not item["detailsFound"]

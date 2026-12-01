@@ -87,12 +87,10 @@ const PENDING_FALLBACK: Record<IngestedStatus, string> = {
   pending: 'Reading the attachments.',
 }
 
-/** The identity part of an ingested row: "CI-103 · Anil Kumar". Falls back to the candidate ref, or to the name alone. */
+/** The identity part of an ingested row: the candidate's name (there is no candidate ID). */
 export function candidateLabel(candidate: IngestedItem['candidate']): string {
   if (!candidate) return ''
-  const id = (candidate.careId || candidate.ref || '').trim()
-  const name = (candidate.name || '').trim()
-  return [id, name].filter(Boolean).join(' · ')
+  return (candidate.name || '').trim()
 }
 
 /** The sentence a row shows next to its badge: for an ingested email the candidate; for everything else the backend note (with a plain fallback). */

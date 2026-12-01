@@ -152,13 +152,9 @@ export function candidateTitle(typed: string | undefined, saved: string | null |
   return name ? { text: name, muted: false } : { text: UNNAMED_TEXT, muted: true }
 }
 
-/** A reference is shown only when it is a short readable code (CND-01004); the long machine ids are left out. */
-export const MAX_REFERENCE_LENGTH = 14
-export const readableReference = (reference: string | null | undefined): string => (text(reference).length <= MAX_REFERENCE_LENGTH ? text(reference) : '')
-
-/** "CND-01004 · Client name · Job title": the candidate's reference and the live assignment; parts without a value are left out. */
-export function candidateSubtitle(reference: string | null | undefined, assignment: Pick<AssignmentData, 'client' | 'job'> | null | undefined): string {
-  return [readableReference(reference), assignmentClientLabel(assignment?.client), text(assignment?.job?.title)].filter(Boolean).join(' · ')
+/** "Client name · Job title": the live assignment; parts without a value are left out. No candidate ID is shown (the agency has none). */
+export function candidateSubtitle(assignment: Pick<AssignmentData, 'client' | 'job'> | null | undefined): string {
+  return [assignmentClientLabel(assignment?.client), text(assignment?.job?.title)].filter(Boolean).join(' · ')
 }
 
 /** "5% complete". */

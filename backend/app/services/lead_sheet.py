@@ -159,8 +159,8 @@ def geographic_experience(source: dict, scope: str) -> dict:
     return result
 
 
-def lead_dict(lead: Lead, *, owner_name=None, candidate_ref=None, matched_ref=None, matched_name=None, has_resume=False,
-              experience_source=None, candidate_care_id=None, matched_care_id=None, states=None) -> dict:
+def lead_dict(lead: Lead, *, owner_name=None, candidate_name=None, matched_name=None, has_resume=False,
+              experience_source=None, states=None) -> dict:
     source = experience_source if isinstance(experience_source, dict) else {}
     geography = {f"experience{label}{suffix}": value
                  for label, scope in (("India", "india"), ("Abroad", "abroad"))
@@ -192,8 +192,8 @@ def lead_dict(lead: Lead, *, owner_name=None, candidate_ref=None, matched_ref=No
         "status": lead.status, "statusLabel": lead.status_label, "statusText": status_text(lead.status, lead.status_label),
         "ownerId": lead.owner_id, "ownerName": owner_name, "assignedAt": iso(lead.assigned_at),
         "lastContactedAt": iso(lead.last_contacted_at), "nextFollowUpAt": iso(lead.next_follow_up_at), "callCount": lead.call_count,
-        "notes": lead.notes, "candidateId": lead.candidate_id, "candidateRef": candidate_ref, "candidateCareId": candidate_care_id,
-        "matchedCandidateId": lead.matched_candidate_id, "matchedCandidateRef": matched_ref, "matchedCandidateCareId": matched_care_id,
+        "notes": lead.notes, "candidateId": lead.candidate_id, "candidateName": candidate_name,
+        "matchedCandidateId": lead.matched_candidate_id,
         "matchedCandidateName": matched_name,
         "hasResume": bool(has_resume), "resumeReceivedAt": iso(lead.resume_received_at),
         "createdAt": iso(lead.created_at), "updatedAt": iso(lead.updated_at),
@@ -219,8 +219,8 @@ def _base_query():
         "raw", func.jsonb_object_agg(keys.c.key, func.coalesce(raw[keys.c.key], extra[keys.c.key]))))
         .select_from(keys).where(or_(mapping[keys.c.key].astext.in_(("experienceRestaurant", "experienceTotal")), possible_geography, question_companion))
         .correlate(Lead, LeadBatch).scalar_subquery())
-    query = (select(Lead, owner.name, cand.ref, matched.ref, matched.name, has_resume.label("has_resume"),
-                    experience_source.label("experience_source"), cand.care_id, matched.care_id)
+    query = (select(Lead, owner.name, cand.name, matched.name, has_resume.label("has_resume"),
+                    experience_source.label("experience_source"))
              .outerjoin(owner, owner.id == Lead.owner_id)
              .outerjoin(cand, cand.id == Lead.candidate_id)
              .outerjoin(matched, matched.id == Lead.matched_candidate_id)
@@ -229,10 +229,9 @@ def _base_query():
 
 
 def _row_out(row, states=None) -> dict:
-    lead, owner_name, cand_ref, matched_ref, matched_name, has_resume, experience_source, cand_care, matched_care = row
-    return lead_dict(lead, owner_name=owner_name, candidate_ref=cand_ref, matched_ref=matched_ref, matched_name=matched_name,
-                     has_resume=has_resume, experience_source=experience_source, candidate_care_id=cand_care, matched_care_id=matched_care,
-                     states=states)
+    lead, owner_name, cand_name, matched_name, has_resume, experience_source = row
+    return lead_dict(lead, owner_name=owner_name, candidate_name=cand_name, matched_name=matched_name,
+                     has_resume=has_resume, experience_source=experience_source, states=states)
 
 
 # The most common valid state of each city across the leads (see place_state): ONE grouped read, kept with the leads cache and read
@@ -958,8 +957,8 @@ def convert_lead(db: Session, user: User, lead_id: str, overrides: dict, resume:
     lead.updated_at = datetime.now(timezone.utc)
     provenance = {"leadId": lead.id, "campaignId": lead.campaign_id, "campaignName": lead.campaign_name,
                   "formName": lead.form_name, "platform": lead.platform}
-    log_activity(db, lead.id, user.id, "convert", f"Converted to candidate {candidate.care_id or candidate.ref}",
-                 {**provenance, "candidateId": candidate.id, "candidateRef": candidate.ref, "candidateCareId": candidate.care_id,
+    log_activity(db, lead.id, user.id, "convert", f"Converted to candidate {candidate.name}",
+                 {**provenance, "candidateId": candidate.id,
                   "from": lead_status_before, "resumeAttached": resume_attached, "initialTaskId": created.task_id})
     db.add(AuditEntry(actor_id=user.id, action="Converted lead to candidate", target=candidate.name,
                       entity_type="candidate", entity_id=candidate.id, meta=provenance))
@@ -967,7 +966,7 @@ def convert_lead(db: Session, user: User, lead_id: str, overrides: dict, resume:
     lead_followups.sync(db, [lead.id])
     db.commit()
     return {"lead": lead_response(db, lead.id),
-            "candidate": {"id": created.id, "ref": created.ref, "careId": created.care_id, "name": created.name, "ownerId": created.owner_id,
+            "candidate": {"id": created.id, "name": created.name, "ownerId": created.owner_id,
                           "ownerName": created.owner_name, "taskId": created.task_id},
             "resumeAttached": resume_attached, "resumeError": resume_error}
 
@@ -981,8 +980,8 @@ def link_candidate(db: Session, user: User, lead: Lead, candidate_id: str) -> No
     before = lead.status
     lead.status, lead.candidate_id = "converted", candidate.id
     lead.updated_at = datetime.now(timezone.utc)
-    log_activity(db, lead.id, user.id, "convert", f"Linked to existing candidate {candidate.care_id or candidate.ref}",
-                 {"candidateId": candidate.id, "candidateRef": candidate.ref, "candidateCareId": candidate.care_id, "from": before, "linked": True})
+    log_activity(db, lead.id, user.id, "convert", f"Linked to existing candidate {candidate.name}",
+                 {"candidateId": candidate.id, "from": before, "linked": True})
     lead_matching.clear_self_match(lead)
     lead_followups.sync(db, [lead.id])
 

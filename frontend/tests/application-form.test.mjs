@@ -207,14 +207,14 @@ test('a rejected document says what was read and what it was compared with, and 
   assert.match(text([{ field: 'name', documentKind: 'resume', found: 'A B', expected: 'C D', expectedFrom: 'stored_document' }]), /this candidate's other documents name "C D"/)
   assert.match(text([{ field: 'passport_no', documentKind: 'resume' }]), /^The resume's passport number differs from the passport already on this candidate\./)
   assert.match(text([{ field: 'candidate', documentKind: 'passport', matchedOn: ['phone number'] }]), /phone number already belongs to another candidate/)
-  assert.match(text([{ field: 'candidate' }], { duplicateOf: { candidateId: 'x', careId: 'CI-157', name: 'Rashid Khan' } }), /^Already in the CRM as CI-157 · Rashid Khan/)
+  assert.match(text([{ field: 'candidate' }], { duplicateOf: { candidateId: 'x', name: 'Rashid Khan' } }), /^Already in the CRM as Rashid Khan\./)
   assert.equal(text([]), "This document was stopped as another person's. No details were filled. Choose Read again to see why.")
   const actions = (identityReasons, extra = {}) => model.identityActions(rejected(identityReasons, extra).extraction)
   assert.deepEqual(actions([{ field: 'name' }]), [{ kind: 'read_again' }, { kind: 'confirm_name' }])
   assert.deepEqual(actions([{ field: 'name' }, { field: 'passport_no' }]), [{ kind: 'read_again' }, { kind: 'upload' }])
   assert.deepEqual(actions([{ field: 'passport_no' }]), [{ kind: 'check_passport' }, { kind: 'read_again' }])
-  assert.deepEqual(actions([{ field: 'candidate' }], { duplicateOf: { candidateId: 'x', careId: 'CI-157', name: 'Rashid Khan' } }),
-    [{ kind: 'open_candidate', candidateId: 'x', label: 'Open CI-157' }, { kind: 'read_again' }])
+  assert.deepEqual(actions([{ field: 'candidate' }], { duplicateOf: { candidateId: 'x', name: 'Rashid Khan' } }),
+    [{ kind: 'open_candidate', candidateId: 'x', label: 'Open Rashid Khan' }, { kind: 'read_again' }])
   assert.deepEqual(actions([{ field: 'name' }, { field: 'candidate' }]), [{ kind: 'read_again' }])
 })
 
@@ -460,8 +460,8 @@ test('the warning banner shows at most three plain warnings, once each, and hide
   assert.deepEqual(visibleWarnings(['Crop it.', 'Photo is missing.']), ['Photo is missing.'])
 })
 
-const DUPLICATE = { candidateId: 'c139', careId: 'CI-139', name: 'Rashid Khan' }
-const PLAN = { dryRun: true, allowed: true, source: { id: 'c167', careId: 'CI-167', name: 'Rashid K' }, mergedInto: { id: 'c139', careId: 'CI-139', name: 'Rashid Khan' },
+const DUPLICATE = { candidateId: 'c139', name: 'Rashid Khan' }
+const PLAN = { dryRun: true, allowed: true, source: { id: 'c167', name: 'Rashid K' }, mergedInto: { id: 'c139', name: 'Rashid Khan' },
   moved: { documents: 12, jobs: 4, notes: 3, tasks: 1, applications: 0, links: 0 }, skipped: [{ kind: 'document', name: 'cv.pdf', reason: 'The same file is already on CI-139.' }], refusals: [] }
 
 test('the merge UI is switched off: no header button, no Merge into button, no Ask an admin text (the code and the endpoint stay)', async () => {
@@ -478,19 +478,19 @@ test('the merge UI is switched off: no header button, no Merge into button, no A
   assert.match(merged, /!SHOW_MERGE_UI \|\| !isAdminLevel\(store\.me\.role\)/)
   // The note keeps its words and the Open / Read again buttons; there is no merge action among them.
   const note = model.describeExtraction('passport', { uploaded: true, extraction: { identityMismatch: true, duplicateOf: DUPLICATE, identityReasons: [] } })
-  assert.match(note.text, /^Already in the CRM as CI-139 · Rashid Khan/)
+  assert.match(note.text, /^Already in the CRM as Rashid Khan\./)
   assert.deepEqual(model.identityActions({ identityMismatch: true, duplicateOf: DUPLICATE, identityReasons: [] }).map((action) => action.kind), ['open_candidate', 'read_again'])
 })
 
 test('merge helpers (kept for when the UI is switched back on): an admin is offered Merge into CI-139; anybody else is told to ask an admin', () => {
-  assert.deepEqual(merge.mergeOffer(DUPLICATE, { isAdmin: true, candidateId: 'c167' }), { kind: 'merge', targetId: 'c139', targetLabel: 'CI-139' })
+  assert.deepEqual(merge.mergeOffer(DUPLICATE, { isAdmin: true, candidateId: 'c167' }), { kind: 'merge', targetId: 'c139', targetLabel: 'Rashid Khan' })
   assert.equal(merge.mergeButtonLabel('CI-139'), 'Merge into CI-139')
   assert.deepEqual(merge.mergeOffer(DUPLICATE, { isAdmin: false, candidateId: 'c167' }), { kind: 'ask_admin', text: 'Ask an admin to merge it' })
-  assert.equal(merge.mergeOffer({ ...DUPLICATE, careId: null }, { isAdmin: true, candidateId: 'c167' }).targetLabel, 'Rashid Khan')
+  assert.equal(merge.mergeOffer({ ...DUPLICATE, name: '' }, { isAdmin: true, candidateId: 'c167' }).targetLabel, 'that candidate')
   assert.equal(merge.mergeOffer(DUPLICATE, { isAdmin: true, candidateId: 'c139' }), null)       // never a merge with oneself
   assert.equal(merge.mergeOffer(null, { isAdmin: true, candidateId: 'c167' }), null)
   // The note itself and its other buttons are unchanged.
-  assert.match(model.describeExtraction('passport', { uploaded: true, extraction: { identityMismatch: true, duplicateOf: DUPLICATE, identityReasons: [] } }).text, /^Already in the CRM as CI-139 · Rashid Khan/)
+  assert.match(model.describeExtraction('passport', { uploaded: true, extraction: { identityMismatch: true, duplicateOf: DUPLICATE, identityReasons: [] } }).text, /^Already in the CRM as Rashid Khan\./)
 })
 
 test('the merge confirmation says what moves and that the duplicate is removed', () => {
@@ -546,17 +546,17 @@ test('the server answer is read defensively', () => {
   assert.equal(merge.parseMergePlan({ moved: { documents: -3, notes: 'x', tasks: 2.7 } }).moved.tasks, 2)
 })
 
-test('the candidate to merge into is found by name, Care India ID, reference or phone, never the candidate itself', () => {
+test('the candidate to merge into is found by name or phone, never by an ID, never the candidate itself', () => {
   const people = [
-    { id: 'a', careId: 'CI-139', ref: 'CND-01', name: 'Rashid Khan', phone: '+91 98765 43210' },
-    { id: 'b', careId: 'CI-167', ref: 'CND-02', name: 'Rashid K', phone: '90000 11111' },
-    { id: 'c', careId: 'CI-140', ref: 'CND-03', name: 'Asha Rao', phone: '' },
+    { id: 'a', name: 'Rashid Khan', phone: '+91 98765 43210' },
+    { id: 'b', name: 'Rashid K', phone: '90000 11111' },
+    { id: 'c', name: 'Asha Rao', phone: '' },
   ]
-  assert.deepEqual(merge.findMergeTargets(people, 'ci-139', 'b').map((p) => p.id), ['a'])
+  assert.deepEqual(merge.findMergeTargets(people, 'ci-139', 'b').map((p) => p.id), [])        // no generated ID is searched
   assert.deepEqual(merge.findMergeTargets(people, 'rashid', 'b').map((p) => p.id), ['a'])         // the duplicate itself is left out
   assert.deepEqual(merge.findMergeTargets(people, 'rashid', 'zzz').map((p) => p.id), ['b', 'a'])  // both start with the search: sorted by name
   assert.deepEqual(merge.findMergeTargets(people, '98765', 'b').map((p) => p.id), ['a'])
-  assert.deepEqual(merge.findMergeTargets(people, 'cnd-03', 'b').map((p) => p.id), ['c'])
+  assert.deepEqual(merge.findMergeTargets(people, 'cnd-03', 'b').map((p) => p.id), [])
   assert.deepEqual(merge.findMergeTargets(people, 's', 'b'), [])                                   // one letter searches nothing
   assert.deepEqual(merge.findMergeTargets(people, 'nobody', 'b'), [])
 })

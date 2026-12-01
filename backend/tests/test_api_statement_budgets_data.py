@@ -221,8 +221,8 @@ def cases(ids):
         ("candidate inspection.xlsx", "GET", f"/api/candidates/{ids.candidate}/inspection.xlsx", {}, 23),
         ("application reopenings", "GET", f"/api/applications/{ids.application}/reopenings", {}, 5),
         ("application draft", "GET", f"/api/applications/{ids.application}/draft", {}, 5),
-        ("travelled list", "GET", "/api/travelled", {}, 3),
-        ("travelled export csv", "GET", "/api/travelled/export?format=csv", {}, 3),
+        ("travelled list", "GET", "/api/travelled", {}, 4),   # sign-in + the placements + their documents + the agency-wide traveller numbers, side by side
+        ("travelled export csv", "GET", "/api/travelled/export?format=csv", {}, 4),
         ("client tracker", "GET", "/api/reports/client-tracker", {}, 6),
         ("client tracker xlsx", "GET", "/api/reports/client-tracker?format=xlsx&country=UAE", {}, 6),
         ("client tracker by client", "GET", "/api/reports/client-tracker/clients", {}, 6),

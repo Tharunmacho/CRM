@@ -391,14 +391,8 @@ class Order(Base, PkMixin, TimestampMixin):
 # ---------------------------------------------------------------- candidates
 
 class CandidateIdCounter(Base):
-    """The one continuous counter behind the Care India candidate ID (``CI-001``, ``CI-002`` ...).
-
-    A single row keyed ``GLOBAL``; reserved with one upsert (``app.services.care_india_id``), so concurrent intakes
-    serialise on that row and never share a number.  The row only mirrors the number last given: the next ID is one more than the
-    highest ``care_id`` in the Data Bank (``allocate_care_id``), so the number of a deleted candidate at the end of the series is
-    given again and the counter can go back down.  There is no yearly restart.  Copies of an ID outside the CRM are therefore not
-    unique over time; ``Candidate.ref`` is the reference that is never reused.
-    """
+    """RETIRED: the counter that used to sit behind the Data Bank ID (``CI-001`` ...). Nothing writes it any more (migration 0064);
+    the table and its rows stay."""
 
     __tablename__ = "crm_candidate_id_counters"
 
@@ -412,10 +406,8 @@ class CandidateIdCounter(Base):
 
 
 class TravellerIdCounter(Base):
-    """The one continuous counter behind the TRAVELLER ID (``CI 01``, ``CI 02`` ...), a series separate from the candidate ID.
-
-    A single row keyed ``GLOBAL``; see ``app.services.traveller_id``.
-    """
+    """RETIRED: the counter that used to sit behind the Traveller number. Nothing writes it any more: the number is the rank by date
+    of travel, worked out when the Travelled list is read (``app.services.traveller_id``). The table and its row stay."""
 
     __tablename__ = "crm_traveller_id_counters"
 
@@ -432,11 +424,11 @@ class Candidate(Base, PkMixin, TimestampMixin):
     __tablename__ = "crm_candidates"
 
     ref: Mapped[str] = mapped_column(String(40), nullable=False, unique=True)
-    # Public, immutable Care India candidate ID: CI-001, CI-002, ... one continuous series given at creation (migration
-    # 0044).  The legacy ``ref`` remains the technical CRM reference used by existing links and history.
+    # RETIRED (migration 0064): the Data Bank ID (CI-001 ...) is no longer generated, returned or shown; old values stay. ``ref`` is the
+    # internal key of the row (``app.services.candidate_ref``), never shown.
     care_id: Mapped[str | None] = mapped_column(String(40))
-    # Second, separate immutable series for people who travelled: CI 01, CI 02, ... one continuous series, given
-    # once when the placement is deployed (``app.services.traveller_id``). Null until then.
+    # LEGACY: no longer written. The Traveller number is the rank by date of travel, worked out when the Travelled list is read
+    # (``app.services.traveller_id``); this stored value is only a tie-break between equal travel dates.
     traveller_id: Mapped[str | None] = mapped_column(String(40))
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     phone: Mapped[str] = mapped_column(String(40), nullable=False)

@@ -13,7 +13,7 @@ GET /api/inbox/ingested?account=<mailbox id | all>&status=<all|ingested|review|f
         "attachments": [{"name": str, "sizeKb": int}],           # names only, at most 8, by file name
         "attachmentCount": int,                                   # all of them
         "status": "ingested" | "review" | "failed" | "ignored" | "pending",
-        "candidate": {"id", "ref", "careId", "name"} | null,
+        "candidate": {"id", "name"} | null,
         "created": true | false | null,                           # true: this email created the candidate; false: it added documents to an existing one; null: no candidate
         "note": str | null,                                       # short plain-English reason, at most 200 characters, identity numbers hidden
         "documentsFiled": int | null                              # attachments of this email filed on the candidate (ingested only)

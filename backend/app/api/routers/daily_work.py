@@ -183,7 +183,7 @@ def tasks_export_file(format: Literal["xlsx"] = "xlsx", staff: str | None = None
                       db: Session = Depends(get_db), user: User = Depends(current_user)):
     """
     The Tasks table as an Excel file (`tasks-<agency day>.xlsx`, sheet "Tasks"): S.No, DOC, Recruiter, Job, Client, Country, Candidate,
-    Care ID, Agency, Advance, Stage, Today, Remark, Notes; one row per candidate in the order the screen lists them. `staff=<userId|all>` and
+    Agency, Advance, Stage, Today, Remark, Notes; one row per candidate in the order the screen lists them. `staff=<userId|all>` and
     the permissions are those of `GET /api/daily-work`: admin and MD any recruiter or all, a recruiter only themself. `view` is the
     page's view: the candidates whose placement ended read "Declined at 5 · Offer letter" in the Stage column.
     """

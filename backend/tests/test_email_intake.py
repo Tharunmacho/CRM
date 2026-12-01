@@ -446,7 +446,7 @@ def test_candidate_evidence_assignment_task_and_notifications_commit_once(intake
         assert candidate.id == job.candidate_id == db.get(MailMessage, job.message_id).candidate_id
         assert candidate.ref == f"CND-E-{job_id.replace('-', '')}"
         assert len(candidate.ref) == 38
-        assert candidate.care_id.startswith("CI-")
+        assert candidate.care_id is None      # no Data Bank ID is generated
         assert candidate.owner_id == "staff-a"
         assert candidate.source == Source.email and candidate.status == CandidateStatus.new
         task = db.scalar(select(Task))
@@ -1202,8 +1202,8 @@ def test_an_attachment_already_filed_for_another_candidate_is_ignored_with_the_r
     with intake.sessions() as db:
         job = db.get(EmailIngestionJob, job_id)
         assert job.status == "ignored" and job.candidate_id is None
-        assert "misleading-name.jpg: This file is already filed for CI-139 · Asha Nair." in job.last_error
-        assert job.inspection[0]["status"] == "ignored" and job.inspection[0]["reason"] == "This file is already filed for CI-139 · Asha Nair."
+        assert "misleading-name.jpg: This file is already filed for Asha Nair." in job.last_error
+        assert job.inspection[0]["status"] == "ignored" and job.inspection[0]["reason"] == "This file is already filed for Asha Nair."
         assert row_count(db, Candidate) == 1 and row_count(db, Task) == 0 and row_count(db, Notification) == 0
         assert [row.entity_id for row in db.scalars(select(Attachment))] == [holder]      # nothing new was filed for anybody
 
@@ -1217,7 +1217,7 @@ def test_a_message_with_one_filed_attachment_and_one_new_resume_files_only_the_n
     with intake.sessions() as db:
         job = db.get(EmailIngestionJob, job_id)
         assert job.status == "completed" and calls == [revised]                              # the filed one was not even read
-        assert "already-filed.pdf: this file is already filed for CI-139 · Asha Nair, so it was not filed again." in job.last_error
+        assert "already-filed.pdf: this file is already filed for Asha Nair, so it was not filed again." in job.last_error
         created = db.get(Candidate, job.candidate_id)
         assert created.name == "Alex Example" and created.care_id != "CI-139"
         mine = list(db.scalars(select(Attachment).where(Attachment.entity_id == created.id)))

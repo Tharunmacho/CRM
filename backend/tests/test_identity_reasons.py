@@ -86,7 +86,7 @@ def test_an_identifier_owned_by_another_candidate_says_who_and_which_one(monkeyp
     application_form.apply_job_output(_stub_db(person, added), job, _job_output(resume=_resume_of("Rashidkhan Nawazkhan Mansur")))
     result = _result(job)
     assert job.status == "needs_review" and result["identityMismatch"] is True
-    assert result["duplicateOf"] == {"candidateId": "other-id", "careId": "CI-157", "name": "Rashid Khan"}
+    assert result["duplicateOf"] == {"candidateId": "other-id", "name": "Rashid Khan"}
     assert result["identityReasons"] == [{"field": "candidate", "documentKind": "resume", "matchedOn": ["phone number"]}]
     assert "9000000001" not in json.dumps(result)
     # an identifier owned by someone else is not about the name: the stand-in stays until a document that is accepted names the person
@@ -104,7 +104,7 @@ def test_the_owner_is_found_even_when_the_reader_mapping_and_the_stored_output_d
               "extractions": {"resume": {"fields": {"name": "Arun Kumar", "email": "mapped@example.test"}, "raw": raw}}}
     job = _form_job()
     application_form.apply_job_output(_stub_db(person, added), job, output)
-    assert _result(job)["duplicateOf"]["careId"] == "CI-158"
+    assert _result(job)["duplicateOf"] == {"candidateId": "other-id", "name": "Rashid Khan"}
 
 
 # ------------------------------------------------------------------ a stand-in name never blocks a resume
