@@ -31,6 +31,21 @@ export function SheetSummary({ rows, onGo }: { rows: DraftRow[]; onGo: (section:
   </section>
 }
 
+/** Management: one chip per team member with their pending count; the open sheet's owner is highlighted, a click opens another person's sheet. */
+export function EmployeeChips({ people, selected, onPick }: { people: ReportPerson[]; selected: string; onPick: (id: string) => void }) {
+  return <nav className="td-chips" aria-label="Team members">
+    {people.map(person => {
+      const empty = person.total === 0
+      return <button type="button" key={person.id} aria-current={person.id === selected ? 'true' : undefined} onClick={() => onPick(person.id)}
+        className={cn('td-chip', person.id === selected && 'is-on', empty && 'is-empty', person.overdue > 0 && 'is-warn')}
+        title={empty ? `${person.name}: no entries yet` : `${person.name}: ${person.pending} pending, ${person.completed} done${person.overdue ? `, ${person.overdue} overdue` : ''}`}>
+        <span className="td-chip-name">{person.name}</span>
+        <span className="td-chip-count">{empty ? 'No entries' : `${person.pending} pending`}</span>
+      </button>
+    })}
+  </nav>
+}
+
 /** Management: every person's day in a compact table. Choosing a name opens that person's sheet. */
 export function TeamOverview({ people, selected, onPick, loading, timeZone }: {
   people: ReportPerson[]; selected: string; onPick: (id: string) => void; loading: boolean; timeZone: string
@@ -58,7 +73,7 @@ export function TeamOverview({ people, selected, onPick, loading, timeZone }: {
             <td className="is-num" data-label="Pending">{person.pending}</td>
             <td className="is-num" data-label="Completed">{person.completed}</td>
             <td className={cn('is-num', person.carried > 0 && 'is-late')} data-label="Carried over">{person.carried}</td>
-            <td className="td-team-last" data-label="Last update">{person.lastUpdate ? stampTime(person.lastUpdate, timeZone) : 'Nothing written'}</td>
+            <td className="td-team-last" data-label="Last update">{person.lastUpdate ? stampTime(person.lastUpdate, timeZone) : <span className="td-noentries">No entries yet</span>}</td>
           </tr>)}
         </tbody>
       </table>

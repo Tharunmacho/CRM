@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertCircle, FileSpreadsheet, Loader2, Printer, RefreshCw } from 'lucide-react'
+import { AlertCircle, FileSpreadsheet, Loader2, Printer, RefreshCw, UserRound } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { downloadApiFile } from '@/shared/api/download'
 import { useStore } from '@/shared/state/crm-store'
@@ -16,7 +16,7 @@ const rateBar = (value: number) => <span className="td-bar" role="img" aria-labe
 
 function Figures({ row, name, first }: { row: Tally; name: string; first: string }) {
   return <tr>
-    <th scope="row" data-label={first}>{name}</th>
+    <th scope="row" data-label={first}>{name}{first === 'Employee' && row.total === 0 && <span className="td-noentries">No entries yet</span>}</th>
     <td className="is-num" data-label="Total">{row.total}</td>
     <td className="is-num" data-label="Completed">{row.completed}</td>
     <td className="is-num" data-label="Pending">{row.pending}</td>
@@ -93,6 +93,14 @@ export function TodoReport() {
     finally { setExporting(false) }
   }
 
+  async function exportClient() {
+    setExporting(true)
+    setExportError('')
+    try { await downloadApiFile(sheetApi.registerPath(range.from, range.to, who), `daily-task-register-${range.from}${range.from === range.to ? '' : '-to-' + range.to}.xlsx`) }
+    catch (failure) { setExportError(failure instanceof Error ? failure.message : 'The file could not be created.') }
+    finally { setExporting(false) }
+  }
+
   const totals = data?.summary.totals
   const showPerson = !data || data.scope === 'team' || data.summary.byEmployee.length !== 1
   const showDate = range.from !== range.to
@@ -112,15 +120,18 @@ export function TodoReport() {
         <DatePicker compact aria-label="To" value={custom.to} min={custom.from} onChange={value => value && setCustom(previous => ({ ...previous, to: value }))} />
       </div>}
       <div className="td-report-end">
-        {management && data && <label className="td-person"><span>Employee</span>
+        {management && data && <label className="td-person" title="Whose lines to report"><UserRound size={16} aria-hidden="true" />
           <Select compact aria-label="Employee" value={person} onChange={event => setPerson(event.target.value)}>
             <option value="all">Whole team</option>
             {data.summary.byEmployee.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
             {person !== 'all' && !data.summary.byEmployee.some(item => item.id === person) && <option value={person}>{data.forName ?? person}</option>}
           </Select>
         </label>}
+        <Button size="sm" variant="primary" onClick={() => void exportClient()} disabled={exporting || !data}>
+          <FileSpreadsheet size={15} aria-hidden="true" />Download Excel (client format)
+        </Button>
         <Button size="sm" onClick={() => void exportFile()} disabled={exporting || !data}>
-          {exporting ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <FileSpreadsheet size={15} aria-hidden="true" />}{exporting ? 'Preparing…' : 'Download Excel'}
+          {exporting ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <FileSpreadsheet size={15} aria-hidden="true" />}{exporting ? 'Preparing…' : 'Download report (Excel)'}
         </Button>
         <Button size="sm" onClick={() => window.print()} disabled={!data}><Printer size={15} aria-hidden="true" />Print / save as PDF</Button>
         <Button size="sm" onClick={() => setTick(value => value + 1)} disabled={loading}><RefreshCw size={15} className={loading ? 'animate-spin' : undefined} aria-hidden="true" />Refresh</Button>
@@ -148,7 +159,7 @@ export function TodoReport() {
           <section className="td-report-card" aria-label="By employee">
             <h3>By employee</h3>
             <div className="td-team-scroll"><table className="td-team-table td-fig"><FigureHead first="Employee" />
-              <tbody>{data.summary.byEmployee.map(item => <Figures key={item.id} row={item} name={item.name} first="Employee" />)}</tbody></table></div>
+              <tbody>{[...data.summary.byEmployee].sort((a, b) => Number(b.total > 0) - Number(a.total > 0)).map(item => <Figures key={item.id} row={item} name={item.name} first="Employee" />)}</tbody></table></div>
           </section>
           <section className="td-report-card" aria-label="By section">
             <h3>By section</h3>

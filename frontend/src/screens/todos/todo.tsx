@@ -6,6 +6,7 @@ import { DailyWorksheet } from './worksheet'
 import { TodoReport } from './todo-report'
 import { TodoRegister } from './todo-register'
 import '@/styles/todo-v2.css'
+import '@/styles/job-requirement-form.css'
 import '@/styles/todo-sheet.css'
 
 type View = 'sheet' | 'register' | 'report'
@@ -26,7 +27,9 @@ export default function TodoPage() {
             onClick={() => setView(item.key)}>{item.label}</button>)}
         </div>
       } />
-      {view === 'sheet' ? <DailyWorksheet /> : view === 'register' ? <TodoRegister /> : <TodoReport />}
+      <div className="td-card">
+        {view === 'sheet' ? <DailyWorksheet /> : view === 'register' ? <TodoRegister /> : <TodoReport />}
+      </div>
     </div>
   )
 }
