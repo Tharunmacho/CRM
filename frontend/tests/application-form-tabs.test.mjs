@@ -248,3 +248,9 @@ test('on a phone the document groups fold (the first one with something to colle
   const phone = css.slice(css.indexOf('@media (max-width: 768px)'))
   for (const rule of [/\.af-docbtn \{ height: 44px/, /\.af-bar-back \{[^}]*height: 44px/, /\.af-missing button \{ height: 44px/, /\.af-context-change \{ width: 100%; height: 44px/, /font-size: 16px/]) assert.match(phone, rule)
 })
+
+test('the stage name in the context strip is never broken inside a word; the 1/13 count wraps under it instead', async () => {
+  const css = await src('styles/application-form-tabs.css')
+  assert.match(css, /\[data-ctx='stage'\] dd > span \{[^}]*min-width: min-content/)
+  assert.match(css, /\[data-ctx='stage'\] dd:not\(\.af-ctx-clock\) \{ flex-wrap: wrap/)
+})
