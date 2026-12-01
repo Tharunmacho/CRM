@@ -42,7 +42,7 @@
   :root .dw .tw-table.dw-table.dw-main .dw-row:hover > td.is-actions { background: color-mix(in srgb, var(--primary) 4%, var(--bg-card)); }
 
   /* S NO: narrow, tabular numerals (every column is centred, header and cells share the centre) */
-  :root .dw .tw-table.dw-table.dw-main :is(th, td):first-child { padding-inline: 8px; text-align: center; }
+  :root .dw .tw-table.dw-table.dw-main :is(th, td):first-child { padding-inline: 6px; text-align: center; }
   :root .dw .tw-table.dw-table.dw-main td.is-num { font-size: 12.5px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--text-muted); }
 
   /* text columns: wrap onto a second line, and only after two lines an ellipsis (the full text is always the tooltip) */
