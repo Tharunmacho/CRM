@@ -391,7 +391,7 @@ class Order(Base, PkMixin, TimestampMixin):
 # ---------------------------------------------------------------- candidates
 
 class CandidateIdCounter(Base):
-    """RETIRED: the counter that used to sit behind the Data Bank ID (``CI-001`` ...). Nothing writes it any more (migration 0064);
+    """RETIRED: the counter that used to sit behind the Data Bank ID (``CI-001`` ...). Nothing writes it any more (migration 0065);
     the table and its rows stay."""
 
     __tablename__ = "crm_candidate_id_counters"
@@ -424,7 +424,7 @@ class Candidate(Base, PkMixin, TimestampMixin):
     __tablename__ = "crm_candidates"
 
     ref: Mapped[str] = mapped_column(String(40), nullable=False, unique=True)
-    # RETIRED (migration 0064): the Data Bank ID (CI-001 ...) is no longer generated, returned or shown; old values stay. ``ref`` is the
+    # RETIRED (migration 0065): the Data Bank ID (CI-001 ...) is no longer generated, returned or shown; old values stay. ``ref`` is the
     # internal key of the row (``app.services.candidate_ref``), never shown.
     care_id: Mapped[str | None] = mapped_column(String(40))
     # LEGACY: no longer written. The Traveller number is the rank by date of travel, worked out when the Travelled list is read

@@ -17,8 +17,8 @@ Idempotent (``DROP TRIGGER IF EXISTS``).  Downgrade puts the numbering trigger b
 """
 from alembic import op
 
-revision = "0064_retire_candidate_ids"
-down_revision = "0063_intake_recruiters"
+revision = "0065_retire_candidate_ids"
+down_revision = "0064_order_ref_optional"
 branch_labels = None
 depends_on = None
 

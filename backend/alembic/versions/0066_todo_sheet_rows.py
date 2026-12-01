@@ -2,8 +2,8 @@
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0064_todo_sheet_rows"
-down_revision = "0063_intake_recruiters"
+revision = "0066_todo_sheet_rows"
+down_revision = "0065_retire_candidate_ids"
 branch_labels = None
 depends_on = None
 
