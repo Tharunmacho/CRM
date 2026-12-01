@@ -125,6 +125,11 @@ export interface FormDocument {
   splitFrom?: { fileName: string; pages: number[] }
 }
 
+/** A file put into one document field that was read as another document and filed there: the field itself has no file, this says where it went. */
+export interface RefiledDocument extends FormDocument {
+  filedAs: { slot: DocumentKind; label: string }[]
+}
+
 export type ExtractionStatusCode = 'processing' | 'done' | 'failed' | 'unreadable' | 'needs_review'
 
 export interface IdentityReason {
@@ -195,6 +200,8 @@ export interface DocumentSlot {
   multiple: boolean
   /** Newest first; only filled for slots that keep several files. */
   files: FormDocument[]
+  /** Files uploaded into this field that were read as another document and filed there (only while this field has no file of its own). */
+  refiled: RefiledDocument[]
   /** Whether the server sent this slot (false: filled in locally so the checklist is complete on an older server). */
   listed: boolean
 }

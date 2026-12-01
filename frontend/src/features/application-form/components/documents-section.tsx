@@ -14,7 +14,7 @@ import { Button, Field, Textarea } from '@/shared/ui/primitives'
 import { Dialog } from '@/shared/ui/overlay'
 import { documentLabel, documentSlot } from '@/shared/model/document-slots'
 import { useMediaQuery } from '../use-media-query'
-import { extractionLineKey, routeLineNotes, sizeLabel, slotReadState } from '../form-model'
+import { extractionLineKey, refiledNote, routeLineNotes, sizeLabel, slotReadState } from '../form-model'
 import { loadDocumentReport, type IdentityCheck } from '../form-api'
 import { documentRowStates, documentRowsProgress, documentsCountText, groupDocumentRows, groupProgressText, type DocumentRowIcon, type DocumentRowState } from '../document-rows'
 import type { ApplicationFormData, DocumentKind, DocumentSlot, FormDocument } from '../types'
@@ -144,6 +144,7 @@ function DocumentRow({ slot, state, canUpload, busy, onUpload, onRemove, onManua
       <span className={cn('af-doc-chip', `is-${state.key}`, rejectedOnly && 'is-rejected')}>{working ? 'Uploading' : rejectedOnly ? 'Wrong document' : state.chip}</span>
       <div className="af-docrow-file">
         {files.map((file, index) => <div key={file.attachmentId}><FileRow file={file} action={index === 0 && hasFile ? uploadButton : undefined} onRemove={canUpload && onRemove && file.attachmentId && !working ? () => setRemoving(file) : undefined} />{slot.multiple && file.extraction && <ExtractionLine kind={slot.slot} slot={{ ...slot, extraction: file.extraction }} onCorrect={canUpload ? upload.open : undefined} disabled={upload.blocked} attachmentId={file.attachmentId} onIdentity={canUpload ? onIdentity : undefined} onReadAgain={readAgain(file.attachmentId)} notes={lineNotes[extractionLineKey(slot.slot, file.attachmentId)]} />}</div>)}
+        {!hasFile && !marked && refiledNote(slot) && slot.refiled[0] && <div className="af-doc-refiled" role="status"><FileRow file={slot.refiled[0]} /><p className="af-doc-hint">{refiledNote(slot)}</p></div>}
         {marked && <div className="af-doc-manual"><b>Marked manually · No file attached</b><small>{slot.manualStatus?.by.name || 'Former team member'}{slot.manualStatus?.at ? ` · ${dateTimeLabel(slot.manualStatus.at)}` : ''}</small>{slot.manualStatus?.note && <p>{slot.manualStatus.note}</p>}</div>}
         {slot.multiple && !hasFile && !marked && <p className="af-doc-hint">{slot.slot === 'passport' ? 'Add the photo page, address page or other passport pages together.' : slot.slot === 'aadhaar' ? 'Add both the front and back pages.' : 'Choose or drop several files.'}</p>}
         {(!slot.multiple || !files.some((file) => file.extraction)) && <ExtractionLine kind={slot.slot} slot={slot} onCorrect={canUpload ? upload.open : undefined} disabled={upload.blocked} attachmentId={slot.current?.attachmentId} onIdentity={canUpload ? onIdentity : undefined} onReadAgain={readAgain(slot.current?.attachmentId)} notes={lineNotes[extractionLineKey(slot.slot)]} />}
