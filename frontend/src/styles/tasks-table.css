@@ -219,6 +219,8 @@
 /* ---- whatever is written stays inside its cell, in the table and on the phone cards: a name or an agency of 300 characters without a space wraps (two or three
  * lines, then an ellipsis; the full text is the tooltip) and a typed date never outgrows its card column. ---- */
 .dw .dw-doc-input { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; }
+/* On the stacked cards the typed DOC date is a real bordered box like every other field there (the table rule above only styles it inside a table row). */
+.dw .dw-doc-input { height: 40px; padding: 0 12px; border: 1px solid var(--border-control); border-radius: 8px; background: var(--bg-card); color: var(--text-main); font: inherit; font-size: 14px; font-variant-numeric: tabular-nums; }
 .dw .tw-table td { min-width: 0; max-width: 100%; }
 
 .tw-note-trigger { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; padding: 6px 8px; cursor: pointer; list-style: none; }
