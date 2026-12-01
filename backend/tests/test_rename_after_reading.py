@@ -23,7 +23,8 @@ def _pending(env, *, extra=()):
     with env.sessions() as db:
         candidate = db.get(Candidate, "candidate")
         candidate.name, candidate.field_sources = PENDING_NAME, {fx.PROVISIONAL_NAME: "pending"}
-        stem = name_slug(candidate.care_id) + "-"        # the care id is set on creation and never changes: "CI_001-"
+        candidate.care_id = "CI-001"                     # a row imported before the Care India ID was retired still carries its care id
+        stem = name_slug(candidate.care_id) + "-"        # ... and its files carry that stem: "CI_001-"
         resume = _file(db, "resume", stem + "Resume.pdf")
         passports = [_file(db, "passport", stem + name) for name in ("Passport.pdf", "Passport-2.pdf")]
         others = [_file(db, "aadhaar", name) for name in extra]

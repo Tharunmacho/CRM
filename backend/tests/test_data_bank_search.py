@@ -346,8 +346,12 @@ def test_travelled_filter_counts_the_same_people_as_the_travelled_report(bank):
     rows = report.read_rows(bank, bank.get(m.User, 'admin'))
     assert {row['candidateId'] for row in rows} == flown == ids(bank, '', travelled='yes')
     assert len(rows) == 5   # the report counts placements: the repeat traveller flew twice
-    # The one record with a Traveller ID is travelled in both views.
-    assert [row['candidateId'] for row in rows if row['travellerId']] == ['flown-id']
+    # Every travelled person has a Traveller number, worked out from the date of travel: CI 01 .. CI N with N the number of people (a repeat
+    # traveller keeps one number on both of their rows), no gaps and nothing above the count.
+    numbers = {row['candidateId']: row['travellerId'] for row in rows}
+    assert all(row['travellerId'] for row in rows)
+    assert sorted(numbers.values()) == [f"CI {n:02d}" for n in range(1, len(flown) + 1)]
+    assert all(numbers[row['candidateId']] == row['travellerId'] for row in rows)
 
 
 def test_travelled_filter_endpoints_and_export_follow_it(bank):
