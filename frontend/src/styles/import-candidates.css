@@ -10,7 +10,7 @@
   --ic-rose: color-mix(in srgb, #d6456f 84%, var(--primary));
   --ic-slate: color-mix(in srgb, #7d89a3 88%, var(--primary));
   --ic-indent: 86px;
-  display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; width: 100%; max-width: 1080px; margin: 0 auto; padding-bottom: 8px; color: var(--text-main);
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; width: 100%; max-width: none; margin: 0; padding-bottom: 8px; color: var(--text-main);
 }
 .ic-page > * { min-width: 0; }
 .ic-page .workspace-page-header { margin-bottom: 0; }
