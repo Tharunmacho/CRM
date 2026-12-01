@@ -149,7 +149,7 @@ export function TaskReportView({ report, roster, staff, today, onDrill }: ViewPr
     <section className="dw-panel dwm-panel rp-panel" aria-label={flowTitle}>
       <div className="dw-panel-head"><div><h2>{flowTitle}</h2></div></div>
       <ScrollEdges label="Stage by stage: waiting now, how long, completed and stopped in the period">
-        <table className="dwr-table dwm-table is-flow is-stages" style={{ minWidth: 560 }}>
+        <table className="dwr-table dwm-table is-flow is-stages" style={{ minWidth: 740 }}>
           <caption className="rp-sr">Stage by stage: candidates waiting now, how long they have waited, and stage records completed and stopped in the period</caption>
           <colgroup><col style={{ width: 'auto' }} /><col style={{ width: 110 }} /><col style={{ width: 120 }} /><col style={{ width: 110 }} /><col style={{ width: 110 }} /><col style={{ width: 110 }} /></colgroup>
           <thead><tr>
