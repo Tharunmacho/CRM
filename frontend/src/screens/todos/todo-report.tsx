@@ -8,7 +8,7 @@ import { Button, Select } from '@/shared/ui/primitives'
 import { useAgencyToday } from '@/features/daily-report/use-agency-today'
 import { sheetApi, type Report } from './sheet-api'
 import {
-  REPORT_PRESETS, SECTIONS, dayText, periodText, presetRange, sectionLines, stampTime, type ReportPreset, type SheetLine, type Tally,
+  REPORT_PRESETS, SECTIONS, dayText, periodText, presetRange, sectionLines, shownValue, stampTime, type ReportPreset, type SheetColumn, type SheetLine, type Tally,
 } from './sheet-model'
 
 const FALLBACK_ZONE = 'Asia/Kolkata'
@@ -31,7 +31,7 @@ const FigureHead = ({ first }: { first: string }) => <thead><tr>
   <th scope="col" className="is-num">Carried over</th><th scope="col" className="is-num">Overdue</th><th scope="col">Completion</th>
 </tr></thead>
 
-function LineRow({ line, timeZone, showPerson, showDate }: { line: SheetLine; timeZone: string; showPerson: boolean; showDate: boolean }) {
+function LineRow({ line, columns, timeZone, showPerson, showDate, earlier }: { line: SheetLine; columns: SheetColumn[]; timeZone: string; showPerson: boolean; showDate: boolean; earlier: boolean }) {
   const done = line.status === 'completed'
   const worked = line.completedAt && done
     ? `Completed by ${line.completedByName || 'someone'}, ${stampTime(line.completedAt, timeZone)}`
@@ -39,11 +39,8 @@ function LineRow({ line, timeZone, showPerson, showDate }: { line: SheetLine; ti
   return <tr className={cn(done && 'is-done', line.overdue && 'is-overdue')}>
     {showPerson && <td data-label="Employee">{line.ownerName}</td>}
     {showDate && <td data-label="Date">{dayText(line.workDate, false)}{line.carried && <span className="td-carried is-inline">Carried</span>}</td>}
-    <td data-label="Activity">{line.activity || '—'}</td>
-    <td className="is-text" data-label="Client / Vendor">{line.client || '—'}</td>
-    <td className="is-text" data-label="Purpose / Task">{line.purpose || '—'}</td>
-    <td data-label="To Whom to Contact">{line.contact || '—'}</td>
-    <td className="is-text" data-label="Remarks">{line.remarks || '—'}</td>
+    {columns.map(column => <td key={column.id} className="is-text" data-label={column.name}>{shownValue(column, line.cells[column.id] ?? '') || '—'}</td>)}
+    {earlier && <td className="is-text" data-label="Earlier entry">{Object.values(line.legacy ?? {}).filter(Boolean).join(' · ') || '—'}</td>}
     <td className="td-status-cell" data-label="Status">
       <span className={cn('td-pill', done ? 'is-completed' : line.overdue ? 'is-overdue' : 'is-pending')} title={line.overdue && !done ? 'Pending and overdue' : undefined}>{done ? 'Completed' : line.overdue ? 'Overdue' : 'Pending'}</span>
       <small className="td-worked">{worked}</small>
@@ -98,7 +95,7 @@ export function TodoReport({ onBack }: { onBack: () => void }) {
   async function exportClient() {
     setExporting(true)
     setExportError('')
-    try { await downloadApiFile(sheetApi.registerPath(range.from, range.to, who), `daily-task-register-${range.from}${range.from === range.to ? '' : '-to-' + range.to}.xlsx`) }
+    try { await downloadApiFile(sheetApi.sheetsPath(range.from, range.to, who), `daily-organizer-sheets-${range.from}${range.from === range.to ? '' : '-to-' + range.to}.xlsx`) }
     catch (failure) { setExportError(failure instanceof Error ? failure.message : 'The file could not be created.') }
     finally { setExporting(false) }
   }
@@ -134,7 +131,7 @@ export function TodoReport({ onBack }: { onBack: () => void }) {
           </Select>
         </label>}
         <Button size="sm" variant="primary" onClick={() => void exportClient()} disabled={exporting || !data}>
-          <FileSpreadsheet size={15} aria-hidden="true" />Download Excel (client format)
+          <FileSpreadsheet size={15} aria-hidden="true" />Download Excel
         </Button>
         <Button size="sm" onClick={() => void exportFile()} disabled={exporting || !data}>
           {exporting ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <FileSpreadsheet size={15} aria-hidden="true" />}{exporting ? 'Preparing…' : 'Download report (Excel)'}
@@ -178,6 +175,8 @@ export function TodoReport({ onBack }: { onBack: () => void }) {
           {SECTIONS.map((section, index) => {
             const lines = sectionLines(data.rows, section.key)
             const sums = data.summary.bySection.find(item => item.key === section.key)
+            const mine = data.columns[section.key] ?? []
+            const earlier = lines.some(line => !!line.legacy)
             return <section className="td-sec" key={section.key} aria-labelledby={`tr-sec-${section.key}`}>
               <div className="td-section-band">
                 <h3 id={`tr-sec-${section.key}`}><span className="td-section-number">{index + 1}</span>{section.label}</h3>
@@ -185,13 +184,16 @@ export function TodoReport({ onBack }: { onBack: () => void }) {
               </div>
               {lines.length === 0 ? <p className="td-none">No entries in this period.</p> : <div className="td-table-wrap">
                 <table className="td-table td-report-table">
-                  <colgroup>{showPerson && <col className="td-rc-person" />}{showDate && <col className="td-rc-date" />}<col className="td-rc-activity" /><col className="td-rc-client" /><col className="td-rc-purpose" /><col className="td-rc-contact" /><col className="td-rc-remarks" /><col className="td-rc-status" /></colgroup>
+                  <colgroup>
+                    {showPerson && <col className="td-rc-person" />}{showDate && <col className="td-rc-date" />}
+                    {mine.map(column => <col key={column.id} className="td-rc-data" />)}{earlier && <col className="td-rc-data" />}<col className="td-rc-status" />
+                  </colgroup>
                   <thead><tr>
                     {showPerson && <th scope="col">Employee</th>}{showDate && <th scope="col">Date</th>}
-                    <th scope="col">Activity</th><th scope="col">Client / Vendor</th><th scope="col">Purpose / Task</th><th scope="col">To Whom to Contact</th><th scope="col">Remarks</th>
+                    {mine.map(column => <th scope="col" key={column.id}>{column.name}</th>)}{earlier && <th scope="col">Earlier entry</th>}
                     <th scope="col">Status</th>
                   </tr></thead>
-                  <tbody>{lines.map(line => <LineRow key={line.id} line={line} timeZone={timeZone} showPerson={showPerson} showDate={showDate} />)}</tbody>
+                  <tbody>{lines.map(line => <LineRow key={line.id} line={line} columns={mine} timeZone={timeZone} showPerson={showPerson} showDate={showDate} earlier={earlier} />)}</tbody>
                 </table>
               </div>}
             </section>

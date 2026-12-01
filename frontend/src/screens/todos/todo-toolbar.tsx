@@ -46,7 +46,7 @@ export function TodoToolbar({ date, today, onDate, person, onPerson, onImport, o
   async function download() {
     setBusy(true)
     setError('')
-    try { await downloadApiFile(sheetApi.registerPath(date, date, who), `daily-task-register-${date}.xlsx`) }
+    try { await downloadApiFile(sheetApi.sheetsPath(date, date, who), `daily-organizer-sheets-${date}.xlsx`) }
     catch (failure) { setError(failure instanceof Error ? failure.message : 'The file could not be created.') }
     finally { setBusy(false) }
   }
@@ -72,7 +72,7 @@ export function TodoToolbar({ date, today, onDate, person, onPerson, onImport, o
           </Button>}>
           {close => <>
             <MenuItem icon={<Upload size={16} aria-hidden="true" />} onClick={() => { close(); onImport() }}>Import from Excel</MenuItem>
-            <MenuItem icon={<FileSpreadsheet size={16} aria-hidden="true" />} onClick={() => { close(); void download() }}>Download Excel (client format)</MenuItem>
+            <MenuItem icon={<FileSpreadsheet size={16} aria-hidden="true" />} onClick={() => { close(); void download() }}>Download Excel</MenuItem>
           </>}
         </Dropdown>
         {onReport && <Button size="sm" icon={<ChartColumn />} onClick={onReport}>Report</Button>}

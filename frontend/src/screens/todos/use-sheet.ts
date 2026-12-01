@@ -1,28 +1,33 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '@/shared/api/client'
 import { sheetApi } from './sheet-api'
+import type { ColumnItem } from './todo-columns'
 import {
-  CELL_KEYS, buildRows, blankRow, changesOf, ensureRows, isBlank, needsSave, trailingBlank,
-  type CellKey, type DraftRow, type SectionKey, type SheetStatus, type Values,
+  buildRows, blankRow, changesOf, emptyColumns, ensureRows, isEarlier, isEmptyRow, needsSave, trailingBlank,
+  type ColumnsBySection, type SectionKey, type SheetColumn, type SheetLine, type SheetStatus,
+  type DraftRow,
 } from './sheet-model'
 
-const POLL_MS = 45_000
 const message = (failure: unknown) => failure instanceof ApiError || failure instanceof Error ? failure.message : 'Could not save. Try again.'
 
 /**
- * One person's sheet for one day, kept as editable rows. Typing is local; a row is saved when the cell loses focus (Tab, Enter, a click
- * elsewhere), the status control saves at once, and one row never has two saves in flight (they queue), so a quick second edit cannot race the
- * first. A row that fails to save keeps what was typed, shows its error and is retried by `retry()`.
+ * One person's sheet for one day, kept as editable rows, plus the columns of the six boxes. Typing is local; a row is saved when the cell loses focus
+ * (Tab, Enter, a click elsewhere), the status control saves at once, and one row never has two saves in flight (they queue), so a quick second edit
+ * cannot race the first. A row that fails to save keeps what was typed, shows its error and is retried by `saveAll()`. Columns are changed on the
+ * server first (Admin/MD only) and then in the page. The sheet is read when it opens and when asked; it does not poll.
  */
 export function useSheet(date: string, userId: string | undefined) {
   const [rows, setRows] = useState<DraftRow[]>([])
+  const [columns, setColumns] = useState<ColumnsBySection>(emptyColumns)
+  const [catalog, setCatalog] = useState<string[]>([])
+  const [earlier, setEarlier] = useState<SheetLine[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [owner, setOwner] = useState<{ id: string; name: string } | null>(null)
-  const [today, setToday] = useState('')
   const [busy, setBusy] = useState(0)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const rowsRef = useRef<DraftRow[]>([])
+  const columnsRef = useRef<ColumnsBySection>(emptyColumns())
   const context = useRef<{ date: string; userId: string | undefined }>({ date, userId })
   const counter = useRef(0)
   const queues = useRef(new Map<string, Promise<void>>())
@@ -31,6 +36,11 @@ export function useSheet(date: string, userId: string | undefined) {
 
   const newKey = useCallback(() => `draft-${(counter.current += 1)}`, [])
   const commit = useCallback((next: DraftRow[]) => { rowsRef.current = next; setRows(next) }, [])
+  const commitColumns = useCallback((next: ColumnsBySection) => {
+    columnsRef.current = next
+    setColumns(next)
+    commit(ensureRows(rowsRef.current, newKey, next))
+  }, [commit, newKey])
   const patch = useCallback((key: string, change: (row: DraftRow) => DraftRow) => {
     commit(rowsRef.current.map(row => (row.key === key ? change(row) : row)))
   }, [commit])
@@ -42,30 +52,32 @@ export function useSheet(date: string, userId: string | undefined) {
     busyRef.current += 1; setBusy(busyRef.current)
     try { return await work } finally { busyRef.current -= 1; setBusy(busyRef.current) }
   }, [])
+  const dirtyRow = useCallback((row: DraftRow) => needsSave(row, columnsRef.current[row.section]), [])
 
   /** Saves whatever differs for one row, one request at a time, until the server holds what is on screen. */
   const flushRow = useCallback((key: string) => {
     const run = async () => {
       for (let round = 0; round < 6; round += 1) {
         const row = rowsRef.current.find(entry => entry.key === key)
-        if (!row || !needsSave(row)) { setError(key, ''); return }
+        if (!row || !dirtyRow(row)) { setError(key, ''); return }
+        const live = columnsRef.current[row.section]
         try {
           if (row.id === null) {
-            const values = Object.fromEntries(CELL_KEYS.map(cell => [cell, row.values[cell].trim()])) as Values
+            const cells = Object.fromEntries(live.map(column => [column.id, (row.cells[column.id] ?? '').trim()]).filter(([, value]) => value))
             const line = await track(sheetApi.add({
-              ...values, workDate: context.current.date, section: row.section, status: row.status, ...(row.activity ? { activity: row.activity } : {}),
+              cells, workDate: context.current.date, section: row.section, status: row.status,
               ...(context.current.userId ? { userId: context.current.userId } : {}),
             }))
             patch(key, entry => ({ ...entry, id: line.id, line }))
-          } else if (isBlank(row.values)) {
+          } else if (isEmptyRow(row, live)) {
             await track(sheetApi.remove(row.id))
-            commit(ensureRows(rowsRef.current.filter(entry => entry.key !== key), newKey))
+            commit(ensureRows(rowsRef.current.filter(entry => entry.key !== key), newKey, columnsRef.current))
             setError(key, '')
             return
           } else {
-            const changes = changesOf(row)
+            const changes = changesOf(row, live)
             const statusChanged = row.line !== null && row.status !== row.line.status
-            const line = await track(sheetApi.change(row.id, { ...(changes ?? {}), ...(statusChanged ? { status: row.status } : {}) }))
+            const line = await track(sheetApi.change(row.id, { ...(changes ? { cells: changes } : {}), ...(statusChanged ? { status: row.status } : {}) }))
             patch(key, entry => ({ ...entry, line }))
           }
           setError(key, '')
@@ -78,11 +90,11 @@ export function useSheet(date: string, userId: string | undefined) {
     const next = (queues.current.get(key) ?? Promise.resolve()).then(run, run)
     queues.current.set(key, next)
     return next
-  }, [commit, newKey, patch, setError, track])
+  }, [commit, dirtyRow, newKey, patch, setError, track])
 
   const flushAll = useCallback(async () => {
-    await Promise.all(rowsRef.current.filter(needsSave).map(row => flushRow(row.key)))
-  }, [flushRow])
+    await Promise.all(rowsRef.current.filter(dirtyRow).map(row => flushRow(row.key)))
+  }, [dirtyRow, flushRow])
 
   const load = useCallback(async (quiet: boolean) => {
     const mine = (generation.current += 1)
@@ -93,10 +105,13 @@ export function useSheet(date: string, userId: string | undefined) {
       if (mine !== generation.current) return
       context.current = { date: read.date, userId: userId }
       queues.current.clear()
-      commit(buildRows(read.rows, newKey))
+      columnsRef.current = read.columns
+      setColumns(read.columns)
+      setCatalog(read.catalog)
+      setEarlier(read.rows.filter(isEarlier))
+      commit(buildRows(read.rows, newKey, read.columns))
       setErrors({})
       setOwner({ id: read.userId, name: read.userName })
-      setToday(read.today)
       setLoadError('')
     } catch (failure) {
       if (mine === generation.current && !quiet) setLoadError(message(failure))
@@ -107,41 +122,23 @@ export function useSheet(date: string, userId: string | undefined) {
 
   useEffect(() => { void load(false) }, [load])
 
-  // A page left open keeps up with changes made elsewhere (a manager editing, a second window), but never while somebody is typing.
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      const typing = document.activeElement instanceof HTMLElement && !!document.activeElement.closest('.td-sheet')
-        && ['TEXTAREA', 'INPUT'].includes(document.activeElement.tagName)
-      if (document.visibilityState === 'hidden' || typing || busyRef.current > 0 || rowsRef.current.some(needsSave)) return
-      void load(true)
-    }, POLL_MS)
-    return () => window.clearInterval(timer)
-  }, [load])
-
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
-      if (busyRef.current > 0 || rowsRef.current.some(needsSave)) { event.preventDefault(); event.returnValue = '' }
+      if (busyRef.current > 0 || rowsRef.current.some(dirtyRow)) { event.preventDefault(); event.returnValue = '' }
     }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [])
+  }, [dirtyRow])
 
-  const setCell = useCallback((key: string, cell: CellKey, value: string) => {
-    patch(key, row => ({ ...row, values: { ...row.values, [cell]: value } }))
+  const setCell = useCallback((key: string, columnId: string, value: string) => {
+    patch(key, row => ({ ...row, cells: { ...row.cells, [columnId]: value } }))
   }, [patch])
-
-  const setActivity = useCallback((key: string, activity: string) => {
-    const row = rowsRef.current.find(entry => entry.key === key)
-    if (!row || row.activity === activity) return
-    patch(key, entry => ({ ...entry, activity }))
-    if (row.id !== null && !isBlank(row.values)) void flushRow(key) // a saved line keeps its activity at once; an empty row keeps it until something is typed
-  }, [flushRow, patch])
 
   const setStatus = useCallback((key: string, status: SheetStatus) => {
     const row = rowsRef.current.find(entry => entry.key === key)
     if (!row || row.status === status) return
     patch(key, entry => ({ ...entry, status }))
-    if (!isBlank(row.values)) void flushRow(key) // an empty row keeps the choice until something is typed
+    if (!isEmptyRow(row, columnsRef.current[row.section])) void flushRow(key) // an empty row keeps the choice until something is typed
   }, [flushRow, patch])
 
   /** One new empty row at the end of the section (or the empty one that is already there); returns the row to put the cursor in. */
@@ -159,14 +156,51 @@ export function useSheet(date: string, userId: string | undefined) {
   const removeRow = useCallback(async (key: string) => {
     const row = rowsRef.current.find(entry => entry.key === key)
     if (!row) return
-    commit(ensureRows(rowsRef.current.filter(entry => entry.key !== key), newKey))
+    commit(ensureRows(rowsRef.current.filter(entry => entry.key !== key), newKey, columnsRef.current))
     if (row.id === null) return
     try { await track(sheetApi.remove(row.id)) } catch (failure) { setError(key, message(failure)); void load(true) }
   }, [commit, load, newKey, setError, track])
 
-  const dirty = rows.some(needsSave)
+  /* ---- columns (Admin/MD): the server first, then the page */
+  /**
+   * Applies what the "Customise columns" card holds, in one go: the deleted columns are hidden, the new and renamed ones are saved, then the
+   * order is set. A failure re-reads the box so the page shows what the server really has.
+   */
+  const applyColumns = useCallback(async (section: SectionKey, items: ColumnItem[], removed: SheetColumn[]) => {
+    try {
+      for (const column of removed) await track(sheetApi.removeColumn(column.id))
+      const saved: SheetColumn[] = []
+      for (const item of items) {
+        if (!item.column) { saved.push(await track(sheetApi.addColumn(section, { name: item.name, kind: item.kind, options: item.options }))); continue }
+        const options = item.kind === 'dropdown' ? item.options : undefined
+        const renamed = item.name !== item.column.name
+        const reworded = options !== undefined && options.join('\n') !== item.column.options.join('\n')
+        saved.push(renamed || reworded ? await track(sheetApi.changeColumn(item.column.id, { ...(renamed ? { name: item.name } : {}), ...(reworded ? { options } : {}) })) : item.column)
+      }
+      const kept = columnsRef.current[section].filter(column => !removed.some(gone => gone.id === column.id)).map(column => column.id)
+      if (saved.length > 1 && saved.map(column => column.id).join() !== kept.join()) await track(sheetApi.orderColumns(section, saved.map(column => column.id)))
+      commitColumns({ ...columnsRef.current, [section]: saved.map((column, position) => ({ ...column, position })) })
+      setCatalog(names => [...new Map([...names, ...saved.map(column => column.name)].map(name => [name.toLowerCase(), name])).values()].sort((x, y) => x.localeCompare(y)))
+    } catch (failure) {
+      void load(true)
+      throw failure
+    }
+  }, [commitColumns, load, track])
+
+  /* ---- lines written before columns existed: read-only, but they can be completed and deleted */
+  const setEarlierStatus = useCallback(async (id: string, status: SheetStatus) => {
+    const line = await track(sheetApi.change(id, { status }))
+    setEarlier(list => list.map(item => (item.id === id ? line : item)))
+  }, [track])
+  const removeEarlier = useCallback(async (id: string) => {
+    await track(sheetApi.remove(id))
+    setEarlier(list => list.filter(item => item.id !== id))
+  }, [track])
+
+  const dirty = rows.some(dirtyRow)
   return {
-    rows, loading, loadError, owner, today, errors, saving: busy > 0, dirty,
-    setCell, setActivity, setStatus, addRow, removeRow, save: flushRow, saveAll: flushAll, reload: () => load(false),
+    rows, columns, catalog, earlier, loading, loadError, owner, errors, saving: busy > 0, dirty,
+    setCell, setStatus, addRow, removeRow, save: flushRow, saveAll: flushAll, reload: () => load(false),
+    applyColumns, setEarlierStatus, removeEarlier,
   }
 }

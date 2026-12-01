@@ -10,47 +10,45 @@ async function load(relative) {
 }
 
 const model = await load('../src/screens/todos/sheet-model.ts')
-const { SECTIONS, COLUMNS, buildRows, ensureRows, trailingBlank, enterAction, tally, shiftDay, dayText, presetRange, periodText, needsSave, changesOf, draftOf,
-  carriedText, stampText, sectionLines, isBlank, emptyValues } = model
+const { SECTIONS, KINDS, buildRows, ensureRows, trailingBlank, enterAction, shiftDay, dayText, presetRange, periodText, needsSave, changesOf, draftOf, carriedText, stampText,
+  sectionLines, isBlank, isEarlier, earlierOf, isEmptyRow, emptyColumns, subjectOf, shownValue, blankRow } = model
 
 let n = 0
 const key = () => `k${(n += 1)}`
+const col = (id, section = 'recruitment', over = {}) => ({ id, section, name: id.toUpperCase(), kind: 'text', options: [], position: 0, ...over })
+const columnsWith = (section, ...list) => ({ ...emptyColumns(), [section]: list })
 const line = (over = {}) => ({
-  id: 'l' + (n += 1), ownerId: 'u', ownerName: 'Priya', workDate: '2026-12-01', section: 'recruitment', client: 'Al Ghurair, Dubai', purpose: 'Arrange air tickets',
-  contact: 'Sabarish', remarks: 'Confirm names', status: 'pending', position: 0, carried: false, overdue: false, createdAt: '2026-12-01T05:00:00Z',
-  createdByName: 'Priya', updatedAt: '2026-12-01T05:00:00Z', updatedByName: 'Priya', completedAt: null, completedByName: '', activity: '', ...over,
+  id: 'l' + (n += 1), ownerId: 'u', ownerName: 'Priya', workDate: '2026-12-01', section: 'recruitment', cells: { a: 'Al Ghurair, Dubai', b: 'Arrange air tickets' }, legacy: null,
+  status: 'pending', position: 0, carried: false, overdue: false, createdAt: '2026-12-01T05:00:00Z',
+  createdByName: 'Priya', updatedAt: '2026-12-01T05:00:00Z', updatedByName: 'Priya', completedAt: null, completedByName: '', ...over,
 })
+const A = col('a'), B = col('b')
 
-test('the six sections follow the client template, in order', () => {
+test('the six boxes follow the client template, in order, and carry no preset activities or columns', () => {
   assert.deepEqual(SECTIONS.map(s => s.key), ['recruitment', 'admin', 'meetings', 'interviews', 'receivables', 'payables'])
   assert.deepEqual(SECTIONS.map(s => s.label), ['Recruitment Follow-up', 'Admin Follow-up', 'Meetings & Appointments', 'Interviews', 'Receivables', 'Payables'])
-  assert.equal(SECTIONS[0].activities.join(' • '), 'Client requirements • Candidates • Offers • Visa • Travel')
+  assert.ok(SECTIONS.every(s => Object.keys(s).sort().join() === 'key,label'))
+  assert.deepEqual(Object.values(emptyColumns()), [[], [], [], [], [], []])
+  assert.deepEqual(KINDS.map(k => k.key), ['text', 'longtext', 'dropdown', 'date', 'number'])
 })
 
-test('every module has its own activities; the columns carry the client headings in every module', () => {
-  assert.deepEqual(SECTIONS.map(s => s.activities.length), [5, 5, 4, 4, 4, 5])
-  assert.deepEqual(SECTIONS[4].activities, ['Invoices', 'Client payments', 'Overdue', 'Collection'])
-  assert.deepEqual(SECTIONS[5].activities, ['Suppliers', 'Associates', 'Medical', 'Expenses', 'Due dates'])
-  assert.deepEqual(COLUMNS.map(c => c.label), ['Client / Vendor', 'Purpose / Task', 'To Whom to Contact', 'Remarks'])
-})
-
-test('an empty section gets one empty row, nothing else is added on its own', () => {
-  const rows = buildRows([line({ section: 'interviews' })], key)
-  for (const section of SECTIONS) assert.ok(rows.some(r => r.section === section.key))
-  assert.equal(rows.filter(r => r.section === 'interviews').length, 1)
-  assert.equal(rows.length, 6)
-  assert.equal(ensureRows(rows, key).length, rows.length)
+test('a box with columns always has a row to type in; a box without columns has none', () => {
+  const rows = buildRows([line({ section: 'interviews' })], key, { ...columnsWith('recruitment', A), interviews: [col('x', 'interviews')] })
+  assert.deepEqual(rows.map(r => r.section), ['recruitment', 'interviews'])             // interviews has its line, recruitment gets one empty row
+  assert.equal(buildRows([], key, emptyColumns()).length, 0)
+  const twice = ensureRows(rows, key, { ...columnsWith('recruitment', A), interviews: [col('x', 'interviews')] })
+  assert.equal(twice.length, rows.length)
   const order = rows.map(r => SECTIONS.findIndex(s => s.key === r.section))
   assert.deepEqual(order, [...order].sort((a, b) => a - b))
 })
 
-test('one click on Add row is one new row: the empty row that already ends a section is reused', () => {
-  const rows = buildRows([], key)
+test('one click on Add entry is one new row: the empty row that already ends a box is reused', () => {
+  const columns = columnsWith('admin', col('a', 'admin'))
+  const rows = buildRows([], key, columns)
   assert.equal(trailingBlank(rows, 'admin')?.id, null)
-  const typed = rows.map(r => (r.section === 'admin' ? { ...r, values: { ...r.values, client: 'Office' } } : r))
+  const typed = rows.map(r => ({ ...r, cells: { a: 'Office' } }))
   assert.equal(trailingBlank(typed, 'admin'), null)
-  const saved = buildRows([line({ section: 'admin' })], key)
-  assert.equal(trailingBlank(saved, 'admin'), null)
+  assert.equal(trailingBlank(buildRows([line({ section: 'admin' })], key, columns), 'admin'), null)
 })
 
 test('Enter moves down the column; in the last row it adds a row when something is typed, else it just leaves the cell', () => {
@@ -60,42 +58,47 @@ test('Enter moves down the column; in the last row it adds a row when something 
   assert.equal(enterAction({ row: 0, column: 0 }, 1, false), null)
 })
 
-test('the activity and the module count as changes to save', () => {
-  const saved = draftOf(line())
-  assert.equal(changesOf(saved), null)
-  assert.deepEqual(changesOf({ ...saved, activity: 'Visa' }), { activity: 'Visa' })
-  assert.deepEqual(changesOf({ ...saved, section: 'payables', activity: '' }), { section: 'payables' })
-  assert.equal(needsSave({ ...saved, activity: 'Visa' }), true)
-  const draft = buildRows([], key)[0]
-  assert.equal(needsSave({ ...draft, activity: 'Visa' }), false)
+test('cells are compared by column id, only for the live columns; a hidden (deleted) column never counts', () => {
+  const saved = draftOf(line({ cells: { a: 'Al Ghurair', gone: 'kept in the database' } }))
+  assert.equal(changesOf(saved, [A, B]), null)
+  assert.deepEqual(changesOf({ ...saved, cells: { ...saved.cells, b: ' Tickets ' } }, [A, B]), { b: 'Tickets' })
+  assert.deepEqual(changesOf({ ...saved, cells: { ...saved.cells, a: '' } }, [A, B]), { a: '' })           // an empty value clears the cell
+  assert.equal(changesOf({ ...saved, cells: { ...saved.cells, gone: 'edited' } }, [A, B]), null)
+  assert.equal(needsSave({ ...saved, status: 'completed' }, [A, B]), true)
+  assert.equal(needsSave({ ...saved, cells: { ...saved.cells, a: '' } }, [A, B]), true)                     // cleared: the line is deleted
+  const draft = blankRow('recruitment', key())
+  assert.equal(needsSave(draft, [A, B]), false)
+  assert.equal(needsSave({ ...draft, cells: { a: '   ' } }, [A, B]), false)
+  assert.equal(needsSave({ ...draft, cells: { a: 'Call' } }, [A, B]), true)
+  assert.equal(needsSave({ ...draft, cells: { gone: 'Call' } }, [A, B]), false)
 })
 
-test('counts: pending and completed per section, completion rate, carried and overdue', () => {
-  const rows = [
-    draftOf(line()), draftOf(line({ status: 'completed' })), draftOf(line({ carried: true, overdue: true })),
-    ...buildRows([], key).slice(0, 1),
-  ]
-  assert.deepEqual(tally(rows), { total: 3, completed: 1, pending: 2, carried: 1, overdue: 1, rate: 33 })
-  assert.equal(tally([]).rate, 0)
+test('blank rows, empty rows and what names a row to a screen reader', () => {
+  assert.equal(isBlank({}), true)
+  assert.equal(isBlank({ a: ' ', b: '' }), true)
+  assert.equal(isBlank({ a: 'x' }), false)
+  const row = { ...blankRow('recruitment', key()), cells: { a: '', b: ' Vendor ', gone: 'hidden' } }
+  assert.equal(isEmptyRow(row, [A]), true)
+  assert.equal(isEmptyRow(row, [A, B]), false)
+  assert.equal(subjectOf(row, [A, B]), 'Vendor')
+  assert.equal(subjectOf(blankRow('recruitment', key()), [A]), '')
 })
 
-test('a completed carried line is no longer overdue in the counts', () => {
-  const row = { ...draftOf(line({ carried: true, overdue: true })), status: 'completed' }
-  assert.equal(tally([row]).overdue, 0)
+test('lines written before columns existed are listed as earlier entries, not as rows of the grid', () => {
+  const old = line({ cells: {}, legacy: { activity: '', client: 'Care India', purpose: 'Update CRM', contact: '', remarks: '' } })
+  const mixed = line({ cells: { a: 'New words' }, legacy: { activity: '', client: 'Old', purpose: '', contact: '', remarks: '' } })
+  assert.equal(isEarlier(old), true)
+  assert.equal(isEarlier(mixed), false)
+  assert.equal(isEarlier(line()), false)
+  assert.deepEqual(earlierOf([old, mixed, line({ section: 'admin', cells: {}, legacy: old.legacy })], 'recruitment').map(l => l.id), [old.id])
+  const rows = buildRows([old, mixed], key, columnsWith('recruitment', A))
+  assert.deepEqual(rows.map(r => r.id), [mixed.id])
 })
 
-test('what still has to be saved', () => {
-  const saved = draftOf(line())
-  assert.equal(needsSave(saved), false)
-  assert.equal(needsSave({ ...saved, values: { ...saved.values, remarks: 'Booked' } }), true)
-  assert.equal(needsSave({ ...saved, status: 'completed' }), true)
-  assert.equal(needsSave({ ...saved, values: emptyValues() }), true)
-  const draft = buildRows([], key)[0]
-  assert.equal(needsSave(draft), false)
-  assert.equal(needsSave({ ...draft, values: { ...draft.values, purpose: '  ' } }), false)
-  assert.equal(needsSave({ ...draft, values: { ...draft.values, purpose: 'Call' } }), true)
-  assert.deepEqual(changesOf({ ...saved, values: { ...saved.values, remarks: ' Booked ' } }), { remarks: 'Booked' })
-  assert.equal(changesOf(saved), null)
+test('a date cell reads as a day; other values show as stored', () => {
+  assert.equal(shownValue(col('d', 'recruitment', { kind: 'date' }), '2026-12-05'), '5 Dec 2026')
+  assert.equal(shownValue(A, '2026-12-05'), '2026-12-05')
+  assert.equal(shownValue(col('d', 'recruitment', { kind: 'date' }), ''), '')
 })
 
 test('days: shifting, wording and quick report periods', () => {

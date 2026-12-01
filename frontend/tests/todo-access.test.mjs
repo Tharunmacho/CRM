@@ -31,7 +31,7 @@ test('the employee picker, the Report button and the team list are shown to mana
 test('the Excel menu offers the import and the client-format download', async () => {
   const toolbar = await read('../src/screens/todos/todo-toolbar.tsx')
   assert.match(toolbar, /Import from Excel/)
-  assert.match(toolbar, /Download Excel \(client format\)/)
+  assert.match(toolbar, />Download Excel</)
   const api = await read('../src/screens/todos/sheet-api.ts')
   assert.match(api, /\/todo-sheet\/register\/export/)
   assert.match(api, /\/todo-sheet\/import/)

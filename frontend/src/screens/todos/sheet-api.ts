@@ -1,5 +1,5 @@
 import { api } from '@/shared/api/client'
-import type { Changes, SectionInfo, SectionKey, SheetLine, SheetStatus, Tally, Values } from './sheet-model'
+import type { Cells, ColumnKind, ColumnsBySection, SectionInfo, SectionKey, SheetColumn, SheetLine, SheetStatus, Tally } from './sheet-model'
 
 export interface SheetRead {
   date: string
@@ -7,6 +7,10 @@ export interface SheetRead {
   userId: string
   userName: string
   sections: SectionInfo[]
+  /** Every box's live columns (the Admin/MD's own; nothing is preset). */
+  columns: ColumnsBySection
+  /** Every column name used in any box, for the "add column" suggestions (Admin/MD only; empty for everybody else). */
+  catalog: string[]
   rows: SheetLine[]
   summary: Tally
 }
@@ -20,20 +24,24 @@ export interface ReportPerson extends Tally {
   lastUpdate: string | null
 }
 
-export interface ImportPreviewRow { row: number; section: SectionKey; module: string; client: string; purpose: string; contact: string; remarks: string; status: SheetStatus; note: string }
+export interface ImportRefusal { row: number; sheet: string; module: string; summary: string; reason: string }
 export interface ImportResult {
   total: number
   importable: number
   skipped: number
   unplaced: number
   imported: number
+  createdColumns: number
+  canCreateColumns: boolean
   userId: string
   userName: string
   date: string
   byModule: { key: SectionKey; label: string; count: number }[]
-  rows: ImportPreviewRow[]
-  skippedRows: { row: number; module: string; client: string; purpose: string; reason: string }[]
-  unplacedRows: { row: number; module: string; client: string; purpose: string; reason: string }[]
+  /** Headings of the file that no column of that box has yet (they become columns when the person lets the import create them). */
+  missingColumns: { section: SectionKey; label: string; name: string; rows: number }[]
+  rows: { row: number; section: SectionKey; module: string; summary: string; status: SheetStatus; note: string }[]
+  skippedRows: ImportRefusal[]
+  unplacedRows: ImportRefusal[]
   notes: string[]
 }
 
@@ -43,6 +51,7 @@ export interface Report {
   scope: 'team' | 'person'
   forName: string | null
   sections: SectionInfo[]
+  columns: ColumnsBySection
   summary: {
     totals: Tally
     bySection: (Tally & { key: SectionKey; label: string })[]
@@ -56,25 +65,31 @@ const query = (params: Record<string, string | undefined>) => {
   return entries.length ? '?' + new URLSearchParams(entries).toString() : ''
 }
 
+export interface ColumnDraft { name: string; kind: ColumnKind; options: string[] }
+
 export const sheetApi = {
   read: (date: string, userId?: string, signal?: AbortSignal) => api.get<SheetRead>('/todo-sheet' + query({ date, userId }), { fresh: true, signal }),
-  add: (body: { workDate: string; section: SectionKey; activity?: string; status: SheetStatus; userId?: string } & Values) =>
-    api.post<SheetLine>('/todo-sheet/rows', body),
-  change: (id: string, body: Changes & { status?: SheetStatus }) => api.patch<SheetLine>(`/todo-sheet/rows/${encodeURIComponent(id)}`, body),
+  add: (body: { workDate: string; section: SectionKey; cells: Cells; status: SheetStatus; userId?: string }) => api.post<SheetLine>('/todo-sheet/rows', body),
+  change: (id: string, body: { cells?: Cells; status?: SheetStatus }) => api.patch<SheetLine>(`/todo-sheet/rows/${encodeURIComponent(id)}`, body),
   remove: (id: string) => api.del<void>(`/todo-sheet/rows/${encodeURIComponent(id)}`),
+  addColumn: (section: SectionKey, draft: ColumnDraft) => api.post<SheetColumn>('/todo-sheet/columns', { section, ...draft, options: draft.kind === 'dropdown' ? draft.options : [] }),
+  changeColumn: (id: string, body: { name?: string; options?: string[] }) => api.patch<SheetColumn>(`/todo-sheet/columns/${encodeURIComponent(id)}`, body),
+  orderColumns: (section: SectionKey, ids: string[]) => api.put<{ columns: SheetColumn[] }>('/todo-sheet/columns/order', { section, ids }),
+  removeColumn: (id: string) => api.del<void>(`/todo-sheet/columns/${encodeURIComponent(id)}`),
   report: (from: string, to: string, userId: string, rows = true, signal?: AbortSignal) =>
     api.get<Report>('/todo-sheet/report' + query({ from, to, userId: userId === 'all' ? undefined : userId, rows: rows ? undefined : 'false' }), { fresh: true, signal }),
   exportPath: (from: string, to: string, userId: string) =>
     '/todo-sheet/report/export' + query({ from, to, userId: userId === 'all' ? undefined : userId }),
-  /** The lines in the client's own workbook (sheets Daily Task Register and 6 Modules & Activities). */
-  registerPath: (from: string, to: string, userId: string) =>
+  /** One sheet per box with that box's own columns (and Status). */
+  sheetsPath: (from: string, to: string, userId: string) =>
     '/todo-sheet/register/export' + query({ from, to, userId: userId === 'all' ? undefined : userId }),
-  /** Reads a workbook in the client's format; `dryRun` only previews, otherwise the lines are added to that person's day. */
-  importFile: (file: File, date: string, userId: string | undefined, dryRun: boolean) => {
+  /** Reads a workbook whose sheets and headings match the boxes and their columns; `dryRun` only previews, otherwise the lines are added to that person's day. */
+  importFile: (file: File, date: string, userId: string | undefined, dryRun: boolean, createColumns: boolean) => {
     const form = new FormData()
     form.set('file', file)
     form.set('date', date)
     form.set('dryRun', dryRun ? 'true' : 'false')
+    form.set('createColumns', createColumns ? 'true' : 'false')
     if (userId) form.set('userId', userId)
     return api.form<ImportResult>('/todo-sheet/import', form)
   },

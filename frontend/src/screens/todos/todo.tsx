@@ -9,6 +9,7 @@ import { TodoImportDialog } from './todo-import'
 import { TodoReport } from './todo-report'
 import { TodoSheetView } from './todo-sheet-view'
 import { TodoToolbar, useTeam } from './todo-toolbar'
+import '@/styles/job-requirement-form.css'
 import '@/styles/todo-sheet.css'
 
 const FALLBACK_ZONE = 'Asia/Kolkata'

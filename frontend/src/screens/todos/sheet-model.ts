@@ -1,35 +1,46 @@
 /**
- * Pure logic of the Daily Management Organizer (no React, no DOM, so it is unit tested): the six sections, the rows the page keeps while a
- * person types, where Enter moves to, the totals and the wording of the stamps.
+ * Pure logic of the Daily Management Organizer (no React, no DOM, so it is unit tested): the six boxes, the columns the Admin/MD defined for each,
+ * the rows the page keeps while a person types, where Enter moves to and the wording of the stamps.
  * The rules behind "carried" and "overdue" live on the server (backend/app/services/todo_sheet.py); the page only displays them.
+ * Nothing is preset: a box has exactly the columns somebody created for it.
  */
 
 export type SectionKey = 'recruitment' | 'admin' | 'meetings' | 'interviews' | 'receivables' | 'payables'
-export type CellKey = 'client' | 'purpose' | 'contact' | 'remarks'
 export type SheetStatus = 'pending' | 'completed'
+export type ColumnKind = 'text' | 'longtext' | 'dropdown' | 'date' | 'number'
 
-export interface SectionInfo { key: SectionKey; label: string; activities: string[] }
+export interface SectionInfo { key: SectionKey; label: string }
 
-/**
- * The client's workbook (Care_India_Daily_Organizer, sheet "6 Modules & Activities"): six modules in this order, each with its OWN
- * specific activities. The server holds the same list (backend/app/services/todo_sheet.py) and a backend test keeps the two identical.
- */
+/** The client's six boxes, in the order of their template. The server holds the same list (backend/app/services/todo_sheet.py). */
 export const SECTIONS: SectionInfo[] = [
-  { key: 'recruitment', label: 'Recruitment Follow-up', activities: ['Client requirements', 'Candidates', 'Offers', 'Visa', 'Travel'] },
-  { key: 'admin', label: 'Admin Follow-up', activities: ['Staff', 'Documents', 'Office', 'Compliance', 'CRM'] },
-  { key: 'meetings', label: 'Meetings & Appointments', activities: ['Clients', 'Associates', 'Government', 'Internal'] },
-  { key: 'interviews', label: 'Interviews', activities: ['Client interviews', 'Candidates', 'Results', 'Re-interviews'] },
-  { key: 'receivables', label: 'Receivables', activities: ['Invoices', 'Client payments', 'Overdue', 'Collection'] },
-  { key: 'payables', label: 'Payables', activities: ['Suppliers', 'Associates', 'Medical', 'Expenses', 'Due dates'] },
+  { key: 'recruitment', label: 'Recruitment Follow-up' },
+  { key: 'admin', label: 'Admin Follow-up' },
+  { key: 'meetings', label: 'Meetings & Appointments' },
+  { key: 'interviews', label: 'Interviews' },
+  { key: 'receivables', label: 'Receivables' },
+  { key: 'payables', label: 'Payables' },
 ]
 
-export const COLUMNS: { key: CellKey; label: string; limit: number }[] = [
-  { key: 'client', label: 'Client / Vendor', limit: 300 },
-  { key: 'purpose', label: 'Purpose / Task', limit: 1000 },
-  { key: 'contact', label: 'To Whom to Contact', limit: 300 },
-  { key: 'remarks', label: 'Remarks', limit: 4000 },
+/** A column of one box, defined by the Admin/MD. */
+export interface SheetColumn { id: string; section: SectionKey; name: string; kind: ColumnKind; options: string[]; position: number }
+export type ColumnsBySection = Record<SectionKey, SheetColumn[]>
+
+/** The types a column can have, with the words the "add column" form shows. */
+export const KINDS: { key: ColumnKind; label: string }[] = [
+  { key: 'text', label: 'Text' }, { key: 'longtext', label: 'Long text' }, { key: 'dropdown', label: 'Dropdown' }, { key: 'date', label: 'Date' }, { key: 'number', label: 'Number' },
 ]
-export const CELL_KEYS = COLUMNS.map(column => column.key)
+export const kindLabel = (kind: ColumnKind) => KINDS.find(item => item.key === kind)?.label ?? kind
+/** What each type may hold (the server checks the same limits). */
+export const CELL_LIMIT: Record<ColumnKind, number> = { text: 300, longtext: 4000, dropdown: 80, date: 10, number: 40 }
+export const NAME_LIMIT = 80
+export const OPTION_LIMIT = 80
+export const OPTIONS_MAX = 60
+
+export const emptyColumns = (): ColumnsBySection =>
+  Object.fromEntries(SECTIONS.map(section => [section.key, []])) as unknown as ColumnsBySection
+
+/** The fields a line was written with before columns existed; the screen lists such lines read-only. */
+export interface Legacy { activity: string; client: string; purpose: string; contact: string; remarks: string }
 
 /** A line as the server returns it. */
 export interface SheetLine {
@@ -38,12 +49,9 @@ export interface SheetLine {
   ownerName: string
   workDate: string
   section: SectionKey
-  /** One of the module's own activities, or an empty string. */
-  activity: string
-  client: string
-  purpose: string
-  contact: string
-  remarks: string
+  /** Values of the box's live columns, by column id. */
+  cells: Record<string, string>
+  legacy: Legacy | null
   status: SheetStatus
   position: number
   carried: boolean
@@ -57,69 +65,60 @@ export interface SheetLine {
 }
 
 export interface Tally { total: number; completed: number; pending: number; carried: number; overdue: number; rate: number }
-export type Values = Record<CellKey, string>
+export type Cells = Record<string, string>
 
 /** One row of the page: a saved line (id set, `line` is what the server last confirmed) or a draft nobody has saved yet. */
 export interface DraftRow {
   key: string
   section: SectionKey
-  /** One of the module's own activities, or an empty string. */
-  activity: string
   id: string | null
-  values: Values
+  cells: Cells
   status: SheetStatus
   line: SheetLine | null
 }
 
-export const emptyValues = (): Values => ({ client: '', purpose: '', contact: '', remarks: '' })
-export const isBlank = (values: Values) => CELL_KEYS.every(key => !values[key].trim())
+export const isBlank = (cells: Cells) => Object.values(cells).every(value => !value.trim())
 
-export const draftOf = (line: SheetLine): DraftRow => ({
-  key: line.id, section: line.section, activity: line.activity ?? '', id: line.id, status: line.status, line,
-  values: { client: line.client, purpose: line.purpose, contact: line.contact, remarks: line.remarks },
-})
+export const draftOf = (line: SheetLine): DraftRow => ({ key: line.id, section: line.section, id: line.id, status: line.status, line, cells: { ...line.cells } })
 
-export const blankRow = (section: SectionKey, key: string): DraftRow =>
-  ({ key, section, activity: '', id: null, values: emptyValues(), status: 'pending', line: null })
+export const blankRow = (section: SectionKey, key: string): DraftRow => ({ key, section, id: null, cells: {}, status: 'pending', line: null })
 
-export type Changes = Partial<Values> & { activity?: string; section?: SectionKey }
-
-/** What differs from the saved line (the typed fields, the activity, the module), or null when nothing does. A row that was never saved differs by everything typed. */
-export function changesOf(row: DraftRow): Changes | null {
-  const out: Changes = {}
-  for (const key of CELL_KEYS) {
-    const saved = row.line ? row.line[key] : ''
-    if (row.values[key].trim() !== saved) out[key] = row.values[key].trim()
-  }
-  if (row.line) {
-    if (row.activity !== (row.line.activity ?? '')) out.activity = row.activity
-    if (row.section !== row.line.section) out.section = row.section
+/** The cell values that differ from the saved line (trimmed; '' clears a cell), or null when none does. Only the given live columns count. */
+export function changesOf(row: DraftRow, columns: SheetColumn[]): Cells | null {
+  const out: Cells = {}
+  for (const { id } of columns) {
+    const now = (row.cells[id] ?? '').trim()
+    const saved = row.line ? (row.line.cells[id] ?? '') : ''
+    if (now !== saved) out[id] = now
   }
   return Object.keys(out).length ? out : null
 }
 
-/** Rows from the server's lines; a section with nothing yet gets one empty row to start typing in. */
-export function buildRows(lines: SheetLine[], newKey: () => string): DraftRow[] {
-  return ensureRows(lines.map(draftOf), newKey)
+/** Rows from the server's lines. A line written before columns existed (its words are in `legacy`, no column values) is not a row of the grid: see `earlierOf`. */
+export function buildRows(lines: SheetLine[], newKey: () => string, columns: ColumnsBySection): DraftRow[] {
+  return ensureRows(lines.filter(line => !isEarlier(line)).map(draftOf), newKey, columns)
 }
 
+export const isEarlier = (line: SheetLine) => !!line.legacy && Object.values(line.cells).every(value => !value)
+export const earlierOf = (lines: SheetLine[], section: SectionKey) => lines.filter(line => line.section === section && isEarlier(line))
+
 /**
- * A section never shows an empty table: with no rows at all it gets one empty row. Nothing else is added on its own, so
- * one click on "Add row" is exactly one new row and a section never piles up empty rows.
+ * A box that has columns never shows an empty table: with no rows at all it gets one empty row. A box without columns gets none (it shows its
+ * empty state). Nothing else is added on its own, so one click on "Add entry" is exactly one new row.
  */
-export function ensureRows(rows: DraftRow[], newKey: () => string): DraftRow[] {
+export function ensureRows(rows: DraftRow[], newKey: () => string, columns: ColumnsBySection): DraftRow[] {
   const next = [...rows]
   for (const { key: section } of SECTIONS) {
-    if (!next.some(row => row.section === section)) next.push(blankRow(section, newKey()))
+    if (columns[section].length && !next.some(row => row.section === section)) next.push(blankRow(section, newKey()))
   }
   return sortBySection(next)
 }
 
-/** The empty unsaved row that ends a section, if there is one: "Add row" then goes to it instead of adding a second empty row. */
+/** The empty unsaved row that ends a section, if there is one: "Add entry" then goes to it instead of adding a second empty row. */
 export function trailingBlank(rows: DraftRow[], section: SectionKey): DraftRow | null {
   const mine = rows.filter(row => row.section === section)
   const last = mine[mine.length - 1]
-  return last && last.id === null && isBlank(last.values) ? last : null
+  return last && last.id === null && isBlank(last.cells) ? last : null
 }
 
 /** Rows grouped in section order, the order inside a section untouched. */
@@ -131,12 +130,26 @@ export function sortBySection(rows: DraftRow[]): DraftRow[] {
 }
 
 /** True while the row holds something the server does not have yet (typing not saved, a status change, a cleared saved row). */
-export function needsSave(row: DraftRow): boolean {
-  if (row.id === null || !row.line) return !isBlank(row.values)
-  return isBlank(row.values) || changesOf(row) !== null || row.status !== row.line.status
+export function needsSave(row: DraftRow, columns: SheetColumn[]): boolean {
+  const live = columns.filter(column => column.section === row.section)
+  if (row.id === null || !row.line) return live.some(column => (row.cells[column.id] ?? '').trim() !== '')
+  const typed = live.some(column => (row.cells[column.id] ?? '').trim() !== '')
+  const had = live.some(column => (row.line!.cells[column.id] ?? '') !== '')
+  return (had && !typed) || changesOf(row, live) !== null || row.status !== row.line.status
 }
 
+/** A row with nothing typed in the box's live columns: saving it deletes the line (a never-saved one is just dropped). */
+export const isEmptyRow = (row: DraftRow, columns: SheetColumn[]) => columns.every(column => !(row.cells[column.id] ?? '').trim())
+
 export const rowsOf = (rows: DraftRow[], section: SectionKey) => rows.filter(row => row.section === section)
+
+/** The first words of a row, for naming its switch and buttons to screen readers. */
+export const subjectOf = (row: DraftRow, columns: SheetColumn[]) => columns.map(column => (row.cells[column.id] ?? '').trim()).find(Boolean) ?? ''
+
+/** The value a date cell shows ("5 Dec 2026"); other kinds show as stored. */
+export function shownValue(column: SheetColumn, value: string): string {
+  return column.kind === 'date' && value ? dayText(value) : value
+}
 
 /* ----------------------------------------------------------------------------------------------------------------- keyboard */
 
@@ -155,19 +168,6 @@ export function enterAction(from: CellPosition, rowCount: number, rowHasContent:
 }
 
 export const cellId = (position: CellPosition) => `${position.row}:${position.column}`
-
-/* ------------------------------------------------------------------------------------------------------------------- counts */
-
-export function tally(rows: Pick<DraftRow, 'id' | 'status' | 'line' | 'values'>[]): Tally {
-  const saved = rows.filter(row => row.id !== null)
-  const completed = saved.filter(row => row.status === 'completed').length
-  return {
-    total: saved.length, completed, pending: saved.length - completed,
-    carried: saved.filter(row => row.line?.carried).length,
-    overdue: saved.filter(row => row.line?.overdue && row.status === 'pending').length,
-    rate: saved.length ? Math.round((100 * completed) / saved.length) : 0,
-  }
-}
 
 /* ------------------------------------------------------------------------------------------------------------------ dates */
 

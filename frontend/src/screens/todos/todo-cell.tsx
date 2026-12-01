@@ -1,0 +1,46 @@
+import type { ChangeEvent, FocusEvent, KeyboardEvent } from 'react'
+import { AutoTextarea, Select } from '@/shared/ui/primitives'
+import { CELL_LIMIT, type SheetColumn } from './sheet-model'
+
+export type CellKeyEvent = KeyboardEvent<HTMLTextAreaElement | HTMLInputElement>
+
+interface Props {
+  column: SheetColumn
+  value: string
+  /** What screen readers hear, e.g. "Interviews, entry 2, Candidate". */
+  label: string
+  /** The grid position, "row:column", that Enter and focus jumps look up. */
+  at: string
+  onChange: (value: string) => void
+  onKeyDown?: (event: CellKeyEvent) => void
+  onFocus?: (event: FocusEvent<HTMLTextAreaElement | HTMLInputElement>) => void
+  /** A cell inside the Edit dialog is a bordered field, not a grid cell. */
+  boxed?: boolean
+  rows?: number
+}
+
+/** A number keeps digits, a sign, a decimal point and thousand separators while it is typed. */
+const numberText = (text: string) => text.replace(/[^0-9.,\-+]/g, '')
+
+/** The editor of one cell, chosen by the column's type: text, long text, dropdown, date or number. */
+export function CellEditor({ column, value, label, at, onChange, onKeyDown, onFocus, boxed, rows = 1 }: Props) {
+  const className = boxed ? 'ui-input td-editor-input' : 'td-cell-input'
+  if (column.kind === 'dropdown') {
+    const known = column.options.includes(value)
+    return <Select value={value} aria-label={label} onChange={event => onChange(event.target.value)}>
+      <option value="">Select</option>
+      {column.options.map(option => <option key={option} value={option}>{option}</option>)}
+      {value && !known && <option value={value}>{value}</option>}
+    </Select>
+  }
+  if (column.kind === 'date') {
+    return <input type="date" className={className} aria-label={label} data-cell={at} data-col={at.split(':')[1]} value={value}
+      onChange={(event: ChangeEvent<HTMLInputElement>) => onChange(event.target.value)} onFocus={onFocus} onKeyDown={onKeyDown} />
+  }
+  if (column.kind === 'number') {
+    return <input type="text" inputMode="decimal" autoComplete="off" className={className} aria-label={label} data-cell={at} data-col={at.split(':')[1]}
+      maxLength={CELL_LIMIT.number} value={value} onChange={event => onChange(numberText(event.target.value))} onFocus={onFocus} onKeyDown={onKeyDown} />
+  }
+  return <AutoTextarea rows={rows} minRows={rows} maxRows={boxed ? 12 : 0} maxLength={CELL_LIMIT[column.kind]} spellCheck={false} className={className}
+    aria-label={label} data-cell={at} data-col={at.split(':')[1]} value={value} onChange={event => onChange(event.target.value)} onFocus={onFocus} onKeyDown={onKeyDown} />
+}
