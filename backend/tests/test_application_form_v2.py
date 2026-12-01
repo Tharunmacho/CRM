@@ -54,7 +54,7 @@ def test_migration_from_0026_keeps_rows_is_idempotent_and_reversible(schema_data
         connection.execute(text("INSERT INTO crm_client_contacts (id,name) VALUES ('cl','Contact')"))
         connection.execute(text("INSERT INTO crm_employer_companies (id,client_id,name) VALUES ('co','cl','Company')"))
         connection.execute(text("INSERT INTO crm_job_designations (id,title) VALUES ('d','Welder')"))
-        connection.execute(text("INSERT INTO crm_job_orders (id,company_id,designation_id,openings) VALUES ('o','co','d',1)"))
+        connection.execute(text("INSERT INTO crm_job_orders (id,ref,company_id,designation_id,openings) VALUES ('o','ORD-OLD-1','co','d',1)"))
         connection.execute(text("INSERT INTO crm_applications (id,candidate_id,order_id,owner_id,current_stage,status,lock_version,draft) "
                                 "VALUES ('a','c','o','u',1,'closed',0,'{}')"))
         connection.execute(text("UPDATE crm_applications SET closure_reason='unmapped' WHERE id='a'"))
