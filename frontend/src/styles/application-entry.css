@@ -223,7 +223,7 @@
 }
 
 .ac .ac-section-workspace { display: flex; flex-direction: column; max-height: max(340px, calc(100dvh - 190px)); }
-.ac .ac-section-nav { display: flex; align-items: center; flex: none; overflow-x: auto; gap: 4px; padding: 6px 12px; border-bottom: 1px solid var(--border-main); }
+.ac .ac-section-nav { display: flex; align-items: center; flex: none; flex-wrap: wrap; overflow-x: visible; gap: 0 4px; padding: 6px 12px; border-bottom: 1px solid var(--border-main); }
 .ac .ac-section-picker { display: none; }
 .ac .ac-section-nav button { flex: none; padding: 8px 10px; white-space: nowrap; border-bottom: 2px solid transparent; color: var(--text-muted); }
 .ac .ac-section-nav button[aria-pressed="true"] { color: var(--primary); border-color: var(--primary); font-weight: 600; }
