@@ -131,6 +131,7 @@ IGNORED_TABLES = frozenset({
     "crm_worker_heartbeats",      # reading workers report in every few seconds; no screen shows the rows
     "crm_candidate_id_counters",  # RETIRED Data Bank ID counter (nothing writes it any more)
     "crm_traveller_id_counters",  # RETIRED Traveller number counter (nothing writes it any more)
+    "todo_sheet_rows",            # the To Do sheet reads its own endpoint and re-reads every 45 seconds; it is not part of the workspace snapshot
 })
 
 # Columns that workers rewrite continuously (heartbeats, retry clocks, OCR checkpoints). An UPDATE that sets only
