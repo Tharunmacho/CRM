@@ -43,7 +43,7 @@ export function forwardBlocker(input: { clientId: string; orderId: string; feedb
   return ''
 }
 
-export interface JobChoice { orderId: string; ref: string; title: string; openings: number | null; status: string }
+export interface JobChoice { orderId: string; title: string; openings: number | null; status: string }
 export interface ClientChoice { id: string; jobs: JobChoice[] }
 
 /** The jobs of one client: those a candidate can be put on first, filled / closed / on-hold ones after them (disabled, with the reason). */

@@ -37,7 +37,7 @@ from sqlalchemy.orm import Session, undefer
 
 from app.db.models import (
     Application, ApplicationFeedback, ApplicationStatus, Attachment, AttendanceCoverItem, AuditEntry, Candidate,
-    CandidateInvoice, CandidateStatus, DailyWorkItem, DocumentExtractionJob, DocumentPersonGroup, EmailIngestionJob,
+    CandidateInvoice, CandidateStatus, Company, DailyWorkItem, Designation, DocumentExtractionJob, DocumentPersonGroup, EmailIngestionJob,
     InvoicePayment, Lead, MailMessage, Notification, Order, Remark, Role, Task, TaskEvent, TaskKind, TodoItem, User,
     WhatsAppConversation, WhatsAppMessage,
 )
@@ -45,6 +45,7 @@ from app.services import agency_settings
 from app.services import form_extraction as fx
 from app.services.candidate_identity import merge_ocr_data, normalize_email, normalize_passport, normalize_phone
 from app.services.candidate_review import UNNAMED
+from app.services.order_label import order_label_sql
 from app.core.roles import is_admin_level
 
 logger = logging.getLogger(__name__)
@@ -177,13 +178,14 @@ def _plan(db: Session, source: Candidate, target: Candidate, confirm: bool) -> S
         plan.notice = f"{_short(target)} is deployed: documents and empty details are added, its stages are not touched."
 
     active = {candidate.id: db.execute(
-        select(Application.id, Order.ref).join(Order, Order.id == Application.order_id)
+        select(Application.id, order_label_sql(Designation.title, Company.name)).join(Order, Order.id == Application.order_id)
+        .join(Designation, Designation.id == Order.designation_id).join(Company, Company.id == Order.company_id)
         .where(Application.candidate_id == candidate.id, Application.status == ApplicationStatus.active)).all()
         for candidate in (source, target)}
     if active[source.id] and active[target.id]:
         plan.refusals.append(_refusal(
             "both_on_orders",
-            f"Both candidates are on an order ({active[source.id][0].ref} for {_short(source)}, {active[target.id][0].ref} for {_short(target)}). "
+            f"Both candidates are on an order ({active[source.id][0][1]} for {_short(source)}, {active[target.id][0][1]} for {_short(target)}). "
             "Close or move one of the placements first, then merge."))
     identity_refusals, plan.evidence = _identity_refusals(db, source, target, confirm)
     plan.refusals += identity_refusals
@@ -210,8 +212,9 @@ def _plan(db: Session, source: Candidate, target: Candidate, confirm: bool) -> S
         if document.deleted_at is None and document.content_hash:
             have[(document.slot, document.content_hash)] = document.id
 
-    source_apps = db.execute(select(Application.status, Order.ref).join(Order, Order.id == Application.order_id)
-                             .where(Application.candidate_id == source.id).order_by(Order.ref)).all()
+    source_apps = db.execute(select(Application.status, order_label_sql(Designation.title, Company.name)).join(Order, Order.id == Application.order_id)
+                             .join(Designation, Designation.id == Order.designation_id).join(Company, Company.id == Order.company_id)
+                             .where(Application.candidate_id == source.id).order_by(Designation.title, Company.name, Application.id)).all()
     if not plan.move_work:
         # Nothing of the duplicate's work is put on a deployed candidate: applications, stages, tasks, daily work, invoices.
         for state, order_ref in source_apps:

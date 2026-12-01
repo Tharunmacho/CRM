@@ -51,9 +51,9 @@ refetches (section 8). The explicit extraction POST answers `202` with `{form,qu
   "candidate": { "id": "...", "ref": "CND-00012", "name": "...", "status": "new", "needsReview": false,
                  "ownerId": "...|null", "ownerName": "...|null", "updatedAt": "2026-11-04T10:00:00+00:00",
                  "canEdit": true },             // canEdit: whether THIS user may PUT / upload
-  "application": null | { "id": "...", "orderId": "...", "orderRef": "ORD-1001", "status": "active|closed|deployed",
+  "application": null | { "id": "...", "orderId": "...", "status": "active|closed|deployed",
                           "closureReason": "prescreen_failed|...|null", "currentStage": 3, "createdAt": "..." },
-  "applications": [ { "id": "...", "orderId": "...", "orderRef": "...", "clientName": "...", "position": "...",
+  "applications": [ { "id": "...", "orderId": "...", "clientName": "...", "position": "...",
                       "country": "...", "status": "active", "currentStage": 3, "selected": true } ],
 
   "photo": null | Document,                     // same object as documents.photo.current, handy for the photo box
@@ -110,7 +110,7 @@ refetches (section 8). The explicit extraction POST answers `202` with `{form,qu
   "recruitment": {                              // section 6, read only, comes from the order / candidate
     "client": "Company name (or the client contact when no company)|null",
     "clientContact": "Client contact person|null",
-    "country": "string|null", "position": "string|null", "orderRef": "string|null",
+    "country": "string|null", "position": "string|null",
     "source": "Email|WhatsApp|Walk-in|Referral|Other", "sourceCode": "email|whatsapp|walk_in|referral|other",
     "sourceDetail": "string|null",
     "recruiter": { "id": "...", "name": "..." } | null

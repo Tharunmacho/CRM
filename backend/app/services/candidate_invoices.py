@@ -275,7 +275,7 @@ def _issue(db, candidate_id, user, identifier):
         "issuer": {key: values[key] for key in TEMPLATE},
         "recipient": {"name": candidate.name, "ref": candidate.care_id or candidate.ref, "address": candidate.current_address or "",
                       "passport": candidate.passport_no or ""},
-        "orderRef": order.ref if order else "", "applicationId": app.id, "amounts": sums,
+        "applicationId": app.id, "amounts": sums,
         "description": "Recruitment service fee" + (" - " + ", ".join(value for value in (
             designation.title if designation else None, company.name if company else None,
             order.country if order and order.country else company.country if company else None) if value) if order else "")}

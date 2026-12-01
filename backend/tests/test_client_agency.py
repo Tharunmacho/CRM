@@ -469,13 +469,13 @@ def test_mapping_hands_the_candidate_to_the_least_loaded_client_staff_member(env
     act_as(env, "admin")
     history = env.client.get(f"/api/candidates/{candidate.id}/assignment-history").json()["items"]
     assert len(history) == 1 and history[0]["fromUserId"] == "s3" and history[0]["toUserId"] == "s2" and history[0]["actorId"] == "s3"
-    assert "Synthetic contact" in history[0]["reason"] and order["ref"] in history[0]["reason"]
+    assert "Synthetic contact" in history[0]["reason"] and "Welder" in history[0]["reason"] and "ORD-" not in history[0]["reason"]
     # Only the new owner is told, in plain English, that a rule (not a person) gave it to them; the previous owner made the
     # move themselves and the admins get no copy of a routine assignment.
     notices = env.db.scalars(select(m.Notification).where(m.Notification.link_to == f"/candidates/{candidate.id}/application",
                                                           m.Notification.kind == "candidate_assigned")).all()
     assert [n.user_id for n in notices] == ["s2"] and notices[0].title == "New candidate assigned to you"
-    assert "was assigned to you because you look after" in notices[0].detail and order["ref"] in notices[0].detail
+    assert "was assigned to you because you look after" in notices[0].detail and "Welder" in notices[0].detail and "ORD-" not in notices[0].detail
     # Open tasks followed the candidate.
     assert {t.owner_id for t in env.db.scalars(select(m.Task).where(m.Task.candidate_id == candidate.id, m.Task.cancelled_at.is_(None)))} == {"s2"}
     assert env.db.scalar(select(func.count()).select_from(m.TaskEvent).where(m.TaskEvent.kind == "assignment")) >= 1
@@ -670,7 +670,7 @@ def allocate_welder_client(sessions, user_id):
         db.flush()
         db.add(m.Company(id="co", client_id="k", name="Employer"))
         db.flush()
-        db.add_all([m.Order(id="o", ref="ORD-1", company_id="co", designation_id="d", openings=2, status=m.OrderStatus.open),
+        db.add_all([m.Order(id="o", company_id="co", designation_id="d", openings=2, status=m.OrderStatus.open),
                     m.ClientStaff(client_id="k", user_id=user_id)])
         db.commit()
 

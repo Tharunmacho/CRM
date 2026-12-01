@@ -30,10 +30,10 @@ export function DeleteJobDialog({
   useEffect(() => { setError(''); setWithdraw(false); setServerConfirm(false) }, [orderId, open])
 
   const order = store.order(orderId)
-  const name = `${store.orderLabel(orderId)} (${order?.ref ?? ''})`
+  const name = store.orderLabel(orderId)
   const known = orderDeleteBlocker(
     store.applications.filter((application) => application.orderId === orderId),
-    order?.ref ?? 'this job',
+    order ? store.orderLabel(orderId) : 'this job',
     (id) => store.candidate(id)?.name,
   )
   const blocker = known ?? (serverConfirm ? { message: 'Candidates are on this job.', canWithdraw: true, candidates: 0, active: 0 } : null)

@@ -47,9 +47,9 @@ export function documentsProgressText(progress: { uploaded: number; total: numbe
 
 const text = (value: string | null | undefined): string => (value ?? '').trim()
 
-/** "Welder · ORD-1": the title and the reference of a job, whichever of them is known. */
-export function jobText(job: { title?: string; ref?: string } | null | undefined): string {
-  return [text(job?.title), text(job?.ref)].filter(Boolean).join(' · ')
+/** "Welder": the job title (an order has no number of its own; it is known by its title and company). */
+export function jobText(job: { title?: string } | null | undefined): string {
+  return text(job?.title)
 }
 
 export interface PaperLine {
@@ -158,7 +158,7 @@ export const readableReference = (reference: string | null | undefined): string 
 
 /** "CND-01004 · Client name · Job title": the candidate's reference and the live assignment; parts without a value are left out. */
 export function candidateSubtitle(reference: string | null | undefined, assignment: Pick<AssignmentData, 'client' | 'job'> | null | undefined): string {
-  return [readableReference(reference), assignmentClientLabel(assignment?.client), text(assignment?.job?.title) || text(assignment?.job?.ref)].filter(Boolean).join(' · ')
+  return [readableReference(reference), assignmentClientLabel(assignment?.client), text(assignment?.job?.title)].filter(Boolean).join(' · ')
 }
 
 /** "5% complete". */
@@ -172,8 +172,8 @@ export function applicationOptions(applications: ApplicationRef[], activeId = ''
   return [...applications].sort((a, b) => running(a) - running(b) || Number(b.id === activeId) - Number(a.id === activeId))
 }
 
-/** "ORD-1 · Welder · Gulf Builders (shown now)"; closed ones say so. */
-export function applicationOptionText(item: Pick<ApplicationRef, 'orderRef' | 'position' | 'clientName' | 'status'>, shown: boolean): string {
+/** "Welder · Gulf Builders (shown now)"; closed ones say so. */
+export function applicationOptionText(item: Pick<ApplicationRef, 'position' | 'clientName' | 'status'>, shown: boolean): string {
   const closed = item.status !== 'active' && item.status !== '' ? ` (${item.status.replace(/_/g, ' ')})` : ''
-  return `${[text(item.orderRef), text(item.position), text(item.clientName)].filter(Boolean).join(' · ')}${shown ? ' (shown now)' : ''}${closed}`
+  return `${[text(item.position) || 'Job', text(item.clientName)].filter(Boolean).join(' · ')}${shown ? ' (shown now)' : ''}${closed}`
 }

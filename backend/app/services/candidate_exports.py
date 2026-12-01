@@ -178,7 +178,7 @@ def manifest(inspection: Inspection) -> dict:
         documents.append({
             "attachmentId": row.id, "entityType": row.entity_type, "candidateId": inspection.candidate.id,
             "applicationId": row.entity_id if application else None, "orderId": application["orderId"] if application else None,
-            "orderRef": application["orderRef"] if application else None, "slot": canonical, "storedSlot": row.slot,
+            "slot": canonical, "storedSlot": row.slot,
             "fileName": row.file_name, "contentType": row.content_type, "sizeKb": row.size_kb, "version": row.version,
             "uploadedAt": plain(row.uploaded_at), "uploadedBy": inspection.names.get(row.uploaded_by, ""),
             "includedInZip": row.id in selected, "archivePath": entry if row.id in selected else None,
@@ -233,8 +233,8 @@ def workbook(inspection: Inspection, listing: dict | None = None) -> bytes:
         ("Screening", [["Field", "Value"], *details({**form["screening"], "expectedSalary": candidate.expected_salary,
                       "callCalled": candidate.call_called, "callInterested": candidate.call_interested, "callRemarks": candidate.call_remarks,
                       "callRecordedAt": plain(candidate.call_recorded_at)})]),
-        ("Placements", [["Application ID", "Order", "Company", "Job", "Country", "Status", "Stage", "Recruiter", "Created", "Selected context"]]
-         + [[row["id"], row["orderRef"], row["clientName"], row["position"], row["country"], row["status"],
+        ("Placements", [["Application ID", "Company", "Job", "Country", "Status", "Stage", "Recruiter", "Created", "Selected context"]]
+         + [[row["id"], row["clientName"], row["position"], row["country"], row["status"],
              stage_name(row["currentStage"]), names.get(next((app.owner_id for app in inspection.applications if app.id == row["id"]), None), ""),
              row["createdAt"], row["selected"]] for row in form["applications"]]),
     ]
@@ -271,7 +271,7 @@ def workbook(inspection: Inspection, listing: dict | None = None) -> bytes:
                                current.get("fileName", ""), current.get("version", ""), current.get("uploadedAt", ""), (current.get("uploadedBy") or {}).get("name", ""),
                                item["fileUploaded"], ("Uploaded" if manual["uploaded"] else "Pending") if manual else "",
                                manual["by"]["name"] if manual else "", manual["at"] if manual else "", manual["note"] if manual else ""])
-    columns = ["attachmentId", "entityType", "applicationId", "orderId", "orderRef", "slot", "fileName", "contentType", "sizeKb", "version", "uploadedAt", "uploadedBy", "includedInZip", "archivePath", "versionNote", "identityMismatch"]
+    columns = ["attachmentId", "entityType", "applicationId", "orderId", "slot", "fileName", "contentType", "sizeKb", "version", "uploadedAt", "uploadedBy", "includedInZip", "archivePath", "versionNote", "identityMismatch"]
     sections.extend([
         ("Stage history", stage_rows), ("Saved stage drafts", draft_rows), ("Document checklist", checklist_rows),
         ("Document manifest", [columns] + [[item[key] for key in columns] for item in listing["documents"]]),

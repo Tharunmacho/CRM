@@ -14,7 +14,7 @@ A stage 1 completion moves the placement to stage 2: the candidate leaves *To wo
 
 ### Follow-up
 
-`GET /api/follow-up[?staff=<id>|all]`, scoped like `/api/daily-work` (a recruiter sees only their own; admin/manager see everyone's or one recruiter's, unknown id 404, a recruiter asking for another's 403). Rows are one per active placement, **stalest first**: `lastUpdateAt` is the latest of the last stage completed, the last remark written on any of the placement's tasks, the last draft saved and the placement's creation; `id` breaks ties. `summary.total` and the supervisors' `staff[].summary.total` are exact counts (rows are capped at 1500: `truncated`). Row fields: `id` and `applicationId` (the application), `taskId` (the open stage task a remark goes on, else null), `candidateId`, `ownerId`, `stage` (2-11), `lastUpdateAt`, `client`, `clientContact`, `country`, `countrySource`, `locationHint`, `position`, `positionSource`, `candidate`, `candidateRef`, `candidateCareId`, `orderRef`, and `remark` (the newest remark with `body`, `at`, `by`, `count`, or null). The Follow-up screen's columns: S.No, Client, Country, Candidate (Care India ID first, CND muted), Job, Recruiter (supervisors only), Stage, Last update / remarks, Actions (Open = the application form, menu = Open stage / Open candidate profile).
+`GET /api/follow-up[?staff=<id>|all]`, scoped like `/api/daily-work` (a recruiter sees only their own; admin/manager see everyone's or one recruiter's, unknown id 404, a recruiter asking for another's 403). Rows are one per active placement, **stalest first**: `lastUpdateAt` is the latest of the last stage completed, the last remark written on any of the placement's tasks, the last draft saved and the placement's creation; `id` breaks ties. `summary.total` and the supervisors' `staff[].summary.total` are exact counts (rows are capped at 1500: `truncated`). Row fields: `id` and `applicationId` (the application), `taskId` (the open stage task a remark goes on, else null), `candidateId`, `ownerId`, `stage` (2-11), `lastUpdateAt`, `client`, `clientContact`, `country`, `countrySource`, `locationHint`, `position`, `positionSource`, `candidate`, `candidateRef`, `candidateCareId`, and `remark` (the newest remark with `body`, `at`, `by`, `count`, or null). The Follow-up screen's columns: S.No, Client, Country, Candidate (Care India ID first, CND muted), Job, Recruiter (supervisors only), Stage, Last update / remarks, Actions (Open = the application form, menu = Open stage / Open candidate profile).
 
 ### Today's candidates
 
@@ -41,7 +41,7 @@ Tasks opens on **Today's candidates**, ONE flat list of the signed-in recruiter'
                "stage": 1, "waiting": true, "status": "open|done", "completedAt": null,
                "client": "...", "clientContact": "...", "country": "...", "countrySource": "order|preference|null", "countryIsPreferred": false,
                "locationHint": null, "position": "...", "positionSource": "order|preference|skill|null", "positionIsPreferred": false,
-               "candidate": "...", "candidateRef": "CND-01092", "candidateCareId": "CI-001", "orderRef": null,
+               "candidate": "...", "candidateRef": "CND-01092", "candidateCareId": "CI-001",
                "referral": { "source": "...", "label": "...", "detail": null }, "remark": null } ],
   "staff": [ { "userId": "...", "name": "...", "active": true, "summary": { "total": 4, "toWork": 3, "doneToday": 1 } } ] }
 ```

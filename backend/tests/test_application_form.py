@@ -94,8 +94,8 @@ def desk(schema_database, tmp_path, monkeypatch):
         db.add(Company(id="company", client_id="client", name="Gulf Builders LLC", country="UAE"))
         db.add(Designation(id="designation", title="Welder"))
         db.flush()
-        db.add_all([Order(id=key, ref=ref, company_id="company", designation_id="designation", openings=2, country="Qatar")
-                    for key, ref in (("order", "ORD-1"), ("other-order", "ORD-2"))])
+        db.add_all([Order(id=key, company_id="company", designation_id="designation", openings=2, country="Qatar")
+                    for key in ("order", "other-order")])
         db.add_all([Candidate(id=key, ref=key, name="Alex Example" if key == "candidate" else key.title(), phone=f"90000000{n:02}", source=Source.walk_in, owner_id="staff")
                     for n, key in enumerate(("candidate", "second-candidate"))])
         db.commit()
@@ -451,7 +451,7 @@ def test_backfill_service_fills_existing_candidates_idempotently(desk):
 def test_tracking_follows_the_stage_records_live(desk):
     app_id = mapped(desk)
     data = form(desk)
-    assert data["application"]["id"] == app_id and data["application"]["orderRef"] == "ORD-1"
+    assert data["application"]["id"] == app_id and "orderRef" not in data["application"]
     assert data["recruitment"]["client"] == "Gulf Builders LLC" and data["recruitment"]["country"] == "Qatar"
     assert data["recruitment"]["position"] == "Welder" and data["recruitment"]["clientContact"] == "Mr Contact"
     rows = {r["key"]: r for r in data["tracking"]["rows"]}

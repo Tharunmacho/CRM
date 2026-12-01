@@ -180,7 +180,7 @@ def test_order_edit_preserves_identity_and_records_changed_terms(desk):
     _, _, _, order, payload = setup_order(desk)
     response = desk.client.put("/api/orders/" + order["id"], json={**payload, "salary": 1500, "status": "on_hold", "benefits": [" Travel ", "travel"]})
     assert response.status_code == 200, response.text
-    assert response.json()["ref"] == order["ref"]
+    assert "ref" not in response.json() and response.json()["id"] == order["id"]
     assert response.json()["benefits"] == ["Travel"]
     history = desk.client.get("/api/master-data/order/" + order["id"] + "/audit").json()
     assert history[0]["meta"]["changes"]["salary"]["to"] == 1500
@@ -211,19 +211,31 @@ def test_order_history_and_deployment_status_guards(desk):
         assert db.get(Application, "application").order_id == order["id"]
 
 
-def test_order_references_are_atomic_and_not_reused_after_deletion(desk):
+def test_a_new_order_is_created_without_any_generated_reference(desk):
+    _, _, _, first, payload = setup_order(desk)
+    assert "ref" not in first and first["designationId"] == payload["designationId"]
+    with desk.sessions() as db:
+        assert db.get(Order, first["id"]).ref is None                 # nothing is generated: the legacy column stays empty
+        created = db.scalar(select(AuditEntry).where(AuditEntry.entity_type == "order", AuditEntry.entity_id == first["id"]))
+        assert created.action == "Created order" and created.target == "Welder · Synthetic employer"   # named by job and company
+
+
+def test_orders_created_side_by_side_all_save_without_a_reference(desk):
     _, _, _, first, payload = setup_order(desk)
     def create(_):
-        return post(desk, "orders", payload)["ref"]
+        return post(desk, "orders", payload)
     with ThreadPoolExecutor(max_workers=4) as workers:
-        refs = list(workers.map(create, range(8)))
-    assert len(set(refs)) == 8 and first["ref"] not in refs
-    highest = max(int(ref.rsplit("-", 1)[1]) for ref in refs)
+        created = list(workers.map(create, range(8)))
+    assert len({item["id"] for item in created}) == 8 and all("ref" not in item for item in created)
     with desk.sessions() as db:
-        last = db.scalar(select(Order).where(Order.ref.in_(refs)).order_by(Order.ref.desc()).limit(1))
-        db.delete(last); db.commit()
-    created = post(desk, "orders", payload)
-    assert int(created["ref"].rsplit("-", 1)[1]) > highest
+        assert db.scalar(select(func.count()).select_from(Order).where(Order.ref.is_not(None))) == 0
+        assert db.scalar(select(func.count()).select_from(Order)) == 9
+    # an order that already has a reference (saved before this change) keeps working: it is listed and edited like any other
+    with desk.sessions() as db:
+        db.get(Order, first["id"]).ref = "ORD-2025-00001"
+        db.commit()
+    listed = desk.client.put("/api/orders/" + first["id"], json={**payload, "salary": 1300})
+    assert listed.status_code == 200 and "ref" not in listed.json()
 
 
 def test_failed_commit_rolls_back_record_and_audit(desk, monkeypatch):

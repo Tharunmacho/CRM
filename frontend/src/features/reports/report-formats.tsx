@@ -114,9 +114,9 @@ const RUNGS = [
 export function OrderLadders({ orders, country, onOpen }: { orders: OrderMetrics[]; country: (id: string) => string | null | undefined; onOpen: (id: string) => void }) {
   return <ul className="rv-ladders">
     {orders.map(order => <li key={order.id} className="rv-ladder">
-      <button type="button" className="rv-ladder-head" onClick={() => onOpen(order.id)} aria-label={`Open order ${order.ref}`}>
-        <span className="rv-ladder-title"><Flag country={country(order.id)} /><b>{order.ref}</b><StatusPill status={order.status} /></span>
-        <span className="rv-ladder-sub">{order.designation} · {order.company}</span>
+      <button type="button" className="rv-ladder-head" onClick={() => onOpen(order.id)} aria-label={`Open order ${order.designation} at ${order.company}`}>
+        <span className="rv-ladder-title"><Flag country={country(order.id)} /><b>{order.designation || 'Job'}</b><StatusPill status={order.status} /></span>
+        <span className="rv-ladder-sub">{order.company}</span>
         <ArrowUpRight className="rv-ladder-go" size={15} aria-hidden="true" />
       </button>
       <p className="rv-ladder-open"><b className="tnum">{num(order.openings)}</b> {order.openings === 1 ? 'opening' : 'openings'}</p>

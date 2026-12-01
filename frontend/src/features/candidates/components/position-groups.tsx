@@ -124,7 +124,7 @@ export function PositionGroupsList({ groups, scope, terms, store, version, autoO
           <li key={key} className={cn('dbp-group', open && 'is-open', !group.orderId && 'is-none')}>
             <button type="button" className="dbp-head" aria-expanded={open} aria-controls={panelId} onClick={() => setChosen(current => ({ ...current, [key]: !open }))}>
               <span className="dbp-chevron" aria-hidden="true">{open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}</span>
-              <strong className="dbp-title" title={group.ref ? `${title} (${group.ref})` : title}><Marked text={title} terms={terms} /></strong>
+              <strong className="dbp-title" title={title}><Marked text={title} terms={terms} /></strong>
               {client && <span className="dbp-client" title={client}><Marked text={client} terms={terms} /></span>}
               {group.orderStatus && group.orderStatus !== 'open' && <span className="dbp-state">{group.orderStatus.replace('_', ' ')}</span>}
               <span className="dbp-count tnum" title={resumeCount(group.resumes)}><b>{group.resumes}</b> {group.resumes === 1 ? 'resume' : 'resumes'}</span>

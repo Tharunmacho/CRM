@@ -33,7 +33,6 @@ export function agentName(candidate: { sourceDetail?: string | null; source?: st
 /** One position (an order) holding resumes, as returned by GET /candidates/position-groups. */
 export interface PositionGroup {
   orderId: string | null
-  ref: string | null
   title: string | null
   company: string | null
   client: string | null

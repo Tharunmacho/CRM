@@ -37,10 +37,10 @@ def env(schema_database, tmp_path, monkeypatch):
         db.add_all([m.User(id=role, name=role.title(), email=f"{role}@example.test", role=m.Role(role)) for role in ("admin", "manager", "staff")])
         db.add(m.Client(id="cl", name="Contact"))
         db.flush()
-        db.add_all([m.Company(id="co", client_id="cl", name="Employer"), m.Designation(id="de", title="Welder")])
+        db.add_all([m.Company(id="co", client_id="cl", name="Employer"), m.Designation(id="de", title="Welder"), m.Designation(id="de2", title="Fitter")])
         db.flush()
-        db.add_all([m.Order(id="o1", ref="ORD-1", company_id="co", designation_id="de", openings=2),
-                    m.Order(id="o2", ref="ORD-2", company_id="co", designation_id="de", openings=2)])
+        db.add_all([m.Order(id="o1", company_id="co", designation_id="de", openings=2),
+                    m.Order(id="o2", company_id="co", designation_id="de2", openings=2)])
         db.commit()
 
     def http(who="admin"):
@@ -388,7 +388,7 @@ def test_a_deployed_existing_candidate_only_receives_documents_and_empty_details
     assert plan["notice"] == "CI-139 is deployed: documents and empty details are added, its stages are not touched."
     assert plan["moved"]["applications"] == 0 and plan["moved"]["tasks"] == 0 and plan["moved"]["documents"] == 3
     assert [item["kind"] for item in plan["skipped"] if item["kind"] in ("placement", "task")] == ["placement", "task"]
-    assert any("ORD-2" in item["reason"] and "not carried over" in item["reason"] for item in plan["skipped"])
+    assert any("Fitter · Employer" in item["reason"] and "not carried over" in item["reason"] for item in plan["skipped"])
     response = merge(env)
     assert response.status_code == 200, response.text
     assert response.json()["moved"]["applications"] == 0 and response.json()["notice"] == plan["notice"]
@@ -422,7 +422,7 @@ def test_both_on_an_order_is_refused_with_the_orders_named(env):
                     m.Application(id="a2", candidate_id=TGT, order_id="o2", owner_id="staff", status=m.ApplicationStatus.active)])
         db.commit()
     response = refused(env, "Both candidates are on an order")
-    assert "ORD-1" in response.json()["detail"] and "ORD-2" in response.json()["detail"]
+    assert "Welder · Employer" in response.json()["detail"] and "Fitter · Employer" in response.json()["detail"]
 
 
 def test_only_admin_level_roles_may_merge(env):

@@ -586,7 +586,7 @@ def selected_document_attachments(attachments: list, application_id: str | None)
 # ------------------------------------------------------------------ building the form
 
 def _applications(rows: list) -> list[dict]:
-    return [{"id": a.id, "orderId": o.id, "orderRef": o.ref, "clientName": c.name, "position": d.title,
+    return [{"id": a.id, "orderId": o.id, "clientName": c.name, "position": d.title,
              "country": o.country or c.country, "status": a.status.value, "currentStage": a.current_stage,
              "createdAt": _iso(a.created_at), "commencementDate": _iso(a.commencement_date), "selected": False}
             for a, o, c, d, _client in rows]
@@ -730,7 +730,7 @@ def build_form(db: Session, candidate_id: str, user: User, *, application_id: st
         "candidate": {"id": candidate.id, "ref": candidate.ref, "careId": candidate.care_id, "travellerId": candidate.traveller_id, "name": candidate.name if candidate.name != fx.UNNAMED else "",
                       "status": candidate.status.value, "needsReview": bool(candidate.needs_review), "ownerId": candidate.owner_id,
                       "ownerName": owner_name, "updatedAt": _iso(candidate.updated_at), "canEdit": can_edit(user, candidate)},
-        "application": ({"id": application.id, "orderId": application.order_id, "orderRef": order.ref,
+        "application": ({"id": application.id, "orderId": application.order_id,
                          "status": application.status.value,
                          "closureReason": application.closure_reason.value if application.closure_reason else None,
                          "currentStage": application.current_stage, "createdAt": _iso(application.created_at),
@@ -778,7 +778,7 @@ def build_form(db: Session, candidate_id: str, user: User, *, application_id: st
         "recruitment": {
             "client": company.name if company else None, "clientContact": client.name if client else None,
             "country": (order.country or company.country) if order else None,
-            "position": designation.title if designation else None, "orderRef": order.ref if order else None,
+            "position": designation.title if designation else None,
             "source": SOURCE_LABELS.get(candidate.source.value, candidate.source.value), "sourceCode": candidate.source.value,
             "sourceDetail": candidate.source_detail,
             "recruiter": {"id": candidate.owner_id, "name": owner_name or "Former team member"} if candidate.owner_id else None,

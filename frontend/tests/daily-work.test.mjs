@@ -68,9 +68,9 @@ test('the table has the agreed sheet columns and no Deadline column; the Recruit
   const table = await code('../src/screens/tasks/daily-table.tsx')
   const columns = [...table.slice(table.indexOf('const TASK_COLUMNS'), table.indexOf('] as const')).matchAll(/title: '([^']+)'/g)].map((c) => c[1])
   // The nine agreed columns in the agency's order; Recruiter (supervisors only) sits after the candidate and the unlabeled actions cell trails.
-  assert.deepEqual(columns, ['S NO', 'CLIENT / COUNTRY', 'CANDIDATE NAME', 'Recruiter', 'JOB', 'REF', 'STAGE', 'REMARKS', 'AMOUNT', 'GOOGLE REVIEW', 'Actions'])
+  assert.deepEqual(columns, ['S NO', 'CLIENT / COUNTRY', 'CANDIDATE NAME', 'Recruiter', 'JOB', 'STAGE', 'REMARKS', 'AMOUNT', 'GOOGLE REVIEW', 'Actions'])
   assert.deepEqual(columns.filter((c) => c !== 'Recruiter' && c !== 'Actions'),
-    ['S NO', 'CLIENT / COUNTRY', 'CANDIDATE NAME', 'JOB', 'REF', 'STAGE', 'REMARKS', 'AMOUNT', 'GOOGLE REVIEW'])
+    ['S NO', 'CLIENT / COUNTRY', 'CANDIDATE NAME', 'JOB', 'STAGE', 'REMARKS', 'AMOUNT', 'GOOGLE REVIEW'])
   assert.match(table, /key: 'actions', title: 'Actions', width: \d+, quiet: true/)
   assert.doesNotMatch(table, /Referral|'S\.No'/)
   assert.match(table, /key: 'staff', title: 'Recruiter', width: \d+, supervisor: true/)

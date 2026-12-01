@@ -57,14 +57,14 @@ export function DeleteRecordDialog({
       ? store.client(id)?.name
       : kind === 'company'
         ? store.company(id)?.name
-        : `${store.orderLabel(id)} (${store.order(id)?.ref ?? ''})`
+        : store.orderLabel(id)
 
   const goes: string[] = []
   if (kind === 'client' && companies.length > 0) {
     goes.push(`${plural(companies.length, 'company', 'companies')}: ${companies.map((c) => c.name).join(', ')}`)
   }
   if (kind !== 'order' && orders.length > 0) {
-    goes.push(`${plural(orders.length, 'job', 'jobs')}: ${orders.map((o) => o.ref).join(', ')}`)
+    goes.push(`${plural(orders.length, 'job', 'jobs')}: ${orders.map((o) => store.orderLabel(o.id)).join(', ')}`)
   }
   const remove = async () => {
     if (busy || retained) return
@@ -110,7 +110,7 @@ export function DeleteRecordDialog({
           <ul className="mt-2 list-disc space-y-1 pl-6">
             {blockers.map((a) => {
               const who = store.candidate(a.candidateId)?.name ?? 'A candidate'
-              const ref = store.order(a.orderId)?.ref ?? 'a job'
+              const ref = store.order(a.orderId) ? store.orderLabel(a.orderId) : 'a job'
               return (
                 <li key={a.id}>
                   {a.status === 'active'

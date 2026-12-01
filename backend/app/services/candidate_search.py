@@ -19,6 +19,7 @@ from app.services.phone_format import format_phone
 from app.services.care_india_id import format_care_id
 from app.services.traveller_id import format_traveller_id
 from app.services.agency_display import agency_display_expression
+from app.services.order_label import order_label_sql
 from app.services.parallel_reads import parallel_reads
 from app.services.report_exports import xlsx_rows
 
@@ -137,7 +138,7 @@ def search_statement(filters: Search):
         "name": Candidate.name, "phone": Candidate.phone, "designation": cast(Candidate.designations, String),
         "skills": cast(Candidate.skills, String), "experience": Candidate.total_experience,
         "passport": case((func.length(func.trim(func.coalesce(Candidate.passport_no, ""))) > 0, "Yes"), else_="No"),
-        "source": source, "owner": func.coalesce(User.name, UNASSIGNED_LABEL), "order": func.coalesce(Order.ref, "Not mapped"),
+        "source": source, "owner": func.coalesce(User.name, UNASSIGNED_LABEL), "order": case((Order.id.is_(None), "Not mapped"), else_=order_label_sql(Designation.title, Company.name)),
         "stage": func.coalesce(app.c.current_stage, 0), "status": case((fresh_status, 0), (Candidate.status == CandidateStatus.in_process, 1),
                       (Candidate.status == CandidateStatus.deployed, 2), else_=3),
         "added": Candidate.created_at, "country": Candidate.country_preference,
@@ -178,7 +179,7 @@ def search_statement(filters: Search):
         lowered = term.lower()
         text_fields = [Candidate.name, Candidate.phone, Candidate.whatsapp, Candidate.email, Candidate.passport_no, Candidate.ref, Candidate.care_id, Candidate.traveller_id, Candidate.nationality,
                        Candidate.current_city, Candidate.country_preference, cast(Candidate.skills, String), cast(Candidate.designations, String), agent, User.name, intake.name,
-                       Order.ref, Designation.title, Company.name, Client.name, Order.country, Order.city]
+                       Designation.title, Company.name, Client.name, Order.country, Order.city]
         clauses = [literal_contains(field, term) for field in text_fields]
         clauses.append(Candidate.resume_tsv.op("@@")(func.websearch_to_tsquery("simple", term)))
         squeezed = term.replace(" ", "")
@@ -312,14 +313,14 @@ def position_groups(db, filters: Search):
     One grouped statement over the same predicates as the list, so the numbers always agree with it.
     Candidates without an active or deployed placement form one last group with a null order id."""
     pool = (search_statement(filters).order_by(None)
-            .with_only_columns(Candidate.id.label("candidate_id"), Order.id.label("order_id"), Order.ref.label("ref"), Designation.title.label("title"),
+            .with_only_columns(Candidate.id.label("candidate_id"), Order.id.label("order_id"), Designation.title.label("title"),
                                Company.name.label("company"), Client.name.label("client"), Order.country.label("country"), Order.city.label("city"),
                                Order.status.label("order_status"))
             .subquery("position_pool"))
     resumes = func.count(pool.c.candidate_id)
-    keys = [pool.c.order_id, pool.c.ref, pool.c.title, pool.c.company, pool.c.client, pool.c.country, pool.c.city, pool.c.order_status]
-    rows = db.execute(select(*keys, resumes.label("resumes")).group_by(*keys).order_by(pool.c.order_id.is_(None), resumes.desc(), pool.c.title, pool.c.ref)).all()
-    groups = [{"orderId": row.order_id, "ref": row.ref, "title": row.title, "company": row.company, "client": row.client, "country": row.country,
+    keys = [pool.c.order_id, pool.c.title, pool.c.company, pool.c.client, pool.c.country, pool.c.city, pool.c.order_status]
+    rows = db.execute(select(*keys, resumes.label("resumes")).group_by(*keys).order_by(pool.c.order_id.is_(None), resumes.desc(), pool.c.title, pool.c.company, pool.c.order_id)).all()
+    groups = [{"orderId": row.order_id, "title": row.title, "company": row.company, "client": row.client, "country": row.country,
                "city": row.city, "orderStatus": row.order_status.value if row.order_status else None, "resumes": row.resumes} for row in rows]
     return {"groups": groups, "positions": sum(1 for group in groups if group["orderId"]), "resumes": sum(group["resumes"] for group in groups)}
 
@@ -439,7 +440,8 @@ def export_candidates(db, filters):
         lambda session: review_reasons(session, flagged),
         lambda session: {u.id: u.name for u in session.scalars(select(User))},
         lambda session: {a.candidate_id: a for a in session.scalars(select(Application).join(shown, Application.id == shown.c.id))},
-        lambda session: {o.id: o.ref for o in session.scalars(select(Order))},
+        lambda session: dict(session.execute(select(Order.id, order_label_sql(Designation.title, Company.name))
+                                                  .join(Designation, Designation.id == Order.designation_id).join(Company, Company.id == Order.company_id)).all()),
         read_labels,
         lambda session: read_manual_document_statuses(session, matching_ids),
         lambda session: dict(session.execute(select(Candidate.id, agency_display_expression()).where(Candidate.id.in_(matching_ids))).all()),

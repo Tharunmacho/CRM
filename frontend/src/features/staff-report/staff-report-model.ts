@@ -83,7 +83,6 @@ export interface CandidateRow {
   candidate: string
   ref: string
   careId?: string | null
-  order: string
   designation: string
   client: string
   status: 'active' | 'closed' | 'deployed'

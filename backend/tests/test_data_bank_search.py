@@ -27,8 +27,8 @@ def bank(schema_database):
                     m.Company(id='co-2', client_id='client-2', name='Qatar Steelworks', country='Qatar', city='Doha')])
         db.add_all([m.Designation(id='d-weld', title='Welder'), m.Designation(id='d-elec', title='Electrician')])
         db.flush()
-        db.add_all([m.Order(id='o-1', ref='ORD-WELD', company_id='co-1', designation_id='d-weld', country='UAE', openings=5, deadline=date(2030, 1, 1)),
-                    m.Order(id='o-2', ref='ORD-ELEC', company_id='co-2', designation_id='d-elec', country='Qatar', openings=3, deadline=date(2030, 1, 1))])
+        db.add_all([m.Order(id='o-1', company_id='co-1', designation_id='d-weld', country='UAE', openings=5, deadline=date(2030, 1, 1)),
+                    m.Order(id='o-2', company_id='co-2', designation_id='d-elec', country='Qatar', openings=3, deadline=date(2030, 1, 1))])
         db.flush()
         yield db
 
@@ -81,7 +81,8 @@ def test_search_ignores_case_in_every_field(people):
     assert ids(people, 'al noor') == {'ravi-a', 'meena'}      # company
     assert ids(people, 'doha builders') == {'ravi-b'}         # client
     assert ids(people, 'qatar') == {'ravi-b'}                 # country of the position
-    assert ids(people, 'ord-elec') == {'ravi-b'}              # order reference
+    assert ids(people, 'ord-elec') == set()                   # an order has no reference to search by; its job and company are searched
+    assert ids(people, 'electrician') == {'ravi-b'}
     assert ids(people, 'RAVI.A@EXAMPLE') == {'ravi-a'}
     assert ids(people, 'tig') == {'meena'}                    # skills
     assert ids(people, 'referral') == {'ravi-a', 'ravi-b'}    # source label
@@ -162,7 +163,8 @@ def test_position_groups_follow_the_search_and_list_the_unmapped(people):
     everything = position_groups(people, Search())
     assert everything['positions'] == 2 and everything['resumes'] == 4
     weld = next(group for group in everything['groups'] if group['orderId'] == 'o-1')
-    assert (weld['title'], weld['company'], weld['client'], weld['country'], weld['resumes'], weld['ref']) == ('Welder', 'Al Noor Contracting', 'Gulf Hiring Group', 'UAE', 2, 'ORD-WELD')
+    assert (weld['title'], weld['company'], weld['client'], weld['country'], weld['resumes']) == ('Welder', 'Al Noor Contracting', 'Gulf Hiring Group', 'UAE', 2)
+    assert 'ref' not in weld
     assert everything['groups'][-1]['orderId'] is None and everything['groups'][-1]['resumes'] == 1   # "No position yet" is last
     narrowed = position_groups(people, Search(q='ravi, kumar'))
     assert [(group['orderId'], group['resumes']) for group in narrowed['groups']] == [('o-2', 1), ('o-1', 1)]
@@ -207,7 +209,7 @@ def test_deployed_candidates_remain_in_their_order_stage_and_counts_even_when_fl
     deployed = {f'travelled-{index:02d}' for index in range(26)}
     assert ids(bank, '', column_filters='{"status":"deployed"}') == deployed
     assert ids(bank, '', column_filters='{"stage":"13"}') == deployed
-    assert ids(bank, '', column_filters='{"order":"ORD-WELD"}') == deployed
+    assert ids(bank, '', column_filters='{"order":"Welder · Al Noor"}') == deployed
     assert ids(bank, '', order_id='o-1') == deployed
     assert ids(bank, 'al noor, welder') == deployed
     assert ids(bank, '', order_id='none') == {'unplaced-1', 'unplaced-2'}
@@ -250,7 +252,7 @@ def test_displayed_placement_prefers_active_then_latest_deployed_and_never_dupli
     header = rows[0]
     body = {row[header.index('Name')]: row for row in rows[1:]}
     assert len(body) == 4
-    for identifier, order, stage in [('history', 'ORD-ELEC', '13'), ('active', 'ORD-WELD', '4'), ('closed', '', ''), ('unplaced', '', '')]:
+    for identifier, order, stage in [('history', 'Electrician · Qatar Steelworks', '13'), ('active', 'Welder · Al Noor Contracting', '4'), ('closed', '', ''), ('unplaced', '', '')]:
         assert body[identifier][header.index('Mapped order')] == order
         assert body[identifier][header.index('Stage')] == stage
     assert body['history'][header.index('Status')] == 'deployed'

@@ -91,9 +91,9 @@ test('the unassign confirmation names the recruiter and what follows; the toast 
   assert.match(many.lines[0], /^4 candidates will be taken back from their recruiter/)
 
   assert.deepEqual(pools.unassignMessage({ unassigned: 2, alreadyUnassigned: 0, refused: [] }), { text: '2 candidates made unassigned.', tone: 'ok' })
-  const partial = pools.unassignMessage({ unassigned: 1, alreadyUnassigned: 1, refused: [{ id: 'c', name: 'Mapped One', reason: 'Mapped One is mapped to ORD-1: reassign them to another recruiter instead.' }] })
+  const partial = pools.unassignMessage({ unassigned: 1, alreadyUnassigned: 1, refused: [{ id: 'c', name: 'Mapped One', reason: 'Mapped One is mapped to Welder · Al Noor: reassign them to another recruiter instead.' }] })
   assert.equal(partial.tone, 'warn')
-  assert.equal(partial.text, '1 candidate made unassigned. 1 candidate had no recruiter already. Mapped One is mapped to ORD-1: reassign them to another recruiter instead.')
+  assert.equal(partial.text, '1 candidate made unassigned. 1 candidate had no recruiter already. Mapped One is mapped to Welder · Al Noor: reassign them to another recruiter instead.')
   assert.deepEqual(pools.unassignMessage({ unassigned: 0, alreadyUnassigned: 1, refused: [] }), { text: 'Nobody was changed. 1 candidate had no recruiter already.', tone: 'warn' })
 })
 

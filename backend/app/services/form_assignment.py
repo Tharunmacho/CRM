@@ -50,13 +50,13 @@ def read_job_options(session: Session, candidate_id: str) -> list:
     )
     return list(session.execute(
         select(Client.id.label("client_id"), Client.name.label("client_name"), Company.id.label("company_id"), Company.name.label("company_name"),
-               Order.id.label("order_id"), Order.ref, Designation.title, Order.openings, Order.status)
+               Order.id.label("order_id"), Designation.title, Order.openings, Order.status)
         .select_from(Client).outerjoin(Company, Company.client_id == Client.id)
         .outerjoin(Order, and_(Order.company_id == Company.id,
                              or_(Client.status == "active", Order.id.in_(current))))
         .outerjoin(Designation, Designation.id == Order.designation_id)
         .where(or_(Client.status == "active", Order.id.in_(current)))
-        .order_by(Client.name, Company.name, Order.ref)).all())
+        .order_by(Client.name, Company.name, Designation.title, Order.id)).all())
 
 
 def read_agencies(session: Session) -> list:
@@ -100,7 +100,7 @@ def build_block(user: User, candidate, owner_name: str | None, chosen, job_rows:
             if entry["companyId"] != row.company_id:
                 entry["companyId"] = entry["companyName"] = None
             if row.order_id is not None:
-                entry["jobs"].append({"orderId": row.order_id, "ref": row.ref, "title": row.title, "openings": row.openings, "status": row.status.value})
+                entry["jobs"].append({"orderId": row.order_id, "title": row.title, "openings": row.openings, "status": row.status.value})
         options["clients"] = list(grouped.values())
     if can["agency"]:
         options["agencies"] = [{"id": row.id, "name": _agency_name(row)} for row in agencies]
@@ -108,7 +108,7 @@ def build_block(user: User, candidate, owner_name: str | None, chosen, job_rows:
         options["recruiters"] = [{"id": row.id, "name": row.name, "role": row.role.value} for row in recruiters]
     return {
         "client": ({"id": client.id, "name": client.name, "companyId": company.id, "companyName": company.name} if on_job else None),
-        "job": ({"orderId": order.id, "ref": order.ref, "title": designation.title, "applicationId": application.id,
+        "job": ({"orderId": order.id, "title": designation.title, "applicationId": application.id,
                  "stage": application.current_stage, "country": order.country or company.country} if on_job else None),
         "source": {"key": candidate.source.value, "label": SOURCE_LABELS.get(candidate.source.value, candidate.source.value)},
         "agency": agency,

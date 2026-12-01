@@ -48,7 +48,6 @@ export function MapToOrderDialog({
         return (
           des.toLowerCase().includes(q) ||
           cl.toLowerCase().includes(q) ||
-          o.ref.toLowerCase().includes(q) ||
           (o.country ?? '').toLowerCase().includes(q)
         )
       })
@@ -103,7 +102,7 @@ export function MapToOrderDialog({
       {existing && !mapped && (
         <p className="mb-3 flex items-start gap-2 rounded-control border border-amber-100 bg-amber-50 px-3 py-2.5 text-xs text-amber-700">
           <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />
-          This candidate is already on {store.order(existing.orderId)?.ref}. Remove them from that
+          This candidate is already on {store.orderLabel(existing.orderId)}. Remove them from that
           order first. Its open tasks will be cancelled, and the new order starts at stage 1.
         </p>
       )}
@@ -123,7 +122,7 @@ export function MapToOrderDialog({
       <SearchInput
         value={query}
         onChange={(value) => { setQuery(value); setPicked(null) }}
-        placeholder="Job title, employer, country or order number"
+        placeholder="Job title, employer or country"
       />
 
       <ul className="scrollbar-thin mt-3 max-h-[22rem] divide-y divide-rule-soft overflow-y-auto rounded-control border border-rule-soft">
@@ -155,7 +154,6 @@ export function MapToOrderDialog({
                   </span>
                 </span>
                 <span className="shrink-0 text-right text-micro text-ink-500 tnum">
-                  <span className="block">{o.ref}</span>
                   <span className="block">
                     {deployed}/{o.openings} filled · {matched} in process
                   </span>
@@ -168,7 +166,7 @@ export function MapToOrderDialog({
           <EmptyState title="No open orders match" description="Try a different search, or create an order on the Jobs page." />
         )}
       </ul>
-      {selectedOrder && <p role="status" className="mt-4 rounded-control bg-navy-50 p-3 text-sm text-navy-800">Selected: {store.designation(selectedOrder.designationId)?.title} at {store.company(selectedOrder.companyId)?.name} · {selectedOrder.ref}</p>}
+      {selectedOrder && <p role="status" className="mt-4 rounded-control bg-navy-50 p-3 text-sm text-navy-800">Selected: {store.designation(selectedOrder.designationId)?.title} at {store.company(selectedOrder.companyId)?.name}</p>}
       </fieldset>
     </Dialog>
     <CallDialog open={open && calling} onClose={() => setCalling(false)} candidateId={candidateId} />

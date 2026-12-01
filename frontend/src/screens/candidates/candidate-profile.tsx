@@ -371,7 +371,7 @@ export default function CandidateProfilePage() {
         {tracked && (
           <div className="cp-track">
             <div className="cp-track-top">
-              <span className="cp-track-order" title={store.orderLabel(tracked.orderId)}><b>{store.orderLabel(tracked.orderId)}</b>{trackedOrder?.ref && <span className="tnum">{trackedOrder.ref}</span>}</span>
+              <span className="cp-track-order" title={store.orderLabel(tracked.orderId)}><b>{store.orderLabel(tracked.orderId)}</b></span>
               <StageCaption no={tracked.currentStage} status={tracked.status} />
             </div>
             <StageRail status={tracked.status} currentStage={tracked.currentStage} reached={trackedReached} numbered />
@@ -419,7 +419,7 @@ export default function CandidateProfilePage() {
                         <span className="cp-app-top">
                           <span className="cp-app-copy">
                             <b title={store.orderLabel(a.orderId)}>{store.orderLabel(a.orderId)}</b>
-                            <span>{[order?.ref, a.closureReason ? closureLabels[a.closureReason] : ''].filter(Boolean).join(' · ') || 'Order'}</span>
+                            <span>{a.closureReason ? closureLabels[a.closureReason] : (order?.country || 'Order')}</span>
                           </span>
                           <Badge tone={APP_TONE[a.status]} variant="dot">{APP_STATUS_LABEL[a.status]}</Badge>
                         </span>

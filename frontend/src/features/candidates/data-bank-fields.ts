@@ -113,7 +113,7 @@ export const BANK_FIELD_DEFS: readonly BankFieldDef[] = [
   { id: 'agent', label: 'Agency', group: 'Workflow', width: 130, inColumns: true, value: (c, x) => x.agent(c) },
   { id: 'source', label: 'Source', group: 'Workflow', width: 90, sortKey: 'source', inColumns: true, value: (c, x) => x.sourceLabel(c.source, c.sourceDetail) },
   { id: 'stage', label: 'Stage', group: 'Workflow', width: 120, sortKey: 'stage', inColumns: true, value: (c, x) => x.application(c.id)?.stage ?? '' },
-  { id: 'order', label: 'Order', group: 'Workflow', width: 110, sortKey: 'order', inColumns: true, value: (c, x) => x.application(c.id)?.order ?? '' },
+  { id: 'order', label: 'Order', group: 'Workflow', width: 190, sortKey: 'order', inColumns: true, value: (c, x) => x.application(c.id)?.order ?? '' },
   { id: 'status', label: 'Status', group: 'Workflow', width: 110, sortKey: 'status', inColumns: true, value: (c, x) => x.statusLabel(c) },
   { id: 'documents', label: 'Documents on file', group: 'Workflow', width: 160, inColumns: true, value: (c) => documentsOnFile(c.documents).join(', ') },
 ]

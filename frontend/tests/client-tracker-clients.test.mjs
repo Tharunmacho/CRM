@@ -21,11 +21,11 @@ const m = await compile('src/features/reports/client-summary-model.ts')
 const text = (file) => readFile(new URL(file, import.meta.url), 'utf8')
 
 const person = (name, stageNo, travelled = false) => ({ applicationId: 'a-' + name, candidateId: 'c-' + name, name, stageNo, stage: '', travelled })
-const order = (over = {}) => ({ id: 'o', ref: 'ORD-01', position: 'Driver', country: 'Kuwait', status: 'open', isOpen: true, openings: 3, placed: 1, inProcess: 2, open: 2, deadline: null, candidates: [], ...over })
+const order = (over = {}) => ({ id: 'o', position: 'Driver', country: 'Kuwait', status: 'open', isOpen: true, openings: 3, placed: 1, inProcess: 2, open: 2, deadline: null, candidates: [], ...over })
 const client = (name, over = {}) => ({ id: name, name, country: 'UAE', orders: [order()], orderCount: 1, openOrders: 1, openings: 2, inProcess: 2, placed: 1, fillRate: 33.3, lastActivity: '2026-11-19T10:00:00Z', active: true, stalled: false, status: 'active', ...over })
 const LIST = [
   client('Alpha Test'),
-  client('Bravo Test', { stalled: true, status: 'stalled', orders: [order({ ref: 'ORD-77', position: 'Welder' })] }),
+  client('Bravo Test', { stalled: true, status: 'stalled', orders: [order({ position: 'Welder' })] }),
   client('Charlie Test', { active: false, status: 'idle', openings: 0, inProcess: 0, country: 'Qatar' }),
 ]
 
@@ -36,10 +36,9 @@ test('status tabs: Active is everything with something open (stalled included), 
   assert.deepEqual(m.tabCounts(LIST), { all: 3, active: 2, stalled: 1 })
 })
 
-test('search finds a client by name or country, or by the reference or position of one of its orders', () => {
+test('search finds a client by name or country, or by the position of one of its orders', () => {
   assert.deepEqual(m.filterClients(LIST, 'all', ' alpha ').map((c) => c.name), ['Alpha Test'])
   assert.deepEqual(m.filterClients(LIST, 'all', 'qatar').map((c) => c.name), ['Charlie Test'])
-  assert.deepEqual(m.filterClients(LIST, 'all', 'ORD-77').map((c) => c.name), ['Bravo Test'])
   assert.deepEqual(m.filterClients(LIST, 'all', 'welder').map((c) => c.name), ['Bravo Test'])
   assert.deepEqual(m.filterClients(LIST, 'stalled', 'alpha'), [])
 })

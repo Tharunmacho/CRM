@@ -10,7 +10,7 @@ export type StatusTab = 'all' | 'active' | 'stalled'
 
 export interface OrderCandidate { applicationId: string; candidateId: string; name: string; stageNo: number; stage: string; travelled: boolean }
 export interface ClientOrder {
-  id: string; ref: string; position: string; country: string
+  id: string; position: string; country: string
   /** open, on_hold, filled or closed. */
   status: string
   isOpen: boolean; openings: number; placed: number; inProcess: number
@@ -45,7 +45,7 @@ export function filterClients(clients: readonly ClientLine[], tab: StatusTab, qu
     if (tab === 'stalled' && !client.stalled) return false
     if (!text) return true
     return client.name.toLowerCase().includes(text) || client.country.toLowerCase().includes(text)
-      || client.orders.some((order) => `${order.ref} ${order.position}`.toLowerCase().includes(text))
+      || client.orders.some((order) => order.position.toLowerCase().includes(text))
   })
 }
 

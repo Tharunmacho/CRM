@@ -8,8 +8,6 @@ import { foldText, searchTerms } from '../clients/client-search'
 
 export interface JobSearchRecord {
   title?: string | null
-  /** The job's reference, for example ORD-2026-00002. */
-  ref?: string | null
   /** The client's contact person. */
   contact?: string | null
   company?: string | null
@@ -21,7 +19,7 @@ export interface JobSearchRecord {
 }
 
 function fields(record: JobSearchRecord): string[] {
-  return [record.title, record.ref, record.contact, record.company, record.country, record.city, ...(record.statuses ?? []), ...(record.skills ?? [])]
+  return [record.title, record.contact, record.company, record.country, record.city, ...(record.statuses ?? []), ...(record.skills ?? [])]
     .map(foldText).filter(Boolean)
 }
 

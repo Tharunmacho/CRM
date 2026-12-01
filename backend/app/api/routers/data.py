@@ -27,6 +27,7 @@ from app.db.session import get_db
 from app.core.deps import current_user, require_role, require_admin_level
 from app.core.config import get_settings
 from app.services import agency_settings, client_routing
+from app.services.order_label import order_label, order_label_sql
 from app.services.desk_snapshot import read_snapshot
 from app.services.encoded_response import Encoded
 from app.services.intake_attention import unread_counts
@@ -591,6 +592,14 @@ def _master_json(value):
     return value
 
 
+def _audit_target(db: Session, row, kind: str) -> str:
+    """What an audit line names: a client/company by name, a designation by title, an order by its job and company."""
+    if isinstance(row, Order):
+        return order_label(db.scalar(select(Designation.title).where(Designation.id == row.designation_id)),
+                           db.scalar(select(Company.name).where(Company.id == row.company_id)))
+    return getattr(row, "name", getattr(row, "title", kind))
+
+
 def _master_save(db, user, row, body, kind, schema, *, new=False, commit=True, extra_changes=None):
     changes = dict(extra_changes or {})
     values = _master_values(body)
@@ -611,7 +620,7 @@ def _master_save(db, user, row, body, kind, schema, *, new=False, commit=True, e
         db.flush()
         if new or changes:
             db.add(AuditEntry(actor_id=user.id, action=f"{'Created' if new else 'Updated'} {kind}",
-                              target=getattr(row, "name", getattr(row, "title", getattr(row, "ref", kind))),
+                              target=_audit_target(db, row, kind),
                               entity_type=kind, entity_id=row.id, meta={"changes": changes}))
         if commit:
             db.commit()
@@ -841,8 +850,7 @@ def _order_requirements(db, body, row=None):
 @router.post("/orders", status_code=status.HTTP_201_CREATED)
 def create_order(body: OrderIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
     _order_requirements(db, body)
-    number = db.scalar(select(func.nextval("crm_order_reference_seq")))
-    row = Order(ref=f"ORD-{datetime.now(timezone.utc).year}-{number:05d}")
+    row = Order()
     saved = _master_save(db, user, row, body, "order", OrderOut, new=True, commit=False)
     # The staff allocated to the client are told in the same transaction, so a notice never exists for a job that failed to save.
     client_routing.notify_new_job(db, row, actor_id=user.id)
@@ -900,14 +908,16 @@ def _refuse_if_placed(db: Session, order_ids: list[str]) -> None:
     if not order_ids:
         return
     placed = db.execute(
-        select(Candidate.name, Order.ref, Application.status)
+        select(Candidate.name, order_label_sql(Designation.title, Company.name), Application.status)
         .join(Application, Application.candidate_id == Candidate.id)
         .join(Order, Order.id == Application.order_id)
+        .join(Designation, Designation.id == Order.designation_id)
+        .join(Company, Company.id == Order.company_id)
         .where(
             Application.order_id.in_(order_ids),
             Application.status.in_([ApplicationStatus.active, ApplicationStatus.deployed]),
         )
-        .order_by(Application.status, Order.ref, Candidate.name)
+        .order_by(Application.status, Designation.title, Company.name, Candidate.name)
     ).all()
     if not placed:
         history = db.scalar(select(Application.id).where(Application.order_id.in_(order_ids)).limit(1))
@@ -966,7 +976,8 @@ def delete_order(order_id: str, background: BackgroundTasks,
         .with_for_update(of=Candidate)
     ).all()
     order = _master_row(db, Order, order_id)
-    ref = order.ref
+    ref = order_label(db.scalar(select(Designation.title).where(Designation.id == order.designation_id)),
+                      db.scalar(select(Company.name).where(Company.id == order.company_id)))
     app_ids = [row[0] for row in placed]
     who = {row[0]: row[3] for row in placed}
     if app_ids:

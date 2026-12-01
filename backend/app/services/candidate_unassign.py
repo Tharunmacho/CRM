@@ -7,8 +7,9 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import (Application, ApplicationStatus, AuditEntry, Candidate, CandidateStatus, Order, Remark, Task, TaskEvent,
-                           TaskKind, User)
+from app.db.models import (Application, ApplicationStatus, AuditEntry, Candidate, CandidateStatus, Company, Designation, Order, Remark,
+                           Task, TaskEvent, TaskKind, User)
+from app.services.order_label import order_label_sql
 
 
 def unassign_refusals(db: Session, candidates: list[Candidate]) -> dict[str, str]:
@@ -19,8 +20,9 @@ def unassign_refusals(db: Session, candidates: list[Candidate]) -> dict[str, str
     mapped: dict[str, str] = {}
     staged: set[str] = set()
     if ids:
-        for candidate_id, ref in db.execute(select(Application.candidate_id, Order.ref).join(Order, Application.order_id == Order.id).where(
-                Application.candidate_id.in_(ids), Application.status == ApplicationStatus.active).order_by(Order.ref)):
+        for candidate_id, ref in db.execute(select(Application.candidate_id, order_label_sql(Designation.title, Company.name)).join(Order, Application.order_id == Order.id)
+                .join(Designation, Designation.id == Order.designation_id).join(Company, Company.id == Order.company_id).where(
+                Application.candidate_id.in_(ids), Application.status == ApplicationStatus.active).order_by(Designation.title, Company.name, Application.id)):
             mapped.setdefault(candidate_id, ref)
         staged = set(db.scalars(select(Task.candidate_id).where(
             Task.candidate_id.in_(ids), Task.kind != TaskKind.initial_call, Task.completed_at.is_(None), Task.cancelled_at.is_(None)).distinct()))

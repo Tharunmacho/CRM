@@ -132,7 +132,7 @@ export function bankContext(store: Store, options: FormOptions = {}): BankContex
     application: (candidateId) => {
       const app = bankApplication(store.applicationsFor(candidateId))
       if (!app) return null
-      return { stage: stageByNo(app.currentStage).title, order: store.order(app.orderId)?.ref ?? '' }
+      return { stage: stageByNo(app.currentStage).title, order: store.orderLabel(app.orderId) }
     },
   }
 }

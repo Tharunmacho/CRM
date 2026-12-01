@@ -29,7 +29,7 @@ export interface DailyGroup { key: string; title: string; icon: ReactNode; items
  * columnLayout), so at or above the sum they fill the panel exactly and below it the table scrolls sideways with the actions
  * column kept in view (sticky). The sum (about 1180px with the Recruiter column) fits the panel at a 1500px window with the sidebar
  * open. One alignment per column, the same in header and cell: text columns (client, candidate, recruiter, job, remarks) are
- * left-aligned, the rest (S NO, REF, STAGE, AMOUNT, GOOGLE REVIEW) are centred and the actions are right-aligned. No deadline column.
+ * left-aligned, the rest (S NO, STAGE, AMOUNT, GOOGLE REVIEW) are centred and the actions are right-aligned. No deadline column.
  */
 export const TASK_COLUMNS = [
   { key: 'no', title: 'S NO', width: 40 },
@@ -37,7 +37,6 @@ export const TASK_COLUMNS = [
   { key: 'candidate', title: 'CANDIDATE NAME', width: 156, left: true },
   { key: 'staff', title: 'Recruiter', width: 94, supervisor: true, left: true },
   { key: 'position', title: 'JOB', width: 112, left: true },
-  { key: 'ref', title: 'REF', width: 76 },
   { key: 'stage', title: 'STAGE', width: 156 },
   { key: 'remarks', title: 'REMARKS', width: 148, left: true },
   { key: 'amount', title: 'AMOUNT', width: 80 },
@@ -134,7 +133,6 @@ function ItemRow({ item, serial, zone, showStaff, staffName, canWork, onOpen, on
       <td data-label="CANDIDATE NAME" className="is-left"><RecordIdentity name={item.candidate} detail={<CandidateIds item={item} />} /></td>
       {showStaff && <td data-label="Recruiter" className="is-left">{staffName ? <OwnerTag name={staffName} /> : <span className="dw-none">—</span>}</td>}
       <td data-label="JOB" className={cn('is-left', !item.position && 'is-empty')}><PositionCellView item={item} /></td>
-      <td data-label="REF" className={cn(!item.orderRef && 'is-empty')}><OrderRefCell item={item} /></td>
       <td data-label="STAGE"><StageCell item={item} /></td>
       <td data-label="REMARKS" className={cn('is-left', !item.remark && !(canWork && !done) && 'is-empty')}><RemarkCell item={item} canWork={canWork && !done} onSave={onRemark} /></td>
       <td data-label="AMOUNT" className={cn(!advanceLabel(item) && 'is-empty')}><AmountCell item={item} /></td>
@@ -183,12 +181,6 @@ export function AgencyCell({ item }: { item: Pick<DailyItem, 'referral' | 'agenc
   const label = agencyLabel(item)
   if (!label) return <span className="dw-none" title="No agency recorded">—</span>
   return <span className="dw-cell-strong dw-clamp" title={label}>{label}</span>
-}
-
-/** REF: the order's reference (ORD-...) for the job; a muted dash until the candidate is matched to an order. */
-export function OrderRefCell({ item }: { item: Pick<DailyItem, 'orderRef'> }) {
-  if (!item.orderRef) return <span className="dw-none" title="Not matched to an order yet">—</span>
-  return <span className="dw-ref" title={item.orderRef}>{item.orderRef}</span>
 }
 
 /** AMOUNT: the advance the candidate paid (stage 9) as money; a dash while none is recorded. */

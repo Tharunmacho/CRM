@@ -140,7 +140,7 @@ def _scope(user: User) -> list:
 def _read_rows(db: Session, user: User) -> list[dict]:
     placements = (
         select(Application.id, Application.candidate_id, Application.current_stage, Application.status, Candidate.name,
-               agency_display_expression().label("agency"), Company.name, Company.country, Order.id, Order.ref, Order.country,
+               agency_display_expression().label("agency"), Company.name, Company.country, Order.id, Order.country,
                Designation.title)
         .select_from(Application)
         .join(Candidate, Candidate.id == Application.candidate_id)
@@ -180,14 +180,14 @@ def _assemble(found, stage_rows, remark_rows, default_currency: str) -> list[dic
     for application_id, candidate_id, body in remark_rows:
         (by_application if application_id else by_candidate)[application_id or candidate_id] = _text(body)
     rows = []
-    for (app_id, candidate_id, stage_no, status, name, agency, company, company_country, order_id, order_ref, order_country,
+    for (app_id, candidate_id, stage_no, status, name, agency, company, company_country, order_id, order_country,
          job) in found:
         deployed = getattr(status, "value", status) == "deployed"
         raw_date = travel.get(app_id, (None, None))[1]
         day = raw_date if isinstance(raw_date, str) and _DAY.fullmatch(raw_date) and _valid_day(raw_date) else None
         remark = by_application.get(app_id) or (by_candidate.get(candidate_id) if stage_no == 1 and not deployed else None)
         rows.append({
-            "applicationId": app_id, "candidateId": candidate_id, "orderId": order_id, "orderRef": order_ref,
+            "applicationId": app_id, "candidateId": candidate_id, "orderId": order_id,
             "client": _text(company), "country": _text(order_country) or _text(company_country), "name": _text(name),
             "position": _text(job), "referral": _text(agency),
             "advance": advance_cell(advances.get(app_id), default_currency) or "",
@@ -195,7 +195,7 @@ def _assemble(found, stage_rows, remark_rows, default_currency: str) -> list[dic
             "remarks": remark or ("Travelled" if deployed else ""),
             "stageNo": stage_no, "travelled": deployed, "travelDate": day if deployed else None,
         })
-    rows.sort(key=lambda r: (r["client"].lower(), r["orderRef"] or "", r["name"].lower(), r["applicationId"]))
+    rows.sort(key=lambda r: (r["client"].lower(), (r["position"] or "").lower(), r["name"].lower(), r["applicationId"]))
     return rows
 
 

@@ -42,7 +42,7 @@ export interface OpenData {
   siblings: { folder: string; name: string; locked: boolean }[]
   pickedFiles: { path: string; file: File }[]
   kindChoices: { key: string; label: string }[]
-  jobChoices: { ref: string; label: string }[]
+  jobChoices: { id: string; label: string }[]
   /** What an empty job choice means ("Same as above", "From the sheet (J-1)", "No job"). */
   jobDefault: string
   jobValue: string
@@ -370,7 +370,7 @@ export const CandidateCard = memo(function CandidateCard({ plan, actions, state,
                 <Field label="Job for this candidate">
                   <Select compact value={open.jobValue} disabled={busy} onChange={(e) => actions.setJob(plan.folder, e.target.value)}>
                     <option value="">{open.jobDefault}</option>
-                    {open.jobChoices.map((o) => <option key={o.ref} value={o.ref}>{o.label}</option>)}
+                    {open.jobChoices.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                   </Select>
                 </Field>
               </div>

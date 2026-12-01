@@ -41,7 +41,7 @@ def fix(env, monkeypatch):
 
 def old_import(env, folder="Gunavelan-alnoor", names=STANDARD_FOLDER, phone="9876500080", reading=GUNAVELAN):
     """An import made before the fix: the folder name is the name, nothing marks it as a stand-in, and the documents were read."""
-    result = send(env, folder, names, {"phone": phone}, default_order="ORD-1")
+    result = send(env, folder, names, {"phone": phone}, default_order="o1")
     with env.sessions() as db:
         candidate = db.get(m.Candidate, result["candidateId"])
         candidate.field_sources = {}
@@ -89,7 +89,7 @@ def test_dry_run_changes_nothing_and_prints_every_old_to_new_name(fix, capsys):
 def test_apply_renames_the_candidate_every_attachment_and_the_stage_file_references(fix, capsys):
     result = old_import(fix)
     cid, care = result["candidateId"], result["careId"]
-    other = send(fix, "Ravi Kumar", ["Passport.pdf", "Resume.pdf"], {"phone": "9876500081"}, default_order="ORD-1")
+    other = send(fix, "Ravi Kumar", ["Passport.pdf", "Resume.pdf"], {"phone": "9876500081"}, default_order="o1")
     names, refs, others_before = _file_names(fix, cid), _file_references(fix, cid), state(fix, other["candidateId"])
     with fix.sessions() as db:           # files the import did not make: a stage file added by hand, a document of an unknown slot
         application_id = db.scalar(select(m.Application.id).where(m.Application.candidate_id == cid))

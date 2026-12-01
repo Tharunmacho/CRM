@@ -29,8 +29,8 @@ def env(schema_database, tmp_path, monkeypatch):
         db.flush()
         db.add_all([m.Company(id="co", client_id="cl", name="Employer"), m.Designation(id="de", title="Welder")])
         db.flush()
-        db.add_all([m.Order(id="o1", ref="ORD-1", company_id="co", designation_id="de", openings=2),
-                    m.Order(id="o2", ref="ORD-2", company_id="co", designation_id="de", openings=2)])
+        db.add_all([m.Order(id="o1", company_id="co", designation_id="de", openings=2),
+                    m.Order(id="o2", company_id="co", designation_id="de", openings=2)])
         db.commit()
 
         def http(who="admin"):
@@ -192,7 +192,7 @@ def test_withdraw_flag_deletes_a_candidate_on_active_orders_and_reopens_a_filled
     assert db.get(m.Order, "o2").status is m.OrderStatus.open
     audit = db.scalar(select(m.AuditEntry).where(m.AuditEntry.action == "Deleted candidate"))
     assert audit.actor_id == "admin" and audit.entity_id == cid
-    assert audit.meta == {"ref": "C-busy", "documents": 0, "applications": 2, "tasks": 1, "withdrawnFromOrders": ["ORD-2"]}
+    assert audit.meta == {"ref": "C-busy", "documents": 0, "applications": 2, "tasks": 1, "withdrawnFromOrders": ["Welder · Employer"]}
 
 
 def test_flag_off_or_false_still_refuses_an_active_order(env):
@@ -211,7 +211,7 @@ def test_withdraw_flag_never_overrides_a_deployed_placement(env):
     env.db.commit()
     response = env.http().delete(f"/api/candidates/{cid}?withdrawFromOrders=true")
     assert response.status_code == 409
-    assert "deployed through ORD-1" in response.json()["detail"]
+    assert "deployed through Welder · Employer" in response.json()["detail"]
     assert env.db.get(m.Candidate, cid) is not None and count(env.db, m.Application, m.Application.candidate_id == cid) == 2
     assert count(env.db, m.AuditEntry, m.AuditEntry.action == "Deleted candidate") == 0
 
@@ -243,7 +243,7 @@ def test_deployed_candidate_cannot_be_deleted(env):
     env.db.commit()
     response = env.http().delete(f"/api/candidates/{cid}")
     assert response.status_code == 409
-    assert response.json()["detail"] == ("This candidate was deployed through ORD-1, and a deployed placement is kept on record. "
+    assert response.json()["detail"] == ("This candidate was deployed through Welder · Employer, and a deployed placement is kept on record. "
                                          "They cannot be deleted.")
     assert env.db.get(m.Candidate, cid) is not None and env.db.get(m.Application, "a-dep") is not None
     assert count(env.db, m.AuditEntry, m.AuditEntry.action == "Deleted candidate") == 0

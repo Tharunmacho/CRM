@@ -103,8 +103,7 @@ def master_rows(db, user: User, placements: list[dict], apply: bool) -> dict[tup
         order = db.scalar(select(Order).where(Order.company_id == company.id, Order.designation_id == designation.id)
                           .order_by(Order.status != OrderStatus.open, Order.created_at).limit(1))
         if order is None:
-            number = db.scalar(select(func.nextval("crm_order_reference_seq")))
-            order = Order(ref=f"ORD-{datetime.now(timezone.utc).year}-{number:05d}", company_id=company.id, designation_id=designation.id,
+            order = Order(company_id=company.id, designation_id=designation.id,
                           openings=count, country=sample["country"], currency=CURRENCY.get(sample["country"], "AED"),
                           benefits=[], status=OrderStatus.open)
             db.add(order)

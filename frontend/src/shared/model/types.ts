@@ -246,7 +246,6 @@ export type OrderStatus = 'open' | 'on_hold' | 'filled' | 'closed'
 
 export interface Order {
   id: string
-  ref: string
   companyId: string
   designationId: string
   openings: number

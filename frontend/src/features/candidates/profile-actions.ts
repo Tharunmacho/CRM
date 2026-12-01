@@ -25,8 +25,8 @@ export type DeleteBlocker = {
    * "also remove them from the order(s) and delete". A deployed placement can never be overridden.
    */
   canWithdraw: boolean
-  /** The active order(s) the delete would take them off. */
-  orderRefs: string[]
+  /** The active job(s) the delete would take them off, each as "Designation · Company". */
+  orderLabels: string[]
 }
 
 /**
@@ -34,24 +34,24 @@ export type DeleteBlocker = {
  * The server decides in the end (it also refuses invoices and payments) and its message is shown if it disagrees.
  */
 export function deleteCandidateBlocker(
-  applications: ReadonlyArray<{ status: string; orderRef?: string }>,
+  applications: ReadonlyArray<{ status: string; orderLabel?: string }>,
 ): DeleteBlocker | null {
   // A deployed placement is kept on record, so being on another order as well changes nothing: no override.
   const deployed = applications.find((application) => application.status === 'deployed')
   if (deployed) {
     return {
-      message: `This candidate was deployed${deployed.orderRef ? ` through ${deployed.orderRef}` : ''}, and a deployed placement is kept on record. They cannot be deleted.`,
+      message: `This candidate was deployed${deployed.orderLabel ? ` through ${deployed.orderLabel}` : ''}, and a deployed placement is kept on record. They cannot be deleted.`,
       canWithdraw: false,
-      orderRefs: [],
+      orderLabels: [],
     }
   }
   const active = applications.filter((application) => application.status === 'active')
   if (active.length) {
-    const orderRefs = [...new Set(active.map((application) => application.orderRef).filter((ref): ref is string => !!ref))]
+    const orderLabels = [...new Set(active.map((application) => application.orderLabel).filter((label): label is string => !!label))]
     return {
-      message: `This candidate is still on ${orderRefs.length ? `order ${orderRefs.join(', ')}` : 'an order'}.`,
+      message: `This candidate is still on ${orderLabels.length ? orderLabels.join(', ') : 'an order'}.`,
       canWithdraw: true,
-      orderRefs,
+      orderLabels,
     }
   }
   return null

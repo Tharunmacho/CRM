@@ -77,7 +77,6 @@ export default function MappedCandidatesPage() {
         cand.name.toLowerCase().includes(q) ||
         cand.phone.includes(q) ||
         (cand.passportNo ?? '').toLowerCase().includes(q) ||
-        (order?.ref ?? '').toLowerCase().includes(q) ||
         store.orderLabel(a.orderId).toLowerCase().includes(q)
       )
     })
@@ -111,7 +110,7 @@ export default function MappedCandidatesPage() {
   const sorters: Record<string, (a: Application) => string | number> = {
     candidate: (a) => store.candidate(a.candidateId)?.name ?? '',
     passport: (a) => store.candidate(a.candidateId)?.passportNo ?? '',
-    order: (a) => store.order(a.orderId)?.ref ?? '',
+    order: (a) => store.orderLabel(a.orderId),
     designation: designationOf,
     company: companyOf,
     owner: (a) => ownerLabel(store.user(store.candidate(a.candidateId)?.ownerId ?? '')?.name),
@@ -177,7 +176,7 @@ export default function MappedCandidatesPage() {
       key: 'passport', header: 'Passport', sortKey: 'passport', width: 104, align: 'center', optional: 8, group: 'Person',
       render: (a) => { const c = store.candidate(a.candidateId)!; return c.passportNo ? <span className="ident db-nowrap" title={`Passport ${c.passportNo}`}>{c.passportNo}</span> : <Dash /> },
     },
-    { key: 'order', header: 'Order', sortKey: 'order', width: 136, align: 'center', optional: 5, group: 'Order', render: (a) => <span className="db-order-chip ident" title={store.orderLabel(a.orderId)}>{store.order(a.orderId)?.ref ?? '–'}</span> },
+    { key: 'order', header: 'Order', sortKey: 'order', width: 190, align: 'center', optional: 5, group: 'Order', render: (a) => <span className="db-wrap" title={store.orderLabel(a.orderId)}>{store.orderLabel(a.orderId)}</span> },
     { key: 'designation', header: 'Job title', sortKey: 'designation', width: 120, align: 'center', group: 'Order', render: (a) => <span className="db-wrap" title={designationOf(a)}>{designationOf(a) || <Dash />}</span> },
     {
       key: 'company', header: 'Company', sortKey: 'company', width: 160, align: 'center', group: 'Order',
@@ -294,7 +293,7 @@ export default function MappedCandidatesPage() {
                       {statusDot(a)}
                     </div>
                     <dl className="db-mini-meta">
-                      <div><dt>Order</dt><dd><span className="db-order-chip ident">{o?.ref ?? '—'}</span></dd></div>
+                      <div><dt>Order</dt><dd>{store.orderLabel(a.orderId)}</dd></div>
                       <div><dt>Stage</dt><dd>{a.status === 'closed' && a.closureReason ? closureLabels[a.closureReason] : <StageChip stage={a.currentStage} />}</dd></div>
                       <div><dt>Job title</dt><dd>{designationOf(a) || '—'}</dd></div>
                       <div><dt>Company</dt><dd><span className="db-wrap" title={companyOf(a)}>{companyOf(a) || '—'}</span></dd></div>

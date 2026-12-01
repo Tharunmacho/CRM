@@ -122,7 +122,6 @@ class DesignationOut(Wire):
 
 class OrderOut(Wire):
     id: str
-    ref: str
     company_id: str
     designation_id: str
     openings: int

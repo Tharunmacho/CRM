@@ -46,6 +46,7 @@ from sqlalchemy.orm import Session  # noqa: E402
 
 from app.api.routers import candidates as candidate_routes  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
+from app.services.order_label import order_label_sql  # noqa: E402
 from app.db.models import (  # noqa: E402
     Application, ApplicationStage, ApplicationStatus, Attachment, AuditEntry, Candidate, CandidateInvoice, Client, Company,
     DailyWorkItem, Designation, DocumentExtractionJob, InvoicePayment, Notification, Order, OrderStatus, Remark, Role, Task,
@@ -93,7 +94,8 @@ def blockers(db: Session, candidate_id: str, traveller_id: str | None) -> list[s
     """Why this candidate must be kept on record. The CRM's own blocks, plus 'deployed' also for an imported candidate."""
     reasons: list[str] = []
     deployed = db.execute(
-        select(Order.ref).join(Application, Application.order_id == Order.id)
+        select(order_label_sql(Designation.title, Company.name)).select_from(Order).join(Application, Application.order_id == Order.id)
+        .join(Designation, Designation.id == Order.designation_id).join(Company, Company.id == Order.company_id)
         .where(Application.candidate_id == candidate_id, Application.status == ApplicationStatus.deployed)).scalars().all()
     if deployed:
         reasons.append(f"The candidate was deployed through {', '.join(sorted(set(deployed)))}; a deployed placement is kept on record.")
@@ -110,12 +112,14 @@ def blockers(db: Session, candidate_id: str, traveller_id: str | None) -> list[s
 
 
 def order_figures(db: Session, order_id: str) -> dict:
-    order = db.execute(select(Order.ref, Order.status, Order.openings).where(Order.id == order_id)).one()
+    order = db.execute(select(order_label_sql(Designation.title, Company.name), Order.status, Order.openings)
+                       .join(Designation, Designation.id == Order.designation_id).join(Company, Company.id == Order.company_id)
+                       .where(Order.id == order_id)).one()
     deployed = db.scalar(select(func.count()).select_from(Application).where(
         Application.order_id == order_id, Application.status == ApplicationStatus.deployed)) or 0
     active = db.scalar(select(func.count()).select_from(Application).where(
         Application.order_id == order_id, Application.status == ApplicationStatus.active)) or 0
-    return {"ref": order.ref, "status": order.status, "openings": order.openings, "deployed": deployed, "active": active}
+    return {"ref": order[0], "status": order.status, "openings": order.openings, "deployed": deployed, "active": active}
 
 
 def status_after(figures: dict) -> OrderStatus:
@@ -127,13 +131,13 @@ def status_after(figures: dict) -> OrderStatus:
 
 def placements(db: Session, candidate_id: str):
     return db.execute(
-        select(Application.id, Application.status, Application.current_stage, Order.id, Order.ref, Designation.title,
+        select(Application.id, Application.status, Application.current_stage, Order.id, order_label_sql(Designation.title, Company.name), Designation.title,
                Company.name, Client.name)
         .join(Order, Order.id == Application.order_id)
         .join(Designation, Designation.id == Order.designation_id)
         .join(Company, Company.id == Order.company_id)
         .join(Client, Client.id == Company.client_id)
-        .where(Application.candidate_id == candidate_id).order_by(Order.ref, Application.created_at)).all()
+        .where(Application.candidate_id == candidate_id).order_by(Designation.title, Company.name, Application.created_at)).all()
 
 
 def counts(db: Session, candidate_id: str) -> dict[str, int]:
@@ -173,11 +177,11 @@ def preview(db: Session, row) -> list:
     out(f"  Intake recruiter   : {user_name(db, row.intake_owner_id)}")
     rows = placements(db, row.id)
     out(f"  Orders / jobs the candidate is on ({len(rows)}):")
-    for _, state, stage, order_id, order_ref, title, company, client in rows:
+    for _, state, stage, order_id, _label, title, company, client in rows:
         figures = order_figures(db, order_id)
         free_before = max(figures["openings"] - figures["deployed"], 0)
         active_after = figures["active"] - (1 if state is ApplicationStatus.active else 0)
-        out(f"    - {order_ref}: {title} | client {client} | company {company}")
+        out(f"    - {title} | client {client} | company {company}")
         out(f"      placement status {state.value}, stage {stage}")
         after_status = status_after(figures) if state is ApplicationStatus.active else figures['status']
         out(f"      order status {figures['status'].value} -> {after_status.value}")

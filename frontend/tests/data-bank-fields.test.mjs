@@ -26,7 +26,7 @@ const context = {
   statusLabel: (c) => (c.status === 'in_process' ? 'In process' : c.status),
   sourceLabel: (s) => ({ email: 'Email', walk_in: 'Walk-in' })[s] ?? s,
   optionLabel: (category, value) => `${category}:${value}`,
-  application: (id) => (id === 'c1' ? { stage: 'Interview', order: 'ORD-7' } : null),
+  application: (id) => (id === 'c1' ? { stage: 'Interview', order: 'Welder · Al Noor' } : null),
 }
 
 const candidate = {
@@ -92,7 +92,7 @@ test('every field of a full candidate is written, with the exact headings the PR
   assert.equal(rows.agent.value, 'Agent One')
   assert.equal(rows.source.value, 'Email')
   assert.equal(rows.stage.value, 'Interview')
-  assert.equal(rows.order.value, 'ORD-7')
+  assert.equal(rows.order.value, 'Welder · Al Noor')
   assert.equal(rows.status.value, 'In process')
   assert.equal(rows.serviceCharges.value, 'service_charges_status:agreed')
   assert.equal(rows.interestLevel.value, 'interest_level:high')
