@@ -362,7 +362,9 @@ class Order(Base, PkMixin, TimestampMixin):
         "comment": "Employer recruitment orders with job designation, openings and employment terms."
     }
 
-    ref: Mapped[str] = mapped_column(String(40), nullable=False, unique=True)
+    # Legacy: orders are no longer given a generated reference. Old rows keep theirs, new rows leave it empty, and nothing reads it
+    # (an order is named by its job title and company; see app.services.order_label).
+    ref: Mapped[str | None] = mapped_column(String(40), nullable=True, unique=True)
     company_id: Mapped[str] = mapped_column(ForeignKey("crm_employer_companies.id"), nullable=False, index=True)
     designation_id: Mapped[str] = mapped_column(
         ForeignKey("crm_job_designations.id"), nullable=False, index=True

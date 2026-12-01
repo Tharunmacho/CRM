@@ -476,7 +476,6 @@ function normaliseApplication(raw: unknown): ApplicationRef | null {
   return {
     id: str(value.id),
     orderId: str(value.orderId),
-    orderRef: str(value.orderRef),
     clientName: str(value.clientName),
     position: str(value.position),
     country: str(value.country),
@@ -557,7 +556,7 @@ export function normalizeForm(raw: unknown): ApplicationFormData {
     feedback: normaliseFeedback(root.feedback),
     recruitment: {
       client: str(recruitment.client), clientContact: str(recruitment.clientContact), country: str(recruitment.country),
-      position: str(recruitment.position), orderRef: str(recruitment.orderRef), source: str(recruitment.source),
+      position: str(recruitment.position), source: str(recruitment.source),
       sourceDetail: cleanAgencyName(str(recruitment.sourceDetail), str(recruitment.sourceCode) || sourceKeyFrom(str(recruitment.source))), recruiter: personName(recruitment.recruiter),
     },
     tracking: normaliseTracking(root.tracking, application),
@@ -1281,7 +1280,7 @@ function normaliseAssignment(raw: unknown, recruitment: Record<string, unknown>,
       serverOptions: false,
       serverCan: false,
       client: clientName ? { id: '', name: clientName, companyId: '', companyName: clientName } : null,
-      job: hasJob ? { orderId: application?.orderId ?? '', ref: str(recruitment.orderRef) || application?.orderRef || '', title: str(recruitment.position) || application?.position || '', applicationId: application?.id ?? '', stage: application?.currentStage ?? 0, country: str(recruitment.country) || application?.country || '' } : null,
+      job: hasJob ? { orderId: application?.orderId ?? '', title: str(recruitment.position) || application?.position || '', applicationId: application?.id ?? '', stage: application?.currentStage ?? 0, country: str(recruitment.country) || application?.country || '' } : null,
       source: { key: sourceKey, label: sourceKey ? sourceLabel(sourceKey, str(recruitment.source)) : '' },
       agency: detail ? { id: '', name: detail } : null,
       recruiter: personName(recruitment.recruiter) ? { id: str(rec(recruitment.recruiter).id), name: personName(recruitment.recruiter) } : null,
@@ -1295,7 +1294,7 @@ function normaliseAssignment(raw: unknown, recruitment: Record<string, unknown>,
     serverOptions: Array.isArray(options.clients),
     serverCan: Boolean(value.can) && typeof value.can === 'object',
     client: client ? { id: str(client.id), name: str(client.name), companyId: str(client.companyId), companyName: str(client.companyName) } : null,
-    job: job ? { orderId: str(job.orderId), ref: str(job.ref), title: str(job.title), applicationId: str(job.applicationId), stage: num(job.stage), country: str(job.country) } : null,
+    job: job ? { orderId: str(job.orderId), title: str(job.title), applicationId: str(job.applicationId), stage: num(job.stage), country: str(job.country) } : null,
     source: { key: sourceKey, label: sourceKey ? sourceLabel(sourceKey, str(source.label)) : '' },
     agency: agency && cleanAgencyName(str(agency.name)) ? { id: str(agency.id), name: cleanAgencyName(str(agency.name)) } : null,
     recruiter: recruiter ? { id: str(recruiter.id), name: str(recruiter.name) } : null,
@@ -1307,7 +1306,7 @@ function normaliseAssignment(raw: unknown, recruitment: Record<string, unknown>,
           id: str(entry.id), name: str(entry.name), companyId: str(entry.companyId), companyName: str(entry.companyName),
           jobs: list(entry.jobs).map((job) => {
             const row = rec(job)
-            return { orderId: str(row.orderId), ref: str(row.ref), title: str(row.title), openings: row.openings == null ? null : num(row.openings), status: str(row.status) }
+            return { orderId: str(row.orderId), title: str(row.title), openings: row.openings == null ? null : num(row.openings), status: str(row.status) }
           }).filter((job) => job.orderId),
         }
       }).filter((item) => item.id),
@@ -1339,9 +1338,9 @@ export function jobUnavailableReason(job: Pick<AssignmentClientOption['jobs'][nu
   return ''
 }
 
-/** The text of one job in the Job picker: "Welder · ORD-2026-00004 · 3 openings". */
-export function jobOptionText(job: Pick<AssignmentClientOption['jobs'][number], 'title' | 'ref' | 'openings'>): string {
-  return [job.title, job.ref, job.openings != null && job.openings > 0 ? `${job.openings} ${job.openings === 1 ? 'opening' : 'openings'}` : ''].filter(Boolean).join(' · ')
+/** The text of one job in the Job picker: "Welder · 3 openings". */
+export function jobOptionText(job: Pick<AssignmentClientOption['jobs'][number], 'title' | 'openings'>): string {
+  return [job.title || 'Job', job.openings != null && job.openings > 0 ? `${job.openings} ${job.openings === 1 ? 'opening' : 'openings'}` : ''].filter(Boolean).join(' · ')
 }
 
 /** The client that owns a job, looked up in the picker options. */
@@ -1360,7 +1359,7 @@ export function applyAssignmentChange(assignment: AssignmentData, change: Assign
     else {
       const owner = clientOfJob(assignment.options, change.orderId)
       const found = owner?.jobs.find((job) => job.orderId === change.orderId)
-      next.job = { orderId: change.orderId, ref: found?.ref ?? '', title: found?.title ?? '', applicationId: '', stage: 0, country: '' }
+      next.job = { orderId: change.orderId, title: found?.title ?? '', applicationId: '', stage: 0, country: '' }
       if (owner) next.client = { id: owner.id, name: owner.name, companyId: owner.companyId, companyName: owner.companyName }
     }
   }

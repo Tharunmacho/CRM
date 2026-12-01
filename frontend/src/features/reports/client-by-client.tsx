@@ -114,9 +114,9 @@ export function ClientsPanel({ clients, all, tab, onTab, query, onQuery, today, 
 function OrderDetail({ client }: { client: ClientLine }) {
   return <div className="cm-orders">
     <table className="rm-table cm-orders-table" aria-label={`Orders of ${client.name}`}>
-      <colgroup><col style={{ width: '140px' }} /><col /><col style={{ width: '104px' }} /><col style={{ width: '96px' }} /><col style={{ width: '84px' }} /><col style={{ width: '74px' }} /><col style={{ width: '74px' }} /><col style={{ width: '86px' }} /></colgroup>
+      <colgroup><col /><col style={{ width: '104px' }} /><col style={{ width: '96px' }} /><col style={{ width: '84px' }} /><col style={{ width: '74px' }} /><col style={{ width: '74px' }} /><col style={{ width: '86px' }} /></colgroup>
       <thead><tr>
-        <th scope="col" className="is-left">Order</th><th scope="col" className="is-left">Position</th><th scope="col">Country</th><th scope="col">Status</th>
+        <th scope="col" className="is-left">Position</th><th scope="col">Country</th><th scope="col">Status</th>
         <th scope="col">Openings</th><th scope="col">Placed</th><th scope="col">Open</th><th scope="col">In process</th>
       </tr></thead>
       <tbody>
@@ -130,8 +130,7 @@ function OrderRows({ order }: { order: ClientOrder }) {
   const groups = stageGroups(order.candidates)
   return <>
     <tr className="cm-order-row">
-      <th scope="row" className="is-left tnum">{order.ref}</th>
-      <td className="is-left">{order.position || DASH}</td>
+      <th scope="row" className="is-left">{order.position || DASH}</th>
       <td>{order.country || DASH}</td>
       <td><span className={cn('rm-pill', `tone-${order.isOpen ? 'green' : order.status === 'filled' ? 'blue' : 'neutral'}`)}>{ORDER_STATUS_WORDS[order.status] ?? order.status}</span></td>
       <td className="tnum">{order.openings}</td>
@@ -140,8 +139,8 @@ function OrderRows({ order }: { order: ClientOrder }) {
       <td className="tnum">{order.inProcess || DASH}</td>
     </tr>
     <tr className="cm-stage-row">
-      <td colSpan={8}>{groups.length
-        ? <ul className="cm-stages" aria-label={`Candidates on ${order.ref} by stage`}>{groups.map((group) => <li key={group.key} className={cn(group.key === 'travelled' && 'is-travelled')}><b>{group.label}</b><span className="cm-stage-count tnum">{group.names.length}</span><span className="cm-stage-names">{group.names.join(', ')}</span></li>)}</ul>
+      <td colSpan={7}>{groups.length
+        ? <ul className="cm-stages" aria-label={`Candidates on ${order.position || 'this order'} by stage`}>{groups.map((group) => <li key={group.key} className={cn(group.key === 'travelled' && 'is-travelled')}><b>{group.label}</b><span className="cm-stage-count tnum">{group.names.length}</span><span className="cm-stage-names">{group.names.join(', ')}</span></li>)}</ul>
         : <span className="cm-nobody">No candidates on this order yet.</span>}</td>
     </tr>
   </>

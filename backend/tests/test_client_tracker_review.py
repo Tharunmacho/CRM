@@ -55,7 +55,7 @@ class World:
                 self.jobs[job] = Designation(id=f"d{len(self.jobs)}", title=job)
                 self.db.add(self.jobs[job])
                 self.db.flush()
-            self.orders[key] = Order(id=f"o{len(self.orders)}", ref=ref, company_id=self.company(company).id, designation_id=self.jobs[job].id,
+            self.orders[key] = Order(id=f"o{len(self.orders)}", company_id=self.company(company).id, designation_id=self.jobs[job].id,
                                      openings=50, country=country)
             self.db.add(self.orders[key])
             self.db.flush()
@@ -133,8 +133,8 @@ def world(schema_database):  # noqa: F811
 def test_only_the_right_placements_one_row_each_in_sheet_order(world):
     w = world
     w.place("zed", "Zed Last", company="alpha corp", ref="ORD-10")
-    w.place("adam", "adam first", company="alpha corp", ref="ORD-10")                        # same order: by name, case-blind
-    w.place("nine", "Nine Person", company="alpha corp", ref="ORD-9")                         # ORD-10 < ORD-9 as text: documented sort
+    w.place("adam", "adam first", company="alpha corp", ref="ORD-10")                        # same client and job: by name, case-blind
+    w.place("nine", "Nine Person", company="alpha corp", ref="ORD-9")                         # the order of the rows follows the client, the job, then the name
     w.place("beta", "Beta Person", company="Beta Corp", ref="ORD-21")
     w.place("uni", "Ünï Person", company="Ünï Corp", ref="ORD-22")
     w.place("notint", "Not Interested", company="Alpha", cand_status=CandidateStatus.not_interested)         # excluded
@@ -149,10 +149,11 @@ def test_only_the_right_placements_one_row_each_in_sheet_order(world):
                          status=ApplicationStatus.closed, closure_reason=ClosureReason.interview_rejected))
     w.commit()
     body = w.get()
-    names = [(r["client"], r["orderRef"], r["name"]) for r in body["rows"]]
-    assert names == [("Alpha", "ORD-1", "Deployed Person"), ("Alpha", "ORD-1", "Ownerless"), ("Alpha", "ORD-5", "History Person"),
-                     ("alpha corp", "ORD-10", "adam first"), ("alpha corp", "ORD-10", "Zed Last"), ("alpha corp", "ORD-9", "Nine Person"),
-                     ("Beta Corp", "ORD-21", "Beta Person"), ("Ünï Corp", "ORD-22", "Ünï Person")]
+    names = [(r["client"], r["name"]) for r in body["rows"]]
+    assert all("orderRef" not in r for r in body["rows"])
+    assert names == [("Alpha", "Deployed Person"), ("Alpha", "History Person"), ("Alpha", "Ownerless"),
+                     ("alpha corp", "adam first"), ("alpha corp", "Nine Person"), ("alpha corp", "Zed Last"),
+                     ("Beta Corp", "Beta Person"), ("Ünï Corp", "Ünï Person")]
     shown = [r["name"] for r in body["rows"]]
     for gone in ("Not Interested", "Declined Person", "Rejected Person", "Not Travelling"):
         assert gone not in shown

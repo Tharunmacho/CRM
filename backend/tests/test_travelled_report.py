@@ -52,7 +52,7 @@ def env(schema_database):
         db.add(Designation(id="job", title="Machine Operator"))
         db.flush()
         for number, (name, company, country, when, source, agency, recruiter, status, extra) in enumerate(PLACEMENTS, 1):
-            order = Order(id=f"o{number}", ref=f"ORD-{number}", company_id=company, designation_id="job", openings=5, country=country)
+            order = Order(id=f"o{number}", company_id=company, designation_id="job", openings=5, country=country)
             candidate = Candidate(id=f"c{number}", ref=f"CND-{number:05d}", name=name, phone=f"90000000{number:02d}", source=source,
                                   source_detail=agency, owner_id=recruiter, passport_no="P7654321" if number == 1 else None,
                                   care_id=f"CI-{number:03d}", traveller_id="CI 01" if number == 1 else None)
@@ -110,7 +110,7 @@ def test_every_travelled_placement_is_listed_old_to_new_with_its_client_and_agen
     akash = next(row for row in body["rows"] if row["name"] == "Akash Murugesan")
     assert akash == {
         "applicationId": "a1", "candidateId": "c1", "ref": "CND-00001", "travellerId": "CI 01", "careId": "CI-001", "name": "Akash Murugesan", "client": "Century Mechanical Systems Factory LLC",
-        "clientId": "client", "country": "UAE", "job": "Machine Operator", "orderRef": "ORD-1", "orderId": "o1", "passportNumber": "P7654321", "agency": "Star Agency",
+        "clientId": "client", "country": "UAE", "job": "Machine Operator", "orderId": "o1", "passportNumber": "P7654321", "agency": "Star Agency",
         "travelDate": "2026-05-09", "commencementDate": "2026-06-01", "airline": "Air Arabia G9472", "pnr": "6ZA8JH", "recruiter": "Staff", "status": "deployed",
         "documents": {"have": 11, "required": 11, "missing": []}}
     by_name = {row["name"]: row for row in body["rows"]}
@@ -305,7 +305,7 @@ def test_job_order_and_passport_search_follow_actual_relationships(env):
     assert get(env, q="machine operator")["total"] == 7
     assert get(env, q="Star Agency")["total"] == 3
     choice = next(order for order in get(env)["options"]["orders"] if order["id"] == "o1")
-    assert choice == {"id": "o1", "ref": "ORD-1", "job": "Machine Operator", "client": "Century Mechanical Systems Factory LLC"}
+    assert choice == {"id": "o1", "job": "Machine Operator", "client": "Century Mechanical Systems Factory LLC"}
 
 
 def test_totals_follow_the_filter_but_the_options_never_shrink(env):
@@ -340,7 +340,7 @@ def test_csv_export_follows_the_filters_and_is_safe_for_spreadsheets(env):
     assert response.headers["content-disposition"] == 'attachment; filename="travelled-candidates.csv"'
     text = response.content.decode("utf-8-sig")
     rows = list(csv.reader(StringIO(text)))
-    assert rows[0] == ["Traveller ID", "Date of travel", "Candidate", "Client", "Country", "Job", "Order", "Referral agency", "Airline and flight",
+    assert rows[0] == ["Traveller ID", "Date of travel", "Candidate", "Client", "Country", "Job", "Referral agency", "Airline and flight",
                        "PNR", "Recruiter", "Status", "Missing documents", "Passport"]
     col = rows[0].index
     assert [r[col("Candidate")] for r in rows[1:]] == ["'=Formula Name", "Arun Kumar"]       # a name starting with "=" is not run as a formula

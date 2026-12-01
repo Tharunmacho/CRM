@@ -110,7 +110,7 @@ export function CandidateMatchDrawer({ onClose, orderId }: { onClose: () => void
   const requirementYears = requirements?.minExperience ?? designation.minExperience
 
   return <Sheet open onClose={() => { if (!saving) onClose() }} width="xl" title="Match candidates to this job"
-    description={`${designation.title} · ${store.company(order.companyId)?.name} · ${order.ref}`}
+    description={`${designation.title} · ${store.company(order.companyId)?.name}`}
     footer={<div className="flex w-full flex-wrap items-center justify-end gap-2">
       <p className="mr-auto w-full text-sm text-ink-500 sm:w-auto">{selected.length} selected · {ready ? result.total : '…'} candidates found</p>
       <Button variant="ghost" disabled={saving} onClick={onClose}>Cancel</Button>

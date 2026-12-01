@@ -126,7 +126,7 @@ export default function ClientDetailPage() {
                 <Panel key={order.id} flush>
                   <header className="cd-order-head">
                     <div className="min-w-0">
-                      <h3><button type="button" onClick={() => navigate(`/orders/${order.id}`)}>{designation?.title ?? 'Job'}</button><span>{order.ref}</span></h3>
+                      <h3><button type="button" onClick={() => navigate(`/orders/${order.id}`)}>{designation?.title ?? 'Job'}</button></h3>
                       <p className="cd-order-meta">
                         {where && <span>{where.name}</span>}
                         {(order.city || order.country) && <Place country={order.country} city={order.city} />}

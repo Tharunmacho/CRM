@@ -107,9 +107,10 @@ def reroute_for_order(db, candidate: Candidate, order: Order, allocated_ids: lis
     target = least_loaded(db, _available(db, allocated_ids))
     if target is None:
         return None
-    reason = f"Matched to {order.ref}: {client_name or 'the client'} is looked after by {target.name}"
+    job = db.scalar(select(Designation.title).where(Designation.id == order.designation_id)) or "the job"
+    reason = f"Matched to the {job} job: {client_name or 'the client'} is looked after by {target.name}"
     reassign_candidate(db, candidate, target, actor_id=actor_id, reason=reason, start_call=False, by_system=True,
-                       how=f"because you look after {client_name or 'the client'} ({order.ref})")
+                       how=f"because you look after {client_name or 'the client'} ({job})")
     return target
 
 

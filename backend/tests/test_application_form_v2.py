@@ -54,7 +54,7 @@ def test_migration_from_0026_keeps_rows_is_idempotent_and_reversible(schema_data
         connection.execute(text("INSERT INTO crm_client_contacts (id,name) VALUES ('cl','Contact')"))
         connection.execute(text("INSERT INTO crm_employer_companies (id,client_id,name) VALUES ('co','cl','Company')"))
         connection.execute(text("INSERT INTO crm_job_designations (id,title) VALUES ('d','Welder')"))
-        connection.execute(text("INSERT INTO crm_job_orders (id,ref,company_id,designation_id,openings) VALUES ('o','ORD-1','co','d',1)"))
+        connection.execute(text("INSERT INTO crm_job_orders (id,company_id,designation_id,openings) VALUES ('o','co','d',1)"))
         connection.execute(text("INSERT INTO crm_applications (id,candidate_id,order_id,owner_id,current_stage,status,lock_version,draft) "
                                 "VALUES ('a','c','o','u',1,'closed',0,'{}')"))
         connection.execute(text("UPDATE crm_applications SET closure_reason='unmapped' WHERE id='a'"))
@@ -317,8 +317,8 @@ def test_assignment_block_shape_and_what_each_role_may_change(desk):
     assert options["recruiters"] == [] and options["agencies"] == [{"id": "agency", "name": "Kerala Recruiters"}]
     (client,) = options["clients"]
     assert client["name"] == "Mr Contact" and client["companyName"] == "Gulf Builders LLC" and client["companyId"] == "company"
-    assert sorted(j["ref"] for j in client["jobs"]) == ["ORD-1", "ORD-2"]
-    assert client["jobs"][0].keys() == {"orderId", "ref", "title", "openings", "status"} and client["jobs"][0]["title"] == "Welder"
+    assert sorted(j["orderId"] for j in client["jobs"]) == ["order", "other-order"]
+    assert client["jobs"][0].keys() == {"orderId", "title", "openings", "status"} and client["jobs"][0]["title"] == "Welder"
 
     as_user(desk, "other", Role.staff)  # not the recruiter: read only
     assert assignment(desk)["can"] == {"job": False, "source": False, "agency": False, "recruiter": False}
@@ -335,10 +335,10 @@ def test_a_candidate_without_a_job_is_mapped_from_the_form(desk):
     assert response.status_code == 200, response.text
     data = response.json()
     job = data["assignment"]["job"]
-    assert job["orderId"] == "order" and job["ref"] == "ORD-1" and job["title"] == "Welder" and job["stage"] == 1
+    assert job["orderId"] == "order" and "ref" not in job and job["title"] == "Welder" and job["stage"] == 1
     assert job["country"] == "Qatar" and job["applicationId"] == data["application"]["id"]
     assert data["assignment"]["client"] == {"id": "client", "name": "Mr Contact", "companyId": "company", "companyName": "Gulf Builders LLC"}
-    assert data["application"]["orderRef"] == "ORD-1" and data["tracking"]["summary"]["currentStage"] == 1
+    assert "orderRef" not in data["application"] and data["tracking"]["summary"]["currentStage"] == 1
     with desk.sessions() as db:
         app = db.scalar(select(Application))
         assert (app.status, app.current_stage) == (ApplicationStatus.active, 1)
@@ -357,10 +357,11 @@ def test_changing_the_job_at_stage_one_closes_the_old_application_and_opens_a_ne
     response = put_assignment(desk, {"orderId": "other-order"})
     assert response.status_code == 200, response.text
     data = response.json()
-    assert data["application"]["id"] != first and data["application"]["orderRef"] == "ORD-2"
-    assert data["assignment"]["job"]["ref"] == "ORD-2" and data["assignment"]["job"]["stage"] == 1
-    listing = {a["orderRef"]: a for a in data["applications"]}
-    assert listing["ORD-1"]["status"] == "closed" and listing["ORD-2"]["status"] == "active"
+    assert data["application"]["id"] != first and data["application"]["orderId"] == "other-order"
+    assert "ref" not in data["assignment"]["job"] and data["assignment"]["job"]["stage"] == 1
+    listing = {a["orderId"]: a for a in data["applications"]}
+    assert all("orderRef" not in a for a in data["applications"])
+    assert listing["order"]["status"] == "closed" and listing["other-order"]["status"] == "active"
     with desk.sessions() as db:
         old = db.get(Application, first)
         assert (old.status, old.closure_reason) == (ApplicationStatus.closed, ClosureReason.changed_job)

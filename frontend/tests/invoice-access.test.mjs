@@ -75,7 +75,7 @@ const payload = (withInvoice) => {
   const keys = DOCUMENT_SLOT_KEYS.filter((key) => withInvoice || key !== 'invoice')
   return {
     candidate: { id: 'c1', ref: 'CND-1', name: 'Asha Rao', canEdit: true },
-    application: { id: 'a1', orderId: 'o1', orderRef: 'ORD-1', status: 'active', currentStage: 13, position: 'Welder', country: 'UAE' },
+    application: { id: 'a1', orderId: 'o1', status: 'active', currentStage: 13, position: 'Welder', country: 'UAE' },
     personal: { candidateName: 'Asha Rao' }, passport: {}, education: [], experience: { history: [] }, recruitment: {},
     tracking: { summary: {}, rows: [] },
     documentOrder: keys,

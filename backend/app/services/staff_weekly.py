@@ -225,7 +225,7 @@ def _candidate_rows(db, staff_id, start, end, now):
     total = db.scalar(select(func.count()).select_from(A).join(C, C.id == A.candidate_id).where(owner == staff_id)) or 0
     apps = db.execute(
         select(A.id, A.candidate_id, C.name, C.ref, C.care_id, A.status, A.closure_reason, A.current_stage, A.created_at, A.updated_at,
-               O.ref.label("order_ref"), m.Designation.title.label("designation"), m.Client.name.label("client"))
+               m.Designation.title.label("designation"), m.Client.name.label("client"))
         .join(C, C.id == A.candidate_id).join(O, O.id == A.order_id)
         .join(m.Designation, m.Designation.id == O.designation_id)
         .join(m.Company, m.Company.id == O.company_id).join(m.Client, m.Client.id == m.Company.client_id)
@@ -245,7 +245,7 @@ def _candidate_rows(db, staff_id, start, end, now):
         status = getattr(row.status, "value", row.status)
         out.append({
             "applicationId": row.id, "candidateId": row.candidate_id, "candidate": row.name, "ref": row.ref, "careId": row.care_id,
-            "order": row.order_ref, "designation": row.designation, "client": row.client,
+            "designation": row.designation, "client": row.client,
             "status": status, "closureReason": getattr(row.closure_reason, "value", row.closure_reason),
             "stage": row.current_stage, "stageLabel": STAGE_LABELS[row.current_stage - 1],
             "reached": TOTAL_STAGES if status == "deployed" else max([s.stage for s in history] + [row.current_stage]),

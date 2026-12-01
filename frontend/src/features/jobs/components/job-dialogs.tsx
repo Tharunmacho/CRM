@@ -149,7 +149,7 @@ export function OrderDialog({ designation, order, companyId, onClose, onSaved }:
 
   const statusBlocked = (key: string) => key === 'filled' ? counts.deployed < Number(form.openings) : key === 'closed' ? counts.active > 0 : false
 
-  return <><Dialog open={!addingClient} onClose={close} width="lg" scroll="inside" title={order ? `Edit job · ${order.ref}` : 'New job'}
+  return <><Dialog open={!addingClient} onClose={close} width="lg" scroll="inside" title={order ? `Edit job · ${store.orderLabel(order.id)}` : 'New job'}
     footer={<>
       <Button variant="ghost" disabled={saving} onClick={close}>Cancel</Button>
       <Button variant="primary" type="submit" form="job-form" disabled={saving}>{saving ? 'Saving…' : 'Save job'}</Button>

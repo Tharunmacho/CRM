@@ -12,7 +12,7 @@ REPORTS = {
     "staff": ("Recruiter performance", [("Recruiter", "staff", ["name", "assigned", "completedTasks", "averageStageHours", "durationSamples", "escalations", "missedUpdates"]),
                                     ("Stage durations", "stageHours", ["stage", "label", "completed", "averageHours"])]),
     "source": ("Candidate sources", [("Sources", "sources", ["label", "count"]), ("Email accounts", "accounts", ["account", "count"])]),
-    "orders": ("Order status", [("Orders", "orders", ["ref", "client", "company", "designation", "status", "openings", "matched", "selected", "deployed"])]),
+    "orders": ("Order status", [("Orders", "orders", ["client", "company", "designation", "status", "openings", "matched", "selected", "deployed"])]),
     "rejections": ("Rejections and closures", [("Closures", "rejections", ["stage", "label", "count"])]),
     "advance": ("Advance collections", [("Collections", "advances", ["candidate", "order", "date", "amount", "currency"]),
                                          ("Currency totals", "advanceTotals", ["currency", "amount"]),
@@ -20,7 +20,7 @@ REPORTS = {
 }
 FILTER_LABELS = {"fromDate": "From date", "toDate": "To date", "clientId": "Client", "orderId": "Order",
                  "designationId": "Job title", "staffId": "Recruiter"}
-LABELS = {"label": "Description", "ref": "Order", "name": "Recruiter", "assigned": "Initial assignments",
+LABELS = {"label": "Description", "name": "Recruiter", "assigned": "Initial assignments",
           "completedTasks": "Tasks completed", "averageStageHours": "Average stage hours", "durationSamples": "Stages timed",
           "missedUpdates": "Missed daily updates", "averageHours": "Average hours", "dropOffPercent": "Closure rate (%)",
           "lostToNext": "Lost before next stage", "lostToNextPercent": "Lost before next stage (%)"}

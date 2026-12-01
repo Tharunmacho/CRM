@@ -22,7 +22,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  */
 export function orderDeleteBlocker(
   applications: ReadonlyArray<{ status: string; candidateId: string }>,
-  ref: string,
+  label: string,
   candidateName: (id: string) => string | undefined = () => undefined,
 ): OrderDeleteBlocker | null {
   const candidates = new Set(applications.map((application) => application.candidateId)).size
@@ -31,13 +31,13 @@ export function orderDeleteBlocker(
   if (deployed) {
     const who = candidateName(deployed.candidateId) ?? 'A candidate'
     return {
-      message: `${who} was deployed through ${ref}, and a deployed placement is kept on record. This job cannot be deleted. Close it instead.`,
+      message: `${who} was deployed through ${label}, and a deployed placement is kept on record. This job cannot be deleted. Close it instead.`,
       canWithdraw: false, candidates, active,
     }
   }
   if (!applications.length) return null
   const verb = candidates === 1 ? 'is' : 'are'
-  const who = `${plural(candidates, 'candidate', 'candidates')} ${verb} on ${ref}${active ? ` (${active} active)` : ' (all closed)'}`
+  const who = `${plural(candidates, 'candidate', 'candidates')} ${verb} on ${label}${active ? ` (${active} active)` : ' (all closed)'}`
   return { message: `${who}.`, canWithdraw: true, candidates, active }
 }
 

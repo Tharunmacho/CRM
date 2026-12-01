@@ -67,7 +67,7 @@ The `0008` backfill uses the existing current recruiter where older records cont
 
 All timestamps are UTC. `AGENCY_TIMEZONE` (default `Asia/Kolkata`) defines dashboard/report day boundaries and daily-update checks. Store date-only employment fields as dates. Salary and advances keep their currency; reports do not add unlike currencies into one misleading total.
 
-Database guarantees include unique sign-in email/references, one active placement per candidate, unique stage attempts, unique document versions, unique provider receipts, unique OCR sources and unique workflow event keys. Candidate and order references use sequences, not counts. Application commands validate lock versions under row locks. Stage completion, next task, closure/deployment and audit commit together.
+Database guarantees include unique sign-in email/references, one active placement per candidate, unique stage attempts, unique document versions, unique provider receipts, unique OCR sources and unique workflow event keys. Candidate references use a sequence, not counts; orders carry no generated reference (`crm_job_orders.ref` is a legacy nullable column). Application commands validate lock versions under row locks. Stage completion, next task, closure/deployment and audit commit together.
 
 Candidate identity matching uses normalized phone **OR** email **OR** passport. Different matches require human review. Empty values never count as identity. Skills use normalized exact matching with ALL/ANY controls. `crm_refresh_resume_search` maintains the GIN-indexed resume search vector, including a migration backfill.
 

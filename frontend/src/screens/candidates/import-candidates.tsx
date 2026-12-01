@@ -43,7 +43,7 @@ export default function ImportCandidatesPage() {
   const [sheetError, setSheetError] = useState('')
   const [order, setOrder] = useState('')
   const [recruiter, setRecruiter] = useState(importsForSelf ? me.id : '')
-  /** A job chosen for one candidate (order reference by the candidate's key in the list). */
+  /** A job chosen for one candidate (order id by the candidate's key in the list). */
   const [jobs, setJobs] = useState<Record<string, string>>({})
   const [rereading, setRereading] = useState(false)
   const [kinds, setKinds] = useState<Record<string, Record<string, string>>>({})
@@ -86,8 +86,8 @@ export default function ImportCandidatesPage() {
 
   const openOrders = useMemo(() => orders.filter((o) => o.status === 'open'), [orders])
   const recruiters = useMemo(() => users.filter((u) => u.active && (u.role === 'staff' || u.role === 'manager')).map((u) => ({ id: u.id, name: u.name })), [users])
-  const jobChoices = useMemo(() => openOrders.map((o) => ({ ref: o.ref, label: `${o.ref} · ${orderLabel(o.id)}` })), [openOrders, orderLabel])
-  const orderChoices = useMemo(() => openOrders.map((o) => ({ id: o.id, label: `${o.ref} · ${orderLabel(o.id)}` })), [openOrders, orderLabel])
+  const jobChoices = useMemo(() => openOrders.map((o) => ({ id: o.id, label: orderLabel(o.id) })), [openOrders, orderLabel])
+  const orderChoices = useMemo(() => openOrders.map((o) => ({ id: o.id, label: orderLabel(o.id) })), [openOrders, orderLabel])
 
   const readSheetFile = useCallback(async (file: File) => {
     setSheetError('')
@@ -139,7 +139,7 @@ export default function ImportCandidatesPage() {
             files: f.files.map(({ path }) => ({ path, ...(kinds[f.folder]?.[path] ? { kind: kinds[f.folder][path] } : {}), ...(sums[f.folder]?.[path] ? { sha256: sums[f.folder][path] } : {}) })),
           })),
           rows: sheet?.data.rows ?? [],
-          defaultOrder: openOrders.find((o) => o.id === order)?.ref ?? '',
+          defaultOrder: openOrders.find((o) => o.id === order)?.id ?? '',
           defaultRecruiterId: recruiter,
           jobs, groupMode, grouping, assign, people,
         }).then((r) => {
@@ -322,7 +322,7 @@ export default function ImportCandidatesPage() {
     setRunning(true)
     setProgress((prev) => ({ ...prev, ...Object.fromEntries(targets.map((p) => [p.folder, { status: 'waiting' } as Progress])) }))
     const queue = [...targets]
-    const defaults = { order: openOrders.find((o) => o.id === order)?.ref ?? '', recruiterId: recruiter }
+    const defaults = { order: openOrders.find((o) => o.id === order)?.id ?? '', recruiterId: recruiter }
     const worker = async () => {
       for (let plan = queue.shift(); plan; plan = queue.shift()) {
         const folder = byFolder.get(parentOf(plan))
@@ -355,7 +355,7 @@ export default function ImportCandidatesPage() {
     tick: (folder, checked) => setLeave((prev) => { const next = new Set(prev); if (checked) next.delete(folder); else next.add(folder); return next }),
     setKind: (parent, path, kind) => setKinds((prev) => ({ ...prev, [parent]: { ...(prev[parent] ?? {}), [path]: kind } })),
     setAssign: (parent, path, target) => setAssign((prev) => ({ ...prev, [`${parent}/${path}`]: target === '__out__' ? '' : target })),
-    setJob: (folder, ref) => setJobs((prev) => ({ ...prev, [folder]: ref })),
+    setJob: (folder, orderId) => setJobs((prev) => ({ ...prev, [folder]: orderId })),
     regroup,
     putBack: (key) => setAssign((prev) => { const next = { ...prev }; delete next[key]; return next }),
     assignLeftOut: (parent, path, target) => setAssign((prev) => ({ ...prev, [`${parent}/${path}`]: target })),

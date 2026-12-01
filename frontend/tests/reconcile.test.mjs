@@ -23,7 +23,7 @@ test('an identical snapshot comes back as the old one, so the caller can skip th
 test('only the changed record is new; unchanged records and collections keep their identity', () => {
   const before = {
     candidates: [{ id: 'c1', name: 'Asha' }, { id: 'c2', name: 'Ravi' }],
-    orders: [{ id: 'o1', ref: 'ORD-1' }],
+    orders: [{ id: 'o1', designationId: 'd1' }],
     settings: { name: 'A' },
   }
   const next = clone(before)

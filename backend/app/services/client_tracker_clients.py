@@ -37,9 +37,9 @@ TOPICS = ("applications", "candidates", "orders", "companies", "designations", "
 SHEET_CLIENTS = "Clients"
 SHEET_ORDERS = "Orders and candidates"
 CLIENT_COLUMNS = ("Client", "Country", "Status", "Orders", "Open orders", "Openings", "In process", "Placed", "Fill rate %", "Last activity")
-ORDER_COLUMNS = ("Client", "Order", "Position", "Country", "Order status", "Openings", "Placed", "Open", "Candidate", "Stage")
+ORDER_COLUMNS = ("Client", "Position", "Country", "Order status", "Openings", "Placed", "Open", "Candidate", "Stage")
 WIDTHS_CLIENTS = [30, 14, 11, 9, 12, 10, 11, 9, 11, 18]
-WIDTHS_ORDERS = [30, 14, 26, 14, 12, 10, 9, 8, 30, 32]
+WIDTHS_ORDERS = [30, 26, 14, 12, 10, 9, 8, 30, 32]
 
 _ORDER_OPEN = ("open", "on_hold")
 
@@ -54,7 +54,7 @@ def _read(db: Session, user: User, now: datetime) -> dict:
     staff = user.role.value == "staff"
     own = select(Application.order_id).where(Application.owner_id == user.id) if staff else None
 
-    orders = (select(Order.id, Order.ref, Order.openings, Order.status, Order.country, Order.deadline, Order.created_at, Order.updated_at,
+    orders = (select(Order.id, Order.openings, Order.status, Order.country, Order.deadline, Order.created_at, Order.updated_at,
                      Company.id, Company.name, Company.country, Designation.title)
               .select_from(Order).join(Company, Company.id == Order.company_id).join(Designation, Designation.id == Order.designation_id))
     placements = (select(Application.id, Application.order_id, Application.current_stage, Application.status, Application.updated_at,
@@ -95,7 +95,7 @@ def build(order_rows, placement_rows, moved_rows, now: datetime) -> dict:
             "stage": "Travelled" if travelled else STAGE_WORDS.get(stage_no, ""), "travelled": travelled})
     cutoff = now - timedelta(days=STALLED_DAYS)
     clients: dict[str, dict] = {}
-    for (order_id, ref, openings, status, order_country, deadline, created, updated, company_id, company, company_country, job) in order_rows:
+    for (order_id, openings, status, order_country, deadline, created, updated, company_id, company, company_country, job) in order_rows:
         client = clients.setdefault(company_id, {"id": company_id, "name": _text(company), "country": _text(company_country), "orders": [], "_at": None})
         candidates = sorted(by_order.get(order_id, []), key=lambda c: (c["travelled"], c["stageNo"], c["name"].lower(), c["applicationId"]))
         placed = sum(1 for c in candidates if c["travelled"])
@@ -106,14 +106,14 @@ def build(order_rows, placement_rows, moved_rows, now: datetime) -> dict:
         if at is not None and (client["_at"] is None or at > client["_at"]):
             client["_at"] = at
         client["orders"].append({
-            "id": order_id, "ref": ref, "position": _text(job), "country": _text(order_country) or _text(company_country),
+            "id": order_id, "position": _text(job), "country": _text(order_country) or _text(company_country),
             "status": getattr(status, "value", str(status)), "isOpen": is_open, "openings": wanted, "placed": placed,
             "inProcess": in_process, "open": max(0, wanted - placed) if is_open else 0,
             "deadline": deadline.isoformat() if deadline else None, "candidates": candidates})
     rows = []
     totals = {"orders": 0, "openOrders": 0, "openings": 0, "inProcess": 0, "placed": 0, "asked": 0, "filled": 0}
     for client in clients.values():
-        orders = sorted(client["orders"], key=lambda o: (not o["isOpen"], o["ref"]))
+        orders = sorted(client["orders"], key=lambda o: (not o["isOpen"], (o["position"] or "").lower(), o["id"]))
         open_orders = sum(1 for o in orders if o["isOpen"])
         openings = sum(o["open"] for o in orders)
         in_process = sum(o["inProcess"] for o in orders)
@@ -161,7 +161,7 @@ def wanted_clients(body: dict, status: str = "all", search: str = "") -> list[di
     for client in body["clients"]:
         if status == "active" and not client["active"] or status == "stalled" and not client["stalled"]:
             continue
-        if text and text not in client["name"].lower() and not any(text in (o["ref"] + " " + o["position"]).lower() for o in client["orders"]):
+        if text and text not in client["name"].lower() and not any(text in (o["position"] or "").lower() for o in client["orders"]):
             continue
         keep.append(client)
     return keep
@@ -177,7 +177,7 @@ def xlsx_bytes(clients: list[dict]) -> bytes:
     second = [list(ORDER_COLUMNS)]
     for c in clients:
         for o in c["orders"]:
-            head = [c["name"], o["ref"], o["position"], o["country"], o["status"].replace("_", " ").title(), o["openings"], o["placed"], o["open"]]
+            head = [c["name"], o["position"], o["country"], o["status"].replace("_", " ").title(), o["openings"], o["placed"], o["open"]]
             if not o["candidates"]:
                 second.append([_cell(v) for v in (*head, "", "")])
             for candidate in o["candidates"]:

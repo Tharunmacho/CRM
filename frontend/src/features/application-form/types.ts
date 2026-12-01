@@ -71,7 +71,6 @@ export interface RecruitmentDetails {
   clientContact: string
   country: string
   position: string
-  orderRef: string
   source: string
   sourceDetail: string
   recruiter: string
@@ -212,7 +211,6 @@ export interface MissingItem {
 export interface ApplicationRef {
   id: string
   orderId: string
-  orderRef: string
   clientName: string
   position: string
   country: string
@@ -230,7 +228,6 @@ export interface ExpiryInfo {
 /** One job a client has, for the Job picker. */
 export interface AssignmentJobOption {
   orderId: string
-  ref: string
   title: string
   openings: number | null
   status: string
@@ -252,7 +249,7 @@ export interface AssignmentData {
   serverOptions: boolean
   serverCan: boolean
   client: { id: string; name: string; companyId: string; companyName: string } | null
-  job: { orderId: string; ref: string; title: string; applicationId: string; stage: number; country: string } | null
+  job: { orderId: string; title: string; applicationId: string; stage: number; country: string } | null
   source: { key: string; label: string }
   agency: { id: string; name: string } | null
   recruiter: { id: string; name: string } | null

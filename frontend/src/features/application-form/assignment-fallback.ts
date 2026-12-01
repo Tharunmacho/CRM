@@ -36,7 +36,7 @@ export function fallbackCan(me: { role: string }, canEdit: boolean): AssignmentD
   return { job: mayEdit, source: mayEdit, agency: mayEdit, recruiter: isAdminLevel(me.role) }
 }
 
-/** Every client with its jobs (title, reference, openings, status), built from the workspace. Inactive clients only when they are the current one. */
+/** Every client with its jobs (title, openings, status), built from the workspace. Inactive clients only when they are the current one. */
 export function fallbackClientOptions(sources: Pick<AssignmentSources, 'clients' | 'companies' | 'orders' | 'designations'>, currentClientId = ''): AssignmentClientOption[] {
   const titles = new Map(sources.designations.map((item) => [item.id, item.title]))
   const companiesByClient = new Map<string, Company[]>()
@@ -48,8 +48,8 @@ export function fallbackClientOptions(sources: Pick<AssignmentSources, 'clients'
     .map((client): AssignmentClientOption => {
       const companies = companiesByClient.get(client.id) ?? []
       const jobs = companies.flatMap((company) => ordersByCompany.get(company.id) ?? [])
-        .map((order) => ({ orderId: order.id, ref: order.ref, title: titles.get(order.designationId) ?? '', openings: order.openings, status: order.status as string }))
-        .sort((a, b) => a.ref.localeCompare(b.ref))
+        .map((order) => ({ orderId: order.id, title: titles.get(order.designationId) ?? '', openings: order.openings, status: order.status as string }))
+        .sort((a, b) => a.title.localeCompare(b.title))
       // One company: name it. Several: the client is the choice, and the job's own company is not guessed.
       const single = companies.length === 1 ? companies[0] : undefined
       return { id: client.id, name: client.name, companyId: single?.id ?? '', companyName: single?.name ?? '', jobs }
@@ -99,7 +99,6 @@ export function completeAssignment(assignment: AssignmentData, sources: Assignme
       client: client ? { id: client.id, name: client.name, companyId: company?.id ?? '', companyName: company?.name ?? '' } : assignment.client,
       job: order ? {
         orderId: order.id,
-        ref: order.ref,
         title: designation?.title || assignment.job?.title || '',
         applicationId: assignment.job?.applicationId ?? '',
         stage: assignment.job?.stage ?? 0,

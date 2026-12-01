@@ -97,13 +97,13 @@ function JobCards({ rows, query, newId, onOpen, onEdit, onDelete }: { rows: JobR
     return <article key={o.id} className={`cs-card${o.id === newId ? ' js-new' : ''}`}>
       <header>
         <span className="js-chip" aria-hidden="true"><BriefcaseBusiness size={20} strokeWidth={1.7} /></span>
-        <div className="cs-title"><h3 title={row.title}><Hi text={row.title} query={query} /></h3><p title={o.ref}><Hi text={o.ref} query={query} /></p></div>
+        <div className="cs-title"><h3 title={row.title}><Hi text={row.title} query={query} /></h3></div>
       </header>
       <dl className="cs-facts js-facts">{facts.map((fact) => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl>
       <footer>
-        <button type="button" className="cl-open cs-wide" onClick={() => onOpen(o)} aria-label={`Open ${row.title} ${o.ref}`}>Open<ArrowRight size={14} aria-hidden="true" /></button>
-        {onEdit && <button type="button" className="cl-open cs-wide" onClick={() => onEdit(o)} aria-label={`Edit ${row.title} ${o.ref}`}><Pencil size={13} aria-hidden="true" />Edit</button>}
-        {onDelete && <button type="button" className="cl-open cs-wide is-danger" onClick={() => onDelete(o)} aria-label={`Delete ${row.title} ${o.ref}`}><Trash2 size={13} aria-hidden="true" />Delete</button>}
+        <button type="button" className="cl-open cs-wide" onClick={() => onOpen(o)} aria-label={`Open ${row.title} at ${row.company}`}>Open<ArrowRight size={14} aria-hidden="true" /></button>
+        {onEdit && <button type="button" className="cl-open cs-wide" onClick={() => onEdit(o)} aria-label={`Edit ${row.title} at ${row.company}`}><Pencil size={13} aria-hidden="true" />Edit</button>}
+        {onDelete && <button type="button" className="cl-open cs-wide is-danger" onClick={() => onDelete(o)} aria-label={`Delete ${row.title} at ${row.company}`}><Trash2 size={13} aria-hidden="true" />Delete</button>}
       </footer>
     </article>
   })}</div>
@@ -114,7 +114,7 @@ function JobTable({ rows, query, loading, newId, onOpen, onEdit, onDelete }: { r
   const columns: Column<JobRow>[] = [
     {
       key: 'job', header: 'Job', width: '19%', align: 'center',
-      render: (row) => <div className="cl-cell"><b title={row.title}><Hi text={row.title} query={query} /></b><span className="ident" title={row.order.ref}><Hi text={row.order.ref} query={query} /></span></div>,
+      render: (row) => <div className="cl-cell"><b title={row.title}><Hi text={row.title} query={query} /></b></div>,
     },
     {
       key: 'client', header: 'Client', width: '18%', align: 'center',
@@ -127,9 +127,9 @@ function JobTable({ rows, query, loading, newId, onOpen, onEdit, onDelete }: { r
     {
       key: 'actions', header: 'Actions', actions: true,
       render: (row) => <span className="cs-row-actions">
-        {onEdit && <button type="button" className="cs-icon-act" onClick={(event) => { event.stopPropagation(); onEdit(row.order) }} aria-label={`Edit ${row.title} ${row.order.ref}`} title="Edit"><Pencil size={14} aria-hidden="true" /></button>}
-        {onDelete && <button type="button" className="cs-icon-act is-danger" onClick={(event) => { event.stopPropagation(); onDelete(row.order) }} aria-label={`Delete ${row.title} ${row.order.ref}`} title="Delete"><Trash2 size={14} aria-hidden="true" /></button>}
-        <button type="button" className="cl-open" onClick={(event) => { event.stopPropagation(); onOpen(row.order) }} aria-label={`Open ${row.title} ${row.order.ref}`}>Open<ArrowRight size={14} aria-hidden="true" /></button>
+        {onEdit && <button type="button" className="cs-icon-act" onClick={(event) => { event.stopPropagation(); onEdit(row.order) }} aria-label={`Edit ${row.title} at ${row.company}`} title="Edit"><Pencil size={14} aria-hidden="true" /></button>}
+        {onDelete && <button type="button" className="cs-icon-act is-danger" onClick={(event) => { event.stopPropagation(); onDelete(row.order) }} aria-label={`Delete ${row.title} at ${row.company}`} title="Delete"><Trash2 size={14} aria-hidden="true" /></button>}
+        <button type="button" className="cl-open" onClick={(event) => { event.stopPropagation(); onOpen(row.order) }} aria-label={`Open ${row.title} at ${row.company}`}>Open<ArrowRight size={14} aria-hidden="true" /></button>
       </span>,
     },
   ]
@@ -220,7 +220,7 @@ export default function JobsPage() {
     return {
       ...row,
       search: {
-        title: row.title, ref: order.ref, contact: row.contact, company: row.company, country: row.country, city: row.city,
+        title: row.title, contact: row.contact, company: row.company, country: row.country, city: row.city,
         statuses: statusWords(order.status, orderStatusKey(order) === 'overdue'), skills: designation?.requiredSkills ?? [],
       },
     }

@@ -15,7 +15,7 @@ Payload key `assignment` (also returned by every PUT/POST of the form):
 ```jsonc
 "assignment": {
   "client":   { "id": "…", "name": "Al Noor Staffing", "companyId": "…", "companyName": "Gulf Builders LLC" } | null,
-  "job":      { "orderId": "…", "ref": "ORD-2026-00004", "title": "Welder", "applicationId": "…|null", "stage": 3, "country": "UAE" } | null,
+  "job":      { "orderId": "…", "title": "Welder", "applicationId": "…|null", "stage": 3, "country": "UAE" } | null,
   "source":   { "key": "whatsapp|email|walk_in|referral|other", "label": "WhatsApp" },
   "agency":   { "id": "…|null", "name": "Kerala Recruiters" } | null,      // the reference agency (free-text name allowed when no id)
   "recruiter":{ "id": "…", "name": "Asha Menon" } | null,

@@ -20,21 +20,21 @@ test('only an admin or MD is offered Delete candidate', () => {
 
 test('a candidate on an order can be deleted only after the admin confirms removing them from it', () => {
   assert.equal(deleteCandidateBlocker([]), null)
-  assert.equal(deleteCandidateBlocker([{ status: 'closed', orderRef: 'ORD-1' }]), null)
-  assert.deepEqual(deleteCandidateBlocker([{ status: 'closed' }, { status: 'active', orderRef: 'ORD-2' }]),
-    { message: 'This candidate is still on order ORD-2.', canWithdraw: true, orderRefs: ['ORD-2'] })
-  assert.deepEqual(deleteCandidateBlocker([{ status: 'active', orderRef: 'ORD-2' }, { status: 'active', orderRef: 'ORD-5' }, { status: 'active', orderRef: 'ORD-2' }]),
-    { message: 'This candidate is still on order ORD-2, ORD-5.', canWithdraw: true, orderRefs: ['ORD-2', 'ORD-5'] })
+  assert.equal(deleteCandidateBlocker([{ status: 'closed', orderLabel: 'Welder · Al Noor' }]), null)
+  assert.deepEqual(deleteCandidateBlocker([{ status: 'closed' }, { status: 'active', orderLabel: 'Fitter · Doha Projects' }]),
+    { message: 'This candidate is still on Fitter · Doha Projects.', canWithdraw: true, orderLabels: ['Fitter · Doha Projects'] })
+  assert.deepEqual(deleteCandidateBlocker([{ status: 'active', orderLabel: 'Fitter · Doha Projects' }, { status: 'active', orderLabel: 'Cook · Gulf Builders' }, { status: 'active', orderLabel: 'Fitter · Doha Projects' }]),
+    { message: 'This candidate is still on Fitter · Doha Projects, Cook · Gulf Builders.', canWithdraw: true, orderLabels: ['Fitter · Doha Projects', 'Cook · Gulf Builders'] })
   assert.deepEqual(deleteCandidateBlocker([{ status: 'active' }]),
-    { message: 'This candidate is still on an order.', canWithdraw: true, orderRefs: [] })
+    { message: 'This candidate is still on an order.', canWithdraw: true, orderLabels: [] })
 })
 
 test('a deployed candidate is blocked with a plain message and no override, even if also on an active order', () => {
-  const deployed = deleteCandidateBlocker([{ status: 'deployed', orderRef: 'ORD-3' }])
-  assert.match(deployed.message, /deployed through ORD-3, and a deployed placement is kept on record/)
+  const deployed = deleteCandidateBlocker([{ status: 'deployed', orderLabel: 'Rigger · Doha Projects' }])
+  assert.match(deployed.message, /deployed through Rigger · Doha Projects, and a deployed placement is kept on record/)
   assert.equal(deployed.canWithdraw, false)
   assert.match(deleteCandidateBlocker([{ status: 'deployed' }]).message, /^This candidate was deployed, and/)
-  const both = deleteCandidateBlocker([{ status: 'active', orderRef: 'ORD-4' }, { status: 'deployed', orderRef: 'ORD-3' }])
+  const both = deleteCandidateBlocker([{ status: 'active', orderLabel: 'Cook · Gulf Builders' }, { status: 'deployed', orderLabel: 'Rigger · Doha Projects' }])
   assert.equal(both.canWithdraw, false)
-  assert.match(both.message, /deployed through ORD-3/)
+  assert.match(both.message, /deployed through Rigger · Doha Projects/)
 })

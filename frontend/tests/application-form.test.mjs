@@ -21,7 +21,7 @@ const merge = await import(moduleUrl(await read('duplicate-merge.ts')))
 
 const server = (patch = {}) => ({
   candidate: { id: 'c1', ref: 'CND-1', name: 'Asha Rao', canEdit: true, ownerName: 'Ravi' },
-  application: { id: 'a1', orderId: 'o1', orderRef: 'ORD-1', status: 'active', currentStage: 4 },
+  application: { id: 'a1', orderId: 'o1', status: 'active', currentStage: 4 },
   personal: { candidateName: 'Asha Rao', fatherName: 'K Rao', dateOfBirth: '1990-05-17', maritalStatus: 'Married', gender: 'Female', nationality: 'Indian', languagesKnown: ['English', 'hindi', 'English'], mobileNumber: '+91 98765 43210', currentAddress: 'Chennai' },
   passport: { passportNumber: '', placeOfIssue: null, issueDate: null, expiryDate: null, expiry: { status: 'unknown', daysLeft: null } },
   education: [{ level: 'B.Tech', passedYear: 2012, institute: 'ABC College' }],
@@ -518,12 +518,12 @@ test('the merge dialog state: checking, ready, refused, confirmable refusal, mer
   assert.deepEqual(ready.skipped, ['cv.pdf: The same file is already on CI-139.'])
   assert.equal(ready.lines.length, 1)                                                      // no deployed notice for an ordinary target
   const deployed = merge.parseMergePlan({ ...PLAN, targetDeployed: true, notice: 'CI-139 is deployed: documents and empty details are added, its stages are not touched.',
-    skipped: [{ kind: 'placement', name: 'ORD-2', reason: 'CI-139 is deployed, so its stages are not touched: the active placement on ORD-2 is not carried over and goes with CI-167.' }] })
+    skipped: [{ kind: 'placement', name: 'Welder · Al Noor', reason: 'CI-139 is deployed, so its stages are not touched: the active placement on Welder · Al Noor is not carried over and goes with CI-167.' }] })
   const deployedView = merge.mergeDialogView({ phase: 'ready', plan: deployed }, labels)
   assert.equal(deployedView.lines[0], 'CI-139 is deployed: documents and empty details are added, its stages are not touched.')
   assert.match(deployedView.lines[1], /^12 documents, 3 notes, 1 task will be moved to CI-139/)
   assert.equal(deployedView.confirmEnabled, true)
-  assert.match(deployedView.skipped[0], /^ORD-2: CI-139 is deployed/)
+  assert.match(deployedView.skipped[0], /^Welder · Al Noor: CI-139 is deployed/)
   assert.equal(merge.mergeDialogView({ phase: 'ready', plan: merge.parseMergePlan({ ...PLAN, targetDeployed: true }) }, labels).lines[0], 'CI-139 is deployed: documents and empty details are added, its stages are not touched.')   // an older server's answer still says it
   const hard = merge.parseMergePlan({ allowed: false, refusals: [{ code: 'kept_on_record', message: 'CI-139 has travelled.', canConfirm: false }] })
   const refused = merge.mergeDialogView({ phase: 'ready', plan: hard, identityConfirmed: true }, labels)

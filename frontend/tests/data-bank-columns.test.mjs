@@ -49,7 +49,6 @@ new Function('exports', 'React', 'bankApplication', 'bankFormApplication', 'stag
 const placementStore = applications => ({
   applicationsFor: () => applications,
   activeApplicationFor: () => { throw new Error('Display must include deployed placements') },
-  order: orderId => ({ ref: `REF-${orderId}` }),
   orderLabel: orderId => `Job ${orderId}`,
 })
 
@@ -57,7 +56,7 @@ test('deployed stage, order fields and form navigation agree in Data Bank', () =
   const candidate = { id: 'candidate-deployed' }
   const deployed = { id: 'deployment', orderId: 'assigned', currentStage: 13, status: 'deployed', createdAt: '2026-10-01T00:00:00Z' }
   const store = placementStore([deployed])
-  assert.deepEqual(placement.bankContext(store).application(candidate.id), { stage: 'Deployed', order: 'REF-assigned' })
+  assert.deepEqual(placement.bankContext(store).application(candidate.id), { stage: 'Deployed', order: 'Job assigned' })
   assert.equal(placement.formOrderId(store, candidate.id), 'assigned')
   const opened = []
   const cell = placement.StageCell({ candidate, store, onOpenStage: id => opened.push(id) })

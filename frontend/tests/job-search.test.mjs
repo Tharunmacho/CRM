@@ -14,7 +14,7 @@ const m = await load('../src/features/clients/client-search.ts', '../src/feature
 const { matchesJob, statusWords, openingsText, openingsShare, legacyJobsQuery, matchesTerms, filterByText, STATUS_FILTERS, parseStatusFilter, passesFilters, hasJobFilters } = m
 
 const job = {
-  title: 'Welder (6G)', ref: 'ORD-2026-00002', contact: 'Khalid Rahman', company: 'Gulf Build Contracting LLC',
+  title: 'Welder (6G)', contact: 'Khalid Rahman', company: 'Gulf Build Contracting LLC',
   country: 'United Arab Emirates', city: 'Dubai', statuses: statusWords('on_hold', false), skills: ['TIG', 'Blueprint reading'],
 }
 
@@ -24,8 +24,8 @@ test('a blank query matches every job', () => {
   assert.equal(matchesJob(job, undefined), true)
 })
 
-test('search is case-insensitive and finds the title, reference, contact, company, country, city and skills', () => {
-  for (const query of ['WELDER', 'ord-2026-00002', '00002', 'khalid', 'gulf build', 'emirates', 'DUBAI', 'blueprint']) assert.equal(matchesJob(job, query), true, query)
+test('search is case-insensitive and finds the title, contact, company, country, city and skills', () => {
+  for (const query of ['WELDER', 'khalid', 'gulf build', 'emirates', 'DUBAI', 'blueprint']) assert.equal(matchesJob(job, query), true, query)
   assert.equal(matchesJob(job, 'plumber'), false)
 })
 

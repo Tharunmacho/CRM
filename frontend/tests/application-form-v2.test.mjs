@@ -19,12 +19,12 @@ const { DOCUMENT_SLOT_KEYS } = await import(slotsUrl)
 
 const base = (patch = {}) => ({
   candidate: { id: 'c1', ref: 'CND-1', name: 'Asha Rao', canEdit: true },
-  application: { id: 'a1', orderId: 'o1', orderRef: 'ORD-1', status: 'active', currentStage: 5, position: 'Welder', country: 'UAE' },
+  application: { id: 'a1', orderId: 'o1', status: 'active', currentStage: 5, position: 'Welder', country: 'UAE' },
   personal: { candidateName: 'Asha Rao', fatherName: 'K Rao', dateOfBirth: '1990-05-17', maritalStatus: 'Married', gender: 'female', nationality: 'Indian', languagesKnown: ['English'], mobileNumber: '+91 98765 43210', currentAddress: 'Chennai' },
   passport: { passportNumber: 'M1234567', placeOfIssue: 'Chennai', issueDate: '2020-01-01', expiryDate: '2030-01-01' },
   education: [{ level: 'ITI', passedYear: 2012, institute: 'Govt ITI' }],
   experience: { totalExperience: 4, experienceIndia: 4, experienceAbroad: 0, history: [{ company: 'XYZ', designation: 'Welder', country: 'India', period: '2018 - 2020' }] },
-  recruitment: { client: 'Gulf Builders LLC', position: 'Welder', orderRef: 'ORD-1', country: 'UAE', source: 'Walk-in', sourceCode: 'walk_in', sourceDetail: 'Kerala Recruiters', recruiter: { id: 'u1', name: 'Ravi' } },
+  recruitment: { client: 'Gulf Builders LLC', position: 'Welder', country: 'UAE', source: 'Walk-in', sourceCode: 'walk_in', sourceDetail: 'Kerala Recruiters', recruiter: { id: 'u1', name: 'Ravi' } },
   tracking: { summary: {}, rows: [] },
   ...patch,
 })
@@ -41,7 +41,7 @@ const v2 = (patch = {}) => base({
   })])),
   assignment: {
     client: { id: 'cl1', name: 'Al Noor Staffing', companyId: 'co1', companyName: 'Gulf Builders LLC' },
-    job: { orderId: 'o1', ref: 'ORD-1', title: 'Welder', applicationId: 'a1', stage: 5, country: 'UAE' },
+    job: { orderId: 'o1', title: 'Welder', applicationId: 'a1', stage: 5, country: 'UAE' },
     source: { key: 'walk_in', label: 'Walk-in' },
     agency: { id: 'ag1', name: 'Kerala Recruiters' },
     recruiter: { id: 'u1', name: 'Ravi' },
@@ -49,11 +49,11 @@ const v2 = (patch = {}) => base({
     options: {
       clients: [
         { id: 'cl1', name: 'Al Noor Staffing', companyId: 'co1', companyName: 'Gulf Builders LLC', jobs: [
-          { orderId: 'o1', ref: 'ORD-1', title: 'Welder', openings: 3, status: 'open' },
-          { orderId: 'o2', ref: 'ORD-2', title: 'Fitter', openings: 0, status: 'filled' },
-          { orderId: 'o3', ref: 'ORD-3', title: 'Rigger', openings: 2, status: 'on_hold' },
+          { orderId: 'o1', title: 'Welder', openings: 3, status: 'open' },
+          { orderId: 'o2', title: 'Fitter', openings: 0, status: 'filled' },
+          { orderId: 'o3', title: 'Rigger', openings: 2, status: 'on_hold' },
         ] },
-        { id: 'cl2', name: 'Doha Projects', companyId: 'co2', companyName: 'Doha Projects WLL', jobs: [{ orderId: 'o4', ref: 'ORD-4', title: 'Electrician', openings: 5, status: 'open' }] },
+        { id: 'cl2', name: 'Doha Projects', companyId: 'co2', companyName: 'Doha Projects WLL', jobs: [{ orderId: 'o4', title: 'Electrician', openings: 5, status: 'open' }] },
       ],
       agencies: [{ id: 'ag1', name: 'Kerala Recruiters' }, { id: 'ag2', name: 'Chennai Manpower' }],
       recruiters: [],
@@ -168,8 +168,8 @@ test('jobs that cannot be chosen say why, and a job reads as text with its openi
   assert.equal(model.jobUnavailableReason(jobs[2]), 'On hold')
   assert.equal(model.jobUnavailableReason({ status: 'closed', openings: 4 }), 'Closed')
   assert.equal(model.jobUnavailableReason({ status: 'open', openings: 0 }), 'No openings left')
-  assert.equal(model.jobOptionText(jobs[0]), 'Welder · ORD-1 · 3 openings')
-  assert.equal(model.jobOptionText({ title: 'Cook', ref: 'ORD-9', openings: 1 }), 'Cook · ORD-9 · 1 opening')
+  assert.equal(model.jobOptionText(jobs[0]), 'Welder · 3 openings')
+  assert.equal(model.jobOptionText({ title: 'Cook', openings: 1 }), 'Cook · 1 opening')
 })
 
 test('a change to the assignment shows at once: a job brings its client, a source its label, an agency its name', () => {
@@ -273,9 +273,9 @@ const workspace = () => ({
   companies: [{ id: 'co1', clientId: 'cl1', name: 'Gulf Builders LLC', status: 'active' }, { id: 'co2', clientId: 'cl2', name: 'Zed One', status: 'active' }, { id: 'co3', clientId: 'cl2', name: 'Zed Two', status: 'active' }],
   designations: [{ id: 'd1', title: 'Welder' }, { id: 'd2', title: 'Fitter' }],
   orders: [
-    { id: 'o1', ref: 'ORD-1', companyId: 'co1', designationId: 'd1', openings: 3, country: 'UAE', status: 'open' },
-    { id: 'o2', ref: 'ORD-2', companyId: 'co1', designationId: 'd2', openings: 0, country: 'UAE', status: 'filled' },
-    { id: 'o3', ref: 'ORD-3', companyId: 'co3', designationId: 'd2', openings: 2, country: 'Qatar', status: 'on_hold' },
+    { id: 'o1', companyId: 'co1', designationId: 'd1', openings: 3, country: 'UAE', status: 'open' },
+    { id: 'o2', companyId: 'co1', designationId: 'd2', openings: 0, country: 'UAE', status: 'filled' },
+    { id: 'o3', companyId: 'co3', designationId: 'd2', openings: 2, country: 'Qatar', status: 'on_hold' },
   ],
   users: [
     { id: 'u1', name: 'Ravi', role: 'staff', active: true, onLeave: false },
@@ -290,7 +290,7 @@ const workspace = () => ({
 })
 
 test('an older server sends no assignment: the block is built from the workspace, with dropdown options and permissions', () => {
-  const form = model.normalizeForm(base({ recruitment: { client: 'Gulf Builders LLC', position: 'Welder', orderRef: 'ORD-1', source: 'Walk-in', recruiter: { id: 'u1', name: 'Ravi' } } }))
+  const form = model.normalizeForm(base({ recruitment: { client: 'Gulf Builders LLC', position: 'Welder', source: 'Walk-in', recruiter: { id: 'u1', name: 'Ravi' } } }))
   assert.equal(form.assignment.supported, false)
   const block = fallback.completeAssignment(form.assignment, { ...workspace(), activeOrderId: 'o1' })
   assert.equal(block.client.id, 'cl1')
@@ -304,11 +304,11 @@ test('an older server sends no assignment: the block is built from the workspace
   assert.deepEqual(block.options.clients.map((item) => item.name), ['Al Noor Staffing', 'Zed Builders'])
   const noor = block.options.clients[0]
   assert.equal(noor.companyName, 'Gulf Builders LLC')
-  assert.deepEqual(noor.jobs.map((job) => [job.ref, job.title, job.status]), [['ORD-1', 'Welder', 'open'], ['ORD-2', 'Fitter', 'filled']])
+  assert.deepEqual(noor.jobs.map((job) => [job.title, job.status]), [['Fitter', 'filled'], ['Welder', 'open']])
   assert.equal(block.options.clients[1].companyName, '')
   assert.deepEqual(block.options.agencies.map((item) => item.name), ['Kerala Recruiters', 'Tamil Agents'])
   assert.deepEqual(block.options.recruiters, [])
-  assert.equal(model.jobUnavailableReason(noor.jobs[1]), 'Filled')
+  assert.equal(model.jobUnavailableReason(noor.jobs[0]), 'Filled')
 })
 
 test('without a way to work the candidate nothing is editable; an MD is admin-level: edits everything including the recruiter', () => {
@@ -342,8 +342,8 @@ test('active clients and all labelled workspace jobs stay visible when an older 
   served.options.clients = []
   const completed = fallback.completeAssignment(served, workspace())
   assert.deepEqual(completed.options.clients.map(client => client.id), ['cl1', 'cl2'])
-  assert.deepEqual(completed.options.clients.flatMap(client => client.jobs.map(job => job.orderId)), ['o1', 'o2', 'o3'])
-  assert.equal(model.jobUnavailableReason(completed.options.clients[0].jobs[1]), 'Filled')
+  assert.deepEqual(completed.options.clients.flatMap(client => client.jobs.map(job => job.orderId)), ['o2', 'o1', 'o3'])
+  assert.equal(model.jobUnavailableReason(completed.options.clients[0].jobs[0]), 'Filled')
   assert.equal(model.jobUnavailableReason(completed.options.clients[1].jobs[0]), 'On hold')
   served.can.job = false
   assert.equal(fallback.completeAssignment(served, workspace()), served)
@@ -355,7 +355,7 @@ const paper = await import(moduleUrl((await readFile(new URL('../src/features/ap
 test('the lines under the letterhead show only what is known and follow the live assignment', () => {
   const form = model.normalizeForm(v2())
   assert.deepEqual(paper.identLines(form.assignment).map((item) => [item.label, item.value]),
-    [['Client', 'Al Noor Staffing'], ['Job', 'Welder · ORD-1'], ['Source', 'Direct'], ['Agency', 'Kerala Recruiters']])
+    [['Client', 'Al Noor Staffing'], ['Job', 'Welder'], ['Source', 'Direct'], ['Agency', 'Kerala Recruiters']])
   // No agency, no client: they are left out, never printed as a dash or "Not set".
   const sparse = { ...form.assignment, client: null, agency: null }
   assert.deepEqual(paper.identLines(sparse).map((item) => item.key), ['job', 'source'])
@@ -367,17 +367,21 @@ test('the lines under the letterhead show only what is known and follow the live
   const picked = model.applyAssignmentChange(form.assignment, { orderId: 'o4' })
   const lines = paper.identLines(picked)
   assert.equal(lines.find((item) => item.key === 'client').value, 'Doha Projects')
-  assert.equal(lines.find((item) => item.key === 'job').value, 'Electrician · ORD-4')
+  assert.equal(lines.find((item) => item.key === 'job').value, 'Electrician')
   // A title or a reference alone is enough.
-  assert.equal(paper.jobText({ title: '', ref: 'ORD-9' }), 'ORD-9')
-  assert.equal(paper.jobText({ title: 'Fitter', ref: '' }), 'Fitter')
+  assert.equal(paper.jobText({ title: '' }), '')
+  // An order has no number: a job without a title still reads as "Job" in a list, and nothing prints "undefined".
+  assert.equal(paper.applicationOptionText({ position: '', clientName: 'Al Noor', status: 'active' }, true), 'Job · Al Noor (shown now)')
+  assert.equal(paper.applicationOptionText({ position: undefined, clientName: undefined, status: 'active' }, false), 'Job')
+  assert.equal(model.jobOptionText({ title: '', openings: null }), 'Job')
+  assert.equal(paper.jobText({ title: 'Fitter' }), 'Fitter')
 })
 
 test('section 6 rows are Client, Job, Country, Source, Agency, Recruiter; empty rows are left out', () => {
   const form = model.normalizeForm(v2())
   const rows = paper.recruitmentRows(form.assignment, form.recruitment, form.application?.orderId)
   assert.deepEqual(rows.map((row) => [row.label, row.value]),
-    [['Client', 'Al Noor Staffing'], ['Job', 'Welder · ORD-1'], ['Country', 'UAE'], ['Source', 'Direct'], ['Agency', 'Kerala Recruiters'], ['Recruiter', 'Ravi']])
+    [['Client', 'Al Noor Staffing'], ['Job', 'Welder'], ['Country', 'UAE'], ['Source', 'Direct'], ['Agency', 'Kerala Recruiters'], ['Recruiter', 'Ravi']])
   assert.ok(!rows.some((row) => row.label === 'Position'))
   const without = paper.recruitmentRows({ ...form.assignment, agency: null, recruiter: null, client: null }, form.recruitment, 'o1')
   assert.deepEqual(without.map((row) => row.label), ['Job', 'Country', 'Source'])
@@ -502,7 +506,7 @@ const trackingRows = (done, current) => Array.from({ length: 12 }, (_, index) =>
   date: index + 1 <= done ? `2026-10-${String(index + 1).padStart(2, '0')}` : '', completedBy: index + 1 <= done ? 'Ravi' : '', outcome: '', attempt: 1, note: '', current: index + 1 === current,
 }))
 const stageForm = (stage, extra = {}) => {
-  const form = model.normalizeForm(v2({ application: { id: 'a1', orderId: 'o1', orderRef: 'ORD-1', status: 'active', currentStage: stage, position: 'Welder', country: 'UAE' } }))
+  const form = model.normalizeForm(v2({ application: { id: 'a1', orderId: 'o1', status: 'active', currentStage: stage, position: 'Welder', country: 'UAE' } }))
   return { ...form, tracking: { summary: { ...form.tracking.summary, currentStage: stage }, rows: trackingRows(stage - 1, stage) }, ...extra }
 }
 
@@ -672,7 +676,7 @@ test('the subtitle is the reference, the client and the job, with empty parts le
   assert.equal(paper.candidateSubtitle('CND-01004', assignment), 'CND-01004 · Al Noor Staffing · Welder')
   assert.equal(paper.candidateSubtitle('CND-01004', { client: null, job: assignment.job }), 'CND-01004 · Welder')
   assert.equal(paper.candidateSubtitle('CND-01004', { client: assignment.client, job: null }), 'CND-01004 · Al Noor Staffing')
-  assert.equal(paper.candidateSubtitle('', { client: null, job: { ...assignment.job, title: '', ref: 'ORD-9' } }), 'ORD-9')
+  assert.equal(paper.candidateSubtitle('', { client: null, job: { ...assignment.job, title: '' } }), '')
   assert.equal(paper.candidateSubtitle('CND-01004', null), 'CND-01004')
   assert.equal(paper.candidateSubtitle(undefined, undefined), '')
   // A job picked a moment ago shows in the bar before the server answers.
@@ -740,14 +744,14 @@ test('the experience totals never produce a warning, a message or a blocking err
 
 test('with several applications the Job list holds them: running ones first, the one on screen marked, no separate toolbar', async () => {
   const apps = [
-    { id: 'a3', orderId: 'o3', orderRef: 'ORD-3', clientName: 'Doha Projects', position: 'Rigger', status: 'rejected', currentStage: 2 },
-    { id: 'a2', orderId: 'o2', orderRef: 'ORD-2', clientName: 'Al Noor', position: 'Fitter', status: 'active', currentStage: 4 },
-    { id: 'a1', orderId: 'o1', orderRef: 'ORD-1', clientName: 'Al Noor', position: 'Welder', status: 'active', currentStage: 5 },
+    { id: 'a3', orderId: 'o3', clientName: 'Doha Projects', position: 'Rigger', status: 'rejected', currentStage: 2 },
+    { id: 'a2', orderId: 'o2', clientName: 'Al Noor', position: 'Fitter', status: 'active', currentStage: 4 },
+    { id: 'a1', orderId: 'o1', clientName: 'Al Noor', position: 'Welder', status: 'active', currentStage: 5 },
   ]
   assert.deepEqual(paper.applicationOptions(apps, 'a1').map((item) => item.id), ['a1', 'a2', 'a3'])
   assert.deepEqual(paper.applicationOptions(apps, 'a2').map((item) => item.id), ['a2', 'a1', 'a3'])
-  assert.equal(paper.applicationOptionText(apps[2], true), 'ORD-1 · Welder · Al Noor (shown now)')
-  assert.equal(paper.applicationOptionText(apps[0], false), 'ORD-3 · Rigger · Doha Projects (rejected)')
+  assert.equal(paper.applicationOptionText(apps[2], true), 'Welder · Al Noor (shown now)')
+  assert.equal(paper.applicationOptionText(apps[0], false), 'Rigger · Doha Projects (rejected)')
   const screen = await readFile(new URL('../src/screens/candidates/application-form.tsx', import.meta.url), 'utf8')
   assert.ok(!/Job shown|af-toolbar/.test(screen))
   assert.ok(screen.includes('onSwitchApplication='))

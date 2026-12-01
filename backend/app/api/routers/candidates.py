@@ -23,6 +23,7 @@ from app.services import document_storage
 from app.core.deps import candidate_work_refusal, current_user, ensure_can_work_candidate, require_role, require_admin_level
 from app.integrations.ocr.mapping import resume_text_from
 from app.services import client_routing
+from app.services.order_label import order_label_sql
 from app.services import form_extraction as form_fx
 from app.services.candidate_identity import identity_matches, enrich_empty, normalize_candidate_values, normalize_phone
 from app.services.candidate_intake_binding import bind_intake, lock_intake_group, saved_candidate, saved_candidate_id
@@ -45,6 +46,8 @@ from app.db.models import (
     Candidate,
     CandidateStatus,
     CandidateInvoice,
+    Company,
+    Designation,
     InvoicePayment,
     DocumentExtractionJob,
     DocumentPersonGroup,
@@ -1124,7 +1127,7 @@ def delete_candidate(candidate_id: str, background: BackgroundTasks,
     rows = db.execute(
         # source_detail reads "Bulk import" for an import, also when a referral agency has since replaced that text: the audit trail
         # (same statement, no extra round trip) says it was imported.
-        select(Candidate.name, Candidate.ref, Application.id, Application.status, Order.ref,
+        select(Candidate.name, Candidate.ref, Application.id, Application.status, order_label_sql(Designation.title, Company.name),
                case((exists().where(AuditEntry.action.like("Imported candidate with documents%"),
                                     or_(and_(AuditEntry.entity_type == "candidate", AuditEntry.entity_id == Candidate.id),
                                         and_(AuditEntry.entity_type == "application", AuditEntry.entity_id == Application.id))), "Bulk import"),
@@ -1132,6 +1135,8 @@ def delete_candidate(candidate_id: str, background: BackgroundTasks,
         .select_from(Candidate)
         .outerjoin(Application, Application.candidate_id == Candidate.id)
         .outerjoin(Order, Order.id == Application.order_id)
+        .outerjoin(Designation, Designation.id == Order.designation_id)
+        .outerjoin(Company, Company.id == Order.company_id)
         .where(Candidate.id == candidate_id)
         .with_for_update(of=Candidate)
     ).all()

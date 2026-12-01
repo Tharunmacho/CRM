@@ -39,7 +39,7 @@ def build(placements):
     data = {"users": users, "clients": [{"id": "cl", "name": "Gulf Client"}],
             "companies": [{"id": "co", "name": "Gulf Employer", "client_id": "cl"}],
             "designations": [{"id": "d", "title": "Welder"}],
-            "orders": [{"id": "o", "ref": "ORD-1", "company_id": "co", "designation_id": "d", "openings": 99, "status": "open", "created_at": ago(days=90)}],
+            "orders": [{"id": "o", "company_id": "co", "designation_id": "d", "openings": 99, "status": "open", "created_at": ago(days=90)}],
             "candidates": [], "applications": [], "stages": [], "tasks": [], "remarks": []}
     for key, owner, status, stage, created, done in placements:
         data["candidates"].append({"id": f"c-{key}", "name": f"Cand {key}", "owner_id": owner, "created_at": ago(days=created), "source": "email"})
@@ -96,7 +96,7 @@ def test_offer_visa_departure_counts_and_lists_for_the_whole_team(dataset):
     assert departure["departed"] == 2 and {"a-flown-a", "a-flown-b"} == set(ids(departure)[1:])
     assert "a-closed" not in ids(departure) and "a-closed" not in ids(visa)
     first = offer["items"][0]
-    assert first["candidate"] == "Cand offer-ann" and first["order"] == "ORD-1" and first["designation"] == "Welder"
+    assert first["candidate"] == "Cand offer-ann" and first["order"] == "Welder · Gulf Employer" and first["designation"] == "Welder"
     assert first["client"] == "Gulf Client" and first["company"] == "Gulf Employer" and first["owner"] == "Ann"
     assert first["stage"] == 5 and first["stageLabel"] == "Offer letter" and first["days"] == 3
 

@@ -76,7 +76,7 @@ export function AssignmentBar({
     const list = [...(client?.jobs ?? [])]
     // The job the candidate is on stays in its list even when it is closed or filled now.
     if (assignment.job?.orderId && client && client.id === serverClientId && !list.some((job) => job.orderId === assignment.job?.orderId)) {
-      list.unshift({ orderId: assignment.job.orderId, ref: assignment.job.ref, title: assignment.job.title, openings: null, status: '' })
+      list.unshift({ orderId: assignment.job.orderId, title: assignment.job.title, openings: null, status: '' })
     }
     return list
   }, [client, assignment.job, serverClientId])
@@ -153,9 +153,9 @@ export function AssignmentBar({
       </Field>
 
       <Field id="job" label="Job" saving={saving.job} error={errors.job}
-        hint={editJob && noAvailableJobs ? <>{jobs.length ? 'These jobs are filled, closed or on hold. A job must be reopened before assigning another candidate.' : 'No jobs have been added for this client.'}{canManageJobs && <> <Link to="/jobs">Manage jobs</Link></>}</> : (!editJob || locked) && assignment.job && (assignment.job.ref || assignment.job.country) ? [assignment.job.ref, assignment.job.country].filter(Boolean).join(' · ') : undefined}>
+        hint={editJob && noAvailableJobs ? <>{jobs.length ? 'These jobs are filled, closed or on hold. A job must be reopened before assigning another candidate.' : 'No jobs have been added for this client.'}{canManageJobs && <> <Link to="/jobs">Manage jobs</Link></>}</> : (!editJob || locked) && assignment.job && assignment.job.country ? assignment.job.country : undefined}>
         {locked && !several ? (
-          <p className="af-assign-locked" id="af-assign-job" aria-disabled="true"><Lock aria-hidden="true" /><span>{assignment.job ? (assignment.job.title || assignment.job.ref) : NOT_SET}</span></p>
+          <p className="af-assign-locked" id="af-assign-job" aria-disabled="true"><Lock aria-hidden="true" /><span>{assignment.job ? (assignment.job.title || 'Job') : NOT_SET}</span></p>
         ) : editJob && !locked ? (
           <Select id="af-assign-job" searchable value={jobSelectValue} aria-label="Job" disabled={!clientId && !several} onChange={(event) => pickJob(event.target.value)}>
             <option value="">{clientId ? jobs.length ? 'No job chosen' : 'No open jobs available' : 'Choose a client first'}</option>
@@ -170,7 +170,7 @@ export function AssignmentBar({
             {owned.map((item) => <option key={item.id} value={`app:${item.id}`}>{applicationOptionText(item, item.id === activeApplicationId)}</option>)}
           </Select>
         ) : (
-          <p className="af-assign-value" id="af-assign-job" title={assignment.job?.title}>{assignment.job ? (assignment.job.title || assignment.job.ref) : NOT_SET}</p>
+          <p className="af-assign-value" id="af-assign-job" title={assignment.job?.title}>{assignment.job ? (assignment.job.title || 'Job') : NOT_SET}</p>
         )}
       </Field>
 

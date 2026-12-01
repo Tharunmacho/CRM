@@ -169,8 +169,8 @@ export function OrdersReport({ data, go }: { data: Data; go: Go }) {
     </ChartCard>
     <RTable rows={data.orders} rowKey={r => r.id} onRowClick={r => go(`/orders/${r.id}`)} title="Order detail" caption="Select a row to open the order." stackBelow={1280}
       columns={c => [
-        c.col('ref', 'Order', '12%', r => r.ref, { render: r => <span className="rv-order"><Flag country={store.order(r.id)?.country} /><b>{r.ref}</b></span> }),
-        c.col('client', 'Client', '14%', r => r.client), c.col('company', 'Company', '17%', r => r.company), c.col('designation', 'Job title', '13%', r => r.designation),
+        c.col('designation', 'Job title', '16%', r => r.designation, { render: r => <span className="rv-order"><Flag country={store.order(r.id)?.country} /><b>{r.designation || 'Job'}</b></span> }),
+        c.col('client', 'Client', '15%', r => r.client), c.col('company', 'Company', '18%', r => r.company),
         c.col('status', 'Status', '10%', r => r.status, { render: r => <StatusPill status={r.status} /> }),
         c.num('openings', 'Openings', '8%', r => r.openings), c.num('matched', 'Matched', '8%', r => r.matched), c.num('selected', 'Selected', '8%', r => r.selected),
         c.num('deployed', 'Deployed', '10%', r => r.deployed, r => <span className="rv-deployed"><span className="tnum">{r.deployed.toLocaleString()}</span><FillBar value={r.deployed} total={r.openings} tone="success" /></span>),

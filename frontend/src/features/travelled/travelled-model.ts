@@ -20,7 +20,6 @@ export interface TravelledRow {
   passportNumber: string | null
   country: string | null
   job: string | null
-  orderRef: string | null
   orderId: string
   agency: string | null
   travelDate: string | null
@@ -48,7 +47,7 @@ export interface TravelledResult {
   total: number
   summary: TravelledSummary
   options: { years: (number | string)[]; months?: { month: string; count: number }[]; undated?: number; clients: string[]; agencies: string[]; countries: string[];
-    orders?: { id: string; ref: string | null; job: string | null; client: string }[] }
+    orders?: { id: string; job: string | null; client: string }[] }
 }
 
 export interface TravelledFilters {

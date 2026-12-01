@@ -392,7 +392,7 @@ def test_an_unmatched_candidates_row_falls_back_on_the_form_preferences_and_says
     a, b, c = by_id["p1"], by_id["p2"], by_id["p3"]
     assert (a["country"], a["countrySource"], a["countryIsPreferred"], a["locationHint"]) == ("Qatar", "preference", True, None)
     assert (a["position"], a["positionSource"], a["positionIsPreferred"]) == ("Welder", "preference", True)
-    assert (a["client"], a["clientContact"], a["orderRef"]) == (None, None, None)  # a client exists only once matched
+    assert (a["client"], a["clientContact"]) == (None, None) and "orderRef" not in a  # a client exists only once matched
     assert (b["country"], b["countrySource"], b["countryIsPreferred"]) == (None, None, False)
     assert b["locationHint"] == "Dubai, UAE"  # the screen may still recognise a country in the current location
     assert (b["position"], b["positionSource"], b["positionIsPreferred"]) == ("Rigging", "skill", True)

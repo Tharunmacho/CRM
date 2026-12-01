@@ -34,7 +34,7 @@ test('an agent is the typed referrer, never the pointer automatic intake stores'
 })
 
 test('positions read as title, client and country; candidates without an order form "No job yet"', () => {
-  const group = { orderId: 'o-1', ref: 'ORD-1', title: 'Welder', company: 'Al Noor', client: 'Gulf Hiring', country: 'UAE', city: null, orderStatus: 'open', resumes: 2 }
+  const group = { orderId: 'o-1', title: 'Welder', company: 'Al Noor', client: 'Gulf Hiring', country: 'UAE', city: null, orderStatus: 'open', resumes: 2 }
   assert.equal(search.groupTitle(group), 'Welder')
   assert.equal(search.groupMeta(group), 'Al Noor · Gulf Hiring · UAE')
   assert.equal(search.groupMeta({ ...group, client: 'al noor' }), 'Al Noor · UAE')

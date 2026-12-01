@@ -5,7 +5,7 @@
  */
 export interface TrackerRow {
   sNo: number
-  applicationId: string; candidateId: string; orderId: string; orderRef: string | null
+  applicationId: string; candidateId: string; orderId: string
   client: string; country: string; name: string; position: string; referral: string
   advance: string; stage: string; remarks: string
   stageNo: number; travelled: boolean; travelDate: string | null

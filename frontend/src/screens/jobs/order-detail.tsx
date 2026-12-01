@@ -109,7 +109,7 @@ export default function OrderDetailPage() {
       return `${index + 1}. ${candidate?.name ?? 'Candidate'}${candidate?.phone ? ` (${candidate.phone})` : ''} · ${stage} · Recruiter ${store.user(candidate?.ownerId ?? '')?.name ?? 'unassigned'}`
     })
     const text = [
-      `Shortlist for ${designation.title}, ${client.name} (${order.ref})`,
+      `Shortlist for ${designation.title}, ${client.name}`,
       `Openings: ${order.openings} · Deployed: ${deployedCount} · Matched: ${counts.matched} · Selected: ${counts.selected}`,
       '',
       ...(lines.length ? lines : ['No candidates are matched to this job yet.']),
@@ -240,7 +240,6 @@ export default function OrderDetailPage() {
         }
       >
         <div className="jv-meta">
-          <span className="ident">{order.ref}</span>
           <OrderStatusText order={order} />
           <DueChip order={order} />
           <span className="jv-meta-progress" title={`${deployedCount} of ${order.openings} openings deployed`}>
@@ -281,7 +280,6 @@ export default function OrderDetailPage() {
           <PanelHeader title="Job details" action={<OrderStatusText order={order} />} />
           <div className="jv-card-body">
             <dl className="jv-fields">
-              <div className="jv-field"><dt><FileText size={14} aria-hidden="true" />Job reference</dt><dd className="ident">{order.ref}</dd></div>
               <div className="jv-field"><dt><Building2 size={14} aria-hidden="true" />Client</dt><dd><Link to={`/clients/${client.clientId}`}>{client.name}</Link></dd></div>
               <div className="jv-field"><dt><BriefcaseBusiness size={14} aria-hidden="true" />Job title</dt><dd>{designation.title}</dd></div>
               <div className="jv-field"><dt><Users size={14} aria-hidden="true" />Number of openings</dt><dd className="tnum">{order.openings}</dd></div>

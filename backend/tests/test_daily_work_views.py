@@ -503,7 +503,7 @@ def test_a_candidate_who_says_no_at_the_initial_call_with_no_placement_goes_to_t
     assert ids(declined) == ["u100"] and view(desk, "asha", "rejected")["items"] == []
     row = declined["items"][0]
     assert row["applicationId"] is None and row["taskId"] is None and row["stage"] is None and row["status"] == "closed"
-    assert row["client"] is None and row["orderRef"] is None and row["position"] == "Mason" and row["positionIsPreferred"] is True
+    assert row["client"] is None and "orderRef" not in row and row["position"] == "Mason" and row["positionIsPreferred"] is True
     assert row["outcome"]["kind"] == "declined" and row["outcome"]["label"] == "Declined" and row["outcome"]["stage"] is None
     assert row["outcome"]["reason"] == "Candidate not interested at the initial call" and row["outcome"]["at"] is not None
     everything = view(desk, "asha", "all")

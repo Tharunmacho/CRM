@@ -19,6 +19,7 @@ from sqlalchemy import JSON, func, or_, select
 from app.core.config import get_settings
 from app.core.roles import is_admin_level
 from app.db import models as m
+from app.services.order_label import order_label
 from app.domain.stages import ADVANCE_STAGE, STAGES as WORKFLOW_STAGES
 
 
@@ -82,7 +83,7 @@ def read_reporting_data(db, filters: Filters | None = None, zone=None):
         "clients": (m.Client, "id name"),
         "companies": (m.Company, "id client_id name"),
         "designations": (m.Designation, "id title"),
-        "orders": (m.Order, "id ref company_id designation_id openings status created_at"),
+        "orders": (m.Order, "id company_id designation_id openings status created_at"),
         "candidates": (m.Candidate, "id ref name owner_id intake_owner_id created_at source source_detail"),
         "applications": (m.Application, "id candidate_id order_id owner_id current_stage status closure_reason created_at updated_at closed_at"),
         "stages": (m.ApplicationStage, "id application_id stage attempt data outcome amount amount_currency owner_id completed_by completed_at reopened_reason"),
@@ -168,7 +169,7 @@ def read_dashboard_data(db, user, staff_id=None, zone=None, now=None):
     fields = {
         "users": (m.User, "id name"), "clients": (m.Client, "id name"),
         "companies": (m.Company, "id client_id name"), "designations": (m.Designation, "id title"),
-        "orders": (m.Order, "id ref company_id designation_id openings status created_at"),
+        "orders": (m.Order, "id company_id designation_id openings status created_at"),
         "candidates": (m.Candidate, "id name owner_id created_at source"),
         "applications": (m.Application, "id candidate_id order_id current_stage status created_at"),
         "tasks": (m.Task, "id title candidate_id application_id stage owner_id created_at due_at sla_started_at escalated"),
@@ -283,7 +284,7 @@ def pipeline_overview(data, apps, candidates, now):
         status = value(app["status"])
         days = max(0, (now - since).days)
         return {"applicationId": app["id"], "candidateId": app["candidate_id"], "candidate": candidate.get("name", ""),
-                "orderId": app["order_id"], "order": order.get("ref", ""),
+                "orderId": app["order_id"], "order": _order_label(order, companies, designations),
                 "designation": designations.get(order.get("designation_id"), {}).get("title", ""),
                 "company": company.get("name", ""), "client": clients.get(company.get("client_id"), {}).get("name", ""),
                 "stage": stage_no, "stageLabel": "Deployed" if status == "deployed" else STAGES[stage_no - 1],
@@ -337,6 +338,11 @@ def pipeline_overview(data, apps, candidates, now):
     }
 
 
+def _order_label(order, companies, designations) -> str:
+    """An order is named by its job and company ("Welder · Al Noor"), never by a number."""
+    return order_label(designations.get(order.get("designation_id"), {}).get("title"), companies.get(order.get("company_id"), {}).get("name"))
+
+
 def _order_rows(orders, cohort, companies, clients, designations, effective, staff_id, inside):
     by_order = defaultdict(list)
     for app in cohort:
@@ -347,7 +353,7 @@ def _order_rows(orders, cohort, companies, clients, designations, effective, sta
         if not order_apps and (staff_id or not inside(order["created_at"])):
             continue
         company = companies.get(order["company_id"], {})
-        output.append({"id": order["id"], "ref": order["ref"], "company": company.get("name", ""),
+        output.append({"id": order["id"], "company": company.get("name", ""),
             "client": clients.get(company.get("client_id"), {}).get("name", ""),
             "designation": designations.get(order["designation_id"], {}).get("title", ""),
             "status": value(order["status"]), "openings": order["openings"], **order_counts(order_apps)})
@@ -512,7 +518,7 @@ def report_data(data, user, filters: Filters, zone=None, now=None):
         currency = record.get("amount_currency") or (record.get("data") or {}).get("currency") or "UNSPECIFIED"
         candidate = candidates.get(app["candidate_id"], {})
         receipts.append({"id": record["id"], "candidateId": app["candidate_id"], "candidate": candidate.get("name", ""),
-                         "orderId": app["order_id"], "order": orders[app["order_id"]]["ref"],
+                         "orderId": app["order_id"], "order": _order_label(orders[app["order_id"]], companies, designations),
                          "date": aware(record["completed_at"]).astimezone(tz).date().isoformat(),
                          "month": aware(record["completed_at"]).astimezone(tz).strftime("%Y-%m"),
                          "amount": str(amount.quantize(Decimal("0.01"))), "currency": currency})
@@ -541,7 +547,7 @@ def report_data(data, user, filters: Filters, zone=None, now=None):
         "summary": {"applications": len(cohort), "active": sum(value(a["status"]) == "active" for a in cohort),
                     "deployed": sum(value(a["status"]) == "deployed" for a in cohort), "intake": len(intake)},
         "options": {"clients": [{"id": r["id"], "label": r["name"]} for r in clients.values() if not option_owner or r["id"] in client_ids],
-                    "orders": [{"id": r["id"], "label": r["ref"]} for r in option_orders],
+                    "orders": [{"id": r["id"], "label": _order_label(r, companies, designations)} for r in option_orders],
                     "designations": [{"id": r["id"], "label": r["title"]} for r in designations.values() if not option_owner or r["id"] in designation_ids],
                     "staff": [{"id": r["id"], "label": r["name"]} for r in users.values() if not r.get("hidden") and (not option_owner or r["id"] == option_owner)]},
         "pipeline": pipeline, "staff": staff, "stageHours": stage_hours, "sources": sources,
@@ -592,10 +598,12 @@ def dashboard_data(data, user, staff_id=None, zone=None, now=None):
     start = datetime(1970, 1, 1, tzinfo=tz)
     end = datetime.combine(today + timedelta(days=1), time.min, tzinfo=tz)
     inside = lambda raw: bool(raw and start <= aware(raw) < end)
+    companies_by_id = {c["id"]: c for c in data["companies"]}
+    designations_by_id = {d["id"]: d for d in data["designations"]}
     active_orders = _order_rows((order for order in orders.values() if value(order["status"]) == "open"),
         [app for app in apps if inside(app["created_at"])],
-        {c["id"]: c for c in data["companies"]}, {c["id"]: c for c in data["clients"]},
-        {d["id"]: d for d in data["designations"]}, _effective_stages(data["stages"]), scope, inside)
+        companies_by_id, {c["id"]: c for c in data["clients"]},
+        designations_by_id, _effective_stages(data["stages"]), scope, inside)
     active_apps = [a for a in apps if value(a["status"]) == "active"]
     return {"generatedAt": now.isoformat(), "timezone": zone, "date": today.isoformat(), "staffId": scope,
             "staffOptions": [{"id": u["id"], "label": u["name"]} for u in users.values() if not u.get("hidden")] if sees_team(user) else [],
@@ -606,7 +614,7 @@ def dashboard_data(data, user, staff_id=None, zone=None, now=None):
             "pipeline": [{"stage": n, "label": title, "count": sum(a["current_stage"] == n for a in active_apps),
                           "applications": [{"id": a["id"], "candidateId": a["candidate_id"],
                                             "candidate": candidates[a["candidate_id"]]["name"],
-                                            "order": orders.get(a["order_id"], {}).get("ref", "")}
+                                            "order": _order_label(orders.get(a["order_id"], {}), companies_by_id, designations_by_id)}
                                            for a in active_apps if a["current_stage"] == n]}
                          for n, title in enumerate(STAGES, 1)],
             "orders": active_orders, "tasks": scoped_task_rows,

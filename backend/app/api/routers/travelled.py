@@ -41,7 +41,7 @@ router = APIRouter(prefix="/api/travelled", tags=["travelled"])
 
 NOT_RECORDED = "Not recorded"   # the label for a placement with no agency (or no country) on file; it can be filtered on too
 _DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-EXPORT_COLUMNS = ("Traveller ID", "Date of travel", "Candidate", "Client", "Country", "Job", "Order", "Referral agency", "Airline and flight",
+EXPORT_COLUMNS = ("Traveller ID", "Date of travel", "Candidate", "Client", "Country", "Job", "Referral agency", "Airline and flight",
                   "PNR", "Recruiter", "Status", "Missing documents", "Passport")
 
 
@@ -124,7 +124,7 @@ class Filters:
         if self.q:
             needle = self.q.lower()
             if not any(needle in (row[key] or "").lower() for key in (
-                    "name", "ref", "travellerId", "careId", "passportNumber", "orderRef", "pnr", "client", "job", "agency", "country", "airline")):
+                    "name", "ref", "travellerId", "careId", "passportNumber", "pnr", "client", "job", "agency", "country", "airline")):
                 # "CI 7" (or "ci7") finds the traveller number "CI 07": the stored numbers are zero-padded.
                 typed = re.fullmatch(r"ci\s*(\d+)", needle)
                 if not (typed and int(typed.group(1)) >= 1 and row["travellerId"] == format_traveller_id(int(typed.group(1)))):
@@ -172,7 +172,7 @@ def _read_rows(db: Session, user: User) -> list[dict]:
     travel = ticket.c.data["travelDate"].as_string()
     statement = (
         select(Application.id, Application.status, Candidate.id, Candidate.ref, Candidate.name,
-               agency_display_expression().label("agency"), Order.ref, Order.country, Company.name, Company.country, Client.id, Designation.title,
+               agency_display_expression().label("agency"), Order.country, Company.name, Company.country, Client.id, Designation.title,
                User.name, travel, ticket.c.data["airline"].as_string(), ticket.c.data["pnr"].as_string(),
                Candidate.passport_no, Order.id, Candidate.traveller_id, Candidate.care_id, Application.commencement_date)
         .select_from(Application)
@@ -190,7 +190,7 @@ def _read_rows(db: Session, user: User) -> list[dict]:
     stored_statement = _stored_documents_statement(user)
     found, stored_rows = parallel_reads(db, lambda session: session.execute(statement).all(), lambda session: session.execute(stored_statement).all())
     rows = []
-    for (app_id, status, cand_id, ref, name, agency, order_ref, order_country, company, company_country, client_id,
+    for (app_id, status, cand_id, ref, name, agency, order_country, company, company_country, client_id,
          job, recruiter, travel_date, airline, pnr, passport, order_id, traveller_id, care_id, commencement) in found:
         day = None
         if isinstance(travel_date, str) and _DAY.fullmatch(travel_date):
@@ -200,7 +200,7 @@ def _read_rows(db: Session, user: User) -> list[dict]:
                 pass
         rows.append({
             "applicationId": app_id, "candidateId": cand_id, "ref": ref, "travellerId": traveller_id, "careId": care_id, "name": name, "client": company, "clientId": client_id,
-            "country": _text(order_country) or _text(company_country), "job": job, "orderRef": order_ref,
+            "country": _text(order_country) or _text(company_country), "job": job,
             "orderId": order_id, "passportNumber": passport or None,
             "agency": agency,
             "travelDate": day, "commencementDate": commencement.isoformat() if commencement else None, "airline": airline or None, "pnr": pnr or None, "recruiter": recruiter,
@@ -282,8 +282,8 @@ def build(rows: list[dict], wanted: Filters) -> dict:
         # travelled but no travel date on file (e.g. deployed without a ticket date): the picker's last entry, so nobody is unfindable
         "undated": sum(1 for r in rows if not r["travelDate"]),
         "clients": names(r["client"] for r in rows),
-        "orders": sorted({r["orderId"]: {"id": r["orderId"], "ref": r["orderRef"], "job": r["job"], "client": r["client"]}
-                          for r in rows}.values(), key=lambda r: (r["client"].lower(), (r["job"] or "").lower(), r["ref"] or "")),
+        "orders": sorted({r["orderId"]: {"id": r["orderId"], "job": r["job"], "client": r["client"]}
+                          for r in rows}.values(), key=lambda r: (r["client"].lower(), (r["job"] or "").lower(), r["id"])),
         "agencies": names(r["agency"] for r in rows),
         "countries": names(r["country"] for r in rows),
     }
@@ -304,7 +304,7 @@ def _cell(value):
 
 def export_table(rows: list[dict]) -> list[list]:
     return [list(EXPORT_COLUMNS)] + [[_cell(v) for v in (
-        r["travellerId"] or "", r["travelDate"] or "", r["name"], r["client"], r["country"] or "", r["job"], r["orderRef"], r["agency"] or "",
+        r["travellerId"] or "", r["travelDate"] or "", r["name"], r["client"], r["country"] or "", r["job"], r["agency"] or "",
         r["airline"] or "", r["pnr"] or "", r["recruiter"] or "", r["status"], ", ".join(r["documents"]["missing"]),
         r["passportNumber"] or "")] for r in rows]
 

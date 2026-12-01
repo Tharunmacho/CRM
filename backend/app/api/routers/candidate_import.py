@@ -78,9 +78,9 @@ class CheckIn(BaseModel):
     model_config = ConfigDict(extra="ignore")
     folders: list[FolderIn] = Field(max_length=MAX_FOLDERS)
     rows: list[dict] = Field(default_factory=list, max_length=MAX_FOLDERS * 2)
-    defaultOrder: str | None = Field(default=None, max_length=40)
+    defaultOrder: str | None = Field(default=None, max_length=200)
     defaultRecruiterId: str | None = Field(default=None, max_length=36)
-    # A job chosen for one candidate in the list: {candidate key: order reference}. Beats the sheet and the default.
+    # A job chosen for one candidate in the list: {candidate key: order id}. Beats the sheet and the default.
     jobs: dict[str, str] = Field(default_factory=dict, max_length=MAX_FOLDERS * 2)
     # How a folder becomes candidates. "auto" separates a folder only when its file names start with different people's
     # names; "one" always makes the folder ONE candidate. `grouping` overrides `groupMode` for one picked folder.
@@ -110,7 +110,7 @@ class SpecIn(BaseModel):
     name: str | None = Field(default=None, max_length=200)
     row: dict = Field(default_factory=dict)
     files: list[FileIn] = Field(default_factory=list, max_length=MAX_FILES_PER_CANDIDATE)
-    defaultOrder: str | None = Field(default=None, max_length=40)
+    defaultOrder: str | None = Field(default=None, max_length=200)
     defaultRecruiterId: str | None = Field(default=None, max_length=36)
     # The name was read from this person's own documents on the Import screen (see /identify). Without it `name` is IGNORED: a name
     # taken from a folder or file name is never stored (the documents are read for it at import).
@@ -309,7 +309,7 @@ def check(body: CheckIn, db: Session = Depends(get_db), user: User = Depends(cur
         if unit.name and unit.identified and not values.get("name"):
             values["name"] = unit.name
         if body.jobs.get(unit.folder):
-            values["order"] = body.jobs[unit.folder].strip()[:40]
+            values["order"] = body.jobs[unit.folder].strip()[:200]
         plan = bulk.plan_candidate(db, ctx, folder=unit.folder, row=values or None, files=[item.model_dump() for item in unit.files],
                                    by_name=not unit.identified, folder_names=False, name_source=name_source)
         # Files this CRM already holds (the screen sends each file's SHA-256): the same folder imported again is flagged, not doubled.
@@ -334,7 +334,7 @@ def check(body: CheckIn, db: Session = Depends(get_db), user: User = Depends(cur
                                                            "and email read from the documents are compared before the candidate is created."})
         plan["row"] = _row_values(row) if row else {}   # what the sheet said; the name taken from the files is not an entry of the sheet
         if body.jobs.get(unit.folder):                  # the job a person chose for this candidate in the list is theirs too
-            plan["row"]["order"] = body.jobs[unit.folder].strip()[:40]
+            plan["row"]["order"] = body.jobs[unit.folder].strip()[:200]
         plan["hasRow"] = row is not None
         plan["parent"] = unit.parent
         plan["leftOut"] = unit.left_out

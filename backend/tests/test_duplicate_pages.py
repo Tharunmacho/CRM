@@ -282,7 +282,7 @@ from test_database_naming import schema_database  # noqa: E402,F401  (fixture)
 
 
 def _import(env, files: dict[str, bytes], folder="Rashid Khan", content_types=None):
-    spec = {"folder": folder, "row": {"phone": "9876500123"}, "files": [{"path": name} for name in files], "defaultOrder": "ORD-1",
+    spec = {"folder": folder, "row": {"phone": "9876500123"}, "files": [{"path": name} for name in files], "defaultOrder": "o1",
             "defaultRecruiterId": "staff"}
     response = env.client.post("/api/candidate-import/candidate", data={"spec": json.dumps(spec)},
                                files=[("files", (name, data, (content_types or {}).get(name, "application/pdf"))) for name, data in files.items()])

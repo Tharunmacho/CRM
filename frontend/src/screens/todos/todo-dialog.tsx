@@ -81,8 +81,8 @@ export function TodoDialog({ onClose, item, initialSection = 'reminders' }: { on
       client: store.clients.map((c) => ({ value: `/clients/${c.id}`, label: c.name, short: c.name })),
       order: store.orders.map((o) => ({
         value: `/orders/${o.id}`,
-        label: [o.ref, designations.get(o.designationId), companies.get(o.companyId)].filter(Boolean).join(' · '),
-        short: o.ref,
+        label: [designations.get(o.designationId), companies.get(o.companyId)].filter(Boolean).join(' · ') || 'Job',
+        short: designations.get(o.designationId) || 'Job',
       })),
       candidate: store.candidates.map((c) => ({ value: `/candidates/${c.id}`, label: `${c.name} · ${idLine(c)}`, short: c.name })),
     }

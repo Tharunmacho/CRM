@@ -32,12 +32,12 @@ export function DeleteCandidateDialog({
   const blocker = imported ? null : deleteCandidateBlocker(
     store.applications
       .filter((application) => application.candidateId === candidateId)
-      .map((application) => ({ status: application.status, orderRef: store.order(application.orderId)?.ref })),
+      .map((application) => ({ status: application.status, orderLabel: store.orderLabel(application.orderId) })),
   )
   // On an order only (not deployed): allowed after the extra confirmation, which also takes them off the order(s).
   const withdrawing = !!blocker?.canWithdraw && withdraw
   const stopped = !!blocker && !withdrawing
-  const orders = blocker?.orderRefs.length ? `order ${blocker.orderRefs.join(', ')}` : 'the order'
+  const orders = blocker?.orderLabels.length ? blocker.orderLabels.join(', ') : 'the order'
   const close = () => { if (!busy) onClose() }
   const remove = () => {
     if (busy || stopped) return

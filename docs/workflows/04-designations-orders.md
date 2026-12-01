@@ -19,7 +19,7 @@ All three roles can create designations and orders. Prepare an active employer a
 
 ## Screen and backend contract
 
-Designation editing must expose the saved skills and minimum experience used by matching. Order forms validate numeric openings/amounts and supplied dates, maintain explicit currency and require valid active parents. Editing must preserve the order reference and application relationships.
+Designation editing must expose the saved skills and minimum experience used by matching. Order forms validate numeric openings/amounts and supplied dates, maintain explicit currency and require valid active parents. Orders carry no generated number: an order is named by its job title and company ("Welder · Al Noor"). Editing must preserve the application relationships.
 
 The Jobs list includes salary and currency. In the job form, responsibilities (the designation description), required/additional skills and minimum experience remain shared by every job with that title. The form labels this scope. Salary/currency and optional `ageRequirement`, `genderRequirement` and `educationRequirement` belong to the individual order. Age and gender accept up to 120 characters each; education accepts 2,000. Free text preserves the employer's wording, including age ranges, without inventing a requirement or adding a matching gate. The optional interview date remains available.
 

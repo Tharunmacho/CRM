@@ -45,7 +45,6 @@ export interface DailyItem {
   position: string | null
   positionSource: 'order' | 'preference' | 'skill' | null
   positionIsPreferred: boolean
-  orderRef: string | null
   /** Advance the candidate paid (stage 9) on this placement; null when none is recorded. Never an invoice figure. */
   advanceAmount: number | null
   /** The currency the advance was recorded in (INR unless another was chosen); null with no advance. */
@@ -147,7 +146,6 @@ export interface FollowUpItem {
   candidateCareId: string | null
   /** The recorded agency, or null. Older servers may omit this field. */
   agency?: string | null
-  orderRef: string | null
   /** Advance the candidate paid (stage 9) on this placement; null when none is recorded. Never an invoice figure. */
   advanceAmount: number | null
   /** The currency the advance was recorded in (INR unless another was chosen); null with no advance. */

@@ -6,7 +6,7 @@ import { liveInterval } from '@/shared/state/live'
 import { isBusyOnly, isPresenceNoise } from '@/shared/state/live-events'
 
 export interface Option { id: string; label: string }
-export interface OrderMetrics { id: string; ref: string; company: string; client: string; designation: string; status: string; openings: number; matched: number; selected: number; deployed: number }
+export interface OrderMetrics { id: string; company: string; client: string; designation: string; status: string; openings: number; matched: number; selected: number; deployed: number }
 export interface ReportResult {
   generatedAt: string; timezone: string
   filters: { fromDate: string; toDate: string; clientId: string | null; orderId: string | null; designationId: string | null; staffId: string | null }

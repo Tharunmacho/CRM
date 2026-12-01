@@ -26,18 +26,19 @@ from decimal import Decimal, InvalidOperation
 from pathlib import PurePosixPath
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.db.models import (
-    Application, ApplicationStage, ApplicationStatus, Attachment, AuditEntry, Candidate, CandidateStatus, Order,
+    Application, ApplicationStage, ApplicationStatus, Attachment, AuditEntry, Candidate, CandidateStatus, Company, Designation, Order,
     OrderStatus, Role, Source, Task, TaskKind, User,
 )
 from app.domain.stages import ADVANCE_STAGE, MEDICAL_STAGE, PASSPORT_STAGE, PCC_STAGE, REVIEW_STAGE, STAMPING_STAGE, TICKET_STAGE, TOTAL_STAGES, VISA_STAGE, StageOptions, stage_by_no, validate_payload
 from app.services import document_storage
 from app.services.application_form import SLOT_LABELS, SLOT_SPECS, deployment_gaps
 from app.services.invoice_access import can_see_invoices
+from app.services.order_label import order_label_sql
 from app.services.candidate_identity import identity_matches, normalize_candidate_values, normalize_email, normalize_passport, normalize_phone
 
 # --------------------------------------------------------------------------------------------- document kinds
@@ -316,7 +317,8 @@ COLUMNS: tuple[Column, ...] = (
            ("mobile", "mobilenumber", "phonenumber", "mobileno", "contactnumber", "contact")),
     Column("email", "Email", "Optional.", aliases=("emailid", "emailaddress", "mail")),
     Column("passport_no", "Passport number", "Optional. Also read from the passport scan.", aliases=("passport", "passportno", "passportnumber")),
-    Column("order", "Order", "Order reference, e.g. ORD-1001. Leave empty to use the order chosen on the screen.", aliases=("orderref", "orderno", "ordernumber", "orderid", "jobref")),
+    Column("order", "Order", "The job, written as 'Designation · Company' (for example Welder · Al Noor Contracting). Leave empty to use the order chosen on the screen.",
+           aliases=("orderref", "orderno", "ordernumber", "orderid", "jobref")),
     Column("recruiter", "Recruiter", "Recruiter's email or full name. Leave empty to use the recruiter chosen on the screen.", aliases=("owner", "assignedto", "staff", "recruiteremail")),
     Column("agency", "Referral agency", "The agency that sent the candidate. Optional; shown in the travelled report.",
            aliases=("referralagency", "agencyname", "referredby", "referenceagency")),
@@ -500,7 +502,7 @@ def row_key(value: str) -> str:
 @dataclass
 class Context:
     """What the plan is checked against; loaded once per request."""
-    orders: dict[str, Order]                 # lower-case reference -> order
+    orders: dict[str, Order]                 # lower-case order id or "designation · company" label -> order
     deployed: dict[str, int]                 # order id -> placements already deployed
     users: list[User]                        # active users who can own a candidate
     options: StageOptions
@@ -509,6 +511,7 @@ class Context:
     only: User | None = None                 # a staff member's own import: every candidate is theirs, whatever the sheet says
     me: User | None = None                   # whoever is importing: the recruiter when nobody else is named
     planned: dict[str, int] = field(default_factory=dict)  # order id -> placements this batch has already claimed
+    labels: dict[str, str] = field(default_factory=dict)   # order id -> "Designation · Company"
     # Candidates who have already travelled: what the folder cannot hold (the advance receipt, a copy of the offer, the stamped
     # visa) does not stop the placement being recorded, and the documents still missing are listed instead of blocking it.
     historical: bool = False
@@ -533,6 +536,9 @@ class Context:
         wanted = (text or "").strip().lower() or (self.default_order or "").strip().lower()
         return self.orders.get(wanted) if wanted else None
 
+    def label(self, order: Order) -> str:
+        return self.labels.get(order.id) or "Job"
+
 
 def load_context(db: Session, *, default_order: str | None, default_recruiter: str | None, wanted_orders: set[str],
                  only: User | None = None, me: User | None = None) -> Context:
@@ -540,7 +546,27 @@ def load_context(db: Session, *, default_order: str | None, default_recruiter: s
     refs = {ref.strip().lower() for ref in wanted_orders if ref and ref.strip()}
     if default_order:
         refs.add(default_order.strip().lower())
-    orders = {order.ref.lower(): order for order in db.scalars(select(Order).where(func.lower(Order.ref).in_(refs)))} if refs else {}
+    # An order is named by its id (the screen's picker) or by its "Designation · Company" label (a sheet). A label shared by several
+    # orders means the open one when exactly one is open, and nothing otherwise: the sheet is then asked to be more exact.
+    orders: dict[str, Order] = {}
+    labels: dict[str, str] = {}
+    if refs:
+        label = order_label_sql(Designation.title, Company.name)
+        by_label: dict[str, list[Order]] = {}
+        for order, text in db.execute(select(Order, label).join(Designation, Designation.id == Order.designation_id)
+                                      .join(Company, Company.id == Order.company_id)
+                                      .where(or_(func.lower(Order.id).in_(refs), func.lower(label).in_(refs)))
+                                      .order_by(Order.created_at, Order.id)).all():
+            labels[order.id] = text
+            if order.id.lower() in refs:
+                orders[order.id.lower()] = order
+            if text.lower() in refs:
+                by_label.setdefault(text.lower(), []).append(order)
+        for key, found in by_label.items():
+            opened = [order for order in found if order.status == OrderStatus.open]
+            chosen = found[0] if len(found) == 1 else opened[0] if len(opened) == 1 else None
+            if chosen is not None:
+                orders.setdefault(key, chosen)
     deployed = {}
     if orders:
         deployed = dict(db.execute(
@@ -548,7 +574,7 @@ def load_context(db: Session, *, default_order: str | None, default_recruiter: s
                 Application.order_id.in_([order.id for order in orders.values()]), Application.status == ApplicationStatus.deployed,
             ).group_by(Application.order_id)).all())
     users = list(db.scalars(select(User).where(User.active.is_(True), User.role.in_([Role.staff, Role.manager, Role.admin]))))
-    return Context(orders=orders, deployed=deployed, users=users, options=agency_settings.stage_options(db),
+    return Context(orders=orders, labels=labels, deployed=deployed, users=users, options=agency_settings.stage_options(db),
                    default_order=default_order, default_recruiter=default_recruiter, only=only, me=me)
 
 
@@ -822,14 +848,14 @@ def plan_candidate(db: Session, ctx: Context, *, folder: str, files: list[dict],
         notes.append(f"Order '{row['order']}' was not found, so no job is attached." if row.get("order")
                      else "No order was given, so no job is attached. The candidate and the documents are imported.")
     elif completed < TOTAL_STAGES and order.status != OrderStatus.open:
-        notes.append(f"{order.ref} is not open, so no job is attached. Open it and map the candidate from the stage screen.")
+        notes.append(f"{ctx.label(order)} is not open, so no job is attached. Open it and map the candidate from the stage screen.")
     else:
         action = "in_progress"
         if completed == TOTAL_STAGES:
             used = ctx.deployed.get(order.id, 0) + ctx.planned.get(order.id, 0)
             if used >= order.openings:
                 completed = TOTAL_STAGES - 1
-                notes.append(f"{order.ref} has no free opening, so the last stage is left for you to finish after raising the openings.")
+                notes.append(f"{ctx.label(order)} has no free opening, so the last stage is left for you to finish after raising the openings.")
             elif gaps and not ctx.historical:
                 completed = TOTAL_STAGES - 1
                 notes.append("The last stage is left open: these documents are still needed before deploying: " + ", ".join(g["label"] for g in gaps) + ".")
@@ -855,7 +881,7 @@ def plan_candidate(db: Session, ctx: Context, *, folder: str, files: list[dict],
         action = "skip"
     return {
         "folder": folder, "name": name, "phone": phone or None, "email": email or None, "passportNo": passport or None,
-        "order": order.ref if order else (row.get("order") or None), "recruiter": owner.name if owner else (row.get("recruiter") or None),
+        "order": ctx.label(order) if order else (row.get("order") or None), "recruiter": owner.name if owner else (row.get("recruiter") or None),
         "files": planned_files, "issues": issues, "stages": report if action != "documents_only" else [], "level": level,
         "completedThrough": completed if action in {"in_progress", "deploy"} else 0, "currentStage": current if action == "in_progress" else None,
         "missingDocuments": [gap["label"] for gap in gaps], "action": action, "duplicateOf": duplicate.ref if duplicate else None,
@@ -1725,6 +1751,6 @@ def import_candidate(db: Session, user: User, ctx: Context, *, folder: str, row:
     db.add(AuditEntry(actor_id=user.id, action="Imported candidate with documents and stage history", target=candidate.name,
                       entity_type="application", entity_id=application.id, at=now,
                       meta={"bulk_import": True, "order_id": locked.id, "owner_id": owner.id, "completed_stages": TOTAL_STAGES if deploy else completed}))
-    result.update(order=locked.ref, applicationId=application.id, completedThrough=TOTAL_STAGES if deploy else completed,
+    result.update(order=ctx.label(locked), applicationId=application.id, completedThrough=TOTAL_STAGES if deploy else completed,
                   currentStage=None if deploy else current, action="deploy" if deploy else "in_progress")
     return result

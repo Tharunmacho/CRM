@@ -374,8 +374,7 @@ def ensure_masters(db, plan):
             db.add(title); db.flush(); titles[job] = title
         order = db.get(Order, item["orderId"]) if item["orderId"] else None
         if order is None:
-            number = db.scalar(select(func.nextval("crm_order_reference_seq")))
-            order = Order(ref=f"ORD-{datetime.now(timezone.utc).year}-{number:05d}", company_id=company.id,
+            order = Order(company_id=company.id,
                           designation_id=title.id, openings=item["people"], country=country,
                           currency=CURRENCY.get(country, "USD"), benefits=[], status=OrderStatus.open)
             db.add(order); db.flush()
