@@ -35,7 +35,7 @@
   :root .dw .tw-table.dw-table.dw-main thead th:not(:last-child) { border-right: var(--table-line-width) solid var(--table-header-line); }
 
   /* ---- body: rows of at least 60px that grow with a second line, vertically centred, one padding, a visible var(--table-line) line under EVERY row (the last one too), no column lines ---- */
-  :root .dw .tw-table.dw-table.dw-main tbody td { height: 60px; padding: 8px var(--tw-pad-r) 8px var(--tw-pad-l); border: 0; border-bottom: var(--table-line-width) solid var(--table-line); text-align: center; vertical-align: middle; overflow-wrap: break-word; }
+  :root .dw .tw-table.dw-table.dw-main tbody td { height: 70px; padding: 8px var(--tw-pad-r) 8px var(--tw-pad-l); border: 0; border-bottom: var(--table-line-width) solid var(--table-line); text-align: center; vertical-align: middle; overflow-wrap: break-word; }
   /* A LIGHT line between the columns (the owner asked for it back): fainter than the row line. */
   :root .dw .tw-table.dw-table.dw-main tbody td:not(:last-child) { border-right: var(--table-line-width) solid var(--table-column-line); }
   :root .dw .tw-table.dw-table.dw-main .dw-row:hover { background: color-mix(in srgb, var(--primary) 4%, var(--bg-card)); }
@@ -77,8 +77,10 @@
 
   /* STAGE: a chip as wide as the cell (the same in every row; a long stage name wraps inside it) and a thin 3px progress exactly as wide under it */
   .dw .tw-table .dw-stage { align-items: stretch; gap: 5px; width: 100%; max-width: none; margin: 0; }
-  .dw .tw-table .dw-stage-chip { box-sizing: border-box; justify-content: center; width: 100%; min-height: 28px; padding: 6px 8px; border-radius: 14px; font-size: 11.5px; line-height: 16px; text-align: center; }
+  .dw .tw-table .dw-stage-chip { box-sizing: border-box; justify-content: center; width: 100%; min-height: 28px; padding: 6px; border-radius: 14px; font-size: 11px; line-height: 16px; text-align: center; }
   .dw .tw-table .dw-stage-text { display: block; min-width: 0; overflow: visible; line-height: 16px; text-align: center; white-space: normal; overflow-wrap: break-word; }
+  /* the current-stage pill (not an outcome) reaches 4px into the cell's 6px side padding, so "1 · Prescreening" stays on one line in the 106px column */
+  .dw .tw-table .dw-stage:not(.dw-outcome) { width: calc(100% + 8px); margin-inline: -4px; }
   .dw .tw-table .dw-stage-bar { gap: 2px; }
   .dw .tw-table .dw-stage-bar i { height: 3px; }
 
@@ -97,6 +99,7 @@
   .dw .tw-table .dw-remark .custom-select-trigger > svg { flex: none; width: 14px; height: 14px; }   /* a small fixed chevron: it never steals text width */
   .dw .tw-table .dw-remark .custom-select-trigger[data-placeholder] > span:first-child { display: block; overflow: visible; white-space: normal; overflow-wrap: break-word; }
   .dw .tw-table .dw-stage-text b { font-weight: 700; }
+  .dw .tw-table .dw-stage-lead { white-space: nowrap; }   /* the number and the first word of the name never part ("1 ·" alone on a line): a long name wraps after its first word */
 
   /* REMARKS: a 36px select filling its cell; the status never adds a line */
   :root .dw .tw-table.dw-table.dw-main td[data-label='REMARKS'] { padding-right: 6px; }

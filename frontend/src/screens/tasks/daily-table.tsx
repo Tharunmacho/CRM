@@ -229,7 +229,7 @@ export function StageCell({ item, zone }: { item: Pick<DailyItem, 'stage'> & { o
   return (
     <div className="dw-stage" title={stage ? `Stage ${no} of ${TOTAL_STAGES}: ${stage.title}` : 'Initial call, before a stage starts'}>
       {stage
-        ? <span className="dw-stage-chip"><span className="dw-stage-text"><b>{no}</b> · {stage.title}</span></span>
+        ? <span className="dw-stage-chip"><span className="dw-stage-text"><span className="dw-stage-lead"><b>{no}</b> · {stage.title.split(' ')[0]}</span>{stage.title.includes(' ') && ` ${stage.title.slice(stage.title.indexOf(' ') + 1)}`}</span></span>
         : <span className="dw-stage-chip is-call"><PhoneCall size={12} aria-hidden="true" /><span className="dw-stage-text">Initial call</span></span>}
       <span className="dw-stage-bar" aria-hidden="true">
         {STAGES.map((s) => <i key={s.no} className={cn(no !== null && s.no < no && 'is-done', s.no === no && 'is-now')} />)}

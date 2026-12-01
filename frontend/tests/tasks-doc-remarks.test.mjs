@@ -477,7 +477,7 @@ test('the AGENCY column shows the recorded agency and uses only explicit referra
   assert.equal(daily.agencyLabel(row('', '')), '')
 })
 
-test('the professional pass: one 60px row, a 44px one-line header, one padding for header and cells, a line under every row', async () => {
+test('the professional pass: one 70px row, a 44px one-line header, one padding for header and cells, a line under every row', async () => {
   const css = await read('../src/styles/tasks-table.css')
   const rule = (selector) => {
     const at = css.indexOf(`${selector} {`)
@@ -485,7 +485,7 @@ test('the professional pass: one 60px row, a 44px one-line header, one padding f
     return css.slice(at, css.indexOf('}', at))
   }
   const P = ':root .dw .tw-table.dw-table.dw-main'
-  assert.match(rule(`${P} tbody td`), /height: 60px/, 'at least 60px; a row grows when a name or client wraps')
+  assert.match(rule(`${P} tbody td`), /height: 70px/, 'at least 70px (room for a two-line client name and its country, so every row is the same height); a row grows when a note or remark is longer')
   assert.match(rule(`${P} tbody td`), /vertical-align: middle/)
   assert.match(rule(`${P} tbody td`), /border: 0; border-bottom: var\(--table-line-width\) solid var\(--table-line\)/, 'a line under every row and nothing else')
   assert.match(css, /tbody td:not\(:last-child\) \{ border-right: var\(--table-line-width\) solid var\(--table-column-line\); \}/, 'a LIGHT column line in the body (fainter than the row line)')
