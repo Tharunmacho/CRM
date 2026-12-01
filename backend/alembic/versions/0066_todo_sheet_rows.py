@@ -7,15 +7,9 @@ down_revision = "0065_retire_candidate_ids"
 branch_labels = None
 depends_on = None
 
-ACTIVITY_COMMENT = "One of the module's own specific activities (Client requirements, Invoices, ...); empty when not chosen."
-
 
 def upgrade():
-    inspector = sa.inspect(op.get_bind())
-    if "todo_sheet_rows" in inspector.get_table_names():
-        # a database that already ran an earlier draft of this revision: add only the column that came later
-        if "activity" not in {c["name"] for c in inspector.get_columns("todo_sheet_rows")}:
-            op.add_column("todo_sheet_rows", sa.Column("activity", sa.String(60), comment=ACTIVITY_COMMENT))
+    if "todo_sheet_rows" in sa.inspect(op.get_bind()).get_table_names():
         return
     op.create_table(
         "todo_sheet_rows",
@@ -23,7 +17,6 @@ def upgrade():
         sa.Column("owner_id", sa.String(36), sa.ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False),
         sa.Column("work_date", sa.Date(), nullable=False, comment="The agency-time day this line belongs to (where it was first written)."),
         sa.Column("section", sa.String(16), nullable=False),
-        sa.Column("activity", sa.String(60), comment=ACTIVITY_COMMENT),
         sa.Column("client", sa.String(300), nullable=False, server_default=sa.text("''"), comment="Client / Vendor."),
         sa.Column("purpose", sa.String(1000), nullable=False, server_default=sa.text("''"), comment="Purpose / Task."),
         sa.Column("contact", sa.String(300), nullable=False, server_default=sa.text("''"), comment="To whom to contact."),
