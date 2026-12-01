@@ -483,3 +483,12 @@
   .db-review-trigger { min-height: 40px; padding: 6px 10px; }
   .db-review-popover header button { width: 40px; height: 40px; margin: -8px -8px 0 0; }
 }
+
+/* Phones and tablets: every Data Bank control is a 44px target (the header buttons, the search box, the page-size select, the card buttons and the WhatsApp icon); the 641-1023px range had only the touch-screen rule. */
+@media (max-width: 1023px) {
+  :root:root .workspace-page:has(.db) .workspace-header-actions .ui-button { min-height: 44px; }
+  :root:root .db :is(.custom-select-trigger, .db-search) { min-height: 44px; }
+  :root:root .db .db-pager .custom-select-trigger { min-height: 44px !important; height: 44px !important; }
+  :root:root .db .db-act, :root:root .db .db-menu-trigger { min-height: 44px; min-width: 44px; }
+  :root:root .db .db-mini .db-wa, :root:root .db .dbp-row .db-wa { width: 44px; height: 44px; }
+}
