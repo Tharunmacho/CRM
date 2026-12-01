@@ -65,6 +65,9 @@ textarea.ui-input { padding: 10px 12px; line-height: 1.55; resize: vertical; }
   .workspace-dialog .dialog-foot { gap: 10px; padding: 16px 24px; }
   .workspace-dialog .dialog-foot > .ui-button { min-width: 96px; }
 }
+/* A side sheet's close button is centred on the first line of its title, like a dialog's (it sat 8px low). */
+.workspace-sheet > header .ui-icon-button.ui-dialog-close { margin: -7px -8px 0 0; }
+@media (max-width: 639px) { .workspace-sheet > header .ui-icon-button.ui-dialog-close { margin: -7px -6px 0 0; } }
 /* Phones scroll by touch: a classic scrollbar would take room on the right only, so title, body and footer would not share one gutter. */
 @media (max-width: 639px) {
   .workspace-dialog .dialog-scroll-body { scrollbar-width: none; }
