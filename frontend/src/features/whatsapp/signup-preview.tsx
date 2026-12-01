@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '@/shared/ui/primitives'
 
 const appId = '1019614477167805'
@@ -12,7 +12,7 @@ type SDK = {
 /** Administrator preview only. This does not provision a production channel. */
 export function SignupPreview() {
   const [sdk, setSdk] = useState<SDK>()
-  const [status, setStatus] = useState('')
+  const [status, setStatus] = useState('Loading Meta signup…')
   const [account, setAccount] = useState('')
   useEffect(() => {
     const script = document.createElement('script')
@@ -21,8 +21,9 @@ export function SignupPreview() {
     script.onload = () => {
       const fb = (window as Window & { FB?: SDK }).FB
       if (!fb) { setStatus('Meta signup could not load.'); return }
-      fb.init({ appId, version: 'v24.0', xfbml: false })
+      try { fb.init({ appId, version: 'v24.0', xfbml: false }) } catch { setStatus('Meta signup failed to initialize. Reload this page to retry.'); return }
       setSdk(fb)
+      setStatus('')
     }
     script.onerror = () => setStatus('Meta signup could not load.')
     function receive(event: MessageEvent) {
@@ -41,10 +42,10 @@ export function SignupPreview() {
   return <section aria-label="Care India signup preview">
     <Button disabled={!sdk} onClick={() => {
       setAccount('')
-      setStatus('')
-      sdk?.login(result => setStatus(result.authResponse?.code ? 'Authorization returned. Test only; no channel was activated.' : 'Authorization was not completed.'), {
+      setStatus('Opening Meta signup. If no window appears, allow pop-ups for this site and try again.')
+      try { sdk?.login(result => setStatus(result.authResponse?.code ? 'Authorization returned. Test only; no channel was activated.' : 'Authorization was not completed.'), {
         config_id: configId, response_type: 'code', override_default_response_type: true, extras: { sessionInfoVersion: '3' },
-      })
+      }) } catch { setStatus('Meta could not start signup. Reload this page and try again.') }
     }}>Test Care India signup</Button>
     <p role="status">{status}{account && ` WhatsApp Business Account: ${account}`}</p>
   </section>
