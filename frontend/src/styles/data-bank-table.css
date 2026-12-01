@@ -96,7 +96,7 @@ strong.dbt-main { font-weight: 600; }
 .db-mini-head > .db-pill { flex: none; margin-top: -3px; }
 .db-mini-meta > .is-wide { grid-column: 1 / -1; }
 .db-mini-meta dd .dbt-stack { gap: 1px; }
-.db-mini-meta dd { min-height: 22px; }
+.db-mini .db-mini-meta dd { min-height: 22px; overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
 .db-mini-meta dd .db-track { width: 100%; }
 .db-mini-meta dd .db-track-bar { max-width: 140px; }
 

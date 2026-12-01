@@ -250,12 +250,12 @@ export default function MappedCandidatesPage() {
         <div className="db-panel-head">
           <div className="min-w-0">
             <h2 className="db-panel-title">{overdueOnly && tab === 'active' ? 'Overdue in progress' : TAB_TITLE[tab]}</h2>
-            <p className="db-panel-sub tnum">Showing {rows.length} of {onFile} matches</p>
+            {rows.length !== onFile && <p className="db-panel-sub tnum">{rows.length} of {onFile} matches shown</p>}
           </div>
           <div className="db-panel-tools">
             <label className="db-search">
               <Search size={15} aria-hidden="true" />
-              <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search candidates, passports or orders" aria-label="Search candidates, passports or orders" />
+              <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search name, passport or order" aria-label="Search name, passport or order" />
             </label>
             {!forceCards && view === 'table' && <ColumnMenu columns={menuColumns} groups={COLUMN_GROUPS} hidden={fit.hidden} shown={fit.keys} choices={columnChoices} onChange={setColumnChoices} />}
             {!forceCards && <ViewToggle view={view} onChange={changeView} />}
@@ -322,7 +322,7 @@ export default function MappedCandidatesPage() {
             />
           )}
         </div>
-        {rows.length > 0 && <Pager page={page} pageSize={PAGE_SIZE} total={rows.length} noun="matches" onPage={setPage} />}
+        {rows.length > 0 && <Pager page={page} pageSize={PAGE_SIZE} total={rows.length} noun="matches" filtered={false} onPage={setPage} />}
       </Panel>
 
       <StageModal applicationId={editing} open={!!editing} onClose={() => setEditing(null)} />
