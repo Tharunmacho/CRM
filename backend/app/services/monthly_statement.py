@@ -28,6 +28,8 @@ first recorded are not deducted, which is why a month in progress shows provisio
 """
 from __future__ import annotations
 
+from fastapi import HTTPException
+
 import calendar
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
@@ -177,9 +179,14 @@ def _notes(person: dict, tracked_from: str | None, first: date, complete: bool, 
     return notes
 
 
-def build(db, actor, year: int, month: int, *, now: datetime | None = None) -> dict:
+def build(db, actor, year: int, month: int, *, now: datetime | None = None, from_date: date | None = None, to_date: date | None = None) -> dict:
     """The whole statement for one month. `actor` must be an Admin or MD (the route checks); `now` is for tests."""
     first, last = hr.period(year, month)
+    custom = from_date is not None or to_date is not None
+    if custom:
+        if not from_date or not to_date or from_date > to_date or from_date.year < 2000 or to_date.year > 2100:
+            raise HTTPException(422, "Choose a valid start and end date")
+        first, last = from_date, to_date
     now = (now or utcnow()).astimezone(timezone.utc)
     policy = hr.policy()
     zone = policy.timezone_name
@@ -189,8 +196,24 @@ def build(db, actor, year: int, month: int, *, now: datetime | None = None) -> d
     complete = last < today
     p = _period(first, last, zone)
 
-    report = hr.month_report(db, actor, year, month, at=now)
-    people = [row for row in report["staff"] if str(row.get("role")) in ROLE_WORDS]
+    if custom:
+        people_by_id = {}
+        cursor = first.replace(day=1)
+        while cursor <= last:
+            month_end = hr.period(cursor.year, cursor.month)[1]
+            report = hr.month_report(db, actor, cursor.year, cursor.month, at=now, from_date=first, to_date=min(last, month_end))
+            for person in report["staff"]:
+                if str(person["role"]) not in ROLE_WORDS:
+                    continue
+                merged = people_by_id.setdefault(person["userId"], {**person, "days": [], "summary": defaultdict(int)})
+                merged["days"].extend(person["days"])
+                for key in ("scheduledDays", "presentDays", "absentDays", "paidLeaveDays", "unpaidLeaveDays", "weeklyOffDays", "holidayDays", "workedMinutes", "unpaidMinutes", "otOffsetMinutes"):
+                    merged["summary"][key] += person["summary"].get(key, 0)
+            cursor = month_end + timedelta(days=1)
+        people = list(people_by_id.values())
+    else:
+        report = hr.month_report(db, actor, year, month, at=now)
+        people = [row for row in report["staff"] if str(row.get("role")) in ROLE_WORDS]
 
     added, assigned, todos, submitted, stages, flow, leads, stage_items, call_items, added_items = parallel_reads(
         db, lambda s: _read_added(s, p), lambda s: _read_assigned(s, p), lambda s: _read_todos(s, p), lambda s: _read_submissions(s, p),
@@ -265,7 +288,7 @@ def build(db, actor, year: int, month: int, *, now: datetime | None = None) -> d
                       "workedMinutes": int(day.get("workedMinutes") or 0)} for day in days],
             "items": sorted(items.get(uid, []), key=lambda item: item["at"]),
         })
-    return {"year": year, "month": month, "label": month_label(year, month), "timezone": zone, "from": first.isoformat(), "to": last.isoformat(),
+    return {"year": year, "month": month, "label": f"{first} to {last}" if custom else month_label(year, month), "timezone": zone, "from": first.isoformat(), "to": last.isoformat(),
             "calendarDays": calendar_days, "workMinutesPerDay": work_minutes, "monthComplete": complete, "asOf": today_text,
             "generatedAt": now.isoformat(), "people": rows, "definitions": definitions(work_minutes),
             "stages": [{"no": no, "title": title} for no, title in sorted(STAGE_TITLES.items())]}

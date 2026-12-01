@@ -29,27 +29,31 @@ export function MonthlyStatementReport() {
   const zone = store.agencyTimezone || 'Asia/Kolkata'
   const today = useAgencyToday(zone)
   const [month, setMonth] = useState(() => defaultStatementMonth(today))
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [range, setRange] = useState<{ from: string; to: string } | null>(null)
+  const dates = range ? `&from_date=${range.from}&to_date=${range.to}` : ''
   const [view, setView] = useState<StatementView>('pay')
   const [exporting, setExporting] = useState(false)
-  const { data, error, refresh, refreshing } = useReportData<StatementResult>(statementPath(month), store.me.id, '', ['reports', 'attendance', 'tasks'])
+  const { data, error, refresh, refreshing } = useReportData<StatementResult>(statementPath(month) + dates, store.me.id, '', ['reports', 'attendance', 'tasks'])
 
   const people = data?.people ?? NO_PEOPLE
   const columns = columnsFor(view)
   const totals = useMemo(() => statementTotals(people), [people])
-  const title = monthTitle(month)
-  const change = (value: string) => { if (isStatementMonth(value)) setMonth(value) }
+  const title = range ? `${range.from} ? ${range.to}` : monthTitle(month)
+  const change = (value: string) => { if (isStatementMonth(value)) { setMonth(value); setRange(null); setFrom(''); setTo('') } }
   const loading = !data && !error
 
   const cards = [
-    { label: 'Employees', value: data ? totals.people : '–', detail: 'recruiters and the MD', icon: Users, tone: 'blue' as const },
-    { label: 'Days to deduct', value: data ? daysText(totals.daysToDeduct) : '–', detail: data ? `all together, of ${data.calendarDays} days each` : ' ', icon: CalendarX2, tone: data && totals.daysToDeduct ? 'amber' as const : 'green' as const },
-    { label: 'Late days', value: data ? totals.lateDays : '–', detail: title, icon: Clock3, tone: data && totals.lateDays ? 'amber' as const : 'blue' as const },
-    { label: 'Stages completed', value: data ? totals.stagesCompleted : '–', detail: 'by everyone, all stages', icon: Workflow, tone: 'violet' as const },
+    { label: 'Employees', value: data ? totals.people : '–', icon: Users, tone: 'blue' as const },
+    { label: 'Days to deduct', value: data ? daysText(totals.daysToDeduct) : '–', icon: CalendarX2, tone: data && totals.daysToDeduct ? 'amber' as const : 'green' as const },
+    { label: 'Late days', value: data ? totals.lateDays : '–', icon: Clock3, tone: data && totals.lateDays ? 'amber' as const : 'blue' as const },
+    { label: 'Stages completed', value: data ? totals.stagesCompleted : '–', icon: Workflow, tone: 'violet' as const },
   ]
 
   const exportFile = async () => {
     setExporting(true)
-    try { await downloadApiFile(statementExportPath(month), statementFileName(month)) }
+    try { await downloadApiFile(statementExportPath(month) + dates, range ? `statement-${range.from}-to-${range.to}.xlsx` : statementFileName(month)) }
     catch (failure) { notify(failure instanceof Error ? failure.message : 'The file could not be created. Please try again.', 'warn') }
     finally { setExporting(false) }
   }
@@ -64,8 +68,7 @@ export function MonthlyStatementReport() {
     <section className="rm-panel" aria-label="Monthly statement" aria-busy={loading || refreshing || undefined}>
       <div className="rm-head">
         <div>
-          <h2><ClipboardList size={16} aria-hidden="true" /> Monthly statement, {title}</h2>
-          <p>{data && !data.monthComplete ? `${title} is still running: figures are up to ${data.asOf} and the payable days are provisional.` : 'One line per employee: attendance, the days to deduct and what each person got done.'}</p>
+          <h2><ClipboardList size={16} aria-hidden="true" /> Monthly statement, {title}{data && !data.monthComplete && ' (provisional)'}</h2>
         </div>
         {switcher}
       </div>
@@ -77,6 +80,12 @@ export function MonthlyStatementReport() {
             <IconButton label="Next month" onClick={() => change(shiftMonth(month, 1))}><ChevronRight size={16} /></IconButton>
           </div>
         </div>
+        <form className="rm-stepper" onSubmit={(event) => { event.preventDefault(); setRange({ from, to }) }}>
+          <label>From date<input type="date" required min="2000-01-01" max={to || '2100-12-31'} value={from} onChange={event => setFrom(event.target.value)} /></label>
+          <label>To date<input type="date" required min={from || '2000-01-01'} max="2100-12-31" value={to} onChange={event => setTo(event.target.value)} /></label>
+          <Button type="submit">Apply</Button>
+          {range && <Button type="button" onClick={() => change(month)}>Reset</Button>}
+        </form>
         <div className="rm-filters-end">
           <Button disabled={refreshing} icon={<RefreshCw size={16} className={refreshing ? 'rm-spin' : ''} />} onClick={refresh}>{refreshing ? 'Refreshing' : 'Refresh'}</Button>
           <Button variant="secondary" disabled={exporting || loading || !people.length} icon={exporting ? <Loader2 size={16} className="rm-spin" /> : <FileSpreadsheet size={16} />} onClick={() => void exportFile()}
@@ -86,7 +95,7 @@ export function MonthlyStatementReport() {
 
       {loading ? <div className="rm-state"><p role="status">Loading the statement…</p></div>
         : error && !data ? <div className="rm-state"><TriangleAlert size={22} aria-hidden="true" /><p role="alert" className="rm-state-title">{error}</p><p>It will try again by itself, or press Refresh.</p></div>
-          : !people.length ? <div className="rm-state" role="status"><p className="rm-state-title">No employees to list</p><p>Recruiters and the MD appear here once they have an account.</p></div>
+          : !people.length ? <div className="rm-state" role="status"><p className="rm-state-title">No employees to list</p></div>
             : <div className="rm-scroll is-cards" role="region" aria-label="Monthly statement table" tabIndex={0}>
               <table className="rm-table is-cards ms-table" aria-label={`Monthly statement, ${title}, ${view === 'pay' ? 'attendance and pay' : 'work done'}`}>
                 <colgroup><col />{columns.map((column) => <col key={column.key} style={{ width: `${column.width}px` }} />)}</colgroup>
@@ -98,8 +107,6 @@ export function MonthlyStatementReport() {
                   {people.map((person, index) => <tr key={person.userId} className={cn(index % 2 === 1 && 'is-alt')}>
                     <th scope="row" className="is-left">
                       <span className="rm-who">{person.name}</span>
-                      <small className="rm-sub">{person.role}</small>
-                      {person.notes.map((note) => <small key={note} className="rm-sub ms-note">{note}</small>)}
                     </th>
                     {columns.map((column) => <td key={column.key} data-label={column.label} className={cn('tnum', column.strong && 'ms-strong', column.warn?.(person) && 'rm-warn')} title={column.title}>{column.text(person)}</td>)}
                   </tr>)}
@@ -107,10 +114,6 @@ export function MonthlyStatementReport() {
               </table>
             </div>}
 
-      {data && <div className="ms-foot" aria-label="How the figures are worked out">
-        <h3>How the figures are worked out</h3>
-        <ul>{data.definitions.map((line) => <li key={line}>{line}</li>)}</ul>
-      </div>}
     </section>
   </div>
 }

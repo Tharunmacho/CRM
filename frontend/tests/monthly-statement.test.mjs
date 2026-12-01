@@ -125,7 +125,7 @@ test('the Monthly statement tab follows the Client tracker and only an Admin or 
   assert.equal(tabs.paramsForPageTab(q('from=2026-11-02&staff=abc'), 'statement').toString(), 'tab=statement')
 })
 
-test('the Reports page wires the tab for the Admin and the MD only, and the screen draws the table and the footnote', async () => {
+test('the Reports page wires the tab for the Admin and the MD only, and the screen draws period controls without explanatory captions', async () => {
   const page = await read('../src/screens/reports/reports.tsx')
   assert.ok(page.includes('isAdminLevel(store.me.role)'))
   assert.ok(page.includes('withStatementTab(pageTabs(accounts), statement)'))
@@ -133,7 +133,9 @@ test('the Reports page wires the tab for the Admin and the MD only, and the scre
   const screen = await read('../src/features/reports/monthly-statement.tsx')
   assert.ok(screen.includes('defaultStatementMonth(today)'))
   assert.ok(screen.includes('statementExportPath(month)'))
-  assert.ok(screen.includes('data.definitions.map'))
+  assert.doesNotMatch(screen, /data\.definitions\.map|person\.notes\.map/)
+  assert.match(screen, /From date/)
+  assert.match(screen, /To date/)
   assert.doesNotMatch(screen, /Monthly salary|Per-day amount|Payable salary/)   // salary lives only in the Excel file: no amount on screen
 })
 

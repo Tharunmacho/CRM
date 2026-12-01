@@ -287,10 +287,10 @@ def _day_json(row):
         "permissionWarning": row.get("permission_warning", False), "permissionExhausted": row.get("permission_exhausted", False)}
 
 
-def month_report(db, actor, year, month, staff_id=None, *, at=None):
+def month_report(db, actor, year, month, staff_id=None, *, at=None, from_date=None, to_date=None):
     first, last = period(year, month)
     at, p = at or utcnow(), policy()
-    end = min(last, local_day(at, p.timezone_name))
+    end = min(to_date or last, last, local_day(at, p.timezone_name))
     people = _people(db, actor, staff_id)
     inputs = _load_month_inputs(db, people, first, end, p)
     output = []
@@ -306,6 +306,8 @@ def month_report(db, actor, year, month, staff_id=None, *, at=None):
         for row in rows:
             if row.get("status_override_status"):
                 row["status"] = row["status_override_status"]
+        if from_date:
+            rows = [row for row in rows if row["date"] >= from_date]
         days = [_day_json(row) for row in rows]
         summary = {"presentDays": sum(row["status"] in {"P", "LT", "EE", "PP", "OD", "WFH"} for row in rows),
             "paidLeaveDays": sum(row["status"] == "PL" for row in rows), "unpaidLeaveDays": sum(row["status"] == "UL" for row in rows),

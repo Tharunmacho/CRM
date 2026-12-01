@@ -1,4 +1,6 @@
 """Reports > Monthly statement: the month-end sheet per employee the MD bases salaries on. Admin and MD only."""
+from datetime import date
+
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 
@@ -14,13 +16,14 @@ XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 @router.get("")
-def monthly_statement_report(response: Response, year: int, month: int, user: User = Depends(require_admin_level()), db: Session = Depends(get_db)):
+def monthly_statement_report(response: Response, year: int, month: int, from_date: date | None = None, to_date: date | None = None, user: User = Depends(require_admin_level()), db: Session = Depends(get_db)):
     response.headers["Cache-Control"] = "private, no-store"
-    return monthly_statement.screen_view(monthly_statement.build(db, user, year, month))
+    return monthly_statement.screen_view(monthly_statement.build(db, user, year, month, from_date=from_date, to_date=to_date))
 
 
 @router.get("/export")
-def monthly_statement_export_file(year: int, month: int, user: User = Depends(require_admin_level()), db: Session = Depends(get_db)):
-    statement = monthly_statement.build(db, user, year, month)
+def monthly_statement_export_file(year: int, month: int, from_date: date | None = None, to_date: date | None = None, user: User = Depends(require_admin_level()), db: Session = Depends(get_db)):
+    statement = monthly_statement.build(db, user, year, month, from_date=from_date, to_date=to_date)
+    filename = f"statement-{from_date}-to-{to_date}.xlsx" if from_date else monthly_statement_export.export_name(year, month)
     return Response(monthly_statement_export.xlsx_bytes(statement), media_type=XLSX, headers={
-        "Content-Disposition": f'attachment; filename="{monthly_statement_export.export_name(year, month)}"', "Cache-Control": "private, no-store"})
+        "Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "private, no-store"})

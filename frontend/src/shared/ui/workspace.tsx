@@ -34,7 +34,7 @@ interface SummaryItem {
 export function SummaryCards({ items }: { items: SummaryItem[] }) {
   return (
     <div className="workspace-summary" style={{ '--summary-columns': items.length } as CSSProperties}>
-      {items.map(({ label, value, detail, icon: Icon, tone = 'blue', onSelect, active, href, onOpen, title, ariaLabel, danger }) => {
+      {items.map(({ label, value, icon: Icon, tone = 'blue', onSelect, active, href, onOpen, title, ariaLabel, danger }) => {
         const body = (
           <>
             <div className="summary-card-top">
@@ -44,7 +44,6 @@ export function SummaryCards({ items }: { items: SummaryItem[] }) {
               </span>
             </div>
             <strong className={cn('summary-value tnum', danger && 'is-danger')}>{value}</strong>
-            {detail ? <p>{detail}</p> : null}
           </>
         )
         if (href) {
@@ -128,7 +127,7 @@ interface KpiItem {
 export function KpiStrip({ items }: { items: KpiItem[] }) {
   return (
     <div className="workspace-summary" style={{ '--summary-columns': items.length } as CSSProperties}>
-      {items.map(({ label, value, detail, icon: Icon, tone = 'blue', onSelect, active }) => {
+      {items.map(({ label, value, icon: Icon, tone = 'blue', onSelect, active }) => {
         const body = (
           <>
             <span className="summary-card-top">
@@ -138,7 +137,6 @@ export function KpiStrip({ items }: { items: KpiItem[] }) {
               </span>
             </span>
             <strong className="summary-value tnum">{value}</strong>
-            <span className="summary-caption">{detail}</span>
           </>
         )
         return onSelect ? (

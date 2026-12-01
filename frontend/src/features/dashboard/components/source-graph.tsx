@@ -54,7 +54,7 @@ function Donut({ title, unit, slices, visible, hover, onHover }: { title: string
 }
 
 /** One round graph with its legend: a count and a share per slice. The names show or hide a slice. */
-function RoundCard({ title, subtitle, icon: Icon, tone, unit, slices, empty, openLabel, onOpen }: {
+function RoundCard({ title, icon: Icon, tone, unit, slices, empty, openLabel, onOpen }: {
   title: string; subtitle: string; icon: typeof PieChart; tone: string; unit: [string, string]; slices: Slice[]; empty: string; openLabel: string; onOpen: () => void
 }) {
   const [off, setOff] = useState<string[]>([])
@@ -67,7 +67,7 @@ function RoundCard({ title, subtitle, icon: Icon, tone, unit, slices, empty, ope
   return <section className={`sg-card ${tone}`} aria-label={title}>
     <header className="sg-head">
       <span className="sg-chip"><Icon size={18} strokeWidth={1.9} /></span>
-      <div><h2>{title}</h2><p>{subtitle}</p></div>
+      <div><h2>{title}</h2></div>
     </header>
     <div className="sg-body">
       <Donut title={title} unit={unit} slices={slices} visible={visible} hover={hover} onHover={setHover} />

@@ -444,3 +444,17 @@ def test_export_route_returns_the_workbook_and_is_not_taken_by_the_generic_repor
 @pytest.mark.parametrize("query", ["year=2026&month=13", "year=1999&month=1", "year=2026", "month=11"])
 def test_a_bad_month_is_refused(client, query):
     assert client.get(f"/api/reports/monthly-statement?{query}").status_code == 422
+
+
+def test_selected_period_spans_months_in_report_and_export(client):
+    path = "/api/reports/monthly-statement"
+    query = "?year=2026&month=11&from_date=2026-11-30&to_date=2026-12-01"
+    response = client.get(path + query)
+    assert response.status_code == 200
+    result = response.json()
+    assert (result["from"], result["to"], result["calendarDays"]) == ("2026-11-30", "2026-12-01", 2)
+    assert all(row["pay"]["calendarDays"] == 2 for row in result["people"])
+    exported = client.get(path + "/export" + query)
+    assert exported.status_code == 200
+    assert "2026-11-30-to-2026-12-01" in exported.headers["content-disposition"]
+    assert client.get(path + query.replace("2026-11-30", "2026-12-02")).status_code == 422
