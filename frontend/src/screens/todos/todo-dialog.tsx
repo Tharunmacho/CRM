@@ -11,7 +11,6 @@ import { Dialog } from '@/shared/ui/overlay'
 import { DatePicker } from '@/shared/ui/date-picker'
 import { LINK_KINDS, PRIORITIES, linkKindOf, toInputValue, type LinkKind } from './todo-meta'
 import { sectionKeys, sections, sectionKey, type SectionKey } from './organiser'
-import { idLine } from '@/features/candidates/candidate-ids'
 
 /** Create or edit a manual organiser entry. */
 export function TodoDialog({ onClose, item, initialSection = 'reminders' }: { onClose: () => void; item?: TodoItem | null; initialSection?: SectionKey }) {
@@ -85,7 +84,7 @@ export function TodoDialog({ onClose, item, initialSection = 'reminders' }: { on
         label: [designations.get(o.designationId), companies.get(o.companyId)].filter(Boolean).join(' · ') || 'Job',
         short: designations.get(o.designationId) || 'Job',
       })),
-      candidate: store.candidates.map((c) => ({ value: `/candidates/${c.id}`, label: `${c.name} · ${idLine(c)}`, short: c.name })),
+      candidate: store.candidates.map((c) => ({ value: `/candidates/${c.id}`, label: c.name, short: c.name })),
     }
     // Keep a saved link selectable even when its record is not in the loaded workspace.
     if (item?.linkTo && initialKind && !options[initialKind].some((o) => o.value === item.linkTo)) {

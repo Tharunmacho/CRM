@@ -29,7 +29,6 @@ import { useWorkspaceReady } from '@/features/master-data/use-workspace-ready'
 import { SnapshotState } from '@/shared/ui/page-loading'
 import '@/styles/jobs.css'
 import '@/styles/ops-tables.css'
-import { idSearchText } from '@/features/candidates/candidate-ids'
 
 type AppFilter = 'all' | 'active' | 'selected' | 'deployed' | 'closed'
 const FILTERS: [AppFilter, string][] = [['all', 'All'], ['active', 'Active'], ['selected', 'Selected'], ['deployed', 'Deployed'], ['closed', 'Closed']]
@@ -73,7 +72,7 @@ export default function OrderDetailPage() {
       if (filter === 'closed' && a.status !== 'closed') return false
       if (!q) return true
       const candidate = store.candidate(a.candidateId)
-      return [candidate?.name, candidate?.phone, idSearchText(candidate), store.user(candidate?.ownerId ?? '')?.name].some((value) => (value ?? '').toLowerCase().includes(q))
+      return [candidate?.name, candidate?.phone, store.user(candidate?.ownerId ?? '')?.name].some((value) => (value ?? '').toLowerCase().includes(q))
     })
   }, [apps, filter, query, store.candidates, store.users])
 

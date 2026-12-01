@@ -38,8 +38,3 @@ export const matchesTravellerText = (candidate: CandidateIds | null | undefined,
   const typed = /^ci\s*(\d+)$/i.exec(text.trim())
   return Boolean(typed) && Number(typed![1]) >= 1 && travellerSerialOf(id) === Number(typed![1])
 }
-
-/** @deprecated No generated ID is shown for a candidate any more; kept only so a caller that has not been updated still compiles. Always ''. */
-export const idLine = (_candidate?: unknown): string => ''
-/** @deprecated See idLine. Always ''. Search a candidate by name, phone and passport. */
-export const idSearchText = (_candidate?: unknown): string => ''
