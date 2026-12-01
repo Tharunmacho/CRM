@@ -27,7 +27,7 @@ WORK_HEADERS = ("Candidates added", "Candidates assigned", "Leads contacted", "S
                 "Interviews", "Offers", "Visas", "Travelled", "To-dos due", "To-dos done", "To-dos pending", "Day reports submitted", "Day reports expected", "Notes")
 SUMMARY_COLUMNS = ATTENDANCE_HEADERS + SALARY_HEADERS + WORK_HEADERS
 WIDTHS = [26, 11, 10, 10, 10, 8, 9, 10, 10, 13, 12, 10, 11, 10, 10, 16, 14, 13, 16] + [11, 12, 10, 11, 11, 12, 11, 10, 8, 8, 10, 9, 9, 10, 12, 12, 52]
-DETAIL_WIDTHS = [20, 16, 30, 14, 40, 14, 12]
+DETAIL_WIDTHS = [20, 16, 30, 26, 40, 14, 12]
 # Column letters the formulas refer to.
 SALARY, PER_DAY, DEDUCTION, PAYABLE = (column_name(len(ATTENDANCE_HEADERS) + i) for i in range(4))
 DAYS_IN_MONTH, DAYS_TO_DEDUCT = column_name(2), column_name(13)
@@ -124,10 +124,10 @@ def detail_sheet(statement: dict, person: dict) -> dict:
     rows.append([_cell(f"Work completed in {statement['label']}: {w['stagesCompleted']} stages, {w['candidatesAdded']} candidates added")])
     styles[(len(rows) - 1, 0)] = SECTION
     merges.append(f"A{len(rows)}:G{len(rows)}")
-    heading(("When", "Type", "Item", "Candidate ID", "Detail", "Order"))
+    heading(("When", "Type", "Item", "Order", "Detail"))
     for item in person["items"]:
         at: datetime = item["at"]
-        rows.append([at, item["kind"], _cell(item["item"] or ""), _cell(item["candidateId"] or ""), _cell(item["detail"]), _cell(item["order"] or "")])
+        rows.append([at, item["kind"], _cell(item["item"] or ""), _cell(item["order"] or ""), _cell(item["detail"])])
     if not person["items"]:
         rows.append(["No completed work recorded for this month."])
     return {"name": person["name"], "rows": rows, "widths": DETAIL_WIDTHS, "header": False, "freeze": False, "filter": False,

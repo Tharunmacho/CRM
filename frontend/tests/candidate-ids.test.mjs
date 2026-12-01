@@ -14,10 +14,7 @@ const ids = await load('../src/features/candidates/candidate-ids.ts')
 const traveller = { travellerId: 'CI 94' }
 
 test('there is no candidate ID helper any more: no Data Bank ID, no CRM reference, nothing generated to show', () => {
-  for (const gone of ['primaryId', 'careIdOf', 'paperIdLine', 'secondaryId', 'matchesIdText']) assert.equal(ids[gone], undefined, gone)
-  // the two shims only keep a not-yet-updated caller compiling: they show nothing
-  assert.equal(ids.idLine({ careId: 'CI-078', ref: 'CND-01092' }), '')
-  assert.equal(ids.idSearchText({ careId: 'CI-078', ref: 'CND-01092' }), '')
+  for (const gone of ['primaryId', 'careIdOf', 'paperIdLine', 'secondaryId', 'matchesIdText', 'idLine', 'idSearchText']) assert.equal(ids[gone], undefined, gone)
 })
 
 test('missing candidates and fields do not throw', () => {

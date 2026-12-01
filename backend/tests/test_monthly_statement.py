@@ -86,7 +86,7 @@ def seed(sessions):
         db.add(Company(id="company", client_id="client", name="Gulf Builders", country="UAE"))
         db.add(Designation(id="designation", title="Welder"))
         db.flush()
-        db.add(Order(id="order", ref="ORD-1", company_id="company", designation_id="designation", openings=40, country="Qatar"))
+        db.add(Order(id="order", company_id="company", designation_id="designation", openings=40, country="Qatar"))
         db.flush()
 
         def punch(user, day: date, start=(10, 0), end=(19, 0)):
@@ -297,6 +297,8 @@ def test_detail_inputs_hold_every_day_and_every_work_item(world):
     assert kinds.count("Stage completed") == 5 and kinds.count("Candidate added") == 2
     assert any(item["detail"] == "Prescreening: Not interested at the initial call" for item in asha["items"])
     assert not any("Call agent" in str(item) for item in asha["items"])   # a to-do's text is private
+    assert {item["order"] for item in asha["items"] if item["kind"] == "Stage completed" and item["order"]} == {"Welder · Gulf Builders"}   # no generated order number
+    assert not any("candidateId" in item for item in asha["items"])                                                     # no generated candidate ID
 
 
 # ------------------------------------------------------------------ the workbook

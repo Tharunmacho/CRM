@@ -42,6 +42,7 @@ from app.services import attendance_hr as hr
 from app.services import attendance_month_export as attendance_export
 from app.services import daily_work_report as dwr
 from app.services.daily_work import day_bounds
+from app.services.order_label import order_label_sql
 from app.services.parallel_reads import parallel_reads
 
 ROLE_WORDS = {"manager": "MD", "staff": "Recruiter"}
@@ -131,8 +132,9 @@ def _read_stage_items(session, p: dwr.Period):
     AS, A, C, O = m.ApplicationStage, m.Application, m.Candidate, m.Order
     who = func.coalesce(AS.completed_by, AS.owner_id)
     return session.execute(
-        select(who, AS.completed_at, AS.stage, AS.outcome, C.name, C.care_id, C.ref, O.ref)
+        select(who, AS.completed_at, AS.stage, AS.outcome, C.name, order_label_sql(m.Designation.title, m.Company.name))
         .join(A, A.id == AS.application_id).join(C, C.id == A.candidate_id).join(O, O.id == A.order_id)
+        .join(m.Designation, m.Designation.id == O.designation_id).join(m.Company, m.Company.id == O.company_id)
         .where(AS.completed_at >= p.start, AS.completed_at < p.end, dwr._clean(AS), who.is_not(None), AS.outcome != "Unfit: reapplying")
         .order_by(AS.completed_at, AS.id).limit(MAX_ITEMS)).all()
 
@@ -142,14 +144,14 @@ def _read_call_items(session, p: dwr.Period):
     AE, C = m.AuditEntry, m.Candidate
     label = dwr._call_stop_label()
     return session.execute(
-        select(AE.actor_id, func.min(AE.at), label, C.name, C.care_id, C.ref).select_from(AE).outerjoin(C, C.id == AE.entity_id)
-        .where(*dwr._call_stop_conditions(p, p.start, None)).group_by(AE.actor_id, AE.entity_id, label, C.name, C.care_id, C.ref)
+        select(AE.actor_id, func.min(AE.at), label, C.name).select_from(AE).outerjoin(C, C.id == AE.entity_id)
+        .where(*dwr._call_stop_conditions(p, p.start, None)).group_by(AE.actor_id, AE.entity_id, label, C.name)
         .order_by(func.min(AE.at)).limit(MAX_ITEMS)).all()
 
 
 def _read_added_items(session, p: dwr.Period):
     C = m.Candidate
-    return session.execute(select(C.created_by, C.created_at, C.name, C.care_id, C.ref).where(
+    return session.execute(select(C.created_by, C.created_at, C.name).where(
         C.created_by.is_not(None), C.created_at >= p.start, C.created_at < p.end).order_by(C.created_at, C.id).limit(MAX_ITEMS)).all()
 
 
@@ -209,13 +211,13 @@ def build(db, actor, year: int, month: int, *, now: datetime | None = None) -> d
 
     zone_info = ZoneInfo(zone)
     items: dict[str, list[dict]] = defaultdict(list)
-    for uid, at, stage, outcome, name, care_id, ref, order in stage_items:
-        items[uid].append({"at": at, "kind": "Stage completed", "item": name, "candidateId": care_id or ref,
+    for uid, at, stage, outcome, name, order in stage_items:
+        items[uid].append({"at": at, "kind": "Stage completed", "item": name,
                            "detail": f"{STAGE_TITLES.get(int(stage), f'Stage {stage}')}: {outcome or 'Completed'}", "order": order})
-    for uid, at, label, name, care_id, ref in call_items:
-        items[uid].append({"at": at, "kind": "Stage completed", "item": name or "", "candidateId": care_id or ref or "", "detail": f"Prescreening: {label}", "order": ""})
-    for uid, at, name, care_id, ref in added_items:
-        items[uid].append({"at": at, "kind": "Candidate added", "item": name, "candidateId": care_id or ref, "detail": "", "order": ""})
+    for uid, at, label, name in call_items:
+        items[uid].append({"at": at, "kind": "Stage completed", "item": name or "", "detail": f"Prescreening: {label}", "order": ""})
+    for uid, at, name in added_items:
+        items[uid].append({"at": at, "kind": "Candidate added", "item": name, "detail": "", "order": ""})
 
     rows = []
     today_text = today.isoformat()
