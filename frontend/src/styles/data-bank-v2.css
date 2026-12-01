@@ -81,7 +81,7 @@
 .db-more { margin-top: 16px; padding-top: 16px; border-top: 1px dashed var(--border-main); }
 .db-more-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 14px; align-items: start; }
 .db-more-grid .ui-field { min-width: 0; }
-.db-more-grid .ui-field > span:first-child { margin-bottom: 4px; font-size: 12px; font-weight: 500; color: var(--text-muted); }
+.db-more-grid .ui-field > span:first-child { margin-bottom: 4px; font-size: 12px; line-height: 19.2px; font-weight: 500; color: var(--text-muted); }
 .db-more-grid .ui-input { width: 100%; height: 38px; font-size: 13.5px; background: var(--bg-card); border-radius: 8px; }
 .db-skill-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
 .db-skill-title { margin-right: 4px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: none; color: var(--text-muted); }
