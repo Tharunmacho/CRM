@@ -7,10 +7,9 @@ import { useAgencyToday } from '@/features/daily-report/use-agency-today'
 import { agencyDay } from '@/shared/lib/task-time'
 import { sections as legacySections, sectionKey as legacyKey } from './organiser'
 import { sheetApi, type ReportPerson } from './sheet-api'
-import { SECTIONS, dayText, rowsOf, shiftDay, tally, type CellPosition, type SectionKey, type SheetStatus } from './sheet-model'
+import { SECTIONS, rowsOf, shiftDay, tally, type CellPosition, type SectionKey } from './sheet-model'
 import { SectionTable, sectionDomId } from './sheet-section'
-import { EmployeeChips, SheetSummary, TeamOverview } from './sheet-summary'
-import { StatusFilter } from './status-toggle'
+import { SheetSummary, TeamOverview } from './sheet-summary'
 import { TodoImportDialog } from './todo-import'
 import { useSheet } from './use-sheet'
 
@@ -27,7 +26,6 @@ export function DailyWorksheet() {
   const sheet = useSheet(date, person || undefined)
   const viewingOther = !!person && person !== store.me.id
   const [importing, setImporting] = useState(false)
-  const [show, setShow] = useState<'all' | SheetStatus>('all')
 
   /* ---- the team for the day (management) */
   const [team, setTeam] = useState<ReportPerson[]>([])
@@ -63,8 +61,7 @@ export function DailyWorksheet() {
     target?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
   }, [])
 
-  // The filter hides finished (or open) lines; an empty row to type in is always there.
-  const shown = sheet.rows.filter(row => row.id === null || show === 'all' || row.status === show)
+  const shown = sheet.rows
   const counts = Object.fromEntries(SECTIONS.map(section => [section.key, rowsOf(shown, section.key).length])) as Record<SectionKey, number>
   const failed = Object.keys(sheet.errors).length
   const total = tally(sheet.rows)
@@ -76,7 +73,6 @@ export function DailyWorksheet() {
   return <div className="td-sheet" aria-busy={sheet.loading}>
     <header className="td-sheet-head">
       <h2>Daily Management Organizer</h2>
-      <p className="td-sheet-sub">{dayText(date)}{date === today ? ' · Today' : ''} · {owner}{date !== today && date > today ? ' · Planning ahead' : ''}</p>
     </header>
 
     <div className="td-toolbar" role="toolbar" aria-label="Day, employee and totals">
@@ -101,16 +97,12 @@ export function DailyWorksheet() {
         {failed ? <><AlertCircle size={14} aria-hidden="true" />{failed} {failed === 1 ? 'row' : 'rows'} not saved
           <button type="button" onClick={() => void sheet.saveAll()}>Try again</button></>
           : sheet.saving || sheet.dirty ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" />Saving…</>
-          : <><Check size={14} aria-hidden="true" />Saved</>}
+          : <><Check size={14} aria-hidden="true" /><span className="td-sr">Saved</span></>}
       </div>
       <Button size="sm" className="td-import-btn" icon={<Upload />} onClick={() => setImporting(true)} title="Import from Excel">Import</Button>
       <Button size="sm" className="td-refresh-btn" icon={<RefreshCw />} onClick={() => void sheet.reload()} disabled={sheet.loading} aria-label="Refresh" title="Refresh"><span className="td-sr">Refresh</span></Button>
     </div>
 
-    <div className="td-subbar">
-      {management && team.length > 0 && <EmployeeChips people={team} selected={person || store.me.id} onPick={pick} />}
-      <StatusFilter value={show} onChange={setShow} />
-    </div>
     {viewingOther && <p className="td-viewing" role="status"><span>Viewing <b>{owner}</b>&rsquo;s sheet. Changes are saved on it and stamped with your name.</span></p>}
     {sheet.loadError && <p className="td-alert" role="alert"><AlertCircle size={16} aria-hidden="true" />{sheet.loadError} <button type="button" onClick={() => void sheet.reload()}>Try again</button></p>}
 

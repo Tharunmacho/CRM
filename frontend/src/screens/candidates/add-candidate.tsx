@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { choosesRecruiter } from '@/features/candidates/candidate-access'
-import { followUpHint, NOT_ASSIGNED_YET, RECRUITER_FIELD_HINT, recruiterChoices, saveButtonLabel, savebarStatus, savedNotice, savedOwnerNote } from '@/features/candidates/assignment-labels'
+import { NOT_ASSIGNED_YET, recruiterChoices, saveButtonLabel, savedNotice, savedOwnerNote } from '@/features/candidates/assignment-labels'
 import { useNavigate } from 'react-router-dom'
 import { AlertTriangle, ClipboardList, BriefcaseBusiness, Camera, Check, CheckCircle2, CalendarClock, Gauge, PhoneCall, FolderOpen, GraduationCap, IdCard, LoaderCircle, RotateCw, Share2, Target, UserRound, Contact, Trash2 } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
@@ -437,9 +437,6 @@ export default function AddCandidatePage() {
   const chosenRecruiterName = picksRecruiter && form.assignTo ? store.user(form.assignTo)?.name ?? null : null
   const saveLabel = saveButtonLabel(picksRecruiter, chosenRecruiterName)
   const busyAny = saving || reading || intake.uploading
-  const unfilled = [!form.name.trim() && 'full name', !form.phone.trim() && 'phone'].filter(Boolean) as string[]
-  // With a document nothing is required: whatever it did not give stays blank and the candidate is flagged for review.
-  const missing = hasDocuments ? [] : unfilled
   const sourceHint = form.source === 'referral' ? 'Referred by' : form.source === 'other' ? 'Tell us where from' : 'More about the source (optional)'
   // Reference agency names are offered as suggestions for a referral; what is typed stays free text.
   const agencyNames = useReferenceAgencies(form.source === 'referral').items?.map((agency) => agency.agencyName) ?? []
@@ -725,13 +722,13 @@ export default function AddCandidatePage() {
                   <EntryField label={sourceHint} className="s-3" aux={agencyNames.length > 0 ? <datalist id="reference-agency-names">{[...new Set(agencyNames)].map((name) => <option key={name} value={name} />)}</datalist> : undefined}>
                     <Input value={form.sourceDetail} onChange={(e) => set('sourceDetail', e.target.value)} placeholder={sourcePlaceholder} maxLength={255} list={agencyNames.length ? 'reference-agency-names' : undefined} />
                   </EntryField>
-                  {picksRecruiter && <EntryField label="Recruiter" className="s-3" hint={RECRUITER_FIELD_HINT}>
+                  {picksRecruiter && <EntryField label="Recruiter" className="s-3">
                     <Select value={form.assignTo} searchable onChange={(e) => set('assignTo', e.target.value)}>
                       <option value="">{NOT_ASSIGNED_YET}</option>
                       {recruiterOptions.map((user) => <option key={user.id} value={user.id}>{user.label}</option>)}
                     </Select>
                   </EntryField>}
-                  <EntryField label="Next follow-up date" className="s-3" hint={followUpHint(picksRecruiter, chosenRecruiterName)}>
+                  <EntryField label="Next follow-up date" className="s-3">
                     <DatePicker value={form.nextFollowUp} onChange={(value) => set('nextFollowUp', value)} />
                   </EntryField>
                 </div>
@@ -740,13 +737,6 @@ export default function AddCandidatePage() {
             </div>
 
             {!savedCandidateId && <footer className="ac-savebar">
-              <div className="ac-savebar-copy">
-                <span className={`ac-pill ${missing.length ? 'is-warn' : 'is-good'}`}><i aria-hidden />{missing.length ? 'Missing details' : 'Ready'}</span>
-                <span>
-                  <strong>{missing.length ? `Still needed: ${missing.join(' and ')}.` : unfilled.length ? `Ready to save. No ${unfilled.join(' or ')} yet, so this candidate will be marked for review.` : 'Ready to save.'}</strong>
-                  {' '}<span className="ac-savebar-note">We check the Data Bank for a duplicate first. {savebarStatus(picksRecruiter, chosenRecruiterName)}</span>
-                </span>
-              </div>
               <div className="ac-savebar-actions">
                 <Button variant="ghost" disabled={saving} onClick={() => navigate('/data-bank')}>Cancel</Button>
                 <Button icon={<ClipboardList />} onClick={() => setPreviewing(true)}>Application form</Button>

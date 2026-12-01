@@ -61,7 +61,6 @@ export function SectionTable({ info, index, rows, counts, errors, timeZone, ...o
     <header className="jrf-band">
       <span className="jrf-band-no" aria-hidden="true">{index + 1}</span>
       <h3 id={`td-sec-${info.key}`}>{info.label}</h3>
-      {sums.total > 0 && <span className="td-section-count">{sums.pending} pending · {sums.completed} done</span>}
     </header>
     <div className="jrf-box">
       <EntryHead clientLabel={words.client} />

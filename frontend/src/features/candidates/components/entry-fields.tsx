@@ -44,7 +44,7 @@ export function ReadBadge({ kind }: { kind: ScanKind }) {
  * document filled in, or an inline checkbox such as "Same as primary". Empty fields stay quiet: what is still missing
  * is counted in the section headers and the completeness bar instead of a pill on every field.
  */
-export function EntryField({ label, required, error, hint, source, aux, className = '', children }: {
+export function EntryField({ label, required, error, source, aux, className = '', children }: {
   label: string; required?: boolean; error?: string; hint?: ReactNode; source?: ScanKind
   aux?: ReactNode; className?: string; children: ReactElement
 }) {
@@ -60,7 +60,7 @@ export function EntryField({ label, required, error, hint, source, aux, classNam
         </span>
       </div>
       <FieldLabelContext.Provider value={label}>{control}</FieldLabelContext.Provider>
-      {error ? <span className="ac-err" role="alert">{error}</span> : hint ? <span className="ac-hint">{hint}</span> : null}
+      {error ? <span className="ac-err" role="alert">{error}</span> : null}
     </div>
   )
 }
