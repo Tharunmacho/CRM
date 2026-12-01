@@ -239,3 +239,10 @@
   .ac .ac-section-workspace .ac-savebar-actions { flex-direction: row; flex-wrap: wrap; }
   .ac .ac-section-workspace .ac-savebar-actions .ui-button { width: auto; flex: 1 1 auto; }
 }
+
+/* Phones and tablets: every control of the Add candidate screen is a 44px target (the shared skin gives 40px), as on the other screens (touch-targets.css). */
+@media (max-width: 1023px), (pointer: coarse) {
+  :root:root .ac :is(.ui-button, .custom-select-trigger, .date-picker-trigger, .ac-progress-toggle, .ac-section-picker, .ac-photo-btn, select, textarea, input:not([type='checkbox']):not([type='radio']):not([type='file'])) { min-height: 44px; }
+  :root:root .ac .ac-section-nav button[aria-controls] { min-height: 44px; }
+  :root:root .workspace-page:has(.ac) .workspace-header-actions .ui-button { min-height: 44px; }
+}

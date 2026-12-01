@@ -266,3 +266,11 @@
   .tk-act { flex: 1 1 0; height: 44px; }
   .tk-link { display: flex; align-items: center; width: fit-content; min-height: 40px; margin-top: 2px; }
 }
+
+/* Phones and tablets: the Tasks screen's header buttons, recruiter filter and quick-view chips are 44px targets (the shared skin gives 34 to 40px). */
+@media (max-width: 1023px), (pointer: coarse) {
+  :root:root .workspace-page:has(.tk) .workspace-header-actions .ui-button { min-height: 44px; }
+  :root:root:root .tk :is(.tk-select, .tk-chip, .custom-select-trigger) { min-height: 44px !important; height: auto; }
+  :root:root:root .dw-panel-head .custom-select-trigger { min-height: 44px !important; height: auto; }
+  :root:root .dwb-head .tk-chip { min-height: 44px; }
+}

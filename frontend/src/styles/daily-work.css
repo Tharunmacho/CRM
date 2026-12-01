@@ -252,7 +252,7 @@
 .dw-scroll.is-busy { opacity: .55; transition: opacity .15s; }
 @media (min-width: 1360px) { .dw-panel:has(> .dw-scroll, > .tk-table-wrap) .dw-views-wrap { padding-inline: 0; } }
 @media (max-width: 640px) { .dw-views-wrap { padding-inline: 16px; } }
-@media (max-width: 640px), (pointer: coarse) { .dw-view { height: 44px; } }
+@media (max-width: 1023px), (pointer: coarse) { .dw-view { height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .dw-scroll.is-busy { transition: none; } }
 
 /* ---------- Tab strip and follow-up ---------- */
