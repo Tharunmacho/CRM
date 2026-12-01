@@ -347,7 +347,6 @@ export default function CandidateProfilePage() {
           <div className="cp-id">
             <PersonAvatar name={cand.name} photoUrl={photo?.url} size={72} />
             <div className="cp-id-copy">
-              <p className="cp-eyebrow">Candidate</p>
               <h1>{cand.name}</h1>
               {(model.designation || model.meta.length > 0) && <p className="cp-sub">{[model.designation, ...model.meta].filter(Boolean).join(' · ')}</p>}
               <div className="cp-pills">

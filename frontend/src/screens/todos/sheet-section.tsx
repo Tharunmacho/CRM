@@ -3,7 +3,7 @@ import { AlertCircle, Plus, Trash2 } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { AutoTextarea } from '@/shared/ui/primitives'
 import {
-  COLUMNS, SECTIONS, WORDS, carriedText, cellId, countText, enterAction, isBlank, stampText, tally,
+  COLUMNS, SECTIONS, WORDS, carriedText, cellId, enterAction, isBlank, stampText,
   type CellKey, type CellPosition, type DraftRow, type SectionInfo, type SectionKey, type SheetStatus,
 } from './sheet-model'
 
@@ -57,7 +57,6 @@ function keepVisible(event: FocusEvent<HTMLTextAreaElement>) {
 
 export function SectionTable({ info, index, rows, counts, errors, timeZone, ...on }: Props) {
   const idle = useRef(new Map<string, number>())
-  const sums = tally(rows)
   const words = WORDS[info.key]
   const hints: Record<CellKey, string> = { client: words.clientHint, purpose: words.purposeHint, contact: words.contactHint, remarks: words.remarksHint }
 
@@ -84,9 +83,7 @@ export function SectionTable({ info, index, rows, counts, errors, timeZone, ...o
   return <section className="td-sec" id={sectionDomId(info.key)} aria-labelledby={`td-sec-${info.key}`}>
     <div className="td-section-band">
       <h3 id={`td-sec-${info.key}`}><span className="td-section-number">{index + 1}</span>{info.label}</h3>
-      {sums.total > 0 && <span className="td-section-count">{countText(sums)}</span>}
     </div>
-    <p className="td-topics">{info.activities.join(' • ')}</p>
     <div className="td-table-wrap">
       <table className="td-table">
         <SheetColgroup />

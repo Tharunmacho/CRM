@@ -72,3 +72,18 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Screen titles and summary cards stand alone throughout the CRM. */
+@media screen {
+  :root :is(.v2-page-desc, .workspace-eyebrow, .sk-eyebrow, .cp-eyebrow,
+    .lg-kicker, .summary-caption, .td-topics, .td-sheet-sub, .td-kpi-sub,
+    .ac-savebar-note, .v2-meter-caption) {
+    display: none !important;
+  }
+
+  :root :is(.workspace-heading-copy, .shell-page-heading, .ui-panel-header,
+    .rm-head, .dw-panel-head, .rv-table > header, .sg-head, .sw-head, .uv-head,
+    .lg-heading, .cd-orders-head) :is(h1, h2, h3, h4) + p:not([role]):not(:has(a, button, input, select, time)) {
+    display: none !important;
+  }
+}

@@ -16,16 +16,11 @@ export function SheetSummary({ rows, onGo }: { rows: DraftRow[]; onGo: (section:
         aria-label={`${section.label}: ${sums.pending} pending, ${sums.completed} done${sums.carried ? `, ${sums.carried} carried over` : ''}. Go to section`}>
         <span className="td-kpi-name"><b>{index + 1}</b>{section.label}</span>
         <strong>{sums.total === 0 ? '–' : sums.pending}<small>{sums.total === 0 ? '' : ' pending'}</small></strong>
-        <span className="td-kpi-sub">
-          {sums.total === 0 ? 'Nothing yet' : `${sums.completed} done`}
-          {sums.carried > 0 && <em> · {sums.carried} carried over</em>}
-        </span>
       </button>
     })}
     <div className="td-kpi is-total" role="group" aria-label="All sections">
       <span className="td-kpi-name">All sections</span>
       <strong>{total.rate}%<small> completed</small></strong>
-      <span className="td-kpi-sub">{total.completed} of {total.total} done{total.overdue > 0 && <em> · {total.overdue} overdue</em>}</span>
       <Bar value={total.rate} />
     </div>
   </section>

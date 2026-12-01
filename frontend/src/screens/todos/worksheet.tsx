@@ -7,7 +7,7 @@ import { useAgencyToday } from '@/features/daily-report/use-agency-today'
 import { agencyDay } from '@/shared/lib/task-time'
 import { sections as legacySections, sectionKey as legacyKey } from './organiser'
 import { sheetApi, type ReportPerson } from './sheet-api'
-import { SECTIONS, dayText, rowsOf, shiftDay, tally, type CellPosition, type SectionKey } from './sheet-model'
+import { SECTIONS, rowsOf, shiftDay, tally, type CellPosition, type SectionKey } from './sheet-model'
 import { SectionTable, sectionDomId } from './sheet-section'
 import { SheetSummary, TeamOverview } from './sheet-summary'
 import { TodoImportDialog } from './todo-import'
@@ -93,7 +93,6 @@ export function DailyWorksheet() {
         <Button size="sm" className="td-import-btn" icon={<Upload />} onClick={() => setImporting(true)}>Import from Excel</Button>
         <Button size="sm" className="td-refresh-btn" icon={<RefreshCw />} onClick={() => void sheet.reload()} disabled={sheet.loading} aria-label="Refresh" title="Refresh"><span className="td-sr">Refresh</span></Button>
       </div>
-      <p className="td-sheet-sub">{dayText(date)}{date === today ? ' · Today' : ''} · {owner}{date !== today && date > today ? ' · Planning ahead' : ''}</p>
     </header>
 
     {viewingOther && <p className="td-viewing" role="status"><span>You are working on <b>{owner}</b>&rsquo;s sheet. Every change is saved under their sheet and stamped with your name.</span></p>}
