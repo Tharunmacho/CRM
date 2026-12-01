@@ -115,3 +115,9 @@ test('other slots the server holds are listed after the shared ones only when th
   const withEvidence = model.profileDocuments([{ key: 'source_bundle', label: 'Source document evidence', versions: [file('s1', 1, '2026-10-01T09:00:00Z')] }])
   assert.deepEqual(withEvidence.slice(EMPTY_ORDER.length).map((row) => [row.key, row.label]), [['source_bundle', 'Original files']])
 })
+
+test('an uploaded slot reads name, version, size, who uploaded it and when, without opening History', async () => {
+  const source = await read('shared/ui/file-drop.tsx')
+  const row = source.slice(source.indexOf('export function DocumentSlotRow'))
+  assert.match(row, /v\{latest\.version\} · \{latest\.sizeKb\} KB · \{uploaderName\?\.\(latest\.uploadedBy\)[^}]*\} · \{dateTimeLabel\(latest\.uploadedAt\)\}/)
+})

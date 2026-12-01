@@ -357,7 +357,7 @@ export function DocumentSlotRow({
               {latest.url ? <FileLink url={latest.url} title={`Open ${latest.name}`}>
                 {latest.name}
               </FileLink> : latest.name}{' '}
-              · v{latest.version} · {latest.sizeKb} KB
+              · v{latest.version} · {latest.sizeKb} KB · {uploaderName?.(latest.uploadedBy) || latest.uploadedBy || 'Unknown uploader'} · {dateTimeLabel(latest.uploadedAt)}
             </p>
           ) : (
             <p className="text-micro text-ink-400">{emptyLabel}</p>
