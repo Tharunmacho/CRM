@@ -12,7 +12,7 @@ import {
   type Lead, type LeadActor,
 } from '../lead-model'
 import { GATE_REASON, gateBlocks, type GateState, type LeadGate } from '../lead-gate'
-import { CopyButton, LeadCall } from './lead-columns'
+import { CopyButton } from './lead-columns'
 import { StatusSelect } from './status-select'
 import { openWhatsApp } from './wa-template'
 import { isAdminLevel } from '@/shared/model/role-labels'
@@ -169,7 +169,6 @@ export function LeadDrawer({ lead: row, me, users, gate, version, workRefusal, c
           {onViewLog && <Button size="sm" variant="secondary" icon={<History className="h-4 w-4" />} onClick={() => onViewLog(shown)}>View log</Button>}
           <Button size="sm" variant="secondary" icon={<MessageCircle className="h-4 w-4" />} disabled={!wa} title={wa ? undefined : 'No valid phone number'} aria-haspopup="dialog"
             onClick={(event) => { if (wa) openWhatsApp({ id: shown.id, name: shown.name, phone, positionApplied: shown.positionApplied }, event.currentTarget) }}>WhatsApp message</Button>
-          <LeadCall phone={phone} showLabel />
           {onChangeStatus && <Button size="sm" variant="secondary" icon={<ListChecks className="h-4 w-4" />} disabled={Boolean(blocked) || converted} title={blocked ?? (converted ? CONVERTED_REASON : undefined)} onClick={() => onChangeStatus(shown)}>Change status</Button>}
           {onNotInterested && <Button size="sm" variant="secondary" icon={<UserRoundX className="h-4 w-4" />} disabled={Boolean(blocked) || converted} title={blocked ?? (converted ? CONVERTED_REASON : undefined)} onClick={() => onNotInterested(shown)}>Not interested</Button>}
           {canAssign && <Button size="sm" variant="secondary" icon={<UserCheck className="h-4 w-4" />} disabled={converted} title={converted ? CONVERTED_REASON : shown.ownerId ? 'Hand this lead to another recruiter' : undefined} onClick={() => onAssign(shown)}>{shown.ownerId ? 'Reassign' : 'Assign'}</Button>}

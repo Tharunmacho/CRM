@@ -446,5 +446,3 @@
   .ld-pick-row { min-height: 44px; }
   .ld-pick-link { min-height: 40px; }
 }
-
-.ld-call-action { display: inline-flex; align-items: center; gap: .4rem; padding: .35rem .7rem; border: 1px solid currentColor; border-radius: .4rem; font-weight: 600; }
