@@ -100,9 +100,6 @@
 .td-toggle { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 .td-toggle .ui-switch { flex: none; }
 .td-toggle.is-done .ui-switch[aria-checked='true'] { background-color: var(--success-ink); }
-.td-toggle-word { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; white-space: nowrap; }
-.td-toggle.is-pending .td-toggle-word { color: var(--warning-ink); }
-.td-toggle.is-done .td-toggle-word { color: var(--success-ink); }
 .td-toggle .ui-switch:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 :root:root:root .td .td-grid tbody td.td-row-actions { padding: 0 4px; text-align: center; white-space: nowrap; }
 .td-edit, .td-delete { display: inline-grid; place-items: center; width: 32px; height: 32px; margin: 0; border: 1px solid transparent; border-radius: 8px; color: var(--text-muted); transition: border-color .14s, background-color .14s, color .14s; }
