@@ -747,7 +747,7 @@ export const summaryCounts = (summary: RequirementSummary): Record<StatusFilter,
 /* ------------------------------------------------------------------ the column widths */
 
 /** The columns that never change width (px): S.No, DOC (box and calendar button on one line), Country, Assigned to, Ad (a fixed thumbnail slot and its two buttons), Status (the switch), the row actions. */
-export const FIXED_WIDTHS = { serial: 46, doc: 118, country: 104, owner: 164, ad: 84, status: 90, actions: 112 } as const
+export const FIXED_WIDTHS = { serial: 46, doc: 118, country: 104, owner: 152, ad: 84, status: 90, actions: 100 } as const
 export const FIXED_TOTAL = Object.values(FIXED_WIDTHS).reduce((sum, width) => sum + width, 0)
 export const CUSTOM_WIDTH = 150
 /** Client name and Requirements details together never get less than this; below it the box scrolls sideways. */

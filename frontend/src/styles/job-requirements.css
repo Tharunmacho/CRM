@@ -117,7 +117,7 @@
 /* below 900px every row is a card with labelled lines */
 @media (max-width: 899px) {
   .jr-scroll { overflow: visible; }
-  .jr-table, .jr-table tbody, .jr-table tr, .jr-table td { display: block; width: 100%; min-width: 0 !important; }
+  .jr-table, .jr-table tbody, .jr-table tr, .jr-table td { display: block; width: 100% !important; min-width: 0 !important; }
   .jr-table colgroup, .jr-table thead { display: none; }
   .jr-table tbody tr { margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--rt-line); background: var(--bg-card); }
   .jr-table tbody .jr-row:nth-child(even) { background: var(--rt-stripe); }
@@ -297,8 +297,8 @@ html:root:root .jr .jr-table tbody td.is-left { padding-left: 10px; }
 .jr .jr-details:not(.is-filled):hover { border-style: solid; background: color-mix(in srgb, var(--primary) 6%, var(--bg-card)); }
 .jr .jr-details-text { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
 .jr .jr-pos-chips { display: flex; flex-wrap: wrap; gap: 4px; max-width: 100%; }
-.jr .jr-pos-chip { display: block; max-width: 100%; padding: 2px 9px; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--primary) 10%, var(--bg-card)); color: var(--primary); font-size: 12px; font-weight: 600; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
-.jr .jr-pos-facts { display: block; max-width: 100%; overflow: hidden; color: var(--text-muted); font-size: 11.5px; font-weight: 500; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.jr .jr-pos-chip { display: block; max-width: 100%; padding: 2px 9px; overflow: hidden; border-radius: 12px; background: color-mix(in srgb, var(--primary) 10%, var(--bg-card)); color: var(--primary); font-size: 12px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; text-align: center; white-space: normal; }
+.jr .jr-pos-facts { display: block; max-width: 100%; color: var(--text-muted); font-size: 11.5px; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; white-space: normal; }
 .jr .jr-chip { align-self: center; }
 .jr .jro-trigger { min-height: 40px; height: 40px; flex-wrap: nowrap; }
 .jr .jro-names { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; font-weight: 500; }
@@ -316,7 +316,7 @@ html:root:root .jr .jr-table tbody td.is-left { padding-left: 10px; }
 .jr .jr-foot { justify-content: center; }
 
 /* the "Add field" header cell reads like the other headings: same type, centred, the whole cell is the button */
-.jr .jr-table thead th.jr-th-add { padding: 0; }
+.jr .jr-table thead th.jr-th-add, html:root:root .jr .jr-table thead th.jr-th-add { padding: 0; }
 .jr .jr-addfield { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; min-height: 44px; padding: 0 6px; border: 0; border-radius: 0; background: transparent; color: var(--on-primary); font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: none; white-space: nowrap; }
 .jr .jr-addfield:hover { background: color-mix(in srgb, var(--on-primary) 14%, transparent); }
 .jr .jr-addfield:focus-visible { outline: 2px solid var(--on-primary); outline-offset: -3px; }
@@ -328,6 +328,8 @@ html:root:root .jr .jr-table tbody td.is-left { padding-left: 10px; }
 .jr-edited-who { font-weight: 700; }
 .jr-edited-when { white-space: nowrap; }
 .jr-table td > .jr-edited { display: flex; margin-inline: auto; width: fit-content; }
+/* the card lines read left to right on every row (the centred table rule above no longer applies once a row is a card) */
+@media (max-width: 899px) { html:root:root .jr .jr-table tbody td { text-align: left; } html:root:root .jr .jr-table tbody td.jr-none, html:root:root .jr .jr-table .jr-none td { text-align: center; } }
 @media (max-width: 899px) { .jr-table tbody td > .jr-edited { grid-column: 2; justify-self: start; margin-inline: 0; padding-left: 0; } }
 
 /* History: what each edit changed, old text struck through, new text beside it */
