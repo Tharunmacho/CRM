@@ -1,133 +1,120 @@
-import { useEffect, useState } from 'react'
-import { RowMenu } from '@/shared/ui/table'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { AlertCircle, Check, ChevronLeft, ChevronRight, Loader2, RefreshCw } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
-import { Button, Input, Select } from '@/shared/ui/primitives'
-import { sectionKeys, sections, type SectionKey } from './organiser'
-import type { Priority } from '@/shared/model/types'
+import { DatePicker } from '@/shared/ui/date-picker'
+import { Button, Select } from '@/shared/ui/primitives'
+import { useAgencyToday } from '@/features/daily-report/use-agency-today'
+import { agencyDay } from '@/shared/lib/task-time'
+import { sections as legacySections, sectionKey as legacyKey } from './organiser'
+import { sheetApi, type ReportPerson } from './sheet-api'
+import { SECTIONS, dayText, rowsOf, shiftDay, tally, type CellPosition, type SectionKey } from './sheet-model'
+import { SectionTable } from './sheet-section'
+import { SheetSummary, TeamOverview } from './sheet-summary'
+import { useSheet } from './use-sheet'
 
-const columns: Record<SectionKey, string[]> = {
-  meetings: ['Time', 'Meeting with', 'Purpose', 'Location or meeting link', 'Status'],
-  interviews: ['Time', 'Country', 'Job title', 'Client or agency', 'Number of candidates', 'Status'],
-  calls: ['Contact name', 'Country', 'Purpose', 'Follow-up date', 'Status'],
-  recruitment: ['Activity', 'Target', 'Completed', 'Pending'],
-  payables: ['Pay to', 'Purpose', 'Amount', 'Due date', 'Status'],
-  receivables: ['Receive from', 'Purpose', 'Amount', 'Expected date', 'Status'],
-  deployment: ['Candidate or worker', 'Country', 'Process', 'Current status', 'Next action'],
-  reminders: ['Task', 'Priority', 'Responsible staff', 'Due date', 'Status'],
-  review: [...sections.review.fields],
-}
-
-const activities = ['New requirements received', 'Candidates sourced', 'Candidates pre-screened', 'CVs forwarded to clients', 'Interviews arranged', 'Candidates selected', 'Offer letters received', 'Visas received']
-type Row = { id: string; section: SectionKey; values: Record<string, string>; touched: boolean }
-const indiaClock = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-})
-const indiaDateFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' })
-const indiaDate = () => indiaDateFormat.format(new Date())
-const pad = (n: number) => String(n).padStart(2, '0')
-const hourLabel = (hour: number) => (hour % 12 || 12) + (hour < 12 ? ' AM' : ' PM')
-const blank = (section: SectionKey, values = {}): Row => ({
-  id: crypto.randomUUID(), section, touched: false,
-  values: section === 'meetings' || section === 'interviews' ? { Time: indiaClock.format(new Date()), ...values } : values,
-})
-const initial = () => sectionKeys.flatMap(section => section === 'recruitment'
-  ? activities.map(Activity => blank(section, { Activity })) : [blank(section)])
+const FALLBACK_ZONE = 'Asia/Kolkata'
 
 export function DailyWorksheet() {
   const store = useStore()
-  const [today, setToday] = useState(indiaDate)
+  const timeZone = store.agencyTimezone || FALLBACK_ZONE
+  const today = useAgencyToday(timeZone)
+  const management = store.can('all_reports') // Admin and MD open anybody's sheet; everybody else has their own
   const [chosenDate, setChosenDate] = useState<string | null>(null)
+  const [person, setPerson] = useState('')
   const date = chosenDate ?? today
+  const sheet = useSheet(date, person || undefined)
+  const viewingOther = !!person && person !== store.me.id
+  const focusKey = useRef<string | null>(null)
+
+  /* ---- the team for the day (management) */
+  const [team, setTeam] = useState<ReportPerson[]>([])
+  const [teamBusy, setTeamBusy] = useState(false)
+  const [teamTick, setTeamTick] = useState(0)
   useEffect(() => {
-    const refreshDate = () => setToday(indiaDate())
-    const timer = window.setInterval(refreshDate, 30_000)
-    window.addEventListener('focus', refreshDate)
-    return () => { window.clearInterval(timer); window.removeEventListener('focus', refreshDate) }
+    if (!management) return undefined
+    const controller = new AbortController()
+    setTeamBusy(true)
+    sheetApi.report(date, date, 'all', false, controller.signal)
+      .then(report => setTeam(report.summary.byEmployee))
+      .catch(() => undefined)
+      .finally(() => { if (!controller.signal.aborted) setTeamBusy(false) })
+    return () => controller.abort()
+  }, [date, management, teamTick])
+  const wasSaving = useRef(false)
+  useEffect(() => {
+    if (wasSaving.current && !sheet.saving) setTeamTick(tick => tick + 1) // the day's numbers changed: refresh the team table
+    wasSaving.current = sheet.saving
+  }, [sheet.saving])
+
+  /* ---- focus handling: Enter moves to the next line, a new row takes the cursor */
+  const focusCell = useCallback((selector: string) => {
+    window.requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(selector)?.focus())
   }, [])
-  const [rows, setRows] = useState(initial)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const fields = (section: SectionKey) => columns[section].map(key => ({ key, name: key }))
-  function change(row: Row, label: string, value: string) {
-    setRows(previous => previous.map(entry => entry.id === row.id
-      ? { ...entry, touched: true, values: { ...entry.values, [label]: value } } : entry))
-  }
-  async function save() {
-    const entries = rows.filter(row => row.touched && Object.values(row.values).some(value => value.trim()))
-    for (const row of entries) {
-      const title = sections[row.section].title
-      if (fields(row.section).some(field => field.key === title) && !row.values[title]?.trim()) {
-        setError('Enter ' + (fields(row.section).find(field => field.key === title)?.name || title).toLowerCase() + ' under ' + sections[row.section].label + '.')
-        return
-      }
-    }
-    setBusy(true)
-    setError('')
-    try {
-      for (const row of entries) {
-        const { section, values } = row
-        const title = sections[section].title
-        const day = values['Due date'] || values['Expected date'] || values['Follow-up date'] || date
-        await store.addTodo({
-          section, title: (fields(section).some(field => field.key === title) && values[title]?.trim()) || sections[section].label,
-          details: Object.fromEntries(fields(section).filter(({key}) => key !== title && key !== 'Priority' && values[key]?.trim()).map(({key, name}) => [name, values[key].trim()])),
-          dueAt: new Date(day + 'T' + (values.Time || '17:00') + '+05:30').toISOString(),
-          priority: (values.Priority || 'normal') as Priority,
-        })
-        setRows(previous => previous.map(entry => entry.id === row.id ? blank(section, section === 'recruitment' ? { Activity: values.Activity } : {}) : entry))
-      }
-      store.notify('Daily organiser saved.')
-    } catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not save the entry. Try again.') }
-    finally { setBusy(false) }
-  }
-  return <form className="td-sheet" onSubmit={event => { event.preventDefault(); void save() }}>
-    <fieldset disabled={busy}>
-      <header className="td-sheet-header"><h2>Daily office organiser</h2>
-        <label>Date<Input type="date" required value={date} onChange={event => setChosenDate(event.target.value || null)} /></label>
-      </header>
-      {sectionKeys.map((section, index) => <section key={section}>
-        <div className="td-section-band">
-          <h3><span className="td-section-number">{index + 1}</span>{sections[section].label}</h3>
-          <div className="td-sheet-tools">
-            <RowMenu label={sections[section].label + ' actions'} items={[
-              ...(section === 'review' && rows.some(row => row.section === section) ? [] : [{ label: 'Add row', onSelect: () => setRows(previous => [...previous, blank(section)]) }]),
-            ]} />
-          </div>
+  const jump = useCallback((target: CellPosition) => focusCell(`[data-cell="${target.section}:${target.row}:${target.column}"]`), [focusCell])
+  useEffect(() => {
+    if (!focusKey.current) return
+    const key = focusKey.current
+    focusKey.current = null
+    focusCell(`[data-row="${key}"] textarea`)
+  }, [sheet.rows, focusCell])
+
+  const counts = Object.fromEntries(SECTIONS.map(section => [section.key, rowsOf(sheet.rows, section.key).length])) as Record<SectionKey, number>
+  const failed = Object.keys(sheet.errors).length
+  const total = tally(sheet.rows)
+  const legacy = viewingOther ? [] : store.todos.filter(item => item.section)
+  const owner = sheet.owner?.name || store.me.name
+  const options = team.length ? team : [{ id: store.me.id, name: store.me.name } as ReportPerson]
+
+  return <div className="td-sheet" aria-busy={sheet.loading}>
+    <header className="td-sheet-head">
+      <h2>Daily Management Organizer</h2>
+      <div className="td-tools">
+        <div className="td-daynav" role="group" aria-label="Choose the day">
+          <button type="button" aria-label="Previous day" onClick={() => setChosenDate(shiftDay(date, -1))}><ChevronLeft size={16} aria-hidden="true" /></button>
+          <DatePicker compact aria-label="Date" value={date} onChange={value => value && setChosenDate(value)} />
+          <button type="button" aria-label="Next day" onClick={() => setChosenDate(shiftDay(date, 1))}><ChevronRight size={16} aria-hidden="true" /></button>
+          <Button size="sm" onClick={() => setChosenDate(null)} disabled={date === today}>Today</Button>
         </div>
-        {rows.filter(row => row.section === section).map((row, rowIndex) => <div className="td-row-shell" key={row.id}>
-          <div className={'td-sheet-row td-sheet-' + section} id={'todo-row-' + row.id}>
-          {fields(section).map(({key: label, name}) => label === 'Time' ? <div className="td-clock-cell" key={label}>
-            <span className={rowIndex && fields(section).length <= 6 ? 'td-repeat-label' : undefined}>{name} (IST)</span>
-            <div className="td-clock" role="group" aria-label={name + ' in Indian Standard Time'}>
-              <select aria-label={name + ' hour and AM or PM'} value={row.values.Time?.slice(0, 2) || '00'}
-                onChange={e => change(row, label, e.target.value + ':' + (row.values.Time?.slice(3) || '00'))}>
-                {Array.from({ length: 24 }, (_, h) => <option key={h} value={pad(h)}>{hourLabel(h)}</option>)}
-              </select>
-              <select aria-label={name + ' minutes'} value={row.values.Time?.slice(3) || '00'}
-                onChange={e => change(row, label, (row.values.Time?.slice(0, 2) || '00') + ':' + e.target.value)}>
-                {Array.from({ length: 60 }, (_, m) => <option key={m} value={pad(m)}>{pad(m)} min</option>)}
-              </select>
-            </div>
-          </div> : <label key={label}><span className={rowIndex && fields(section).length <= 6 ? "td-repeat-label" : undefined}>{name}</span>
-            {label === 'Priority' ? <Select value={row.values.Priority || 'normal'} onChange={e => change(row, label, e.target.value)}>
-              <option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option>
-            </Select> : <Input type={label.endsWith('date') ? 'date' : 'text'} value={row.values[label] || ''}
-              maxLength={label === sections[section].title ? 300 : 1000} onChange={e => change(row, label, e.target.value)} />}
-          </label>)}
-          </div>
-          <div className="td-row-actions">
-            <span className={'td-row-actions-head' + (rowIndex && fields(section).length <= 6 ? ' is-repeat' : '')} aria-hidden="true" />
-            <RowMenu label={sections[section].label + ' row ' + (rowIndex + 1) + ' actions'} items={[
-              { label: 'Edit row', onSelect: () => {
-                document.getElementById('todo-row-' + row.id)?.querySelector<HTMLElement>('input, select, button')?.focus()
-              } },
-              { label: 'Delete row', tone: 'danger', onSelect: () => setRows(previous => previous.filter(entry => entry.id !== row.id)) },
-            ]} />
-          </div>
-        </div>)}
-      </section>)}
-      {error && <p role="alert">{error}</p>}
-      <Button type="submit" variant="primary" disabled={busy || !rows.some(row => row.touched)}>Save organiser</Button>
-    </fieldset>
-  </form>
+        {management && <label className="td-person"><span>Employee</span>
+          <Select compact aria-label="Employee" value={person || store.me.id} onChange={event => setPerson(event.target.value === store.me.id ? '' : event.target.value)}>
+            {options.map(item => <option key={item.id} value={item.id}>{item.name}{item.id === store.me.id ? ' (you)' : ''}</option>)}
+          </Select>
+        </label>}
+        <div className={'td-save' + (failed ? ' is-error' : sheet.dirty || sheet.saving ? ' is-busy' : '')} role="status" aria-live="polite">
+          {failed ? <><AlertCircle size={14} aria-hidden="true" />{failed} {failed === 1 ? 'row' : 'rows'} not saved
+            <button type="button" onClick={() => void sheet.saveAll()}>Try again</button></>
+            : sheet.saving || sheet.dirty ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" />Saving…</>
+            : <><Check size={14} aria-hidden="true" />All changes saved</>}
+        </div>
+        <Button size="sm" icon={<RefreshCw />} onClick={() => void sheet.reload()} disabled={sheet.loading}>Refresh</Button>
+      </div>
+      <p className="td-sheet-sub">{dayText(date)}{date === today ? ' · Today' : ''} · {owner}{date !== today && date > today ? ' · Planning ahead' : ''}</p>
+    </header>
+
+    {viewingOther && <p className="td-viewing" role="status">You are working on <b>{owner}</b>'s sheet. Every change is saved under their sheet and stamped with your name.</p>}
+    {sheet.loadError && <p className="td-alert" role="alert"><AlertCircle size={16} aria-hidden="true" />{sheet.loadError} <button type="button" onClick={() => void sheet.reload()}>Try again</button></p>}
+
+    <SheetSummary rows={sheet.rows} />
+    {management && team.length > 0 && <TeamOverview people={team} loading={teamBusy} selected={person || store.me.id} onPick={id => setPerson(id === store.me.id ? '' : id)} />}
+    {total.overdue > 0 && <p className="td-overdue-note" role="status"><AlertCircle size={15} aria-hidden="true" />{total.overdue} {total.overdue === 1 ? 'line is' : 'lines are'} still pending from earlier days. They stay here until marked Completed.</p>}
+
+    <div className={'td-stack' + (sheet.loading ? ' is-loading' : '')}>
+      {SECTIONS.map((section, index) => <SectionTable key={section.key} info={section} index={index} rows={rowsOf(sheet.rows, section.key)} counts={counts}
+        errors={sheet.errors} timeZone={timeZone} onCell={sheet.setCell} onStatus={sheet.setStatus} onSave={key => void sheet.save(key)}
+        onRemove={key => void sheet.removeRow(key)} onJump={jump} onAdd={key => { focusKey.current = sheet.addRow(key) }} />)}
+    </div>
+
+    {legacy.length > 0 && <details className="td-legacy">
+      <summary>Earlier entries from the previous organiser ({legacy.length})</summary>
+      <ul>
+        {legacy.map(item => {
+          const key = legacyKey(item.section)
+          return <li key={item.id}>
+            <b>{item.title}</b><span>{legacySections[key].label} · {agencyDay(item.dueAt, timeZone)}{item.done ? ' · Done' : ''}</span>
+            {item.details && <small>{Object.entries(item.details).map(([name, value]) => `${name}: ${value}`).join(' · ')}</small>}
+          </li>
+        })}
+      </ul>
+    </details>}
+  </div>
 }

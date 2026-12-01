@@ -893,6 +893,35 @@ class TodoItem(Base, PkMixin):
     )
 
 
+class TodoSheetRow(Base, PkMixin):
+    """One line of the Daily Management Organizer: a person's work for one day, filed under one of six sections."""
+
+    __tablename__ = "todo_sheet_rows"
+    __table_args__ = (
+        Index("ix_todo_sheet_rows_owner_day", "owner_id", "work_date"),
+        Index("ix_todo_sheet_rows_day", "work_date"),
+        CheckConstraint("section IN ('recruitment','admin','meetings','interviews','receivables','payables')", name="ck_todo_sheet_rows_section"),
+        CheckConstraint("status IN ('pending','completed')", name="ck_todo_sheet_rows_status"),
+        {"comment": "Daily Management Organizer lines: client or vendor, task, contact and remarks per person, day and section, with Pending or Completed."},
+    )
+
+    owner_id: Mapped[str] = mapped_column(ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False)
+    work_date: Mapped[date] = mapped_column(Date, nullable=False, comment="The agency-time day this line belongs to (where it was first written).")
+    section: Mapped[str] = mapped_column(String(16), nullable=False)
+    client: Mapped[str] = mapped_column(String(300), nullable=False, server_default=text("''"), comment="Client / Vendor.")
+    purpose: Mapped[str] = mapped_column(String(1000), nullable=False, server_default=text("''"), comment="Purpose / Task.")
+    contact: Mapped[str] = mapped_column(String(300), nullable=False, server_default=text("''"), comment="To whom to contact.")
+    remarks: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("''"))
+    status: Mapped[str] = mapped_column(String(10), nullable=False, server_default=text("'pending'"))
+    position: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"), comment="Order of the line inside its section and day.")
+    created_by_id: Mapped[str | None] = mapped_column(ForeignKey("auth_users.id", ondelete="SET NULL"))
+    updated_by_id: Mapped[str | None] = mapped_column(ForeignKey("auth_users.id", ondelete="SET NULL"))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), comment="When the line was last marked Completed; empty while Pending.")
+    completed_by_id: Mapped[str | None] = mapped_column(ForeignKey("auth_users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
 # ---------------------------------------------------------------- ingestion
 
 class MailAccount(Base, PkMixin, TimestampMixin):
