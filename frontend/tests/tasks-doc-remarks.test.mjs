@@ -419,16 +419,15 @@ test('a typed date survives a live refresh of the form (rebase keeps what was ty
   assert.equal(form.rebaseDraft(oldBase, typed, newBase).extras[form.COMMENCEMENT_PATH], '2026-12-01')
 })
 
-test('the Overview strip shows the field next to Stage, with the same date picker; without a placement it is a one-line hint', async () => {
+test('the Overview strip shows the field next to Stage, with typed date entry; without a placement it is a one-line hint', async () => {
   const field = await code('../src/features/application-form/components/commencement-field.tsx')
-  assert.match(field, /import \{ DatePicker \} from '@\/shared\/ui\/date-picker'/)
   assert.match(field, /Choose a job first/)
-  assert.match(field, /canWork\s*\n?\s*\? <DatePicker/)
+  assert.match(field, /canWork\s*\? <>\s*<input id="af-assign-doc"/)
   assert.match(field, /Date of commencement \(DOC\)/)
   assert.match(field, /!ctx\.form\.application/)
   const screen = await code('../src/screens/candidates/application-form.tsx')
   assert.match(screen, /<StageControl [^>]*\/><CommencementField ctx=\{ctx\.fill\} canWork=\{canWork\} \/>/)
-  // the passport dates use the very same component
+  // Passport fields retain their calendar picker.
   assert.match(await code('../src/features/application-form/fill/fill-controls.tsx'), /import \{ DatePicker \} from '@\/shared\/ui\/date-picker'/)
 })
 
