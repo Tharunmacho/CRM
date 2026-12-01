@@ -1,8 +1,10 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { Check, CheckCircle2, Copy, FileUp, Instagram, Facebook, UserCheck, Globe, Link2, BellRing } from 'lucide-react'
+import { Check, CheckCircle2, Copy, Phone, FileUp, Instagram, Facebook, UserCheck, Globe, Link2, BellRing } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { cn } from '@/shared/lib/cn'
 import { Dialog } from '@/shared/ui/overlay'
+import { useHomeDigits } from '@/shared/state/use-agency'
+import { waDigits } from '@/shared/lib/phone'
 import { whatsappHref } from '@/features/candidates/data-bank-view'
 import { WhatsAppTemplateButton } from './wa-template'
 import { Avatar, RowMenu } from '@/features/candidates/components/db-parts'
@@ -14,6 +16,17 @@ import { leadMenuItems, workBlock, type LeadColumnContext } from './lead-actions
 import { EMPTY_VALUE, leadFieldRows, type LeadFieldDef } from '../lead-fields'
 
 const Dash = () => <span className="db-muted" aria-label="None">–</span>
+
+export function LeadCall({ phone, showLabel = false }: { phone: string; showLabel?: boolean }) {
+  const digits = waDigits(phone, useHomeDigits())
+  if (!digits) return null
+  return (
+    <a href={`tel:+${digits}`} className={showLabel ? 'ld-call-action' : 'ld-copy'}
+      aria-label={`Call ${phone}`} title={`Call ${phone}`} onClick={(event) => event.stopPropagation()}>
+      <Phone size={showLabel ? 16 : 14} aria-hidden="true" />{showLabel && 'Call'}
+    </a>
+  )
+}
 
 export function CreatedCell({ lead }: { lead: Lead }) {
   const date = leadDate(lead)
@@ -40,7 +53,7 @@ export function NameCell({ lead }: { lead: Lead }) {
         <strong className="ld-identity-name">{lead.name || 'Unnamed'}</strong>
         {age !== null && <span className="ld-identity-age" aria-label={`Age ${age}`}>{age} yrs</span>}
       </span>
-      {phone ? <span className="ld-identity-phone"><span className="ident db-num">{phone}</span>{whatsappHref(phone) && <LeadWhatsApp lead={lead} />}<CopyButton value={phone} label={`Copy ${phone}`} /></span> : <span className="db-muted" aria-label="No phone">–</span>}
+      {phone ? <span className="ld-identity-phone"><span className="ident db-num">{phone}</span>{whatsappHref(phone) && <LeadWhatsApp lead={lead} />}<LeadCall phone={phone} /><CopyButton value={phone} label={`Copy ${phone}`} /></span> : <span className="db-muted" aria-label="No phone">–</span>}
     </span>
   )
 }
@@ -66,7 +79,7 @@ export function ContactCell({ lead }: { lead: Lead }) {
   return (
     <span className="db-2l ld-contact" title={[phone, lead.email].filter(Boolean).join(' · ')}>
       {phone
-        ? <span className="ld-line"><span className="ident db-num">{phone}</span>{whatsappHref(phone) && <LeadWhatsApp lead={lead} />}<CopyButton value={phone} label={`Copy ${phone}`} /></span>
+        ? <span className="ld-line"><span className="ident db-num">{phone}</span>{whatsappHref(phone) && <LeadWhatsApp lead={lead} />}<LeadCall phone={phone} /><CopyButton value={phone} label={`Copy ${phone}`} /></span>
         : <span className="db-muted">No phone</span>}
       {lead.email && <small className="db-ellip" title={lead.email}>{lead.email}</small>}
     </span>
