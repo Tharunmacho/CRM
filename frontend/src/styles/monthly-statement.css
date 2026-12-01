@@ -1,0 +1,24 @@
+/*
+ * Reports > Monthly statement. The page frame, cards, panel, month stepper, view switcher and the table are the report-management look
+ * (report-mgmt-tabs.css, .rm-*): a primary-blue header band, figures centred under their heading, the name left, a labelled card per person
+ * below 900px. The table is fixed-layout with a width per column (monthly-statement-model.ts), so at a 1366px laptop it fits without sideways scroll.
+ * Here: the name cell's warnings, the two figures that carry the pay, and the definitions under the table.
+ */
+.ms { min-width: 0; }
+:root:root:root .ms-table tbody th { vertical-align: middle; }
+:root:root:root .ms-table tbody th .ms-note { color: var(--warning-ink); font-weight: 500; }
+:root:root:root .ms-table tbody td.ms-strong { font-weight: 700; }
+:root:root:root .ms-table tbody td.rm-warn { color: var(--warning-ink); font-weight: 700; }
+:root:root:root .ms-table thead th { overflow-wrap: normal; hyphens: none; }
+
+.ms-foot { padding: 14px 16px 16px; border-top: 1px solid var(--rt-line); background: var(--tint-1); }
+.ms-foot h3 { margin: 0 0 6px; color: var(--text-main); font-size: 13px; font-weight: 700; }
+.ms-foot ul { display: grid; gap: 4px; margin: 0; padding-left: 18px; color: var(--text-muted); font-size: 12.5px; line-height: 1.5; }
+
+/* a phone: the person's name leads the card and the definitions stay readable */
+@media (max-width: 899px) {
+  :root:root:root .ms-table.is-cards tbody th { padding-bottom: 10px; font-size: 15px; }
+}
+@media (max-width: 640px) {
+  .ms-foot { padding: 12px; }
+}

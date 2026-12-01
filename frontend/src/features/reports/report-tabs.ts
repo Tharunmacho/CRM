@@ -47,7 +47,7 @@ export const SHOW_LEGACY_REPORTS = false
 export const SHOW_ACCOUNTS_TAB = false
 
 /** The tabs of the Reports page. `legacy` exists only while SHOW_LEGACY_REPORTS is on; `accounts` is the admin's alone. */
-export type PageTab = 'daily' | 'lead' | 'attendance' | 'tracker' | 'accounts' | 'legacy'
+export type PageTab = 'daily' | 'lead' | 'attendance' | 'tracker' | 'statement' | 'accounts' | 'legacy'
 /** The reports inside Accounts. */
 export const ACCOUNT_TABS: readonly ReportKey[] = ['collections', 'advance']
 
@@ -60,14 +60,25 @@ export function pageTabs(accounts: boolean, legacy: boolean = SHOW_LEGACY_REPORT
   ]
 }
 
+/** The Monthly statement tab (the month-end sheet salaries are based on): the Admin's and the MD's alone, after the Client tracker. */
+export const STATEMENT_TAB = { key: 'statement' as const, label: 'Monthly statement' }
+
+/** `tabs` with the Monthly statement tab added for an Admin or MD; nobody else is offered it. */
+export function withStatementTab(tabs: { key: PageTab; label: string }[], adminLevel: boolean): { key: PageTab; label: string }[] {
+  if (!adminLevel) return tabs
+  const at = tabs.findIndex((tab) => tab.key === 'tracker')
+  return at < 0 ? [...tabs, STATEMENT_TAB] : [...tabs.slice(0, at + 1), STATEMENT_TAB, ...tabs.slice(at + 1)]
+}
+
 /**
  * Which tab the address asks for. No `?tab=` is the Task report (so the end-of-day link /reports?from=..&to=.. keeps working), and so is
  * the former Candidate monitoring (`?tab=stages`). `collections` and `advance` (and `accounts`) belong to Accounts, for the admin only.
- * An old report key opens the Task report unless the legacy reports are switched on.
+ * An old report key opens the Task report unless the legacy reports are switched on. `statement` (the Monthly statement) is only for an Admin or MD: anyone else is sent to the Task report.
  */
-export function pageTabFromParams(params: URLSearchParams, accounts: boolean, legacy: boolean = SHOW_LEGACY_REPORTS): PageTab {
+export function pageTabFromParams(params: URLSearchParams, accounts: boolean, legacy: boolean = SHOW_LEGACY_REPORTS, statement = false): PageTab {
   const tab = params.get('tab')
   if (tab === 'lead' || tab === 'attendance' || tab === 'tracker') return tab
+  if (tab === 'statement') return statement ? 'statement' : 'daily'   // the Admin's and the MD's alone
   if (tab === 'accounts' || tab === 'collections' || tab === 'advance') return accounts ? 'accounts' : 'daily'
   if (legacy && (isReportTab(tab) || (tab == null && params.get('staff')))) return 'legacy'
   return 'daily'
