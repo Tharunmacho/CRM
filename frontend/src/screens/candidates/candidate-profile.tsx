@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, BookUser, Briefcase, ChevronDown, Download, FileText, GitBranch, History, Link2, Mail, MapPin, MessageCircle, Pencil, Phone, PhoneCall, Trash2, Unlink, UserCog, UserMinus, UserPlus, ListChecks, Lock } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { dateLabel, dateTimeLabel, money, smartTime } from '@/shared/lib/format'
@@ -124,6 +124,19 @@ function useProfileTabs(root: RefObject<HTMLElement>, scroller: RefObject<HTMLEl
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
   }, [])
+
+  const location = useLocation()
+  const opened = useRef<string | null>(null)
+  useEffect(() => {
+    if (!tabKey || opened.current === location.key) return
+    const anchor = location.hash.slice(1) || 'profile-documents'
+    const target = document.getElementById(anchor) ?? document.getElementById(`profile-${anchor}`)
+    if (!target || !root.current?.contains(target)) return
+    opened.current = location.key
+    lockUntil.current = Date.now() + 1000
+    setActive(target.closest<HTMLElement>('[data-profile-tab]')?.id ?? target.id)
+    target.scrollIntoView({ behavior: 'instant', block: 'start' })
+  }, [location.key, location.hash, tabKey, root])
 
   return { tabs, active, go }
 }
@@ -390,6 +403,38 @@ export default function CandidateProfilePage() {
 
       {/* Each section uses the available width, so a long history cannot leave an empty details column. */}
       <div ref={bodyRef} className="cp-grid">
+        <section id="profile-documents" data-profile-tab="Documents" aria-label="Documents" className="cp-group">
+          <ProfileCard title="Documents" icon={<FileText size={17} />} meta={canWork ? DOCUMENT_HELP : undefined}>
+            <div className="cp-docs">
+              <DocumentList
+                documents={profileDocuments}
+                uploaderName={(userId) => store.user(userId)?.name || 'Former team member'}
+                onExtract={canWork ? async (attachmentIds) => {
+                  await extractFormDocuments(cand.id, attachmentIds, { applicationId: active?.id })
+                  try { await store.refresh({ keepCurrent: true }) }
+                  catch { store.notify('Document reading started. Reload the page to see its progress.', 'warn') }
+                } : undefined}
+                onUpload={canWork ? (slot) => {
+                  if (slot.key === 'source_bundle') return undefined
+                  const multi = slot.multiple
+                  return async (file) => {
+                    const stored = await api.upload('candidate', cand.id, slot.key, file, { deferExtraction: ['resume', 'passport', 'aadhaar', 'education_certificate'].includes(slot.key) })
+                    // A scan that held several documents is filed in their own fields; the list is refreshed so every one of them shows.
+                    const filed = stored.split?.message
+                    try {
+                      await store.refresh()
+                      store.notify(filed || (multi ? `${file.name} added to ${slot.label.toLowerCase()}` : `${slot.label} uploaded`))
+                    } catch {
+                      store.notify(filed ? `${filed} Reload the page to see them.` : multi ? `${file.name} was uploaded. Reload the page to see it.` : `${slot.label} was uploaded. Reload the page to see the saved version.`, 'warn')
+                    }
+                  }
+                } : undefined}
+              />
+              <EmailEvidenceHistory candidateId={cand.id} />
+              <CandidateIntakeEvidence candidateId={cand.id} />
+            </div>
+          </ProfileCard>
+        </section>
         <div className="cp-main">
           {evidenceLoading && <p role="status" className="cp-note">Loading documents…</p>}
           {evidenceError && (
@@ -488,38 +533,6 @@ export default function CandidateProfilePage() {
           </div>
         </section>
 
-        <section id="profile-documents" data-profile-tab="Documents" aria-label="Documents" className="cp-group">
-          <ProfileCard title="Documents" icon={<FileText size={17} />} meta={canWork ? DOCUMENT_HELP : undefined}>
-            <div className="cp-docs">
-              <DocumentList
-                documents={profileDocuments}
-                uploaderName={(userId) => store.user(userId)?.name || 'Former team member'}
-                onExtract={canWork ? async (attachmentIds) => {
-                  await extractFormDocuments(cand.id, attachmentIds, { applicationId: active?.id })
-                  try { await store.refresh({ keepCurrent: true }) }
-                  catch { store.notify('Document reading started. Reload the page to see its progress.', 'warn') }
-                } : undefined}
-                onUpload={canWork ? (slot) => {
-                  if (slot.key === 'source_bundle') return undefined
-                  const multi = slot.multiple
-                  return async (file) => {
-                    const stored = await api.upload('candidate', cand.id, slot.key, file, { deferExtraction: ['resume', 'passport', 'aadhaar', 'education_certificate'].includes(slot.key) })
-                    // A scan that held several documents is filed in their own fields; the list is refreshed so every one of them shows.
-                    const filed = stored.split?.message
-                    try {
-                      await store.refresh()
-                      store.notify(filed || (multi ? `${file.name} added to ${slot.label.toLowerCase()}` : `${slot.label} uploaded`))
-                    } catch {
-                      store.notify(filed ? `${filed} Reload the page to see them.` : multi ? `${file.name} was uploaded. Reload the page to see it.` : `${slot.label} was uploaded. Reload the page to see the saved version.`, 'warn')
-                    }
-                  }
-                } : undefined}
-              />
-              <EmailEvidenceHistory candidateId={cand.id} />
-              <CandidateIntakeEvidence candidateId={cand.id} />
-            </div>
-          </ProfileCard>
-        </section>
           {activity.length > 0 && <div id="profile-activity" data-profile-tab="Activity" className="cp-group">
             <ActivityCard events={activity} />
           </div>}

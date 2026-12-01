@@ -420,7 +420,7 @@ export default function AddCandidatePage() {
     // The profile must contain the newly saved original files: the refresh that started after the uploads is reused when it worked.
     // A failed read leaves this recovery screen mounted with the saved record ID.
     await freshWorkspace(workspaceRefresh.current, () => store.refresh({ keepCurrent: true }))
-    if (store.isCurrentSession()) navigate(`/candidates/${candidateId}`)
+    if (store.isCurrentSession()) navigate(`/candidates/${candidateId}#profile-documents`)
   }
 
   const combine = async (id: string) => {

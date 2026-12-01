@@ -27,8 +27,7 @@ export const FORM_TABS: FormTabDef[] = [
   { id: 'notes', label: 'Notes', anchor: 'af-notes' },
 ]
 
-/** Opening a candidate lands on Documents first: upload the files, then fill in what they did not cover. A link with a #hash still wins. */
-export const DEFAULT_TAB: FormTab = 'documents'
+export const DEFAULT_TAB: FormTab = 'overview'
 
 /** Invoice and Notes exist only for people the server lets see them. */
 export function availableTabs(allowed: { invoice: boolean; notes: boolean }): FormTab[] {

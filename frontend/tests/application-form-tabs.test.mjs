@@ -20,7 +20,7 @@ test('the page has the eight sections in the owner’s order, each with its old 
   assert.deepEqual(tabs.FORM_TABS.map((tab) => tab.id), ['overview', 'personal', 'passport', 'education', 'experience', 'documents', 'invoice', 'notes'])
   assert.deepEqual(tabs.FORM_TABS.map((tab) => tab.label), ['Overview', 'Personal', 'Passport', 'Education', 'Experience', 'Documents', 'Invoice', 'Notes'])
   assert.deepEqual(tabs.FORM_TABS.map((tab) => tab.anchor), ['af-assignment', 'af-fill-section-1', 'af-fill-section-2', 'af-fill-section-3', 'af-fill-section-4', 'af-documents', 'af-invoice', 'af-notes'])
-  assert.equal(tabs.DEFAULT_TAB, 'documents', 'opening a candidate lands on Documents (upload files) first')
+  assert.equal(tabs.DEFAULT_TAB, 'overview', 'the application form opens on Overview')
   assert.equal(tabs.tabFromHash('#overview'), 'overview', 'an explicit link still opens its own section')
 })
 
