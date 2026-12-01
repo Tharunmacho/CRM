@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { api, ApiError, fileHref, type OcrInspection } from '@/shared/api/client'
+import { api, ApiError, fileHref, postFormResilient, statusMessage, type OcrInspection } from '@/shared/api/client'
 import type { DocumentScans, ScanKind } from './ocr-form'
 import { MAX_DOCUMENT_FILES, isQueued, trackNextInLine, type QueueClock } from './entry-upload'
 import { createDraftSaver } from './draft-saver'
@@ -125,12 +125,15 @@ export function useDocumentIntake(ownerId: string) {
     if (options.many && current.current.filter((value) => SCAN_KINDS.includes(value.kind)).length >= MAX_DOCUMENT_FILES) { done(); const message = `You can add up to ${MAX_DOCUMENT_FILES} files here.`; throw new Error(message) }
     const form = new FormData()
     form.append('kind', kind); form.append('group_id', group.current); form.append('file', file)
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 120000)
     try {
-      const response = await fetch(fileHref('/api/ocr/jobs'), { method: 'POST', credentials: 'include', body: form, signal: controller.signal })
-      const payload = await response.json()
-      if (!response.ok) throw new ApiError(response.status, typeof payload.detail === 'string' ? payload.detail : 'We could not save the file. Please try again.')
+      // Never the browser's bare "Failed to fetch": a lost connection is retried (the same file in the same upload returns the job the
+      // server already has), a file that cannot be read from the computer is named, and what is left is a sentence with a next step.
+      const { response, payload } = await postFormResilient(fileHref('/api/ocr/jobs'), form, {
+        timeoutMs: 120000, failure: 'The file was not saved.',
+        read: async (answer) => ({ response: answer, payload: await answer.json().catch(() => null) as (IntakeJob & { detail?: unknown }) | null }),
+      })
+      if (!response.ok) throw new ApiError(response.status, typeof payload?.detail === 'string' ? payload.detail : statusMessage(response.status) ?? 'We could not save the file. Please try again.')
+      if (!payload || typeof payload !== 'object') throw new Error('The server returned an unexpected answer. The file was not saved. Please try again.')
       const job = payload as IntakeJob
       if (job.status === 'dismissed') throw new Error('You removed this exact file from this upload earlier. Add it from the candidate profile after saving, or use a different copy.')
       if (many) {
@@ -145,7 +148,7 @@ export function useDocumentIntake(ownerId: string) {
     } catch (err) {
       const message = err instanceof Error && err.name !== 'AbortError' ? err.message : 'The upload did not finish. Please try again.'
       throw new Error(message)
-    } finally { clearTimeout(timeout); done() }
+    } finally { done() }
   }
   const replaceJob = (saved: IntakeJob) => update(current.current.map((value) => value.id === saved.id ? saved : value))
   /** Puts the server's latest view of this upload over what the page has: files added or removed meanwhile are kept as the page has them. */

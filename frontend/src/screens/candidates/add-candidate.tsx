@@ -31,7 +31,7 @@ import { activeOptions, choicesFor, FORM_OPTION_CATEGORIES as OPT } from '@/feat
 import { frequentValues } from '@/shared/lib/suggestions'
 import { EntryAvatar } from '@/features/candidates/components/entry-avatar'
 import { DuplicateDialog } from '@/features/candidates/components/entry-dialogs'
-import { duplicateFromSaveError, finishSavedCandidate, freshWorkspace } from '@/features/candidates/save-flow'
+import { duplicateFromSaveError, finishSavedCandidate, freshWorkspace, saveFailureMessage } from '@/features/candidates/save-flow'
 import { primaryId } from '@/features/candidates/candidate-ids'
 import { fieldSources, liveDuplicateQuery, SCAN_KIND_LABEL, type DuplicateMatch } from '@/features/candidates/entry-signals'
 import { candidateEntryErrors, draftSnapshot, EMPTY_CANDIDATE_FORM as EMPTY } from '@/features/candidates/entry-model'
@@ -329,7 +329,7 @@ export default function AddCandidatePage() {
       // The server refuses a duplicate before it writes anything and names the match: the decision dialog opens, with no error banner.
       const match = duplicateFromSaveError<DuplicateMatch>(error)
       if (match) setDuplicate({ candidate: match, matchedOn: match.matchedOn })
-      else if (store.isCurrentSession()) setSaveError(error instanceof Error ? error.message : 'We could not save this candidate. Please try again.')
+      else if (store.isCurrentSession()) setSaveError(saveFailureMessage(error))
     } finally {
       setSaving(false)
     }

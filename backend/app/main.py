@@ -30,6 +30,7 @@ from app.api.routers import remark_templates as remark_templates_router
 from app.api.routers import lead_status_templates as lead_status_templates_router
 from app.api.routers import candidate_invoices, invoice_payments
 from app.core.config import get_settings
+from app.core.server_errors import JsonServerErrors
 from app.core.timing import ApiTimingMiddleware
 from app.db.models import User
 from app.db.session import SessionLocal, connect_with_retry, engine, warm_pool
@@ -48,6 +49,7 @@ app = FastAPI(
     docs_url="/api/docs",
     openapi_url="/api/openapi.json",
 )
+app.add_middleware(JsonServerErrors)  # innermost: its 500 is decorated by the CORS middleware below
 app.add_middleware(ApiTimingMiddleware)
 
 

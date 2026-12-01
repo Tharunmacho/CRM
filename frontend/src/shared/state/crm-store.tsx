@@ -230,6 +230,8 @@ const WORKSPACE_POLL_MS = 30_000
  * remaining risk is a missed event, which a reconnect (resync) or this window running out at the next route entry covers.
  */
 const FRESH_MS = 5_000
+/** Saving a candidate takes its turn behind other saves and costs ~20 statements on the hosted database; 30 s was too short for a busy hour. */
+const ADD_CANDIDATE_TIMEOUT_MS = 90_000
 const FRESH_WHILE_LIVE_MS = 5 * 60_000
 
 /**
@@ -746,7 +748,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (isCurrentSession()) setData((current) => ({ ...current, notifications: current.notifications.map((n) => !id || n.id === id ? { ...n, read: true } : n) }))
       },
       addCandidate: async (payload, options) => {
-        const created = await api.post<{ id: string; ownerName?: string | null }>('/candidates', payload)
+        const created = await api.post<{ id: string; ownerName?: string | null }>('/candidates', payload, { timeoutMs: ADD_CANDIDATE_TIMEOUT_MS })
         if (!isCurrentSession()) return null
         // A refresh failure must not discard the saved ID and create a duplicate on retry.
         // `deferRefresh`: the caller starts its own refresh once it has finished its follow-up writes (see Add candidate), so the

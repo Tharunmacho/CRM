@@ -10,7 +10,7 @@ const bundle = await build({
     plugin.onResolve({ filter: /^@\/shared\/api\/client$/ }, () => ({ path: 'api', namespace: 'fixture' }))
     plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => ({ contents: path === 'react'
       ? 'export const useEffect=()=>{}; export const useMemo=f=>f(); export const useRef=v=>({current:v}); export const useState=v=>[typeof v==="function"?v():v,()=>{}];'
-      : 'export const api={post:(...a)=>globalThis.__intakeApi.post(...a),get:(...a)=>globalThis.__intakeApi.get(...a),put:async()=>({})}; export const fileHref=p=>p; export class ApiError extends Error {constructor(status,message){super(message);this.status=status}};' }))
+      : 'export const api={post:(...a)=>globalThis.__intakeApi.post(...a),get:(...a)=>globalThis.__intakeApi.get(...a),put:async()=>({})}; export const fileHref=p=>p; export const postFormResilient=async(url,form,o={})=>{const r=await globalThis.fetch(url,{method:"POST",credentials:"include",body:form});return o.read?o.read(r):r}; export const statusMessage=()=>null; export class ApiError extends Error {constructor(status,message){super(message);this.status=status}};' }))
   } }],
 })
 const compiled = { exports: {} }
