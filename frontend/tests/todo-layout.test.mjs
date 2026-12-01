@@ -43,10 +43,10 @@ test('the Register and the sheet draw their lines with the same row component, a
   assert.match(sheet, /<EntryRow[\s\S]{0,80}number=\{rowIndex \+ 1\}/)
 })
 
-test('management sees one chip per team member, the Show filter, and who has written nothing', async () => {
+test('the sheet stays crisp (no chip row, no Show filter, no caption lines) while management still sees who has written nothing', async () => {
   const sheet = await read('../src/screens/todos/worksheet.tsx')
-  assert.match(sheet, /\{management && team\.length > 0 && <EmployeeChips/)
-  assert.match(sheet, /<StatusFilter value=\{show\}/)
+  assert.doesNotMatch(sheet, /<EmployeeChips|<StatusFilter|td-subbar|td-sheet-sub/)
+  assert.match(sheet, /<TeamOverview/)
   assert.match(sheet, /className="td-totals"/)
   const summary = await read('../src/screens/todos/sheet-summary.tsx')
   assert.match(summary, /No entries/)
