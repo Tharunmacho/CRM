@@ -206,6 +206,14 @@ a.cp-contact:hover { border-color: var(--border-hover); background: var(--tint-2
 }
 
 /* ---------- Certificates: several files in one document slot, one row each ---------- */
+/* The multi-file row reads like the single-file rows around it: its name sits where theirs does (after the 16px icon and its 10px gap), the
+ * "not uploaded" line right under it, and "Add files" on the right spanning both lines, so the row is as tall as its neighbours. */
+.cp-cert { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; }
+.cp-cert > * { grid-column: 1 / -1; }
+.cp-cert > .cp-cert-head { display: contents; }
+.cp-cert .cp-cert-title { grid-column: 1; grid-row: 1; padding-left: 26px; }
+.cp-cert .cp-cert-add { grid-column: 2; grid-row: 1 / span 2; }
+.cp-cert > .cp-cert-empty { grid-column: 1; grid-row: 2; margin: 0; padding-left: 26px; }
 .cp-cert { padding: 10px 0; border-bottom: var(--table-line-width) solid var(--table-line); }
 .cp-cert:last-child { border-bottom: var(--table-line-width) solid var(--table-line); }
 .cp-cert-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
