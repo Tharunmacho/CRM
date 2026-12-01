@@ -290,6 +290,7 @@ a.uv-phone:focus-visible { outline: 2px solid var(--primary); outline-offset: 2p
 .uv-intake td select, .uv-intake td .custom-select { width: 100%; min-width: min(11rem, 100%); }
 .uv-intake-switch { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
 .uv-intake-switch.is-on { color: var(--success-ink); }
+:root:root:root .uv-intake .ui-data-table :is(td[data-label='Assigned recruiter'], td[data-label='Account']) { grid-column: 1 / -1; }
 .uv-intake-empty { margin: 0; padding: 20px; text-align: center; color: var(--text-muted); font-size: 13.5px; }
 
 /* Assigned intake sources: one line per inbox or number, the channel tag first, the account after it (it wraps at its own line, never letter by letter) */
