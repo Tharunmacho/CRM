@@ -555,9 +555,12 @@ def load_context(db: Session, *, default_order: str | None, default_recruiter: s
         by_label: dict[str, list[Order]] = {}
         for order, text in db.execute(select(Order, label).join(Designation, Designation.id == Order.designation_id)
                                       .join(Company, Company.id == Order.company_id)
-                                      .where(or_(func.lower(Order.id).in_(refs), func.lower(label).in_(refs)))
+                                      .where(or_(func.lower(Order.id).in_(refs), func.lower(Order.ref).in_(refs),
+                                                 func.lower(label).in_(refs)))
                                       .order_by(Order.created_at, Order.id)).all():
             labels[order.id] = text
+            if order.ref and order.ref.lower() in refs:
+                orders.setdefault(order.ref.lower(), order)
             if order.id.lower() in refs:
                 orders[order.id.lower()] = order
             if text.lower() in refs:

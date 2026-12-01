@@ -84,7 +84,7 @@ def env(schema_database, tmp_path, monkeypatch):
         db.flush()
         db.add_all([Order(id="o1", company_id="company", designation_id="designation", openings=2),
                     Order(id="o2", company_id="company", designation_id="designation2", openings=1),
-                    Order(id="o3", company_id="company", designation_id="designation", openings=1, status=OrderStatus.closed)])
+                    Order(id="o3", ref="ORD-2026-00003", company_id="company", designation_id="designation", openings=1, status=OrderStatus.closed)])
         db.commit()
     monkeypatch.setattr(files_router, "STORAGE", tmp_path)
     settings = SimpleNamespace(**{**vars(SETTINGS), "storage_dir": str(tmp_path)})
@@ -316,8 +316,7 @@ def test_an_md_is_admin_level_and_chooses_the_recruiter_like_the_admin(env):
         assert db.get(Candidate, result["candidateId"]).owner_id == "staff"   # an MD (manager) is admin-level: the recruiter named in the sheet is honoured
 
 
-def test_a_sheet_names_the_order_by_job_and_company_not_by_a_number(env):
-    """Orders have no reference: the Order column of a sheet is the order's id (the screen's picker) or "Designation · Company"."""
+def test_sheet_resolves_order_labels_ids_and_legacy_references(env):
     def plan_for(value):
         body = {"folders": [{"folder": "Kiran", "files": [{"path": "Resume.pdf"}]}],
                 "rows": [{"name": "Kiran", "phone": "9876500011", "order": value, "rowNumber": 2}], "defaultRecruiterId": "staff"}
@@ -329,7 +328,8 @@ def test_a_sheet_names_the_order_by_job_and_company_not_by_a_number(env):
     # Two orders share "Welder · Employer" (one open, one closed): the open one is meant; its id names it exactly too.
     assert plan_for("Welder · Employer")["order"] == "Welder · Employer"
     assert plan_for("o1")["order"] == "Welder · Employer"
-    stale = plan_for("ORD-2026-00001")                                                    # an old reference no longer finds anything
+    assert plan_for(" ord-2026-00003 ")["order"] == "Welder · Employer"
+    stale = plan_for("ORD-2026-00001")                                                    # an unknown reference
     assert stale["order"] == "ORD-2026-00001" and any("was not found" in issue["message"] for issue in stale["issues"])
 
 
