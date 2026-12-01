@@ -116,6 +116,7 @@ export function DailyWorksheet() {
           </label>)}
           </div>
           <div className="td-row-actions">
+            <span className={'td-row-actions-head' + (rowIndex && fields(section).length <= 6 ? ' is-repeat' : '')} aria-hidden="true" />
             <RowMenu label={sections[section].label + ' row ' + (rowIndex + 1) + ' actions'} items={[
               { label: 'Edit row', onSelect: () => {
                 document.getElementById('todo-row-' + row.id)?.querySelector<HTMLElement>('input, select, button')?.focus()

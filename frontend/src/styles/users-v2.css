@@ -291,3 +291,14 @@ a.uv-phone:focus-visible { outline: 2px solid var(--primary); outline-offset: 2p
 .uv-intake-switch { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
 .uv-intake-switch.is-on { color: var(--success-ink); }
 .uv-intake-empty { margin: 0; padding: 20px; text-align: center; color: var(--text-muted); font-size: 13.5px; }
+
+/* Assigned intake sources: one line per inbox or number, the channel tag first, the account after it (it wraps at its own line, never letter by letter) */
+.uv-sources { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; min-width: 0; text-align: left; }
+.uv-sources li { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; min-width: 0; font-size: 13px; }
+.uv-sources li > span:last-child { min-width: 0; overflow-wrap: break-word; }
+.uv-sources .uv-channel { height: 22px; padding: 0 8px; font-size: 11.5px; }
+
+/* The seven-column directory fits the panel without clipping: snug side padding, switches and labels that stay inside their cell */
+:root:root .ops-fit.ops-users .ui-data-table :is(th, td) { padding-inline: 8px; }
+:root:root .ops-fit.ops-users .uv-flags label { gap: 8px; justify-content: space-between; font-size: 12.5px; white-space: nowrap; }
+:root:root .ops-fit.ops-users .uv-flags { width: 100%; max-width: 9.5rem; margin-inline: auto; }

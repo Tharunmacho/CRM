@@ -143,7 +143,7 @@ function TeamPage() {
 
   const columns: Column<User>[] = [
     {
-      key: 'name', header: 'Team member', width: '19%', sortable: true, align: 'text', value: (u) => u.name.toLowerCase(),
+      key: 'name', header: 'Team member', width: '10%', sortable: true, align: 'text', value: (u) => u.name.toLowerCase(),
       // The name alone, from the left. The e-mail (and "You" for your own row) are the tooltip and the screen-reader text.
       render: (u) => <span className="uv-member" title={u.email + (u.id === store.me.id ? ' (you)' : '')}>
         {u.name}<span className="sr-only">{u.id === store.me.id ? ' (you), ' : ', '}{u.email}</span>
@@ -151,36 +151,38 @@ function TeamPage() {
     },
     { key: 'role', header: 'Role', width: '11%', sortable: true, value: (u) => roleRank[u.role], render: (u) => <RolePill role={u.role} /> },
     {
-      key: 'sources', header: 'Assigned intake sources',
+      key: 'sources', header: 'Assigned intake sources', width: '22%', align: 'text',
       render: (u) => {
-        if (u.role !== 'staff') return 'N/A'
-        if (intake.loading) return 'Loading...'
+        if (u.role !== 'staff') return <span className="uv-none" title="Only recruiters are given intake sources">N/A</span>
+        if (intake.loading) return <span className="uv-none">Loading…</span>
         const sources = intake.accounts.filter(account => account.recruiterId === u.id)
-        return sources.length ? sources.map(account => <div key={account.kind + account.id}>
-          {account.kind === 'email' ? 'Email' : 'WhatsApp'}: {account.label}
-        </div>) : intake.error ? 'Unavailable' : 'None assigned'
+        return sources.length
+          ? <ul className="uv-sources">{sources.map(account => <li key={account.kind + account.id} title={account.label}>
+            <span className={'uv-channel is-' + account.kind}>{account.kind === 'email' ? 'Email' : 'WhatsApp'}</span><span>{account.label}</span>
+          </li>)}</ul>
+          : <span className="uv-none">{intake.error ? 'Unavailable' : 'None assigned'}</span>
       },
     },
     {
-      key: 'phone', header: 'Phone', width: '12%',
+      key: 'phone', header: 'Phone', width: '10%',
       render: (u) => u.phone ? <div><a className="uv-phone" href={'tel:' + u.phone.replace(/\s+/g, '')} title={'Call ' + u.name}>{u.phone}</a></div> : <span className="uv-none" aria-label="Phone not set">—</span>,
     },
     {
-      key: 'status', header: 'Status', width: '11%',
+      key: 'status', header: 'Status', width: '9%',
       render: (u) => { const line = statusLine(u); return <div className="uv-status" title={u.role === 'staff' ? line.text : undefined}>
         <StatusPill status={u.active ? 'active' : 'inactive'} />
         
       </div> },
     },
     {
-      key: 'assignment', header: 'New candidates', width: '18%',
+      key: 'assignment', header: 'New candidates', width: '15%',
       render: (u) => u.role === 'staff' && u.active ? <div className="uv-flags">
         <label className={cn(flagText.muted && 'is-muted')} title={flagText.note || undefined}><span>Auto-assign</span><Switch checked={u.receivesAutoAssign} disabled={!!pending} label={flagText.label + ': ' + u.name} compact onChange={(on) => void changeFlag(u, { receivesAutoAssign: on })} /></label>
         <label><span>On leave</span><Switch checked={u.onLeave} disabled={!!pending} label={'On leave: ' + u.name} compact onChange={(on) => void changeFlag(u, { onLeave: on })} /></label>
       </div> : <span className="uv-none" title={u.role !== 'staff' ? 'Recruiters only' : 'Account inactive'}>—</span>,
     },
     {
-      key: 'work', header: 'Open work', width: '13%', sortable: true, value: (u) => work(u.id).candidates + work(u.id).tasks,
+      key: 'work', header: 'Open work', width: '10%', sortable: true, value: (u) => work(u.id).candidates + work(u.id).tasks,
       render: (u) => { const counts = work(u.id); return <div className="uv-work">
         <span><b>{counts.candidates}</b> {counts.candidates === 1 ? 'candidate' : 'candidates'}</span>
         <span><b>{counts.tasks}</b> open {counts.tasks === 1 ? 'task' : 'tasks'}</span>

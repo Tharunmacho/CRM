@@ -44,7 +44,7 @@
 :root:root .ops-fit.ops-clients .ui-data-table table.is-fixed th.ui-actions-cell { width: 21%; }
 :root:root .ops-fit.ops-agencies .ui-data-table table.is-fixed th.ui-actions-cell { width: 15%; }
 :root:root .ops-fit.ops-jobs .ui-data-table table.is-fixed th.ui-actions-cell { width: 21%; }
-:root:root .ops-fit.ops-users .ui-data-table table.is-fixed th.ui-actions-cell { width: 16%; }
+:root:root .ops-fit.ops-users .ui-data-table table.is-fixed th.ui-actions-cell { width: 13%; }
 :root:root .ops-fit.ops-currencies .ui-data-table table.is-fixed th.ui-actions-cell { width: 25%; }
 :root:root .ops-fit .ui-data-table :is(th, td).ui-actions-cell { min-width: 0; }
 :root:root .ops-fit :is(.cs-row-actions, .uv-actions, .wa-doc-actions) { flex-wrap: wrap; justify-content: flex-start; }
