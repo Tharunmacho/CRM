@@ -13,8 +13,7 @@ WORK DONE is counted over the agency-time month (00:00 on the 1st to 00:00 on th
   recorded, offer = Agreed or Declined, visa = Arrived, travelled = Booked ...).
 * Candidates added: candidates the person entered (`created_by`) in the month. Candidates assigned: candidates created in the month whose
   recruiter at intake (`intake_owner_id`) is the person.
-* To-do items: personal to-dos DUE in the month, owned by the person: done vs still open. Only the counts leave the table (a to-do is private;
-  its title is never shown). `personal_todos` has no completion time, so a to-do is "done" if it is ticked now.
+* To-dos belong to the month of the original worksheet date or the legacy personal due date. Counts use current status.
 * Daily report: days with a day-close submission (the "Daily report submitted" audit entry, one per person and day) against the days expected,
   which is the days the person was present. The MD does not close a day, so nothing is expected of the MD.
 
@@ -61,7 +60,8 @@ DEFINITIONS = (
     "interviews conducted (result recorded), offers received (agreed or declined), visas received, workers travelled, leads contacted.",
     "Candidates added: entered by the person. Assigned: created in the month with the person as the intake recruiter. Stages completed: every stage "
     "the person completed (never reopened), by stage, including prescreening calls that ended in a no.",
-    "To-dos are the personal to-dos due in the month: done vs still open (only the counts are shown, to-do text is private). Day reports: day closes "
+    "Each organizer line counts once in its original work month, even if carried over. Legacy personal to-dos count by due date. "
+    "Completed and pending reflect current status. Only counts are shown. Day reports: day closes "
     "submitted against the days present (the MD does not close a day).",
 )
 
@@ -112,10 +112,15 @@ def _read_assigned(session, p: dwr.Period):
 
 
 def _read_todos(session, p: dwr.Period):
-    """(owner, due in the month, of them done): the columns of personal_todos every version has (owner, due date, done flag)."""
-    T = m.TodoItem
-    return session.execute(select(T.owner_id, func.count(), func.count().filter(T.done.is_(True)))
-                           .where(T.due_at >= p.start, T.due_at < p.end).group_by(T.owner_id)).all()
+    sheet, legacy = m.TodoSheetRow, m.TodoItem
+    items = (
+        select(sheet.owner_id, (sheet.status == "completed").label("done"))
+        .where(sheet.work_date.between(p.first, p.last))
+        .union_all(select(legacy.owner_id, legacy.done).where(legacy.due_at >= p.start, legacy.due_at < p.end))
+        .subquery()
+    )
+    return session.execute(select(items.c.owner_id, func.count(), func.count().filter(items.c.done))
+                           .group_by(items.c.owner_id)).all()
 
 
 def _read_submissions(session, p: dwr.Period):

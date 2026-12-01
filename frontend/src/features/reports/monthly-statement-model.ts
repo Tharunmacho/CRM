@@ -87,7 +87,7 @@ export const WORK_COLUMNS: readonly StatementColumn[] = [
   { key: 'visas', label: 'Visas', title: 'Visas received', width: 54, text: (p) => String(p.work.visas) },
   { key: 'travelled', label: 'Travelled', title: 'Workers travelled (air ticket stage completed)', width: 66, text: (p) => String(p.work.travelled) },
   { key: 'stages', label: 'Stages completed', title: 'Every stage the person completed in the month, all stages', width: 72, strong: true, text: (p) => String(p.work.stagesCompleted) },
-  { key: 'todos', label: 'To-dos done / due', title: 'Personal to-dos due in the month: done out of all due', width: 74, text: (p) => ratioText(p.work.todosDone, p.work.todosDue), warn: (p) => p.work.todosPending > 0 },
+  { key: 'todos', label: 'To-dos done / total', title: 'Completed out of all organizer lines dated this month and legacy personal to-dos due this month', width: 74, text: (p) => ratioText(p.work.todosDone, p.work.todosDue), warn: (p) => p.work.todosPending > 0 },
   { key: 'reports', label: 'Day reports', title: 'Day closes submitted out of the days present (the MD has none expected)', width: 72, text: (p) => ratioText(p.work.dayReportsSubmitted, p.work.dayReportsExpected),
     warn: (p) => p.work.dayReportsExpected !== null && p.work.dayReportsSubmitted < p.work.dayReportsExpected },
 ]

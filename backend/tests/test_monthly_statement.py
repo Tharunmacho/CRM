@@ -30,7 +30,7 @@ from sqlalchemy.orm import sessionmaker
 from app.core.deps import current_user
 from app.db.models import (
     Application, ApplicationStage, ApplicationStatus, AttendanceCalendarDay, AttendanceHRRequest, AuditEntry, Candidate, Client, Company,
-    Designation, Order, Role, Source, StaffAttendanceSession, TodoItem, User,
+    Designation, Order, Role, Source, StaffAttendanceSession, TodoItem, TodoSheetRow, User,
 )
 from app.db.session import get_db
 from app.services import monthly_statement as statement_service
@@ -155,6 +155,11 @@ def seed(sessions):
         for title, due, done in (("Call agent", ist(nov(10), 10), True), ("Send letters", ist(nov(30), 23, 30), False),
                                  ("Next month", ist(date(2026, 12, 1), 0, 10), True), ("Last month", ist(date(2026, 10, 31), 23, 50), True)):
             db.add(TodoItem(owner_id="asha", title=title, due_at=due, done=done))
+        # Distinct persisted lines can share a purpose. Carry-over never creates another work date.
+        for owner, day, status in (("asha", nov(1), "completed"), ("asha", nov(1), "completed"),
+                                   ("asha", nov(30), "pending"), ("asha", date(2026, 10, 31), "pending"),
+                                   ("ravi", nov(30), "completed")):
+            db.add(TodoSheetRow(owner_id=owner, work_date=day, section="admin", purpose="Call agent", status=status))
         # day closes: the 3rd, the 30th (handed in just after midnight, on December 1st) and December 1st itself
         for day, at in (("2026-11-03", ist(nov(3), 19, 30)), ("2026-11-30", ist(date(2026, 12, 1), 0, 20)), ("2026-12-01", ist(date(2026, 12, 1), 19, 0))):
             db.add(AuditEntry(actor_id="asha", action="Daily report submitted", target="Asha Test", entity_type="user", entity_id="asha",
@@ -269,9 +274,12 @@ def test_other_work_figures_come_from_the_daily_report_definitions(world):
     assert ravi["stages"][2] == 1 and ravi["stages"][13] == 1 and ravi["stagesCompleted"] == 3
 
 
-def test_todos_done_and_pending_by_due_date(world):
-    work = people(build(world))["asha"]["work"]
-    assert (work["todosDue"], work["todosDone"], work["todosPending"]) == (2, 1, 1)   # the 10th done, the 30th 23:30 open; 1 Dec and 31 Oct excluded
+def test_organizer_lines_and_legacy_todos_count_once_per_owner_and_original_month(world):
+    november = people(build(world))
+    work = november["asha"]["work"]
+    assert (work["todosDue"], work["todosDone"], work["todosPending"]) == (5, 3, 2)
+    assert november["ravi"]["work"]["todosDue"] == 1
+    assert people(build(world, 2026, 12))["asha"]["work"]["todosDue"] == 1
 
 
 def test_day_reports_submitted_against_the_days_present(world):

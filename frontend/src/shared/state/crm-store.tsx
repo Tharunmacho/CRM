@@ -113,7 +113,7 @@ const MATRIX: Record<Capability, readonly Role[]> = {
   // Only an admin or MD assigns, reassigns and unassigns candidates; staff work the candidates assigned to them.
   reassign: ADMIN_LEVEL_ROLES,
   reopen_stage: ADMIN_LEVEL_ROLES,
-  todo_list: ADMIN_LEVEL_ROLES,
+  todo_list: ['admin', 'manager', 'staff'],
   user_management: ADMIN_LEVEL_ROLES,
   export: ADMIN_LEVEL_ROLES,
   all_reports: ADMIN_LEVEL_ROLES,

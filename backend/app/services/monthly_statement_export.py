@@ -24,7 +24,7 @@ SALARY_HEADERS = ("Monthly salary", "Per-day amount", "Deduction", "Payable sala
 ATTENDANCE_HEADERS = ("Employee", "Role", "Days in month", "Working days", "Present days", "Late days", "Absent days", "Paid leave days", "Unpaid leave days",
                       "Weekly offs and holidays", "Missed check-outs", "Hours worked", "Short time (hours)", "Days to deduct", "Payable days")
 WORK_HEADERS = ("Candidates added", "Candidates assigned", "Leads contacted", "Stages completed", "Prescreened", "Forwarded to client", "Shortlisted",
-                "Interviews", "Offers", "Visas", "Travelled", "To-dos due", "To-dos done", "To-dos pending", "Day reports submitted", "Day reports expected", "Notes")
+                "Interviews", "Offers", "Visas", "Travelled", "To-dos total", "To-dos done", "To-dos pending", "Day reports submitted", "Day reports expected", "Notes")
 SUMMARY_COLUMNS = ATTENDANCE_HEADERS + SALARY_HEADERS + WORK_HEADERS
 WIDTHS = [26, 11, 10, 10, 10, 8, 9, 10, 10, 13, 12, 10, 11, 10, 10, 16, 14, 13, 16] + [11, 12, 10, 11, 11, 12, 11, 10, 8, 8, 10, 9, 9, 10, 12, 12, 52]
 DETAIL_WIDTHS = [20, 16, 30, 26, 40, 14, 12]
