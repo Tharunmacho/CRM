@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '@/shared/api/client'
-import { sheetApi } from './sheet-api'
+import { sheetApi, type SheetRead } from './sheet-api'
 import type { ColumnItem } from './todo-columns'
 import {
   buildRows, blankRow, changesOf, emptyColumns, ensureRows, isEarlier, isEmptyRow, needsSave, trailingBlank,
@@ -20,6 +20,7 @@ export function useSheet(date: string, userId: string | undefined) {
   const [rows, setRows] = useState<DraftRow[]>([])
   const [columns, setColumns] = useState<ColumnsBySection>(emptyColumns)
   const [catalog, setCatalog] = useState<string[]>([])
+  const [deleted, setDeleted] = useState<SheetRead['deletedColumns']>([])
   const [earlier, setEarlier] = useState<SheetLine[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -108,6 +109,7 @@ export function useSheet(date: string, userId: string | undefined) {
       columnsRef.current = read.columns
       setColumns(read.columns)
       setCatalog(read.catalog)
+      setDeleted(read.deletedColumns)
       setEarlier(read.rows.filter(isEarlier))
       commit(buildRows(read.rows, newKey, read.columns))
       setErrors({})
@@ -169,8 +171,10 @@ export function useSheet(date: string, userId: string | undefined) {
   const applyColumns = useCallback(async (section: SectionKey, items: ColumnItem[], removed: SheetColumn[]) => {
     try {
       for (const column of removed) await track(sheetApi.removeColumn(column.id))
+      if (removed.length) setDeleted(list => [...removed.map(column => ({ id: column.id, section: column.section, name: column.name, kind: column.kind })), ...list])
       const saved: SheetColumn[] = []
       for (const item of items) {
+        if (!item.column && item.restoreId) { saved.push(await track(sheetApi.restoreColumn(item.restoreId))); setDeleted(list => list.filter(entry => entry.id !== item.restoreId)); continue }
         if (!item.column) { saved.push(await track(sheetApi.addColumn(section, { name: item.name, kind: item.kind, options: item.options }))); continue }
         const options = item.kind === 'dropdown' ? item.options : undefined
         const renamed = item.name !== item.column.name
@@ -199,7 +203,7 @@ export function useSheet(date: string, userId: string | undefined) {
 
   const dirty = rows.some(dirtyRow)
   return {
-    rows, columns, catalog, earlier, loading, loadError, owner, errors, saving: busy > 0, dirty,
+    rows, columns, catalog, deleted, earlier, loading, loadError, owner, errors, saving: busy > 0, dirty,
     setCell, setStatus, addRow, removeRow, save: flushRow, saveAll: flushAll, reload: () => load(false),
     applyColumns, setEarlierStatus, removeEarlier,
   }

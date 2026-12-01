@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertCircle, ArrowLeft, FileSpreadsheet, Loader2, Printer, RefreshCw, UserRound } from 'lucide-react'
+import { AlertCircle, ArrowLeft, FileSpreadsheet, Loader2, Printer, RefreshCw } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { downloadApiFile } from '@/shared/api/download'
 import { useStore } from '@/shared/state/crm-store'
@@ -8,7 +8,7 @@ import { Button, Select } from '@/shared/ui/primitives'
 import { useAgencyToday } from '@/features/daily-report/use-agency-today'
 import { sheetApi, type Report } from './sheet-api'
 import {
-  REPORT_PRESETS, SECTIONS, dayText, periodText, presetRange, sectionLines, shownValue, stampTime, type ReportPreset, type SheetColumn, type SheetLine, type Tally,
+  REPORT_PRESETS, SECTIONS, SHOWS, dayText, periodText, presetRange, sectionLines, shownValue, stampTime, passesShow, type ReportPreset, type ShowFilter, type SheetColumn, type SheetLine, type Tally,
 } from './sheet-model'
 
 const FALLBACK_ZONE = 'Asia/Kolkata'
@@ -49,7 +49,7 @@ function LineRow({ line, columns, timeZone, showPerson, showDate, earlier }: { l
 }
 
 /** The management report: pick a period and a person (or the whole team), read the figures, download the Excel file or print it. */
-export function TodoReport({ onBack }: { onBack: () => void }) {
+export function TodoReport({ onBack, show, onShow }: { onBack: () => void; show: ShowFilter; onShow: (show: ShowFilter) => void }) {
   const store = useStore()
   const timeZone = store.agencyTimezone || FALLBACK_ZONE
   const today = useAgencyToday(timeZone)
@@ -123,7 +123,12 @@ export function TodoReport({ onBack }: { onBack: () => void }) {
         <DatePicker compact aria-label="To" value={custom.to} min={custom.from} onChange={value => value && setCustom(previous => ({ ...previous, to: value }))} />
       </div>}
       <div className="td-report-end">
-        {management && data && <label className="td-person" title="Whose lines to report"><UserRound size={16} aria-hidden="true" />
+        <label className="td-field"><span className="td-field-label">Status</span>
+          <Select compact aria-label="Status" value={show} onChange={event => onShow(event.target.value as ShowFilter)}>
+            {SHOWS.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
+          </Select>
+        </label>
+        {management && data && <label className="td-field"><span className="td-field-label">Employee</span>
           <Select compact aria-label="Employee" value={person} onChange={event => setPerson(event.target.value)}>
             <option value="all">Whole team</option>
             {data.summary.byEmployee.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -173,7 +178,7 @@ export function TodoReport({ onBack }: { onBack: () => void }) {
 
         <div className="td-stack td-report-stack">
           {SECTIONS.map((section, index) => {
-            const lines = sectionLines(data.rows, section.key)
+            const lines = sectionLines(data.rows, section.key).filter(line => passesShow(line.status, show))
             const sums = data.summary.bySection.find(item => item.key === section.key)
             const mine = data.columns[section.key] ?? []
             const earlier = lines.some(line => !!line.legacy)
@@ -182,7 +187,7 @@ export function TodoReport({ onBack }: { onBack: () => void }) {
                 <h3 id={`tr-sec-${section.key}`}><span className="td-section-number">{index + 1}</span>{section.label}</h3>
                 <span className="td-section-count">{sums ? `${sums.pending} pending · ${sums.completed} completed` : ''}</span>
               </div>
-              {lines.length === 0 ? <p className="td-none">No entries in this period.</p> : <div className="td-table-wrap">
+              {lines.length === 0 ? <p className="td-none">{show === 'all' ? 'No entries in this period.' : `No ${show} entries in this period.`}</p> : <div className="td-table-wrap">
                 <table className="td-table td-report-table">
                   <colgroup>
                     {showPerson && <col className="td-rc-person" />}{showDate && <col className="td-rc-date" />}

@@ -1,13 +1,14 @@
-import { useCallback, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { AlertCircle, ArrowLeft, Columns3, Loader2, Plus, Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { AlertCircle, ArrowLeft, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { useStore } from '@/shared/state/crm-store'
 import { Button, IconButton } from '@/shared/ui/primitives'
+import { fitTextarea } from '@/shared/ui/use-auto-grow'
 import {
-  SECTIONS, dayText, earlierOf, enterAction, isEmptyRow, rowsOf, stampText,
-  type DraftRow, type SectionKey, type SheetColumn, type SheetLine, type SheetStatus,
+  SECTIONS, dayText, earlierOf, enterAction, isEmptyRow, passesShow, rowsOf, stampText,
+  type DraftRow, type SectionKey, type ShowFilter, type SheetColumn, type SheetLine, type SheetStatus,
 } from './sheet-model'
-import { ColumnsManager } from './todo-columns'
+import { ColumnActions, ColumnsManager, DeleteColumnsDialog, toItems } from './todo-columns'
 import type { CellKeyEvent } from './todo-cell'
 import { StatusToggle } from './status-toggle'
 import { TodoRow } from './todo-row'
@@ -15,6 +16,7 @@ import { useSheet } from './use-sheet'
 
 interface Props {
   box: SectionKey
+  show: ShowFilter
   date: string
   /** Whose sheet (empty = the signed-in person's own). */
   person: string
@@ -27,21 +29,27 @@ interface Props {
 
 /** How much of the width a column asks for, relative to the others (long text needs the most room, a number the least). */
 const WEIGHT: Record<SheetColumn['kind'], number> = { text: 1, longtext: 1.8, dropdown: 0.9, date: 0.85, number: 0.75 }
-const FIXED = 290 // the S.No, Status and Actions columns, px
-const MIN_COLUMN = 130 // below this a column would be unreadable: the grid then scrolls sideways inside its frame
+const FIXED = 290 // the S.No, Status and Actions columns, px (an Admin/MD's Actions cell is 120px, to hold the three header icons)
+const FIXED_ADMIN = 326
+const MIN_COLUMN = 120 // below this a column would be unreadable: the grid then scrolls sideways inside its frame
 
 /** One box opened as an Excel-like sheet: header (back, title, the six hop pills), the day controls, then ONE table to write in. */
-export function TodoSheetView({ box, date, person, timeZone, onBox, onBack, toolbar }: Props) {
+export function TodoSheetView({ box, show, date, person, timeZone, onBox, onBack, toolbar }: Props) {
   const store = useStore()
   const management = store.can('all_reports') // only Admin and MD shape the columns
   const sheet = useSheet(date, person || undefined)
   const info = SECTIONS.find(section => section.key === box) ?? SECTIONS[0]
   const columns = sheet.columns[info.key]
-  const rows = rowsOf(sheet.rows, info.key)
-  const earlier = earlierOf(sheet.earlier, info.key)
+  // the Show filter hides lines by status; a row nobody has saved yet is always visible, so typing never loses its place
+  const rows = rowsOf(sheet.rows, info.key).filter(row => row.id === null || passesShow(row.status, show))
+  const earlier = earlierOf(sheet.earlier, info.key).filter(line => passesShow(line.status, show))
   const failed = Object.keys(sheet.errors).length
   const idle = useRef(new Map<string, number>())
-  const [customising, setCustomising] = useState(false)
+  const [dialog, setDialog] = useState<'add' | 'edit' | 'delete' | null>(null)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null)
+  const [renameError, setRenameError] = useState('')
+  const cancelled = useRef(false)
 
   /* Enter moves to the cell below, a new row takes the cursor; a row is saved when its cell loses focus or the typing pauses. */
   const focus = useCallback((selector: string) => {
@@ -67,9 +75,41 @@ export function TodoSheetView({ box, date, person, timeZone, onBox, onBack, tool
     else event.currentTarget.blur()
   }
 
-  const minWidth = FIXED + columns.length * MIN_COLUMN
+  const fixed = management ? FIXED_ADMIN : FIXED
+  const minWidth = fixed + columns.length * MIN_COLUMN
   const total = columns.reduce((sum, column) => sum + WEIGHT[column.kind], 0) || 1
-  return <div className="td-sheet" aria-busy={sheet.loading}>
+  /** Quick rename straight from the heading (Admin/MD): double-click, F2 or Enter; Enter saves, Esc cancels. */
+  async function rename() {
+    if (cancelled.current) { cancelled.current = false; return }
+    if (!renaming) return
+    const name = renaming.value.trim()
+    const column = columns.find(item => item.id === renaming.id)
+    setRenaming(null)
+    if (!column || !name || name === column.name) return
+    try { setRenameError(''); await sheet.applyColumns(info.key, toItems(columns).map(item => (item.uid === column.id ? { ...item, name } : item)), []) }
+    catch (failure) { setRenameError(failure instanceof Error ? failure.message : 'The column could not be renamed.') }
+  }
+  const tools = <ColumnActions onAdd={() => setDialog('add')} onEdit={() => setDialog('edit')} onDelete={() => setDialog('delete')} />
+
+  /* a long text is re-fitted whenever the grid changes width (the page scrollbar appearing, the menu opening), so no line is ever cut off */
+  useEffect(() => {
+    const wrap = wrapRef.current
+    if (!wrap || typeof ResizeObserver === 'undefined') return undefined
+    let frame = 0
+    const refit = () => wrap.querySelectorAll<HTMLTextAreaElement>('textarea.td-cell-input').forEach(box => fitTextarea(box, 1, 0))
+    let width = 0
+    const observer = new ResizeObserver(() => {
+      if (wrap.clientWidth === width) return
+      width = wrap.clientWidth
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(refit)
+    })
+    observer.observe(wrap)
+    void document.fonts?.ready.then(refit)
+    return () => { cancelAnimationFrame(frame); observer.disconnect() }
+  }, [columns.length, sheet.loading])
+
+  return <div className="td-sheet" data-box={info.key} aria-busy={sheet.loading}>
     <header className="td-head">
       <button type="button" className="td-back" onClick={onBack} aria-label="Back to the six boxes" title="Back (Esc)"><ArrowLeft size={20} aria-hidden="true" /></button>
       <h2>{info.label}</h2>
@@ -79,38 +119,50 @@ export function TodoSheetView({ box, date, person, timeZone, onBox, onBack, tool
           : sheet.saving || sheet.dirty ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" />Saving…</>
           : <span className="td-sr">Saved</span>}
       </div>
-      {management && <Button size="sm" className="td-customise" icon={<Columns3 />} onClick={() => setCustomising(true)}>Customise columns</Button>}
       <nav className="td-hop" aria-label="Go to another box">
-        {SECTIONS.map((section, index) => <button key={section.key} type="button" aria-label={section.label} title={section.label}
+        {SECTIONS.map((section, index) => <button key={section.key} type="button" data-box={section.key} aria-label={section.label} title={section.label}
           aria-current={section.key === info.key ? 'page' : undefined} onClick={() => section.key !== info.key && onBox(section.key)}>{index + 1}</button>)}
       </nav>
     </header>
 
     {toolbar}
 
+    {renameError && <p className="td-alert" role="alert"><AlertCircle size={16} aria-hidden="true" />{renameError}</p>}
     {sheet.loadError && <p className="td-alert" role="alert"><AlertCircle size={16} aria-hidden="true" />{sheet.loadError} <button type="button" onClick={() => void sheet.reload()}>Try again</button></p>}
 
     {columns.length === 0 && !sheet.loading && (management
-      ? <div className="td-empty"><Button className="td-add" icon={<Plus />} onClick={() => setCustomising(true)}>Customise columns</Button></div>
+      ? <div className="td-empty"><Button className="td-add" icon={<Plus />} onClick={() => setDialog('add')}>Add your first column</Button></div>
       : <p className="td-empty is-note">No columns yet</p>)}
 
     {columns.length > 0 && <>
-      <div className={cn('td-gridwrap', sheet.loading && 'is-loading')}>
+      {management && <div className="td-cardtools" role="group" aria-label="Columns of this box">
+        <Button size="sm" icon={<Plus />} onClick={() => setDialog('add')}>Add column</Button>
+        <Button size="sm" icon={<Pencil />} onClick={() => setDialog('edit')}>Edit columns</Button>
+        <Button size="sm" icon={<Trash2 />} onClick={() => setDialog('delete')}>Delete column</Button>
+      </div>}
+      <div ref={wrapRef} className={cn('td-gridwrap', sheet.loading && 'is-loading')}>
         <table className="td-grid" aria-label={`${info.label}, ${dayText(date)}`} style={{ '--td-min': `${minWidth}px` } as CSSProperties}>
           <colgroup>
             <col className="td-c-no" />
-            {columns.map(column => <col key={column.id} style={{ width: `calc((100% - ${FIXED}px) * ${(WEIGHT[column.kind] / total).toFixed(4)})` }} />)}
-            <col className="td-c-status" /><col className="td-c-do" />
+            {columns.map(column => <col key={column.id} style={{ width: `calc((100% - ${fixed}px) * ${(WEIGHT[column.kind] / total).toFixed(4)})` }} />)}
+            <col className="td-c-status" /><col className="td-c-do" style={management ? { width: 120 } : undefined} />
           </colgroup>
           <thead><tr>
             <th scope="col">S.No</th>
-            {columns.map(column => <th scope="col" key={column.id} className="td-colhead">
-              <span className="td-colname">{column.name}</span>
+            {columns.map(column => <th scope="col" key={column.id} className="td-colhead" tabIndex={management ? 0 : undefined}
+              title={management ? 'Double-click (or press F2) to rename' : undefined}
+              onDoubleClick={management ? () => setRenaming({ id: column.id, value: column.name }) : undefined}
+              onKeyDown={management ? event => { if ((event.key === 'F2' || event.key === 'Enter') && event.target === event.currentTarget) { event.preventDefault(); setRenaming({ id: column.id, value: column.name }) } } : undefined}>
+              {renaming?.id === column.id
+                ? <input className="td-colrename" data-own-escape="true" aria-label={`Rename column ${column.name}`} autoFocus maxLength={80} value={renaming.value}
+                  onChange={event => setRenaming({ id: column.id, value: event.target.value })} onBlur={() => void rename()}
+                  onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void rename() } else if (event.key === 'Escape') { event.stopPropagation(); cancelled.current = true; setRenaming(null); window.setTimeout(() => { cancelled.current = false }, 0) } }} />
+                : <span className="td-colname">{column.name}</span>}
             </th>)}
-            <th scope="col">Status</th><th scope="col">Actions</th>
+            <th scope="col">Status</th><th scope="col" className={management ? 'td-toolhead' : undefined}>{management ? <><span className="td-sr">Actions</span>{tools}</> : 'Actions'}</th>
           </tr></thead>
           <tbody>
-            {rows.map((row, rowIndex) => <TodoRow key={row.key} info={info} columns={columns} row={row} number={rowIndex + 1} timeZone={timeZone} error={sheet.errors[row.key]}
+            {rows.map((row, rowIndex) => <TodoRow key={row.key} info={info} columns={columns} row={row} number={rowIndex + 1} error={sheet.errors[row.key]}
               onKeyDown={(event, column) => keys(event, rowIndex, column, row)} onCell={typed} onStatus={sheet.setStatus}
               onSave={key => void sheet.save(key)} onRemove={key => void sheet.removeRow(key)} />)}
           </tbody>
@@ -123,8 +175,10 @@ export function TodoSheetView({ box, date, person, timeZone, onBox, onBack, tool
 
     {earlier.length > 0 && <EarlierEntries lines={earlier} timeZone={timeZone} onStatus={sheet.setEarlierStatus} onRemove={sheet.removeEarlier} />}
 
-    {customising && <ColumnsManager info={info} columns={columns} catalog={sheet.catalog} onClose={() => setCustomising(false)}
-      onSave={(items, removed) => sheet.applyColumns(info.key, items, removed)} />}
+    {(dialog === 'add' || dialog === 'edit') && <ColumnsManager info={info} columns={columns} mode={dialog} catalog={sheet.catalog} deleted={sheet.deleted} onClose={() => setDialog(null)}
+      onSave={(items, removed) => sheet.applyColumns(info.key, dialog === 'add' ? [...toItems(columns), ...items] : items, removed)} />}
+    {dialog === 'delete' && <DeleteColumnsDialog info={info} columns={columns} onClose={() => setDialog(null)}
+      onDelete={column => sheet.applyColumns(info.key, toItems(columns.filter(item => item.id !== column.id)), [column])} />}
   </div>
 }
 

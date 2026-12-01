@@ -35,7 +35,7 @@ test('a box opens its module at ?box=<key>; back, Esc and the six hop pills move
   assert.match(sheet, /<table className="td-grid"/)
   assert.match(sheet, /<th scope="col">S\.No<\/th>/)
   assert.match(sheet, /columns\.map\(column => <th scope="col" key=\{column\.id\}/)
-  assert.match(sheet, /<th scope="col">Status<\/th><th scope="col">Actions<\/th>/)
+  assert.match(sheet, /<th scope="col">Status<\/th><th scope="col" className=\{management \? 'td-toolhead' : undefined\}>/)
   assert.match(sheet, /Add entry/)
   assert.match(sheet, /enterAction/)
 })
@@ -90,16 +90,34 @@ test('the management report keeps both Excel downloads, Print and the "no entrie
   assert.match(report, /bySection/)
 })
 
-test('the columns are user-defined and shaped in ONE place: a "Customise columns" button for Admin/MD, plain headings, no per-column icons, no presets', async () => {
+test('the columns are user-defined: three icons in the last heading cell (Admin/MD only), plain headings otherwise, no presets, no stamps', async () => {
   const sheet = await read('../src/screens/todos/todo-sheet-view.tsx')
-  assert.match(sheet, /\{management && <Button[\s\S]{0,140}className="td-customise"[\s\S]{0,120}Customise columns<\/Button>\}/)
-  assert.match(sheet, /<ColumnsManager /)
+  assert.match(sheet, /\{management \? <><span className="td-sr">Actions<\/span>\{tools\}<\/> : 'Actions'\}/)   // the icons live in the LAST heading cell only
+  assert.equal((sheet.match(/\{tools\}/g) ?? []).length, 1)
+  assert.match(sheet, /onDoubleClick=\{management/)
+  assert.match(sheet, /event\.key === 'F2' \|\| event\.key === 'Enter'/)
   assert.match(sheet, /No columns yet/)
-  for (const gone of ['EditColumnButton', 'td-coltool', 'td-colhead-tools', 'Add your first column']) assert.ok(!sheet.includes(gone), gone)
+  assert.match(sheet, /<ColumnsManager /)
+  assert.match(sheet, /<DeleteColumnsDialog /)
+  for (const gone of ['Customise columns', 'EditColumnButton', 'td-coltool', 'td-stamp']) assert.ok(!sheet.includes(gone), gone)
   const manager = await read('../src/screens/todos/todo-columns.tsx')
-  for (const word of ['Delete this column?', 'Add option', 'Add column', 'Move column', 'SuggestInput', 'KINDS.map', 'jrf-add', 'jrf-rm', 'Save', 'Cancel']) assert.ok(manager.includes(word), word)
+  for (const word of ['label="Add column"', 'label="Edit columns"', 'label="Delete column"', 'Delete this column?', 'Add option', 'Move column', 'SuggestInput', 'KINDS.map', 'jrf-add', 'jrf-rm',
+    'Restore previous values?', 'No, start empty', 'Save', 'Cancel']) assert.ok(manager.includes(word), word)
+  const row = await read('../src/screens/todos/todo-row.tsx')
+  assert.ok(!row.includes('stampText') && !row.includes('td-stamp'))      // who and when stay in the Report only
   const model = await read('../src/screens/todos/sheet-model.ts')
   assert.doesNotMatch(model, /activities|Client \/ Vendor|Purpose \/ Task|To Whom to Contact/)
   const hook = await read('../src/screens/todos/use-sheet.ts')
   assert.doesNotMatch(hook, /setInterval/)   // the sheet does not poll
+})
+
+test('the one Show filter (All / Pending / Completed) sits in the toolbar and in the Report, and lives in the address', async () => {
+  const toolbar = await read('../src/screens/todos/todo-toolbar.tsx')
+  assert.match(toolbar, /aria-label="Status"/)
+  for (const word of ['td-filterbar', 'td-field-label', '>Date<', '>Employee<', '>Status<', 'td-today']) assert.ok(toolbar.includes(word), word)   // ONE labelled strip
+  assert.match(toolbar, /\{show && onShow && <label/)       // the landing has no status filter
+  const page = await read('../src/screens/todos/todo.tsx')
+  assert.match(page, /parseShow\(params\.get\('show'\)\)/)
+  const report = await read('../src/screens/todos/todo-report.tsx')
+  assert.match(report, /passesShow\(line\.status, show\)/)
 })

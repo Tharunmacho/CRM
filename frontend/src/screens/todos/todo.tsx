@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { PageHeader } from '@/shared/ui/display'
 import { useStore } from '@/shared/state/crm-store'
 import { useAgencyToday } from '@/features/daily-report/use-agency-today'
-import { SECTIONS } from './sheet-model'
+import { SECTIONS, parseShow, type ShowFilter } from './sheet-model'
 import { TodoBoxes } from './todo-boxes'
 import { TodoImportDialog } from './todo-import'
 import { TodoReport } from './todo-report'
@@ -34,6 +34,7 @@ export default function TodoPage() {
   const day = params.get('date')
   const date = day && DAY.test(day) ? day : today
   const person = management ? params.get('person') ?? '' : ''
+  const show = parseShow(params.get('show'))
   const team = useTeam(management, date)
   const ownerName = person ? team.find(item => item.id === person)?.name ?? 'the employee' : store.me.name
 
@@ -58,6 +59,7 @@ export default function TodoPage() {
       if (event.key !== 'Escape' || event.defaultPrevented) return
       if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"], .td-card [aria-expanded="true"]')) return
       const active = document.activeElement
+      if (active instanceof HTMLElement && active.hasAttribute('data-own-escape')) return // a field that handles Esc itself (renaming a column heading)
       if (active instanceof HTMLElement && ['TEXTAREA', 'INPUT'].includes(active.tagName)) { active.blur(); return }
       back()
     }
@@ -71,20 +73,20 @@ export default function TodoPage() {
     next.delete('view')
     return `?${next.toString()}`
   }
-  const toolbar = <TodoToolbar date={date} today={today} onDate={value => go({ date: value && value !== today ? value : null }, true)}
-    team={team} person={person} onPerson={id => go({ person: id || null }, true)} onImport={() => setImporting(true)}
+  const bar = (withStatus: boolean) => <TodoToolbar date={date} today={today} onDate={value => go({ date: value && value !== today ? value : null }, true)}
+    team={team} {...(withStatus ? { show, onShow: (value: ShowFilter) => go({ show: value === 'all' ? null : value }, true) } : {})} person={person} onPerson={id => go({ person: id || null }, true)} onImport={() => setImporting(true)}
     onReport={management ? () => go({ view: 'report', box: null }) : undefined} />
 
   return (
     <div className="todo-screen td">
       <PageHeader title="To Do" />
       <div className="td-card">
-        {reporting ? <TodoReport onBack={back} />
-          : box ? <TodoSheetView key={`${date}|${person}|${imports}`} box={box} date={date} person={person} timeZone={timeZone} toolbar={toolbar}
+        {reporting ? <TodoReport onBack={back} show={show} onShow={value => go({ show: value === 'all' ? null : value }, true)} />
+          : box ? <TodoSheetView key={`${date}|${person}|${imports}`} box={box} show={show} date={date} person={person} timeZone={timeZone} toolbar={bar(true)}
             onBox={key => go({ box: key })} onBack={back} />
           : <section className="td-landing" aria-label="Daily Management Organizer">
             <h2>Daily Management Organizer</h2>
-            {toolbar}
+            {bar(false)}
             <TodoBoxes hrefFor={hrefFor} />
           </section>}
       </div>

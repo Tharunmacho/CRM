@@ -141,6 +141,12 @@ export function needsSave(row: DraftRow, columns: SheetColumn[]): boolean {
 /** A row with nothing typed in the box's live columns: saving it deletes the line (a never-saved one is just dropped). */
 export const isEmptyRow = (row: DraftRow, columns: SheetColumn[]) => columns.every(column => !(row.cells[column.id] ?? '').trim())
 
+/** The one filter of a day: everything, only what is still Pending, or only what is Completed (the day itself is chosen with the date control). */
+export type ShowFilter = 'all' | 'pending' | 'completed'
+export const SHOWS: { key: ShowFilter; label: string }[] = [{ key: 'all', label: 'All' }, { key: 'pending', label: 'Pending' }, { key: 'completed', label: 'Completed' }]
+export const parseShow = (value: string | null): ShowFilter => (value === 'pending' || value === 'completed' ? value : 'all')
+export const passesShow = (status: SheetStatus, show: ShowFilter) => show === 'all' || status === show
+
 export const rowsOf = (rows: DraftRow[], section: SectionKey) => rows.filter(row => row.section === section)
 
 /** The first words of a row, for naming its switch and buttons to screen readers. */
@@ -148,7 +154,15 @@ export const subjectOf = (row: DraftRow, columns: SheetColumn[]) => columns.map(
 
 /** The value a date cell shows ("5 Dec 2026"); other kinds show as stored. */
 export function shownValue(column: SheetColumn, value: string): string {
+  if (column.kind === 'number') return formatNumber(value)
   return column.kind === 'date' && value ? dayText(value) : value
+}
+
+/** "12500.5" as "12,500.5" (the stored value is untouched); text that is not a number is shown as typed. */
+export function formatNumber(value: string): string {
+  const match = /^([+-]?)(\d+)(\.\d*)?$/.exec(value.replace(/,/g, '').trim())
+  if (!match) return value
+  return `${match[1] === '-' ? '-' : ''}${match[2].replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${match[3] ?? ''}`
 }
 
 /* ----------------------------------------------------------------------------------------------------------------- keyboard */

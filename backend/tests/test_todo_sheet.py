@@ -135,6 +135,32 @@ def test_add_rename_reorder_options_and_delete_a_column(sheet_client, workspace)
     assert sheet_client.patch(f"{URL}/columns/{a['id']}", json={"name": "Back"}).status_code == 404
 
 
+def test_a_deleted_column_is_not_resurrected_by_a_new_one_but_can_be_restored_on_request(sheet_client, workspace):
+    old = column(sheet_client, "payables", "Vendor")
+    line = add(sheet_client, {old["id"]: "Medical centre"}, section="payables")
+    sheet_client.sign_in("admin")
+    assert sheet_client.get(URL).json()["deletedColumns"] == []
+    assert sheet_client.delete(f"{URL}/columns/{old['id']}").status_code == 204
+    assert sheet_client.get(URL).json()["deletedColumns"] == [{"id": old["id"], "section": "payables", "name": "Vendor", "kind": "text"}]
+    again = sheet_client.post(f"{URL}/columns", json={"section": "payables", "name": "Vendor"}).json()     # same name, new column: starts empty
+    assert again["id"] != old["id"]
+    shown = sheet_client.get(URL, params={"userId": "owner"}).json()["rows"][0]
+    assert shown["cells"] == {}
+    assert sheet_client.post(f"{URL}/columns/{old['id']}/restore").status_code == 422                       # its name is taken by the new column now
+    assert sheet_client.delete(f"{URL}/columns/{again['id']}").status_code == 204
+    back = sheet_client.post(f"{URL}/columns/{old['id']}/restore")
+    assert back.status_code == 200 and back.json()["name"] == "Vendor" and back.json()["position"] == 2
+    assert sheet_client.post(f"{URL}/columns/{old['id']}/restore").status_code == 200                       # restoring twice is harmless
+    assert sheet_client.get(URL, params={"userId": "owner"}).json()["rows"][0]["cells"] == {old["id"]: "Medical centre"}   # the values are back
+    assert [d["id"] for d in sheet_client.get(URL).json()["deletedColumns"]] == [again["id"]]
+    assert sheet_client.post(f"{URL}/columns/nothing/restore").status_code == 404
+    sheet_client.sign_in("owner")
+    assert sheet_client.post(f"{URL}/columns/{old['id']}/restore").status_code == 403
+    assert sheet_client.get(URL).json()["deletedColumns"] == []
+    with workspace() as db:
+        assert db.get(TodoSheetRow, line["id"]).cells == {old["id"]: "Medical centre"}
+
+
 # ---------------------------------------------------------------------------------------------------------------------- lines
 
 def test_entries_persist_and_are_stamped(sheet_client, workspace):
@@ -241,7 +267,7 @@ def test_pending_lines_carry_over_until_completed(sheet_client, workspace):
     assert flags[old] == (True, True) and len(today["rows"]) == 2  # the old completed one is not carried
     assert today["summary"]["carried"] == 2 and today["summary"]["overdue"] == 2
     yesterday = sheet_client.get(URL, params={"date": YESTERDAY.isoformat()}).json()
-    assert {r["id"]: r["carried"] for r in yesterday["rows"]}[old] is True and len(yesterday["rows"]) == 2
+    assert old not in {r["id"] for r in yesterday["rows"]} and len(yesterday["rows"]) == 1      # a past day shows what was created or completed that day
     first_day = sheet_client.get(URL, params={"date": TWO_DAYS_AGO.isoformat()}).json()
     assert len(first_day["rows"]) == 2 and not any(r["carried"] for r in first_day["rows"])
     # completing it: it leaves every later day, except the day it was completed on, and stays on its own day
@@ -251,6 +277,76 @@ def test_pending_lines_carry_over_until_completed(sheet_client, workspace):
     tomorrow = sheet_client.get(URL, params={"date": (TODAY + timedelta(days=1)).isoformat()}).json()
     assert old not in {r["id"] for r in tomorrow["rows"]}
     assert old in {r["id"] for r in sheet_client.get(URL, params={"date": TWO_DAYS_AGO.isoformat()}).json()["rows"]}
+
+
+def ids(api, day, user=None):
+    params = {"date": day.isoformat(), **({"userId": user} if user else {})}
+    return {r["id"]: r for r in api.get(URL, params=params).json()["rows"]}
+
+
+def test_the_day_rules_created_completed_carried_reopened_and_past(sheet_client, workspace):
+    """A line shows on its creation day; on the day it is completed; every day after creation while Pending; never after the day it was completed."""
+    tomorrow = TODAY + timedelta(days=1)
+    name = column(sheet_client, "recruitment", "Client")
+    pending = seed(workspace, "owner", TWO_DAYS_AGO, "recruitment")                       # created 2 days ago, still Pending
+    finished_then = seed(workspace, "owner", TWO_DAYS_AGO, "recruitment", "completed", datetime.now(timezone.utc) - timedelta(days=2))
+    made_today = add(sheet_client, {name["id"]: "Today's line"})["id"]
+    # created-day visibility: a line is on its own day, whatever its status
+    assert {pending, finished_then} <= set(ids(sheet_client, TWO_DAYS_AGO))
+    assert made_today in ids(sheet_client, TODAY) and made_today not in ids(sheet_client, YESTERDAY)
+    # completed lines of an earlier day never show on a later day; Pending ones carry over, flagged
+    today = ids(sheet_client, TODAY)
+    assert finished_then not in today and today[pending]["carried"] is True and today[pending]["overdue"] is True
+    assert today[made_today]["carried"] is False
+    # completing the carried line: it stays today as Completed (with its carried-from date) and is gone tomorrow
+    done = sheet_client.patch(f"{URL}/rows/{pending}", json={"status": "completed"}).json()
+    assert done["status"] == "completed" and done["completedAt"] and done["carried"] is False       # a single-line read: its own day
+    today = ids(sheet_client, TODAY)
+    assert (today[pending]["carried"], today[pending]["status"], today[pending]["overdue"]) == (True, "completed", False)
+    assert pending not in ids(sheet_client, tomorrow) and made_today in ids(sheet_client, tomorrow)   # made_today is still Pending
+    assert pending not in ids(sheet_client, YESTERDAY)                                              # yesterday had neither created nor completed it
+    assert pending in ids(sheet_client, TWO_DAYS_AGO)                                               # but its creation day still has it, now Completed
+    # reopening: Pending again, carried from its original day, back on every day from tomorrow
+    reopened = sheet_client.patch(f"{URL}/rows/{pending}", json={"status": "pending"}).json()
+    assert reopened["status"] == "pending" and reopened["completedAt"] is None
+    again = ids(sheet_client, tomorrow)[pending]
+    assert (again["carried"], again["status"], again["workDate"]) == (True, "pending", TWO_DAYS_AGO.isoformat())
+    # a past day shows only what happened on it (no carry-over reconstruction): yesterday has nothing
+    assert ids(sheet_client, YESTERDAY) == {}
+    # management follows the same rules for somebody else's sheet
+    sheet_client.sign_in("manager")
+    assert set(ids(sheet_client, tomorrow, "owner")) == {pending, made_today} and ids(sheet_client, YESTERDAY, "owner") == {}
+
+
+def test_a_completion_belongs_to_the_agency_day_at_the_midnight_boundary(sheet_client, workspace):
+    from datetime import time
+    zone = lead_xlsx.agency_zone()
+    tomorrow = TODAY + timedelta(days=1)
+    before_midnight = seed(workspace, "owner", YESTERDAY, "recruitment", "completed", datetime.combine(TODAY, time(23, 50), zone))
+    after_midnight = seed(workspace, "owner", YESTERDAY, "recruitment", "completed", datetime.combine(tomorrow, time(0, 10), zone))
+    assert set(ids(sheet_client, TODAY)) == {before_midnight}                    # completed at 23:50 on the 1st: it is the 1st's line, not the 2nd's
+    assert set(ids(sheet_client, tomorrow)) == {after_midnight}                   # completed at 00:10 on the 2nd: the 2nd's line only
+    assert ids(sheet_client, YESTERDAY) == {} or set(ids(sheet_client, YESTERDAY)) == {before_midnight, after_midnight}   # (created yesterday: shown on its own day)
+    report = sheet_client.get(f"{URL}/report", params={"from": TODAY.isoformat(), "to": tomorrow.isoformat()}).json()
+    assert {r["id"] for r in report["rows"]} == {before_midnight, after_midnight}
+
+
+def test_report_totals_equal_what_the_sheets_show_for_the_same_days(sheet_client, workspace):
+    done = datetime.now(timezone.utc)
+    name = column(sheet_client, "admin", "Task")
+    seed(workspace, "owner", TWO_DAYS_AGO, "admin")                                   # Pending, carried
+    seed(workspace, "owner", TWO_DAYS_AGO, "admin", "completed", done - timedelta(days=2))   # finished long ago: nowhere today
+    seed(workspace, "owner", YESTERDAY, "admin", "completed", done)                    # created yesterday, completed today: shows today (and yesterday)
+    add(sheet_client, {name["id"]: "Created today"}, section="admin", status="completed")
+    for day in (YESTERDAY, TODAY):
+        sheet = sheet_client.get(URL, params={"date": day.isoformat()}).json()
+        sheet_client.sign_in("manager")
+        report = sheet_client.get(f"{URL}/report", params={"from": day.isoformat(), "to": day.isoformat(), "userId": "owner"}).json()
+        sheet_client.sign_in("owner")
+        assert report["summary"]["totals"] == sheet["summary"] and {r["id"] for r in report["rows"]} == {r["id"] for r in sheet["rows"]}
+    sheet_client.sign_in("manager")
+    wide = sheet_client.get(f"{URL}/report", params={"from": TWO_DAYS_AGO.isoformat(), "to": TODAY.isoformat(), "userId": "owner"}).json()["summary"]["totals"]
+    assert wide["total"] == 4 and wide["completed"] == 3 and wide["pending"] == 1      # each line once, whichever days it showed on
 
 
 # ---------------------------------------------------------------------------------------------------------------------- report

@@ -2,12 +2,13 @@
 
 All days are agency-time `YYYY-MM-DD`. Camel-case JSON. Nothing is preset: each of the six boxes has the columns an Admin/MD defined for it.
 
-GET    /api/todo-sheet?date=&userId=            one person's sheet for a day: {date, today, userId, userName, sections, columns: {box: [column]}, catalog, rows, summary}
+GET    /api/todo-sheet?date=&userId=            one person's sheet for a day: {date, today, userId, userName, sections, columns: {box: [column]}, catalog, deletedColumns, rows, summary}
                                                  (the day's lines plus earlier Pending ones, `carried`/`overdue` flagged; `catalog` (names used in any box) for Admin/MD only)
 POST   /api/todo-sheet/columns                   {section, name, kind: text|longtext|dropdown|date|number, options?} -> the column (201)      Admin/MD only
 PATCH  /api/todo-sheet/columns/{id}              {name?, options?} -> the column                                                               Admin/MD only
 PUT    /api/todo-sheet/columns/order             {section, ids: [every live column id of the box, in the new order]} -> the box's columns     Admin/MD only
 DELETE /api/todo-sheet/columns/{id}              204; the column is hidden, its cell values stay on the lines                                  Admin/MD only
+POST   /api/todo-sheet/columns/{id}/restore      brings a deleted column back, with the values it held (its name must be free again)         Admin/MD only
 POST   /api/todo-sheet/rows                      {workDate, section, cells: {columnId: value}, status, userId?} -> the line (201)
 PATCH  /api/todo-sheet/rows/{id}                 any of {cells (merged; an empty value clears a cell), status} -> the line
 DELETE /api/todo-sheet/rows/{id}                 204
@@ -169,6 +170,7 @@ def read_sheet(date_: str | None = Query(None, alias="date", pattern=DAY), userI
     rows = sheet.load_rows(db, [person.id], day, day, columns)
     return {"date": day.isoformat(), "today": sheet.agency_today().isoformat(), "userId": person.id, "userName": person.name,
             "sections": list(sheet.SECTIONS), "columns": columns, "catalog": sheet.catalog(db) if is_admin_level(user) else [],
+            "deletedColumns": sheet.deleted_columns(db) if is_admin_level(user) else [],
             "rows": rows, "summary": sheet.tally(rows)}
 
 
@@ -203,6 +205,23 @@ def change_column(column_id: str, body: ColumnPatch, user: User = Depends(curren
     db.add(AuditEntry(actor_id=user.id, action="Changed To Do column", entity_type="todo_sheet_column", entity_id=column.id, target=column.name[:300],
                       meta={"section": column.section, "changed": sorted(changes)}))
     db.commit()
+    return sheet.serialise_column(column)
+
+
+@router.post("/columns/{column_id}/restore")
+def restore_column(column_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    _admin(user)
+    column = db.scalar(select(TodoSheetColumn).where(TodoSheetColumn.id == column_id).with_for_update())
+    if column is None:
+        raise HTTPException(404, "Column not found.")
+    if column.deleted:
+        _free_name(db, column.section, column.name, column.id)
+        last = db.scalar(select(func.max(TodoSheetColumn.position)).where(TodoSheetColumn.section == column.section))
+        column.deleted, column.position = False, 0 if last is None else last + 1
+        column.updated_by_id, column.updated_at = user.id, datetime.now(timezone.utc)
+        db.add(AuditEntry(actor_id=user.id, action="Restored To Do column", entity_type="todo_sheet_column", entity_id=column.id, target=column.name[:300],
+                          meta={"section": column.section}))
+        db.commit()
     return sheet.serialise_column(column)
 
 

@@ -3,7 +3,7 @@ import { AlertCircle, Pencil, Trash2 } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { Dialog } from '@/shared/ui/overlay'
 import { Button, IconButton } from '@/shared/ui/primitives'
-import { carriedText, isEmptyRow, stampText, subjectOf, type Cells, type DraftRow, type SectionInfo, type SheetColumn, type SheetStatus } from './sheet-model'
+import { carriedText, isEmptyRow, subjectOf, type Cells, type DraftRow, type SectionInfo, type SheetColumn, type SheetStatus } from './sheet-model'
 import { CellEditor, type CellKeyEvent } from './todo-cell'
 import { StatusToggle } from './status-toggle'
 
@@ -22,7 +22,6 @@ interface Props extends RowHandlers {
   row: DraftRow
   /** The S.No: the row's place in the box's sheet. */
   number: number
-  timeZone: string
   error?: string
   onKeyDown: (event: CellKeyEvent, column: number) => void
 }
@@ -40,7 +39,7 @@ const focusInside = (event: MouseEvent<HTMLTableCellElement>) => {
 }
 
 /** One entry of the sheet: S.No | the box's own columns | Status | Edit and Delete. */
-export function TodoRow({ info, columns, row, number, timeZone, error, onKeyDown, ...on }: Props) {
+export function TodoRow({ info, columns, row, number, error, onKeyDown, ...on }: Props) {
   const [confirming, setConfirming] = useState(false)
   const [editing, setEditing] = useState(false)
   const saved = row.id !== null
@@ -70,7 +69,6 @@ export function TodoRow({ info, columns, row, number, timeZone, error, onKeyDown
       <td className="td-status-cell" data-label="Status">
         {carried && <span className="td-carried">{carried}</span>}
         <StatusToggle status={row.status} subject={subject} onChange={status => on.onStatus(row.key, status)} />
-        {saved && <small className="td-stamp">{stampText(row, timeZone)}</small>}
       </td>
 
       <td className="td-row-actions" data-label="Actions">

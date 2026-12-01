@@ -11,7 +11,7 @@ async function load(relative) {
 
 const model = await load('../src/screens/todos/sheet-model.ts')
 const { SECTIONS, KINDS, buildRows, ensureRows, trailingBlank, enterAction, shiftDay, dayText, presetRange, periodText, needsSave, changesOf, draftOf, carriedText, stampText,
-  sectionLines, isBlank, isEarlier, earlierOf, isEmptyRow, emptyColumns, subjectOf, shownValue, blankRow } = model
+  sectionLines, isBlank, isEarlier, earlierOf, isEmptyRow, emptyColumns, subjectOf, shownValue, blankRow, formatNumber, parseShow, passesShow } = model
 
 let n = 0
 const key = () => `k${(n += 1)}`
@@ -130,4 +130,26 @@ test('report lines read by day, then person', () => {
   const rows = [line({ id: 'a', workDate: '2026-12-02', ownerName: 'Anita' }), line({ id: 'b', workDate: '2026-12-01', ownerName: 'Ravi' }),
     line({ id: 'c', workDate: '2026-12-01', ownerName: 'Anita' }), line({ id: 'd', section: 'payables' })]
   assert.deepEqual(sectionLines(rows, 'recruitment').map(r => r.id), ['c', 'b', 'a'])
+})
+
+test('numbers read with thousands separators, the stored value is untouched', () => {
+  assert.equal(formatNumber('12500.5'), '12,500.5')
+  assert.equal(formatNumber('1000000'), '1,000,000')
+  assert.equal(formatNumber('-1234.50'), '-1,234.50')
+  assert.equal(formatNumber('12,500.5'), '12,500.5')
+  assert.equal(formatNumber('999'), '999')
+  assert.equal(formatNumber('12.'), '12.')
+  assert.equal(formatNumber(''), '')
+  assert.equal(formatNumber('abc'), 'abc')
+  assert.equal(shownValue(col('n', 'recruitment', { kind: 'number' }), '4500'), '4,500')
+})
+
+test('the Show filter: unknown values mean All, a status keeps only its own', () => {
+  assert.equal(parseShow(null), 'all')
+  assert.equal(parseShow('nonsense'), 'all')
+  assert.equal(parseShow('pending'), 'pending')
+  assert.equal(parseShow('completed'), 'completed')
+  assert.ok(passesShow('pending', 'all') && passesShow('completed', 'all'))
+  assert.ok(passesShow('pending', 'pending') && !passesShow('completed', 'pending'))
+  assert.ok(passesShow('completed', 'completed') && !passesShow('pending', 'completed'))
 })

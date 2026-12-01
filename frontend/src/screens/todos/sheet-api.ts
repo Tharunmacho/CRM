@@ -9,6 +9,8 @@ export interface SheetRead {
   sections: SectionInfo[]
   /** Every box's live columns (the Admin/MD's own; nothing is preset). */
   columns: ColumnsBySection
+  /** Columns that were deleted (hidden), so a column added under the same name can offer its old values back (Admin/MD only). */
+  deletedColumns: { id: string; section: SectionKey; name: string; kind: ColumnKind }[]
   /** Every column name used in any box, for the "add column" suggestions (Admin/MD only; empty for everybody else). */
   catalog: string[]
   rows: SheetLine[]
@@ -75,6 +77,7 @@ export const sheetApi = {
   addColumn: (section: SectionKey, draft: ColumnDraft) => api.post<SheetColumn>('/todo-sheet/columns', { section, ...draft, options: draft.kind === 'dropdown' ? draft.options : [] }),
   changeColumn: (id: string, body: { name?: string; options?: string[] }) => api.patch<SheetColumn>(`/todo-sheet/columns/${encodeURIComponent(id)}`, body),
   orderColumns: (section: SectionKey, ids: string[]) => api.put<{ columns: SheetColumn[] }>('/todo-sheet/columns/order', { section, ids }),
+  restoreColumn: (id: string) => api.post<SheetColumn>(`/todo-sheet/columns/${encodeURIComponent(id)}/restore`, {}),
   removeColumn: (id: string) => api.del<void>(`/todo-sheet/columns/${encodeURIComponent(id)}`),
   report: (from: string, to: string, userId: string, rows = true, signal?: AbortSignal) =>
     api.get<Report>('/todo-sheet/report' + query({ from, to, userId: userId === 'all' ? undefined : userId, rows: rows ? undefined : 'false' }), { fresh: true, signal }),

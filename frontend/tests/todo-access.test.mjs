@@ -24,7 +24,7 @@ test('the employee picker, the Report button and the team list are shown to mana
   assert.match(page, /const reporting = management && params\.get\('view'\) === 'report'/)
   assert.match(page, /onReport=\{management \?/)
   const toolbar = await read('../src/screens/todos/todo-toolbar.tsx')
-  assert.match(toolbar, /\{management && <label className="td-person"/)
+  assert.match(toolbar, /\{management && <label className="td-field"/)
   assert.match(toolbar, /useTeam\(enabled/)
 })
 

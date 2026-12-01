@@ -1,12 +1,25 @@
 import { useState } from 'react'
-import { AlertCircle, ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
+import { AlertCircle, ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Dialog } from '@/shared/ui/overlay'
 import { Button, IconButton, Input, Select } from '@/shared/ui/primitives'
 import { SuggestInput } from '@/shared/ui/suggest-input'
 import { KINDS, NAME_LIMIT, OPTIONS_MAX, OPTION_LIMIT, kindLabel, type ColumnKind, type SectionInfo, type SheetColumn } from './sheet-model'
 
 /** One row of the manager: an existing column (with `column`) or one added in this session. Nothing is saved until "Save". */
-export interface ColumnItem { uid: string; column?: SheetColumn; name: string; kind: ColumnKind; options: string[] }
+export interface ColumnItem { uid: string; column?: SheetColumn; name: string; kind: ColumnKind; options: string[]; /** A deleted column of this name whose old values the person chose to bring back. */ restoreId?: string }
+export interface DeletedColumn { id: string; section: string; name: string; kind: ColumnKind }
+
+/** The items of a box's columns as they are now (what the manager starts from, and what a save keeps). */
+export const toItems = (columns: SheetColumn[]): ColumnItem[] => columns.map(column => ({ uid: column.id, column, name: column.name, kind: column.kind, options: [...column.options] }))
+
+/** The compact group in the last heading cell, Admin/MD only: add a column, edit the columns, delete a column. */
+export function ColumnActions({ onAdd, onEdit, onDelete }: { onAdd: () => void; onEdit: () => void; onDelete: () => void }) {
+  return <span className="td-thtools">
+    <IconButton label="Add column" className="td-thtool" onClick={onAdd}><Plus className="h-3.5 w-3.5" aria-hidden="true" /></IconButton>
+    <IconButton label="Edit columns" className="td-thtool" onClick={onEdit}><Pencil className="h-3.5 w-3.5" aria-hidden="true" /></IconButton>
+    <IconButton label="Delete column" className="td-thtool" onClick={onDelete}><Trash2 className="h-3.5 w-3.5" aria-hidden="true" /></IconButton>
+  </span>
+}
 
 const message = (failure: unknown) => (failure instanceof Error ? failure.message : 'The columns could not be saved. Try again.')
 const sameOptions = (a: string[], b: string[]) => a.length === b.length && a.every((option, index) => option === b[index])
@@ -25,18 +38,24 @@ export function columnPlan(original: SheetColumn[], items: ColumnItem[]) {
  * a red trash that asks first), a dropdown column's options as small rows with "+ Add option", a dashed "+ Add column" under the list and a preview of
  * the sheet's heading row. Changes are applied together when Save is pressed; Cancel drops them. Nothing is preset: the list starts as the box has it.
  */
-export function ColumnsManager({ info, columns, catalog, onSave, onClose }: {
+export function ColumnsManager({ info, columns, mode, catalog, deleted, onSave, onClose }: {
   info: SectionInfo
   columns: SheetColumn[]
+  /** add: only the new columns are listed (an empty one to start); edit: every column, to rename, re-type options and reorder. */
+  mode: 'add' | 'edit'
   catalog: string[]
+  /** Deleted columns of every box: a new column with the same name and type in this box may bring the old values back, when the person says so. */
+  deleted: DeletedColumn[]
   onSave: (items: ColumnItem[], removed: SheetColumn[]) => Promise<void>
   onClose: () => void
 }) {
-  const [items, setItems] = useState<ColumnItem[]>(() => columns.map(column => ({ uid: column.id, column, name: column.name, kind: column.kind, options: [...column.options] })))
-  const [asking, setAsking] = useState('')
+  const adding = mode === 'add'
+  const [items, setItems] = useState<ColumnItem[]>(() => (adding ? [{ uid: 'new-first', name: '', kind: 'text', options: ['', ''] }] : toItems(columns)))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [counter, setCounter] = useState(0)
+  const [asking, setAsking] = useState('')
+  const [restoring, setRestoring] = useState<{ uid: string; name: string; id: string }[] | null>(null)
   const change = (uid: string, patch: Partial<ColumnItem>) => setItems(list => list.map(item => (item.uid === uid ? { ...item, ...patch } : item)))
   const move = (index: number, step: -1 | 1) => setItems(list => {
     const next = [...list]
@@ -62,22 +81,34 @@ export function ColumnsManager({ info, columns, catalog, onSave, onClose }: {
     return ''
   }
 
-  async function save() {
-    const found = problem()
-    if (found) { setError(found); return }
-    const { removed, changed } = columnPlan(columns, items)
+  /** `restore`: uids of the new columns that bring their old values back. */
+  async function commit(restore: Record<string, string>) {
+    const { removed, changed } = columnPlan(adding ? [] : columns, items)
     if (!changed) { onClose(); return }
     setBusy(true)
     setError('')
-    try { await onSave(items.map(item => ({ ...item, name: item.name.trim(), options: item.options.map(o => o.trim()).filter(Boolean) })), removed); onClose() }
+    setRestoring(null)
+    try { await onSave(items.map(item => ({ ...item, name: item.name.trim(), options: item.options.map(o => o.trim()).filter(Boolean), restoreId: restore[item.uid] })), removed); onClose() }
     catch (failure) { setError(message(failure)); setBusy(false) }
   }
 
-  return <Dialog open onClose={onClose} width="lg" title={`Customise columns: ${info.label}`}
-    footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" onClick={() => void save()} disabled={busy}>Save</Button></>}>
+  function save() {
+    const found = problem()
+    if (found) { setError(found); return }
+    // a new column named like a deleted one (same type) starts EMPTY unless the person confirms bringing the old values back
+    const matches = items.filter(item => !item.column).flatMap(item => {
+      const old = deleted.find(entry => entry.section === info.key && entry.kind === item.kind && entry.name.toLowerCase() === item.name.trim().toLowerCase())
+      return old ? [{ uid: item.uid, name: item.name.trim(), id: old.id }] : []
+    })
+    if (matches.length) { setRestoring(matches); return }
+    void commit({})
+  }
+
+  return <Dialog open onClose={onClose} width="lg" title={adding ? `Add column to ${info.label}` : `Edit columns: ${info.label}`}
+    footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" onClick={save} disabled={busy || !!restoring}>{adding ? 'Add' : 'Save'}</Button></>}>
     <div className="td-colform jrf">
       <section className="jrf-section" aria-label="Columns">
-        <header className="jrf-band"><span className="jrf-band-no" aria-hidden="true">{items.length}</span><h3>Columns</h3></header>
+        <header className="jrf-band"><span className="jrf-band-no" aria-hidden="true">{items.length}</span><h3>{adding ? 'New columns' : 'Columns'}</h3></header>
         <div className="jrf-box">
           <div className="jrf-head td-colrow" aria-hidden="true"><span>S.No</span><span>Column name</span><span>Type</span><span>Order</span><span className="jrf-h-rm">Delete</span></div>
           {items.map((item, index) => <div key={item.uid} className="td-colitem">
@@ -118,13 +149,58 @@ export function ColumnsManager({ info, columns, catalog, onSave, onClose }: {
                 onClick={() => { change(item.uid, { options: [...item.options, ''] }); window.setTimeout(() => document.querySelector<HTMLInputElement>(`[data-opt="${index}:${item.options.length}"]`)?.focus(), 30) }}>Add option</Button>
             </div>}
           </div>)}
-          {items.length === 0 && <p className="td-colnote td-colnone">No columns yet. Add the first one below.</p>}
-          <div className="jrf-actions"><Button size="sm" className="jrf-add" icon={<Plus />} onClick={add}>Add column</Button></div>
+          {items.length === 0 && <p className="td-colnote td-colnone">Nothing to add.</p>}
+          <div className="jrf-actions"><Button size="sm" className="jrf-add" icon={<Plus />} onClick={add}>{adding ? 'Add another column' : 'Add column'}</Button></div>
         </div>
       </section>
-      <div className="td-colpreview" aria-label="The heading row of the sheet" role="img">
+      {!adding && <div className="td-colpreview" aria-label="The heading row of the sheet" role="img">
         <b>S.No</b>{items.map(item => <b key={item.uid}>{item.name.trim() || '…'}</b>)}<b>Status</b><b>Actions</b>
-      </div>
+      </div>}
+      {restoring && <div className="td-confirm td-colconfirm" role="alertdialog" aria-label="Restore previous values?">
+        <span>{restoring.map(item => `“${item.name}`).join(', ')}” was deleted earlier. Restore its previous values?</span>
+        <Button size="sm" variant="primary" autoFocus onClick={() => void commit(Object.fromEntries(restoring.map(item => [item.uid, item.id])))}>Yes, restore previous values</Button>
+        <Button size="sm" onClick={() => void commit({})}>No, start empty</Button>
+      </div>}
+      {error && <p className="td-alert" role="alert"><AlertCircle size={16} aria-hidden="true" />{error}</p>}
+    </div>
+  </Dialog>
+}
+
+/** "Delete column": the box's columns with a trash button each; a click asks first, and deleting hides the column (its values stay stored). */
+export function DeleteColumnsDialog({ info, columns, onDelete, onClose }: {
+  info: SectionInfo
+  columns: SheetColumn[]
+  onDelete: (column: SheetColumn) => Promise<void>
+  onClose: () => void
+}) {
+  const [asking, setAsking] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function remove(column: SheetColumn) {
+    setBusy(true)
+    setError('')
+    try { await onDelete(column); setAsking('') } catch (failure) { setError(message(failure)) } finally { setBusy(false) }
+  }
+  return <Dialog open onClose={onClose} width="md" title={`Delete column in ${info.label}`} footer={<Button onClick={onClose}>Close</Button>}>
+    <div className="td-colform jrf">
+      {columns.length === 0 ? <p className="td-colnote td-colnone">No columns left.</p>
+        : <section className="jrf-section" aria-label="Columns">
+          <header className="jrf-band"><span className="jrf-band-no" aria-hidden="true">{columns.length}</span><h3>Columns</h3></header>
+          <div className="jrf-box">
+            {columns.map((column, index) => <div key={column.id} className="td-colitem">
+              <div className="jrf-row td-coldel" role="group" aria-label={`Column ${index + 1}: ${column.name}`}>
+                <span className="jrf-no">{index + 1}</span>
+                <span className="td-coldel-name">{column.name}<small>{kindLabel(column.kind)}</small></span>
+                <IconButton label={`Delete column ${column.name}`} className="jrf-rm" disabled={busy} onClick={() => setAsking(column.id)}><Trash2 className="h-4 w-4" aria-hidden="true" /></IconButton>
+              </div>
+              {asking === column.id && <div className="td-confirm td-colconfirm" role="alertdialog" aria-label={`Confirm delete of column ${column.name}`}>
+                <span>Delete this column? What was written in it stays stored, only hidden.</span>
+                <Button size="sm" variant="danger" autoFocus disabled={busy} onClick={() => void remove(column)}>Yes, delete column</Button>
+                <Button size="sm" onClick={() => setAsking('')}>Keep it</Button>
+              </div>}
+            </div>)}
+          </div>
+        </section>}
       {error && <p className="td-alert" role="alert"><AlertCircle size={16} aria-hidden="true" />{error}</p>}
     </div>
   </Dialog>
