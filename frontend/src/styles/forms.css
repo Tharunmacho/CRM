@@ -65,6 +65,11 @@ textarea.ui-input { padding: 10px 12px; line-height: 1.55; resize: vertical; }
   .workspace-dialog .dialog-foot { gap: 10px; padding: 16px 24px; }
   .workspace-dialog .dialog-foot > .ui-button { min-width: 96px; }
 }
+/* Phones scroll by touch: a classic scrollbar would take room on the right only, so title, body and footer would not share one gutter. */
+@media (max-width: 639px) {
+  .workspace-dialog .dialog-scroll-body { scrollbar-width: none; }
+  .workspace-dialog .dialog-scroll-body::-webkit-scrollbar { display: none; }
+}
 .workspace-dialog .dialog-head h2 { text-wrap: balance; }
 /* Cancel next to the main action is an outlined button everywhere, so the pair always reads as two buttons. */
 .dialog-foot > .ui-button-ghost { border-color: var(--border-control); background: var(--bg-card); color: var(--text-main); }
