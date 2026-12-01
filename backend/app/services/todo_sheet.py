@@ -1,4 +1,8 @@
-"""The Daily Management Organizer: six sections of Client / Vendor, Purpose / Task, To Whom to Contact, Remarks and Status per person and day.
+"""The Daily Management Organizer: six boxes (sections), each with the columns the Admin/MD defined for it, plus Status, per person and day.
+
+COLUMNS: nothing is preset. An Admin/MD adds, renames, reorders, changes the options of and deletes the columns of a box (todo_sheet_columns); a line keeps its
+values in `cells`, keyed by column id. Deleting a column only hides it: the values stay on the lines. The fixed fields older lines were written with
+(activity, client, purpose, contact, remarks) stay in the table and are served as `legacy` so nothing is lost; the screen lists them read-only.
 
 THE RULES (one place, so the sheet, the team overview, the report and the Excel file always agree):
 - A line belongs to the agency-time day it was first written (`work_date`). Days are `YYYY-MM-DD` in AGENCY_TIMEZONE.
@@ -14,46 +18,136 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal, InvalidOperation
 from typing import Iterable
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.roles import is_admin_level
-from app.db.models import TodoSheetRow, User, not_deleted_user
+from app.db.models import TodoSheetColumn, TodoSheetRow, User, not_deleted_user
 from app.services import lead_parsing, lead_xlsx
 
 SECTIONS: tuple[dict, ...] = (
-    {"key": "recruitment", "label": "Recruitment Follow-up", "activities": ["Client requirements", "Candidates", "Offers", "Visa", "Travel"]},
-    {"key": "admin", "label": "Admin Follow-up", "activities": ["Staff", "Documents", "Office", "Compliance", "CRM"]},
-    {"key": "meetings", "label": "Meetings & Appointments", "activities": ["Clients", "Associates", "Government", "Internal"]},
-    {"key": "interviews", "label": "Interviews", "activities": ["Client interviews", "Candidates", "Results", "Re-interviews"]},
-    {"key": "receivables", "label": "Receivables", "activities": ["Invoices", "Client payments", "Overdue", "Collection"]},
-    {"key": "payables", "label": "Payables", "activities": ["Suppliers", "Associates", "Medical", "Expenses", "Due dates"]},
+    {"key": "recruitment", "label": "Recruitment Follow-up"},
+    {"key": "admin", "label": "Admin Follow-up"},
+    {"key": "meetings", "label": "Meetings & Appointments"},
+    {"key": "interviews", "label": "Interviews"},
+    {"key": "receivables", "label": "Receivables"},
+    {"key": "payables", "label": "Payables"},
 )
 SECTION_KEYS = tuple(s["key"] for s in SECTIONS)
 STATUSES = ("pending", "completed")
 MAX_DAYS = 366
-HEADINGS = ["Client / Vendor", "Purpose / Task", "To Whom to Contact", "Remarks", "Status"]
-ACTIVITIES: dict[str, tuple[str, ...]] = {s["key"]: tuple(s["activities"]) for s in SECTIONS}
 LABELS: dict[str, str] = {s["key"]: s["label"] for s in SECTIONS}
-# The client's own workbook (Care_India_Daily_Organizer): sheet names, headings and column widths, written and read exactly like this.
-REGISTER_SHEET = "Daily Task Register"
-MODULES_SHEET = "6 Modules & Activities"
-REGISTER_HEADINGS = ["Module", "Client / Vendor", "Purpose / Task", "To Whom to Contact", "Remarks", "Status (Pending / Completed)"]
-REGISTER_WIDTHS = [25, 30, 43, 27, 48, 26]
-MODULE_HEADINGS = ["S.No", "Module", "Specific Activities"]
-MODULE_WIDTHS = [10, 32, 85]
+KINDS = ("text", "longtext", "dropdown", "date", "number")
+KIND_LIMITS = {"text": 300, "longtext": 4000, "number": 40}
+MAX_COLUMN_NAME = 80
+MAX_OPTIONS = 60
+MAX_OPTION_LENGTH = 80
 MAX_IMPORT_BYTES = 5 * 1024 * 1024
 MAX_IMPORT_ROWS = 2000
+LEGACY_FIELDS = ("activity", "client", "purpose", "contact", "remarks")
 
 
-def check_activity(section: str, activity: str | None) -> str:
-    """The activity as stored: empty, or one of this module's own specific activities (anything else is refused)."""
-    value = " ".join((activity or "").split())
-    if value and value not in ACTIVITIES[section]:
-        raise ValueError(f"{value} is not one of the {LABELS[section]} activities.")
-    return value
+def clean_name(value: str | None) -> str:
+    name = " ".join((value or "").split())
+    if not name:
+        raise ValueError("Give the column a name.")
+    if len(name) > MAX_COLUMN_NAME:
+        raise ValueError(f"A column name is at most {MAX_COLUMN_NAME} characters.")
+    return name
+
+
+def clean_options(kind: str, options: Iterable[str] | None) -> list[str] | None:
+    """The choices of a dropdown column (trimmed, no blanks, no repeats); other kinds have none."""
+    if kind != "dropdown":
+        return None
+    seen: dict[str, str] = {}
+    for option in options or []:
+        text = " ".join(str(option).split())
+        if text and text.casefold() not in seen:
+            seen[text.casefold()] = text
+    if not seen:
+        raise ValueError("Add at least one option to the dropdown.")
+    if len(seen) > MAX_OPTIONS or any(len(o) > MAX_OPTION_LENGTH for o in seen.values()):
+        raise ValueError(f"A dropdown has at most {MAX_OPTIONS} options of {MAX_OPTION_LENGTH} characters.")
+    return list(seen.values())
+
+
+def serialise_column(column: TodoSheetColumn) -> dict:
+    return {"id": column.id, "section": column.section, "name": column.name, "kind": column.kind,
+            "options": list(column.options or []), "position": column.position}
+
+
+def live_columns(db: Session) -> dict[str, list[dict]]:
+    """Every section's columns that have not been deleted, in their order (every section is present, possibly empty)."""
+    out: dict[str, list[dict]] = {key: [] for key in SECTION_KEYS}
+    for column in db.scalars(select(TodoSheetColumn).where(TodoSheetColumn.deleted.is_(False)).order_by(TodoSheetColumn.position, TodoSheetColumn.created_at, TodoSheetColumn.id)):
+        out.setdefault(column.section, []).append(serialise_column(column))
+    return out
+
+
+def catalog(db: Session) -> list[str]:
+    """Every column name ever used in any box (deleted ones too), for the 'add column' suggestions."""
+    names = db.scalars(select(TodoSheetColumn.name).order_by(TodoSheetColumn.name)).all()
+    seen: dict[str, str] = {}
+    for name in names:
+        seen.setdefault(name.casefold(), name)
+    return sorted(seen.values(), key=str.casefold)
+
+
+def clean_cell(column: dict, value) -> str:
+    """One cell value as stored (a string): trimmed, and valid for the column's type. Empty clears the cell."""
+    if value is None:
+        return ""
+    text = (str(value) if not isinstance(value, str) else value).strip()
+    if not text:
+        return ""
+    kind, name = column["kind"], column["name"]
+    if kind in KIND_LIMITS and len(text) > KIND_LIMITS[kind] and kind != "number":
+        raise ValueError(f"{name} is longer than {KIND_LIMITS[kind]} characters.")
+    if kind == "dropdown":
+        match = next((o for o in column["options"] if o.casefold() == text.casefold()), None)
+        if match is None:
+            raise ValueError(f"{name}: choose one of the options.")
+        return match
+    if kind == "date":
+        try:
+            return date.fromisoformat(text).isoformat()
+        except ValueError:
+            raise ValueError(f"{name} must be a date like 2026-12-01.") from None
+    if kind == "number":
+        try:
+            number = Decimal(text.replace(",", ""))
+        except InvalidOperation:
+            raise ValueError(f"{name} must be a number.") from None
+        if not number.is_finite() or len(text) > KIND_LIMITS["number"]:
+            raise ValueError(f"{name} must be a number.")
+        return format(number.normalize(), "f")
+    return text
+
+
+def merge_cells(columns: list[dict], current: dict | None, given: dict) -> dict:
+    """The row's cells after applying `given` (column id -> value). Only this section's live columns may be named; an empty value clears the cell;
+    values of deleted columns already on the row are kept untouched."""
+    by_id = {c["id"]: c for c in columns}
+    merged = dict(current or {})
+    for column_id, value in given.items():
+        column = by_id.get(column_id)
+        if column is None:
+            raise ValueError("That column does not belong to this box.")
+        text = clean_cell(column, value)
+        if text:
+            merged[column_id] = text
+        else:
+            merged.pop(column_id, None)
+    return merged
+
+
+def legacy_of(row: TodoSheetRow) -> dict | None:
+    values = {name: (getattr(row, name) or "") for name in LEGACY_FIELDS}
+    return values if any(values.values()) else None
 
 
 def agency_today() -> date:
@@ -85,11 +179,14 @@ def names_of(db: Session, ids: Iterable[str | None]) -> dict[str, str]:
     return {uid: name for uid, name in db.execute(select(User.id, User.name).where(User.id.in_(wanted)))}
 
 
-def serialise(rows: list[TodoSheetRow], names: dict[str, str], start: date, end: date) -> list[dict]:
+def serialise(rows: list[TodoSheetRow], names: dict[str, str], start: date, end: date, columns: dict[str, list[dict]]) -> list[dict]:
+    """Lines as the API serves them: `cells` holds only the values of columns that still exist; `legacy` the fixed fields older lines were written with."""
+    def shown(r: TodoSheetRow) -> dict:
+        live = {c["id"] for c in columns.get(r.section, [])}
+        return {k: v for k, v in (r.cells or {}).items() if k in live}
     return [{
         "id": r.id, "ownerId": r.owner_id, "ownerName": names.get(r.owner_id, ""),
-        "workDate": r.work_date.isoformat(), "section": r.section, "activity": r.activity or "",
-        "client": r.client, "purpose": r.purpose, "contact": r.contact, "remarks": r.remarks,
+        "workDate": r.work_date.isoformat(), "section": r.section, "cells": shown(r), "legacy": legacy_of(r),
         "status": r.status, "position": r.position,
         "carried": r.work_date < start,
         "overdue": r.status == "pending" and r.work_date < end,
@@ -99,11 +196,11 @@ def serialise(rows: list[TodoSheetRow], names: dict[str, str], start: date, end:
     } for r in rows]
 
 
-def load_rows(db: Session, owner_ids: Iterable[str] | None, start: date, end: date) -> list[dict]:
+def load_rows(db: Session, owner_ids: Iterable[str] | None, start: date, end: date, columns: dict[str, list[dict]] | None = None) -> list[dict]:
     rows = list(db.scalars(select(TodoSheetRow).where(visible_filter(owner_ids, start, end))
                            .order_by(TodoSheetRow.work_date, TodoSheetRow.position, TodoSheetRow.created_at, TodoSheetRow.id)))
     names = names_of(db, (i for r in rows for i in (r.owner_id, r.created_by_id, r.updated_by_id, r.completed_by_id)))
-    return serialise(rows, names, start, end)
+    return serialise(rows, names, start, end, columns if columns is not None else live_columns(db))
 
 
 def tally(rows: list[dict]) -> dict:
@@ -153,7 +250,31 @@ def people_for(db: Session, user: User, owner: str | None, with_lines: set[str] 
 
 # ----------------------------------------------------------------------------------------------------------- the Excel file
 
+def legacy_text(legacy: dict | None) -> str:
+    """A line written before the columns existed, as one readable text (its fixed fields joined)."""
+    return " | ".join(v for v in (legacy or {}).values() if v)
+
+
+def cell_value(column: dict, text: str):
+    """A cell for the workbook: numbers and dates as real Excel values, everything else as text."""
+    if not text:
+        return ""
+    if column["kind"] == "number":
+        try:
+            number = Decimal(text)
+            return int(number) if number == number.to_integral() else float(number)
+        except InvalidOperation:
+            return text
+    if column["kind"] == "date":
+        try:
+            return date.fromisoformat(text)
+        except ValueError:
+            return text
+    return text
+
+
 def workbook(report: dict) -> bytes:
+    """The management report: totals by person and by box, then one sheet per box with THAT box's own columns, who and when."""
     period = report["period"]
     label = period["from"] if period["from"] == period["to"] else f'{period["from"]} to {period["to"]}'
     summary = report["summary"]
@@ -166,10 +287,11 @@ def workbook(report: dict) -> bytes:
         {"name": "By employee", "rows": [[f"Employee ({label})", *cols], *people]},
         {"name": "By section", "rows": [["Section", *cols], *sections]},
     ]
-    head = ["Employee", "Date", "Activity", *HEADINGS, "Carried from", "Overdue", "Last changed by", "Last changed at", "Completed by", "Completed at"]
     for number, section in enumerate(SECTIONS, 1):
-        body = [[r["ownerName"], date.fromisoformat(r["workDate"]), r["activity"], r["client"], r["purpose"], r["contact"], r["remarks"],
-                 "Completed" if r["status"] == "completed" else "Pending",
+        mine = report["columns"].get(section["key"], [])
+        head = ["Employee", "Date", *(c["name"] for c in mine), "Status", "Earlier entry", "Carried from", "Overdue", "Last changed by", "Last changed at", "Completed by", "Completed at"]
+        body = [[r["ownerName"], date.fromisoformat(r["workDate"]), *(cell_value(c, r["cells"].get(c["id"], "")) for c in mine),
+                 "Completed" if r["status"] == "completed" else "Pending", legacy_text(r["legacy"]),
                  date.fromisoformat(r["workDate"]) if r["carried"] else "", "Yes" if r["overdue"] else "",
                  r["updatedByName"] or r["createdByName"], r["updatedAt"], r["completedByName"], r["completedAt"] or ""]
                 for r in report["rows"] if r["section"] == section["key"]]

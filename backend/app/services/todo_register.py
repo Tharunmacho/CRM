@@ -1,12 +1,10 @@
-"""The client's own Excel format of the Daily Management Organizer (Care_India_Daily_Organizer): write it, and read it back in.
+"""The To Do in Excel: write a workbook with one sheet per box (that box's OWN columns, then Status) and read such a workbook back in.
 
-Sheet "Daily Task Register": one table, Module | Client / Vendor | Purpose / Task | To Whom to Contact | Remarks | Status (Pending / Completed).
-Sheet "6 Modules & Activities": S.No | Module | Specific Activities (the module's own sub-areas joined with " • ").
-
-Import (reading, nothing is written here): the module text is matched to one of the six modules ("Receivables / Payables" is placed under
-Receivables with the combined name kept in the remarks, and reported), the status is Pending unless the cell says Completed, rows that cannot be
-placed are listed with the reason instead of being guessed, and rows already on the sheet are reported as skipped. The workbook is read by the
-same safe reader as the lead sheet (no formulas run, size and row limits).
+Nothing is preset: a box's sheet has exactly the columns the Admin/MD defined for it. Reading is the other half of the same idea: a workbook's sheets are
+matched to boxes by name ("Interviews", "3 Meetings & Appointments") or, for one sheet that carries a "Module" column (the client's own
+"Daily Task Register"), row by row by that module. A heading that matches a column of the box fills it; a heading with no column yet is reported, and
+the person may let the import CREATE those columns (text columns named after the headings) - this is how a client's workbook can start a box.
+Nothing is written here: the workbook is read by the same safe reader as the lead sheet (no formulas run, size and row limits).
 """
 from __future__ import annotations
 
@@ -16,12 +14,10 @@ from dataclasses import dataclass, field
 
 from app.services import lead_parsing, lead_xlsx
 from app.services.todo_sheet import (
-    ACTIVITIES, LABELS, MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, MODULE_HEADINGS, MODULE_WIDTHS, MODULES_SHEET, REGISTER_HEADINGS, REGISTER_SHEET,
-    REGISTER_WIDTHS, SECTIONS,
+    LABELS, MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, SECTIONS, cell_value, clean_cell, legacy_text,
 )
 
-LIMITS = {"client": 300, "purpose": 1000, "contact": 300, "remarks": 4000}
-# The words a module can be written with (compared in lower case, "&" read as "and", words lightly stemmed).
+# The words a box can be written with (compared in lower case, "&" read as "and").
 ALIASES: dict[str, str] = {
     "recruitment": "recruitment", "recruitment follow up": "recruitment", "recruitment followup": "recruitment",
     "admin": "admin", "admin follow up": "admin", "admin followup": "admin", "administration": "admin",
@@ -31,6 +27,9 @@ ALIASES: dict[str, str] = {
     "receivable": "receivables", "receivables": "receivables",
     "payable": "payables", "payables": "payables",
 }
+# Headings that describe a line rather than hold its values: never made into columns.
+META = {"s no", "sno", "sr no", "employee", "date", "carried from", "overdue", "last changed by", "last changed at", "completed by", "completed at",
+        "earlier entry", "module"}
 COMPLETED = {"completed", "complete", "done", "closed", "finished"}
 PENDING = {"pending", "open", "in progress", "not done", "to do"}
 
@@ -40,9 +39,9 @@ def norm(text: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9]+", " ", text).split())
 
 
-def module_of(text: str) -> tuple[str | None, bool]:
-    """(module key or None, True when the text names Receivables and Payables together)."""
-    key = norm(text)
+def section_of(text: str) -> tuple[str | None, bool]:
+    """(box key or None, True when the text names Receivables and Payables together). A leading number ("3 Meetings") is ignored."""
+    key = re.sub(r"^\d+\s+", "", norm(text))
     if key in ALIASES:
         return ALIASES[key], False
     if "receivable" in key and "payable" in key:
@@ -52,7 +51,6 @@ def module_of(text: str) -> tuple[str | None, bool]:
 
 def status_of(text: str) -> str | None:
     key = norm(text)
-    # the heading itself ("Pending / Completed") left in a cell is not an answer
     if not key:
         return "pending"
     if key in COMPLETED:
@@ -64,132 +62,183 @@ def status_of(text: str) -> str | None:
 
 # ----------------------------------------------------------------------------------------------------------------------- writing
 
-def register_workbook(rows: list[dict]) -> bytes:
-    """The rows (as the report serialises them) in the client's workbook: the register first, then the six modules and their activities."""
+def register_workbook(rows: list[dict], columns: dict[str, list[dict]], with_who: bool = False, with_date: bool = False) -> bytes:
+    """One sheet per box: [Employee], [Date], the box's own columns, Status. A box with no columns still gets its sheet (Status only)."""
     order = {s["key"]: i for i, s in enumerate(SECTIONS)}
     ordered = sorted(rows, key=lambda r: (order.get(r["section"], 99), r["workDate"], r.get("position", 0), r["id"]))
-    body = [[LABELS[r["section"]], r["client"], r["purpose"], r["contact"], r["remarks"], "Completed" if r["status"] == "completed" else "Pending"] for r in ordered]
-    modules = [[number, section["label"], " • ".join(section["activities"])] for number, section in enumerate(SECTIONS, 1)]
-    head = {(0, c): lead_xlsx.BLUE_HEAD for c in range(len(REGISTER_HEADINGS))}
-    return lead_xlsx.build_workbook([
-        {"name": REGISTER_SHEET, "rows": [REGISTER_HEADINGS, *body], "widths": REGISTER_WIDTHS, "header": True, "freeze": True, "filter": True,
-         "cell_styles": {**head, **{(r, c): lead_xlsx.WRAP for r in range(1, len(body) + 1) for c in range(len(REGISTER_HEADINGS))}}, "heights": {1: 38}},
-        {"name": MODULES_SHEET, "rows": [MODULE_HEADINGS, *modules], "widths": MODULE_WIDTHS, "header": True, "freeze": True, "filter": False,
-         "cell_styles": {(0, c): lead_xlsx.BLUE_HEAD for c in range(len(MODULE_HEADINGS))}, "heights": {1: 38}},
-    ])
+    sheets = []
+    for section in SECTIONS:
+        mine = columns.get(section["key"], [])
+        head = [*(["Employee"] if with_who else []), *(["Date"] if with_date else []), *(c["name"] for c in mine), "Status"]
+        body = []
+        for r in (r for r in ordered if r["section"] == section["key"]):
+            values = [cell_value(c, r["cells"].get(c["id"], "")) for c in mine]
+            if not r["cells"] and r["legacy"] and mine:
+                values[0] = legacy_text(r["legacy"])  # a line from before the columns existed keeps its words in the first column
+            body.append([*([r["ownerName"]] if with_who else []), *([r["workDate"]] if with_date else []), *values,
+                         "Completed" if r["status"] == "completed" else "Pending"])
+        styles = {(0, c): lead_xlsx.BLUE_HEAD for c in range(len(head))}
+        styles.update({(i, c): lead_xlsx.WRAP for i in range(1, len(body) + 1) for c in range(len(head))})
+        sheets.append({"name": section["label"], "rows": [head, *body], "widths": lead_xlsx.fit_widths([head, *body], 12, 60), "header": True,
+                       "freeze": True, "filter": True, "cell_styles": styles, "heights": {1: 30}})
+    return lead_xlsx.build_workbook(sheets)
 
 
 # ----------------------------------------------------------------------------------------------------------------------- reading
 
 @dataclass
 class Parsed:
-    placed: list[dict] = field(default_factory=list)      # {"row", "section", "client", "purpose", "contact", "remarks", "status", "note"}
-    unplaced: list[dict] = field(default_factory=list)    # {"row", "module", "reason", "client", "purpose"}
+    placed: list[dict] = field(default_factory=list)      # {"row", "sheet", "section", "values": {heading: text}, "status", "note"}
+    unplaced: list[dict] = field(default_factory=list)    # {"row", "sheet", "module", "reason", "summary"}
     notes: list[str] = field(default_factory=list)
+    headings: dict[str, list[str]] = field(default_factory=dict)   # box -> the data headings seen for it, in the file's order
 
 
-def _heading_map(cells: list[str]) -> dict[str, int] | None:
-    """Column positions by heading, or None when this row is not the register's heading row."""
-    found: dict[str, int] = {}
-    for index, cell in enumerate(cells):
-        key = norm(cell)
-        if key == "module":
-            found["module"] = index
-        elif key in ("client vendor", "client", "client or vendor"):
-            found["client"] = index
-        elif key in ("purpose task", "purpose", "task"):
-            found["purpose"] = index
-        elif key in ("to whom to contact", "contact", "whom to contact"):
-            found["contact"] = index
-        elif key == "remarks":
-            found["remarks"] = index
-        elif key.startswith("status"):
-            found["status"] = index
-        elif key == "activity":
-            found["activity"] = index
-    return found if {"module", "client", "purpose", "contact", "remarks"} <= set(found) else None
+def _summary(values: dict[str, str]) -> str:
+    return " | ".join(v for v in values.values() if v)[:120]
 
 
-def parse_register(data: bytes) -> Parsed:
-    """Read the client's workbook. Raises LeadFileError (with a sentence for the person) when the file is not usable."""
+def parse_workbook(data: bytes) -> Parsed:
+    """Read a workbook. Raises LeadFileError (with a sentence for the person) when the file is not usable at all."""
     if not data:
         raise lead_parsing.LeadFileError("unsupported_file", "The file is empty.")
     if len(data) > MAX_IMPORT_BYTES:
         raise lead_parsing.LeadFileError("file_too_large", "The workbook is larger than 5 MB. Import it in smaller parts.", 413)
     if not data.startswith(b"PK\x03\x04"):
         raise lead_parsing.LeadFileError("unsupported_file", "This is not an Excel (.xlsx) workbook.")
-    try:
-        table = lead_parsing.read_xlsx(data, sheet_name=REGISTER_SHEET, max_rows=MAX_IMPORT_ROWS + 50, max_columns=40)
-    except lead_parsing.LeadFileError as error:
-        if error.message in ("Choose one of the workbook's worksheets.", "The selected worksheet could not be read."):
-            raise lead_parsing.LeadFileError("wrong_sheet", f'The workbook has no sheet named "{REGISTER_SHEET}". Use the Care India Daily Organizer workbook.') from None
-        raise
-    numbered = list(enumerate(table, start=1))
-    start = next(((i, _heading_map(cells)) for i, (_, cells) in enumerate(numbered) if _heading_map(cells)), None)
-    if start is None:
-        raise lead_parsing.LeadFileError("wrong_columns", "The sheet needs the headings Module, Client / Vendor, Purpose / Task, To Whom to Contact, Remarks and Status.")
-    at, columns = start
-    body = [(n, cells) for n, cells in numbered[at + 1:] if any(c.strip() for c in cells)]
-    if len(body) > MAX_IMPORT_ROWS:
-        raise lead_parsing.LeadFileError("too_many_rows", f"The sheet has {len(body):,} rows. Import at most {MAX_IMPORT_ROWS:,} at a time.")
     parsed = Parsed()
-    for number, cells in body:
-        def cell(name: str) -> str:
-            index = columns.get(name)
-            return " ".join(cells[index].split()) if index is not None and index < len(cells) else ""
-        values = {name: (cells[columns[name]].replace("�", "").strip() if columns[name] < len(cells) else "") for name in LIMITS}  # U+FFFD: a symbol the sender's Excel lost
-        module_text = cell("module")
-        base = {"row": number, "module": module_text, "client": values["client"], "purpose": values["purpose"]}
-        section, combined = module_of(module_text)
-        if not module_text:
-            parsed.unplaced.append({**base, "reason": "No module on this row."})
+    used = 0
+    for sheet_name in lead_parsing.workbook_sheets(data):
+        sheet_box, _ = section_of(sheet_name)
+        try:
+            table = lead_parsing.read_xlsx(data, sheet_name=sheet_name, max_rows=MAX_IMPORT_ROWS + 50, max_columns=40)
+        except lead_parsing.LeadFileError:
+            parsed.notes.append(f'Sheet "{sheet_name}" could not be read and was skipped.')
             continue
-        if section is None:
-            parsed.unplaced.append({**base, "reason": f"“{module_text}” is not one of the six modules."})
+        numbered = [(n, cells) for n, cells in enumerate(table, start=1) if any(c.strip() for c in cells)]
+        if not numbered:
             continue
-        status = status_of(cell("status")) if "status" in columns else "pending"
-        if status is None:
-            parsed.unplaced.append({**base, "reason": f"Status “{cell('status')}” must be Pending or Completed."})
+        head_number, head = numbered[0]
+        heads = [" ".join(h.split()) for h in head]
+        keys = [norm(h) for h in heads]
+        module_at = keys.index("module") if "module" in keys else None
+        if "specific activities" in keys:
+            parsed.notes.append(f'Sheet "{sheet_name}" only lists activities, so it was not imported; columns are defined in the To Do itself.')
             continue
-        if not any(values.values()):
-            parsed.unplaced.append({**base, "reason": "The row has no client, task, contact or remarks."})
+        if sheet_box is None and module_at is None:
+            parsed.notes.append(f'Sheet "{sheet_name}" is not named after a box and has no Module column, so it was skipped.')
             continue
-        too_long = next((name for name, limit in LIMITS.items() if len(values[name]) > limit), None)
-        if too_long:
-            parsed.unplaced.append({**base, "reason": f"{ {'client': 'Client / Vendor', 'purpose': 'Purpose / Task', 'contact': 'To Whom to Contact', 'remarks': 'Remarks'}[too_long] } is longer than {LIMITS[too_long]} characters."})
-            continue
-        note = ""
-        if combined:
-            note = f"“{module_text}” placed under Receivables; the combined name is kept in Remarks."
-            values["remarks"] = (values["remarks"] + "\n" if values["remarks"] else "") + f"[{module_text}]"
-            if len(values["remarks"]) > LIMITS["remarks"]:
-                values["remarks"] = values["remarks"][: LIMITS["remarks"]]
-            parsed.notes.append(f"Row {number}: {note}")
-        activity = ""
-        if "activity" in columns:
-            asked = cell("activity")
-            activity = next((a for a in ACTIVITIES[section] if norm(a) == norm(asked)), "") if asked else ""
-        parsed.placed.append({"row": number, "section": section, "activity": activity, **values, "status": status, "note": note})
+        status_at = next((i for i, k in enumerate(keys) if k.startswith("status")), None)
+        data_at = [i for i, k in enumerate(keys) if heads[i] and k not in META and i != status_at]
+        body = numbered[1:]
+        if len(body) > MAX_IMPORT_ROWS:
+            raise lead_parsing.LeadFileError("too_many_rows", f"Sheet \"{sheet_name}\" has {len(body):,} rows. Import at most {MAX_IMPORT_ROWS:,} at a time.")
+        used += 1
+        for number, cells in body:
+            def at(i: int | None) -> str:
+                return cells[i].replace("�", "").strip() if i is not None and i < len(cells) else ""  # U+FFFD: a symbol the sender's Excel lost
+            values = {heads[i]: at(i) for i in data_at}
+            base = {"row": number, "sheet": sheet_name, "module": at(module_at), "summary": _summary(values)}
+            section, combined = (section_of(at(module_at)) if module_at is not None else (sheet_box, False))
+            if module_at is not None and not at(module_at):
+                if sheet_box is None:
+                    parsed.unplaced.append({**base, "reason": "No module on this row."})
+                    continue
+                section = sheet_box
+            if section is None:
+                parsed.unplaced.append({**base, "reason": f"“{at(module_at)}” is not one of the six boxes."})
+                continue
+            status = status_of(at(status_at)) if status_at is not None else "pending"
+            if status is None:
+                parsed.unplaced.append({**base, "reason": f"Status “{at(status_at)}” must be Pending or Completed."})
+                continue
+            if not any(values.values()):
+                parsed.unplaced.append({**base, "reason": "The row has nothing in it."})
+                continue
+            note = ""
+            if combined:
+                note = f"“{at(module_at)}” placed under Receivables."
+                parsed.notes.append(f"Row {number}: {note}")
+            parsed.placed.append({"row": number, "sheet": sheet_name, "section": section, "values": values, "status": status, "note": note})
+            seen = parsed.headings.setdefault(section, [])
+            seen.extend(h for h in data_at_names(heads, data_at) if h not in seen)
+    if used == 0:
+        raise lead_parsing.LeadFileError("wrong_sheet", "No sheet is named after a box (Recruitment Follow-up, Admin Follow-up, Meetings & Appointments, Interviews, Receivables, Payables) "
+                                                       "and none has a Module column.")
     return parsed
 
 
-def preview(parsed: Parsed, existing: set[tuple[str, str, str, str]]) -> dict:
-    """What the dialog shows: how many rows go to each module, which are duplicates of lines already on the day, and the rows that cannot be placed."""
+def data_at_names(heads: list[str], indexes: list[int]) -> list[str]:
+    return [heads[i] for i in indexes]
+
+
+def column_index(columns: dict[str, list[dict]]) -> dict[str, dict[str, dict]]:
+    return {key: {norm(c["name"]): c for c in cols} for key, cols in columns.items()}
+
+
+def row_key(section: str, values: dict[str, str]) -> tuple:
+    """What makes a line "the same" for the duplicate check: its box and its non-empty values by column name."""
+    return (section, tuple(sorted((norm(h), norm(v)) for h, v in values.items() if v)))
+
+
+def plan(parsed: Parsed, columns: dict[str, list[dict]], existing: set[tuple], create: bool) -> dict:
+    """What the dialog shows (and what the commit does): per box how many lines are importable, which columns are missing, duplicates, refusals.
+    With `create`, a heading with no column yet counts as a column that will be created (text); without it that heading's values are left out."""
+    index = column_index(columns)
     fresh, skipped = [], []
-    seen: set[tuple[str, str, str, str]] = set(existing)
+    unplaced = list(parsed.unplaced)
+    notes = list(parsed.notes)
+    missing: dict[tuple[str, str], int] = {}
+    seen = set(existing)
     for row in parsed.placed:
-        key = (row["section"], norm(row["client"]), norm(row["purpose"]), norm(row["contact"]))
+        section, mine = row["section"], index.get(row["section"], {})
+        cells, extra, left_out, problems = {}, {}, [], []
+        for heading, text in row["values"].items():
+            if not text:
+                continue
+            column = mine.get(norm(heading))
+            if column is None:
+                missing[(section, heading)] = missing.get((section, heading), 0) + 1
+                if create:
+                    extra[heading] = text
+                else:
+                    left_out.append(heading)
+                continue
+            try:
+                cells[column["id"]] = clean_cell(column, text)
+            except ValueError as error:
+                problems.append(str(error))
+        base = {"row": row["row"], "sheet": row["sheet"], "module": LABELS[section], "summary": _summary(row["values"])}
+        if problems:
+            unplaced.append({**base, "reason": problems[0]})
+            continue
+        if not cells and not extra:
+            what = ", ".join(f"“{h}”" for h in left_out)
+            unplaced.append({**base, "reason": f"No column for {what} in {LABELS[section]} yet." if what else "The row has nothing in it."})
+            continue
+        key = row_key(section, row["values"] if create else {h: v for h, v in row["values"].items() if h not in left_out})
         if key in seen:
-            skipped.append({**row, "reason": "Already on this day's sheet."})
-        else:
-            seen.add(key)
-            fresh.append(row)
-    counts = Counter(row["section"] for row in fresh)
+            skipped.append({**base, "reason": "Already on this day's sheet."})
+            continue
+        seen.add(key)
+        fresh.append({**row, "cells": cells, "extra": extra, "leftOut": left_out})
+    for key in {(section, h) for section, hs in parsed.headings.items() for h in hs if norm(h) not in index.get(section, {})}:
+        missing.setdefault(key, 0)
+    counts = Counter(r["section"] for r in fresh)
+    if not create:
+        skipped_headings = sorted({h for r in fresh for h in r["leftOut"]})
+        if skipped_headings:
+            notes.append("Left out (no column yet): " + ", ".join(skipped_headings) + ".")
     return {
-        "total": len(parsed.placed) + len(parsed.unplaced), "importable": len(fresh), "skipped": len(skipped), "unplaced": len(parsed.unplaced),
+        "total": len(parsed.placed) + len(parsed.unplaced), "importable": len(fresh), "skipped": len(skipped), "unplaced": len(unplaced),
         "byModule": [{"key": s["key"], "label": s["label"], "count": counts.get(s["key"], 0)} for s in SECTIONS],
-        "rows": [{"row": r["row"], "section": r["section"], "module": LABELS[r["section"]], "client": r["client"], "purpose": r["purpose"],
-                  "contact": r["contact"], "remarks": r["remarks"], "status": r["status"], "note": r["note"]} for r in fresh],
-        "skippedRows": [{"row": r["row"], "module": LABELS[r["section"]], "client": r["client"], "purpose": r["purpose"], "reason": r["reason"]} for r in skipped],
-        "unplacedRows": parsed.unplaced, "notes": parsed.notes, "fresh": fresh,
+        "missingColumns": [{"section": s["key"], "label": s["label"], "name": h, "rows": missing[(s["key"], h)]}
+                           for s in SECTIONS for h in parsed.headings.get(s["key"], []) if (s["key"], h) in missing],
+        "rows": [{"row": r["row"], "section": r["section"], "module": LABELS[r["section"]], "summary": _summary(r["values"]), "status": r["status"], "note": r["note"]} for r in fresh],
+        "skippedRows": skipped, "unplacedRows": unplaced, "notes": notes, "fresh": fresh,
     }
+
+
+def kind_for(texts: list[str]) -> str:
+    """The type of a column made from a heading: long text when its values are long or have line breaks, otherwise text."""
+    return "longtext" if any(len(t) > 200 or "\n" in t for t in texts) else "text"

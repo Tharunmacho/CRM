@@ -909,10 +909,34 @@ class TodoSheetRow(Base, PkMixin):
     remarks: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("''"))
     status: Mapped[str] = mapped_column(String(10), nullable=False, server_default=text("'pending'"))
     position: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"), comment="Order of the line inside its section and day.")
+    cells: Mapped[dict | None] = mapped_column(JSON().with_variant(JSONB, "postgresql"), comment="The values of the section's own columns, keyed by todo_sheet_columns.id (text; a deleted column's values stay here, hidden).")
     created_by_id: Mapped[str | None] = mapped_column(ForeignKey("auth_users.id", ondelete="SET NULL"))
     updated_by_id: Mapped[str | None] = mapped_column(ForeignKey("auth_users.id", ondelete="SET NULL"))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), comment="When the line was last marked Completed; empty while Pending.")
     completed_by_id: Mapped[str | None] = mapped_column(ForeignKey("auth_users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
+class TodoSheetColumn(Base, PkMixin):
+    """A column of one To Do box (section), defined by the Admin/MD. Nothing is preset; a deleted column is hidden, its cell values are kept."""
+
+    __tablename__ = "todo_sheet_columns"
+    __table_args__ = (
+        Index("ix_todo_sheet_columns_section", "section", "position"),
+        CheckConstraint("section IN ('recruitment','admin','meetings','interviews','receivables','payables')", name="ck_todo_sheet_columns_section"),
+        CheckConstraint("kind IN ('text','longtext','dropdown','date','number')", name="ck_todo_sheet_columns_kind"),
+        {"comment": "Columns of the six To Do boxes, created, renamed, reordered and deleted by the Admin/MD."},
+    )
+
+    section: Mapped[str] = mapped_column(String(16), nullable=False)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    kind: Mapped[str] = mapped_column(String(10), nullable=False, server_default=text("'text'"))
+    options: Mapped[list | None] = mapped_column(JSON().with_variant(JSONB, "postgresql"), comment="The choices of a dropdown column, in order.")
+    position: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"), comment="Hidden from the sheet; the cell values stay on the lines.")
+    created_by_id: Mapped[str | None] = mapped_column(ForeignKey("auth_users.id", ondelete="SET NULL"))
+    updated_by_id: Mapped[str | None] = mapped_column(ForeignKey("auth_users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 

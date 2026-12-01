@@ -1,6 +1,5 @@
-"""Daily Management Organizer: persistence, who may see what, carry-over, the report numbers and the Excel file."""
+"""Daily Management Organizer: columns defined by the Admin/MD, persistence, who may see what, carry-over, the report numbers and the Excel files."""
 from datetime import datetime, timedelta, timezone
-import re
 from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
@@ -11,7 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app.core.security import SESSION_COOKIE
-from app.db.models import AuditEntry, Session as LoginSession, TodoSheetRow
+from app.db.models import AuditEntry, Session as LoginSession, TodoSheetColumn, TodoSheetRow
 from app.services import lead_xlsx, todo_register, todo_sheet
 from test_database_naming import schema_database  # noqa: F401  (fixture)
 from test_workflow_scheduler import workspace  # noqa: F401  (fixture)
@@ -19,6 +18,8 @@ from test_workflow_scheduler import workspace  # noqa: F401  (fixture)
 TODAY = todo_sheet.agency_today()
 YESTERDAY = TODAY - timedelta(days=1)
 TWO_DAYS_AGO = TODAY - timedelta(days=2)
+URL = "/api/todo-sheet"
+XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 @pytest.fixture
@@ -42,95 +43,217 @@ def sheet_client(workspace):
         yield client
 
 
-def add(api, day=TODAY, section="recruitment", **fields):
-    body = {"workDate": day.isoformat(), "section": section, "client": "Al Ghurair, Dubai", "purpose": "Arrange air tickets",
-            "contact": "Sabarish", "remarks": "Confirm names", **fields}
-    response = api.post("/api/todo-sheet/rows", json=body)
+def column(api, section="recruitment", name="Client", kind="text", options=None, who="admin"):
+    """An Admin creates a column (nothing is preset, so every test makes the columns it needs); the caller signs back in as the staff member."""
+    api.sign_in(who)
+    response = api.post(f"{URL}/columns", json={"section": section, "name": name, "kind": kind, **({"options": options} if options is not None else {})})
+    api.sign_in("owner")
     assert response.status_code == 201, response.text
     return response.json()
 
 
-def seed(workspace, owner, day, section, status="pending", completed_at=None, client="X"):
+def add(api, cells, day=TODAY, section="recruitment", **fields):
+    response = api.post(f"{URL}/rows", json={"workDate": day.isoformat(), "section": section, "cells": cells, **fields})
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def seed(workspace, owner, day, section, status="pending", completed_at=None, client="X", cells=None):
+    """A line straight in the database: with only `client` it is a line written before columns existed (a legacy line)."""
     with workspace() as db:
-        row = TodoSheetRow(owner_id=owner, work_date=day, section=section, client=client, status=status,
+        row = TodoSheetRow(owner_id=owner, work_date=day, section=section, client=client if cells is None else "", cells=cells, status=status,
                            completed_at=completed_at, completed_by_id=owner if completed_at else None, created_by_id=owner, updated_by_id=owner)
         db.add(row)
         db.commit()
         return row.id
 
 
+# ------------------------------------------------------------------------------------------------------------------- columns
+
+def test_nothing_is_preset_and_only_management_shapes_the_columns(sheet_client):
+    sheet = sheet_client.get(URL).json()
+    assert sheet["columns"] == {key: [] for key in todo_sheet.SECTION_KEYS} and sheet["rows"] == [] and sheet["catalog"] == []
+    assert "activities" not in sheet["sections"][0]
+    body = {"section": "admin", "name": "Staff", "kind": "text"}
+    for uid in ("owner", "other"):                                           # recruiters get 403 on every column write
+        sheet_client.sign_in(uid)
+        assert sheet_client.post(f"{URL}/columns", json=body).status_code == 403
+    made = column(sheet_client, "admin", "Staff")
+    sheet_client.sign_in("other")
+    assert sheet_client.patch(f"{URL}/columns/{made['id']}", json={"name": "Hack"}).status_code == 403
+    assert sheet_client.put(f"{URL}/columns/order", json={"section": "admin", "ids": [made["id"]]}).status_code == 403
+    assert sheet_client.delete(f"{URL}/columns/{made['id']}").status_code == 403
+    seen = sheet_client.get(URL).json()                                      # but they read the columns (to fill them) and never the catalog
+    assert [c["name"] for c in seen["columns"]["admin"]] == ["Staff"] and seen["catalog"] == []
+    sheet_client.sign_in("manager")                                           # the MD (manager) shapes columns too
+    assert sheet_client.post(f"{URL}/columns", json={"section": "admin", "name": "Office"}).status_code == 201
+    assert sheet_client.get(URL).json()["catalog"] == ["Office", "Staff"]
+
+
+def test_add_rename_reorder_options_and_delete_a_column(sheet_client, workspace):
+    sheet_client.sign_in("admin")
+    a = sheet_client.post(f"{URL}/columns", json={"section": "payables", "name": "  Vendor  "}).json()
+    b = sheet_client.post(f"{URL}/columns", json={"section": "payables", "name": "Amount", "kind": "number"}).json()
+    c = sheet_client.post(f"{URL}/columns", json={"section": "payables", "name": "Mode", "kind": "dropdown", "options": ["Cash", " Bank ", "cash", ""]}).json()
+    assert (a["name"], a["kind"], a["options"], a["position"]) == ("Vendor", "text", [], 0) and (b["position"], c["position"]) == (1, 2)
+    assert c["options"] == ["Cash", "Bank"]
+    # rename and options
+    assert sheet_client.patch(f"{URL}/columns/{a['id']}", json={"name": "Vendor / Payee"}).json()["name"] == "Vendor / Payee"
+    assert sheet_client.patch(f"{URL}/columns/{c['id']}", json={"options": ["Cash", "Bank", "UPI"]}).json()["options"] == ["Cash", "Bank", "UPI"]
+    assert sheet_client.patch(f"{URL}/columns/{a['id']}", json={"options": ["x"]}).status_code == 422       # only a dropdown has options
+    assert sheet_client.patch(f"{URL}/columns/{c['id']}", json={"options": []}).status_code == 422
+    assert sheet_client.patch(f"{URL}/columns/{a['id']}", json={"kind": "date"}).status_code == 422            # the type is fixed
+    assert sheet_client.patch(f"{URL}/columns/{a['id']}", json={"name": "amount"}).status_code == 422         # names are unique in a box, ignoring case
+    assert sheet_client.patch(f"{URL}/columns/nothing", json={"name": "X"}).status_code == 404
+    # reorder
+    order = [c["id"], a["id"], b["id"]]
+    assert [x["id"] for x in sheet_client.put(f"{URL}/columns/order", json={"section": "payables", "ids": order}).json()["columns"]] == order
+    assert sheet_client.put(f"{URL}/columns/order", json={"section": "payables", "ids": order[:2]}).status_code == 422
+    assert sheet_client.put(f"{URL}/columns/order", json={"section": "payables", "ids": [*order, order[0]]}).status_code == 422
+    assert [x["id"] for x in sheet_client.get(URL).json()["columns"]["payables"]] == order
+    # validation of a new column
+    bad = [{"section": "payables", "name": "   "}, {"section": "payables", "name": "x" * 81}, {"section": "payables", "name": "Mode", "kind": "dropdown", "options": ["A"]},
+           {"section": "payables", "name": "Pick", "kind": "dropdown"}, {"section": "payables", "name": "Pick", "kind": "dropdown", "options": [" "]},
+           {"section": "nowhere", "name": "X"}, {"section": "payables", "name": "X", "kind": "money"}, {"section": "payables", "name": "X", "extra": 1}]
+    assert [sheet_client.post(f"{URL}/columns", json=item).status_code for item in bad] == [422] * len(bad)
+    assert sheet_client.post(f"{URL}/columns", json={"section": "receivables", "name": "Amount"}).status_code == 201   # same name in another box is fine
+    # delete: hidden, not destroyed; deleting twice is harmless
+    sheet_client.sign_in("owner")
+    line = add(sheet_client, {a["id"]: "Medical centre", b["id"]: "1,250.50"}, section="payables")
+    assert line["cells"] == {a["id"]: "Medical centre", b["id"]: "1250.5"}
+    sheet_client.sign_in("admin")
+    assert sheet_client.delete(f"{URL}/columns/{a['id']}").status_code == 204 and sheet_client.delete(f"{URL}/columns/{a['id']}").status_code == 204
+    after = sheet_client.get(URL, params={"userId": "owner"}).json()
+    assert [x["id"] for x in after["columns"]["payables"]] == [c["id"], b["id"]]
+    assert after["rows"][0]["cells"] == {b["id"]: "1250.5"}
+    with workspace() as db:
+        assert db.get(TodoSheetColumn, a["id"]).deleted is True
+        assert db.get(TodoSheetRow, line["id"]).cells[a["id"]] == "Medical centre"        # the stored value is still there
+        assert {e.action for e in db.scalars(select(AuditEntry).where(AuditEntry.entity_type == "todo_sheet_column"))} == {"Added To Do column", "Changed To Do column", "Deleted To Do column"}
+    assert sheet_client.get(URL).json()["catalog"].count("Vendor / Payee") == 1               # the catalog remembers names of deleted columns
+    assert sheet_client.post(f"{URL}/columns", json={"section": "payables", "name": "Vendor / Payee"}).status_code == 201   # and the name is free again
+    assert sheet_client.patch(f"{URL}/columns/{a['id']}", json={"name": "Back"}).status_code == 404
+
+
+# ---------------------------------------------------------------------------------------------------------------------- lines
+
 def test_entries_persist_and_are_stamped(sheet_client, workspace):
-    line = add(sheet_client, section="admin")
-    assert line["section"] == "admin" and line["status"] == "pending" and line["createdByName"] == "Owner" and line["position"] == 0
-    assert add(sheet_client, section="admin")["position"] == 1
-    sheet = sheet_client.get("/api/todo-sheet", params={"date": TODAY.isoformat()}).json()
+    who = column(sheet_client, "admin", "Staff")
+    note = column(sheet_client, "admin", "Remarks", "longtext")
+    line = add(sheet_client, {who["id"]: "Priya", note["id"]: "Review attendance"}, section="admin")
+    assert line["section"] == "admin" and line["status"] == "pending" and line["createdByName"] == "Owner" and line["position"] == 0 and line["legacy"] is None
+    assert line["cells"] == {who["id"]: "Priya", note["id"]: "Review attendance"}
+    assert add(sheet_client, {who["id"]: "Anand"}, section="admin")["position"] == 1
+    sheet = sheet_client.get(URL, params={"date": TODAY.isoformat()}).json()
     assert [r["id"] for r in sheet["rows"]][0] == line["id"] and sheet["summary"]["total"] == 2
     assert [s["key"] for s in sheet["sections"]] == ["recruitment", "admin", "meetings", "interviews", "receivables", "payables"]
-    changed = sheet_client.patch(f"/api/todo-sheet/rows/{line['id']}", json={"remarks": "Tickets booked", "status": "completed"}).json()
-    assert changed["remarks"] == "Tickets booked" and changed["status"] == "completed"
+    changed = sheet_client.patch(f"{URL}/rows/{line['id']}", json={"cells": {note["id"]: "Done", who["id"]: ""}, "status": "completed"}).json()
+    assert changed["cells"] == {note["id"]: "Done"} and changed["status"] == "completed"       # an empty value clears a cell, the others stay
     assert changed["completedByName"] == "Owner" and changed["completedAt"] and changed["updatedByName"] == "Owner"
-    reopened = sheet_client.patch(f"/api/todo-sheet/rows/{line['id']}", json={"status": "pending"}).json()
-    assert reopened["completedAt"] is None and reopened["completedByName"] == ""
-    assert sheet_client.delete(f"/api/todo-sheet/rows/{line['id']}").status_code == 204
-    assert sheet_client.delete(f"/api/todo-sheet/rows/{line['id']}").status_code == 204
+    reopened = sheet_client.patch(f"{URL}/rows/{line['id']}", json={"status": "pending"}).json()
+    assert reopened["completedAt"] is None and reopened["completedByName"] == "" and reopened["cells"] == {note["id"]: "Done"}
+    assert sheet_client.delete(f"{URL}/rows/{line['id']}").status_code == 204 and sheet_client.delete(f"{URL}/rows/{line['id']}").status_code == 204
     with workspace() as db:
         assert db.get(TodoSheetRow, line["id"]) is None
         assert db.scalar(select(AuditEntry).where(AuditEntry.entity_id == line["id"], AuditEntry.action == "Deleted organizer line"))
 
 
-def test_validation(sheet_client):
-    url = "/api/todo-sheet/rows"
-    base = {"workDate": TODAY.isoformat(), "section": "payables", "client": "Vendor"}
-    assert sheet_client.post(url, json={**base, "section": "reminders"}).status_code == 422
-    assert sheet_client.post(url, json={**base, "status": "done"}).status_code == 422
-    assert sheet_client.post(url, json={**base, "client": "  "}).status_code == 422
-    assert sheet_client.post(url, json={**base, "workDate": "2001-01-01"}).status_code == 422
-    assert sheet_client.post(url, json={**base, "ownerId": "x"}).status_code == 422
-    line = add(sheet_client)
-    assert sheet_client.patch(f"{url}/{line['id']}", json={"status": None}).status_code == 422
-    assert sheet_client.patch(f"{url}/{line['id']}", json={"client": "", "purpose": "", "contact": "", "remarks": ""}).status_code == 422
-    assert sheet_client.get("/api/todo-sheet", params={"date": "2026-13-45"}).status_code == 422
+def test_values_are_checked_by_the_columns_type(sheet_client):
+    text = column(sheet_client, "meetings", "With")
+    long = column(sheet_client, "meetings", "Notes", "longtext")
+    pick = column(sheet_client, "meetings", "Mode", "dropdown", ["In person", "Online"])
+    when = column(sheet_client, "meetings", "On", "date")
+    cost = column(sheet_client, "meetings", "Cost", "number")
+    other = column(sheet_client, "interviews", "Candidate")
+    ok = add(sheet_client, {text["id"]: " Labour office ", pick["id"]: "online", when["id"]: "2026-12-05", cost["id"]: "1,000.00"}, section="meetings")
+    assert ok["cells"] == {text["id"]: "Labour office", pick["id"]: "Online", when["id"]: "2026-12-05", cost["id"]: "1000"}
+    rows = f"{URL}/rows"
+    base = {"workDate": TODAY.isoformat(), "section": "meetings"}
+    refused = [{text["id"]: "x" * 301}, {long["id"]: "x" * 4001}, {pick["id"]: "Phone"}, {when["id"]: "05/12/2026"}, {when["id"]: "2026-13-45"},
+               {cost["id"]: "abc"}, {cost["id"]: "NaN"}, {cost["id"]: "1" * 41}, {other["id"]: "wrong box"}, {"no-such-column": "x"}]
+    for cells in refused:
+        assert sheet_client.post(rows, json={**base, "cells": cells}).status_code == 422, cells
+    assert sheet_client.post(rows, json={**base, "cells": {text["id"]: "  "}}).status_code == 422                 # "Type something in the line first"
+    assert sheet_client.post(rows, json={**base, "cells": {}}).status_code == 422
+    assert sheet_client.post(rows, json={**base, "cells": {long["id"]: "x" * 4000}}).status_code == 201
+    assert sheet_client.post(rows, json={**base, "cells": {cost["id"]: 12.5}}).json()["cells"] == {cost["id"]: "12.5"}   # numbers may arrive as JSON numbers
+    assert sheet_client.post(rows, json={**base, "section": "payables", "cells": {text["id"]: "x"}}).status_code == 422   # that box has no columns, and not this one's
+    assert sheet_client.post(rows, json={**base, "section": "payables", "cells": {}}).status_code == 422
+    assert sheet_client.post(rows, json={**base, "section": "reminders", "cells": {text["id"]: "x"}}).status_code == 422
+    assert sheet_client.post(rows, json={**base, "cells": {text["id"]: "x"}, "status": "done"}).status_code == 422
+    assert sheet_client.post(rows, json={**base, "cells": {text["id"]: "x"}, "workDate": "2001-01-01"}).status_code == 422
+    assert sheet_client.post(rows, json={**base, "cells": {text["id"]: "x"}, "ownerId": "x"}).status_code == 422
+    assert sheet_client.post(rows, json={**base, "cells": {text["id"]: "x"}, "client": "old field"}).status_code == 422   # the fixed fields are gone from the API
+    assert sheet_client.patch(f"{rows}/{ok['id']}", json={"status": None}).status_code == 422
+    assert sheet_client.patch(f"{rows}/{ok['id']}", json={"cells": {pick["id"]: "Phone"}}).status_code == 422
+    assert sheet_client.patch(f"{rows}/{ok['id']}", json={"cells": {other["id"]: "x"}}).status_code == 422
+    assert sheet_client.patch(f"{rows}/{ok['id']}", json={"cells": {k: "" for k in ok["cells"]}}).status_code == 422   # a line cannot be emptied
+    assert sheet_client.get(URL, params={"date": "2026-13-45"}).status_code == 422
 
 
 def test_everybody_reads_their_own_and_only_management_reads_others(sheet_client):
-    mine = add(sheet_client)
+    name = column(sheet_client, "recruitment", "Client")
+    admin_name = column(sheet_client, "admin", "Staff")
+    mine = add(sheet_client, {name["id"]: "Al Ghurair"})
     sheet_client.sign_in("other")
-    assert sheet_client.get("/api/todo-sheet", params={"userId": "owner"}).status_code == 403
-    assert sheet_client.post("/api/todo-sheet/rows", json={"workDate": TODAY.isoformat(), "section": "admin", "client": "x", "userId": "owner"}).status_code == 403
-    assert sheet_client.patch(f"/api/todo-sheet/rows/{mine['id']}", json={"remarks": "hack"}).status_code == 404
-    assert sheet_client.delete(f"/api/todo-sheet/rows/{mine['id']}").status_code == 404
-    assert sheet_client.get("/api/todo-sheet").json()["rows"] == []
+    assert sheet_client.get(URL, params={"userId": "owner"}).status_code == 403
+    assert sheet_client.post(f"{URL}/rows", json={"workDate": TODAY.isoformat(), "section": "admin", "cells": {admin_name["id"]: "x"}, "userId": "owner"}).status_code == 403
+    assert sheet_client.patch(f"{URL}/rows/{mine['id']}", json={"cells": {name["id"]: "hack"}}).status_code == 404
+    assert sheet_client.delete(f"{URL}/rows/{mine['id']}").status_code == 404
+    assert sheet_client.get(URL).json()["rows"] == []
     for boss in ("manager", "admin"):
         sheet_client.sign_in(boss)
-        seen = sheet_client.get("/api/todo-sheet", params={"userId": "owner"}).json()
+        seen = sheet_client.get(URL, params={"userId": "owner"}).json()
         assert [r["id"] for r in seen["rows"]] == [mine["id"]] and seen["userName"] == "Owner"
-        patched = sheet_client.patch(f"/api/todo-sheet/rows/{mine['id']}", json={"remarks": f"Checked by {boss}"})
+        patched = sheet_client.patch(f"{URL}/rows/{mine['id']}", json={"cells": {name["id"]: f"Checked by {boss}"}})
         assert patched.status_code == 200 and patched.json()["updatedByName"] == boss.title()
-    assert sheet_client.get("/api/todo-sheet", params={"userId": "nobody"}).status_code == 404
-    created = sheet_client.post("/api/todo-sheet/rows", json={"workDate": TODAY.isoformat(), "section": "admin", "client": "x", "userId": "other"})
+    assert sheet_client.get(URL, params={"userId": "nobody"}).status_code == 404
+    created = sheet_client.post(f"{URL}/rows", json={"workDate": TODAY.isoformat(), "section": "admin", "cells": {admin_name["id"]: "x"}, "userId": "other"})
     assert created.status_code == 201 and created.json()["ownerId"] == "other" and created.json()["createdByName"] == "Admin"
 
 
+def test_lines_written_before_the_columns_existed_are_kept_and_served_as_legacy(sheet_client, workspace):
+    old = seed(workspace, "owner", TODAY, "recruitment", client="Al Ghurair")
+    with workspace() as db:
+        row = db.get(TodoSheetRow, old)
+        row.purpose, row.remarks, row.activity = "Arrange tickets", "Confirm names", "Travel"
+        db.commit()
+    day = sheet_client.get(URL, params={"date": TODAY.isoformat()}).json()
+    line = day["rows"][0]
+    assert line["cells"] == {} and line["legacy"] == {"activity": "Travel", "client": "Al Ghurair", "purpose": "Arrange tickets", "contact": "", "remarks": "Confirm names"}
+    assert day["summary"]["total"] == 1                                       # it still counts and still carries over
+    done = sheet_client.patch(f"{URL}/rows/{old}", json={"status": "completed"}).json()
+    assert done["status"] == "completed" and done["legacy"]["client"] == "Al Ghurair"
+    name = column(sheet_client, "recruitment", "Client")
+    both = sheet_client.patch(f"{URL}/rows/{old}", json={"cells": {name["id"]: "New words"}}).json()
+    assert both["cells"] == {name["id"]: "New words"} and both["legacy"]["client"] == "Al Ghurair"     # nothing of the old line is lost
+    assert sheet_client.patch(f"{URL}/rows/{old}", json={"cells": {name["id"]: ""}}).status_code == 200  # the legacy words keep it from being "empty"
+    assert sheet_client.delete(f"{URL}/rows/{old}").status_code == 204
+
+
 def test_pending_lines_carry_over_until_completed(sheet_client, workspace):
+    name = column(sheet_client, "interviews", "Who")
     old = seed(workspace, "owner", TWO_DAYS_AGO, "interviews")
     seed(workspace, "owner", TWO_DAYS_AGO, "interviews", "completed", datetime.now(timezone.utc) - timedelta(days=2))
-    add(sheet_client, day=YESTERDAY)
-    today = sheet_client.get("/api/todo-sheet", params={"date": TODAY.isoformat()}).json()
+    add(sheet_client, {name["id"]: "Candidate batch"}, day=YESTERDAY, section="interviews")
+    today = sheet_client.get(URL, params={"date": TODAY.isoformat()}).json()
     flags = {r["id"]: (r["carried"], r["overdue"]) for r in today["rows"]}
     assert flags[old] == (True, True) and len(today["rows"]) == 2  # the old completed one is not carried
     assert today["summary"]["carried"] == 2 and today["summary"]["overdue"] == 2
-    yesterday = sheet_client.get("/api/todo-sheet", params={"date": YESTERDAY.isoformat()}).json()
+    yesterday = sheet_client.get(URL, params={"date": YESTERDAY.isoformat()}).json()
     assert {r["id"]: r["carried"] for r in yesterday["rows"]}[old] is True and len(yesterday["rows"]) == 2
-    first_day = sheet_client.get("/api/todo-sheet", params={"date": TWO_DAYS_AGO.isoformat()}).json()
+    first_day = sheet_client.get(URL, params={"date": TWO_DAYS_AGO.isoformat()}).json()
     assert len(first_day["rows"]) == 2 and not any(r["carried"] for r in first_day["rows"])
     # completing it: it leaves every later day, except the day it was completed on, and stays on its own day
-    assert sheet_client.patch(f"/api/todo-sheet/rows/{old}", json={"status": "completed"}).status_code == 200
-    today = sheet_client.get("/api/todo-sheet", params={"date": TODAY.isoformat()}).json()
+    assert sheet_client.patch(f"{URL}/rows/{old}", json={"status": "completed"}).status_code == 200
+    today = sheet_client.get(URL, params={"date": TODAY.isoformat()}).json()
     assert {r["id"]: (r["carried"], r["status"], r["overdue"]) for r in today["rows"]}[old] == (True, "completed", False)
-    tomorrow = sheet_client.get("/api/todo-sheet", params={"date": (TODAY + timedelta(days=1)).isoformat()}).json()
+    tomorrow = sheet_client.get(URL, params={"date": (TODAY + timedelta(days=1)).isoformat()}).json()
     assert old not in {r["id"] for r in tomorrow["rows"]}
-    assert old in {r["id"] for r in sheet_client.get("/api/todo-sheet", params={"date": TWO_DAYS_AGO.isoformat()}).json()["rows"]}
+    assert old in {r["id"] for r in sheet_client.get(URL, params={"date": TWO_DAYS_AGO.isoformat()}).json()["rows"]}
 
+
+# ---------------------------------------------------------------------------------------------------------------------- report
 
 def test_report_numbers_per_section_and_person(sheet_client, workspace):
     done = datetime.now(timezone.utc)
@@ -141,7 +264,7 @@ def test_report_numbers_per_section_and_person(sheet_client, workspace):
     seed(workspace, "other", TODAY, "meetings", "completed", done)
     seed(workspace, "other", TWO_DAYS_AGO, "admin", "completed", done - timedelta(days=2))  # finished long ago: not in today's report
     sheet_client.sign_in("manager")
-    report = sheet_client.get("/api/todo-sheet/report", params={"from": TODAY.isoformat(), "to": TODAY.isoformat()}).json()
+    report = sheet_client.get(f"{URL}/report", params={"from": TODAY.isoformat(), "to": TODAY.isoformat()}).json()
     totals = report["summary"]["totals"]
     assert totals == {"total": 5, "completed": 2, "pending": 3, "carried": 1, "overdue": 1, "rate": 40}
     by_section = {s["key"]: s for s in report["summary"]["bySection"]}
@@ -152,101 +275,39 @@ def test_report_numbers_per_section_and_person(sheet_client, workspace):
     assert (people["owner"]["total"], people["owner"]["pending"], people["owner"]["overdue"]) == (4, 3, 1)
     assert (people["other"]["total"], people["other"]["completed"], people["other"]["rate"]) == (1, 1, 100)
     assert people["admin"]["total"] == 0 and "manager" in people  # everybody is listed, even with nothing written
-    assert len(report["rows"]) == 5 and report["scope"] == "team"
+    assert len(report["rows"]) == 5 and report["scope"] == "team" and set(report["columns"]) == set(todo_sheet.SECTION_KEYS)
     # a range: both days' lines, nothing is double counted, and "overdue" is relative to the last day
-    wide = sheet_client.get("/api/todo-sheet/report", params={"from": TWO_DAYS_AGO.isoformat(), "to": TODAY.isoformat()}).json()
+    wide = sheet_client.get(f"{URL}/report", params={"from": TWO_DAYS_AGO.isoformat(), "to": TODAY.isoformat()}).json()
     assert wide["summary"]["totals"]["total"] == 6 and wide["period"]["days"] == 3
     assert wide["summary"]["totals"]["overdue"] == 1 and wide["summary"]["totals"]["carried"] == 0
     # one person, and the summary-only form
-    one = sheet_client.get("/api/todo-sheet/report", params={"userId": "other", "rows": "false"}).json()
+    one = sheet_client.get(f"{URL}/report", params={"userId": "other", "rows": "false"}).json()
     assert one["scope"] == "person" and one["forName"] == "Other" and one["rows"] == [] and one["summary"]["totals"]["total"] == 1
     assert [e["id"] for e in one["summary"]["byEmployee"]] == ["other"]
-    assert sheet_client.get("/api/todo-sheet/report", params={"userId": "ghost"}).status_code == 404
-    assert sheet_client.get("/api/todo-sheet/report", params={"from": TODAY.isoformat(), "to": YESTERDAY.isoformat()}).status_code == 422
-    assert sheet_client.get("/api/todo-sheet/report", params={"from": "2020-01-01", "to": TODAY.isoformat()}).status_code == 422
+    assert sheet_client.get(f"{URL}/report", params={"userId": "ghost"}).status_code == 404
+    assert sheet_client.get(f"{URL}/report", params={"from": TODAY.isoformat(), "to": YESTERDAY.isoformat()}).status_code == 422
+    assert sheet_client.get(f"{URL}/report", params={"from": "2020-01-01", "to": TODAY.isoformat()}).status_code == 422
+
+
+def test_the_report_lines_carry_the_boxes_own_columns(sheet_client):
+    name = column(sheet_client, "receivables", "Client")
+    amount = column(sheet_client, "receivables", "Amount", "number")
+    add(sheet_client, {name["id"]: "Care India", amount["id"]: "4500"}, section="receivables")
+    sheet_client.sign_in("manager")
+    report = sheet_client.get(f"{URL}/report").json()
+    assert [c["name"] for c in report["columns"]["receivables"]] == ["Client", "Amount"] and report["columns"]["payables"] == []
+    assert report["rows"][0]["cells"] == {name["id"]: "Care India", amount["id"]: "4500"}
 
 
 def test_staff_report_is_only_their_own(sheet_client, workspace):
     seed(workspace, "owner", TODAY, "admin")
     seed(workspace, "other", TODAY, "admin")
-    report = sheet_client.get("/api/todo-sheet/report").json()
+    report = sheet_client.get(f"{URL}/report").json()
     assert report["scope"] == "person" and report["summary"]["totals"]["total"] == 1
     assert [e["id"] for e in report["summary"]["byEmployee"]] == ["owner"]
-    assert sheet_client.get("/api/todo-sheet/report", params={"userId": "all"}).json()["summary"]["totals"]["total"] == 1
-    assert sheet_client.get("/api/todo-sheet/report", params={"userId": "other"}).status_code == 403
-    assert sheet_client.get("/api/todo-sheet/report/export", params={"userId": "other"}).status_code == 403
-
-
-def test_excel_download(sheet_client, workspace):
-    add(sheet_client, section="payables", client="=HYPERLINK(\"http://x\")", remarks="Line one\nLine two")
-    seed(workspace, "owner", YESTERDAY, "admin", client="Carried vendor")
-    sheet_client.sign_in("admin")
-    response = sheet_client.get("/api/todo-sheet/report/export", params={"from": TODAY.isoformat(), "to": TODAY.isoformat()})
-    assert response.status_code == 200
-    assert response.headers["content-type"].startswith("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    assert f"daily-organizer-{TODAY.isoformat()}.xlsx" in response.headers["content-disposition"]
-    with ZipFile(BytesIO(response.content)) as book:
-        names = book.namelist()
-        assert sum(n.startswith("xl/worksheets/sheet") for n in names) == 8
-        workbook = book.read("xl/workbook.xml").decode()
-        for label in ("By employee", "By section", "1 Recruitment Follow-up", "6 Payables"):
-            assert label in workbook
-        payables = book.read("xl/worksheets/sheet8.xml").decode()
-        admin = book.read("xl/worksheets/sheet4.xml").decode()
-    assert "HYPERLINK" in payables and "<f>" not in payables  # text, never a formula
-    assert "Carried vendor" in admin and "Pending" in admin
-    assert sheet_client.get("/api/todo-sheet/report/export", params={"from": "x"}).status_code == 422
-
-
-# ----------------------------------------------------------------------------------------------------------- activities (per module)
-
-REAL_FILE = Path(r"M:\crm\Care_India_Daily_Organizer_Final-1.xlsx")
-SHEET_URL = "/api/todo-sheet"
-
-
-def workbook_bytes(rows, sheet=todo_sheet.REGISTER_SHEET, heading=None):
-    return lead_xlsx.build_workbook([{"name": sheet, "rows": [heading or todo_sheet.REGISTER_HEADINGS, *rows], "header": True}])
-
-
-def upload(api, data, day=TODAY, dry=True, user=None, name="organizer.xlsx"):
-    form = {"date": day.isoformat(), "dryRun": "true" if dry else "false", **({"userId": user} if user else {})}
-    return api.post(SHEET_URL + "/import", data=form, files={"file": (name, data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
-
-
-def test_each_module_has_its_own_activities_and_the_screen_uses_the_same_words():
-    expected = {
-        "recruitment": ["Client requirements", "Candidates", "Offers", "Visa", "Travel"],
-        "admin": ["Staff", "Documents", "Office", "Compliance", "CRM"],
-        "meetings": ["Clients", "Associates", "Government", "Internal"],
-        "interviews": ["Client interviews", "Candidates", "Results", "Re-interviews"],
-        "receivables": ["Invoices", "Client payments", "Overdue", "Collection"],
-        "payables": ["Suppliers", "Associates", "Medical", "Expenses", "Due dates"],
-    }
-    assert {key: list(items) for key, items in todo_sheet.ACTIVITIES.items()} == expected
-    # one source of truth: the screen's own list (frontend/src/screens/todos/sheet-model.ts) carries exactly these words
-    source = (Path(__file__).resolve().parents[2] / "frontend" / "src" / "screens" / "todos" / "sheet-model.ts").read_text(encoding="utf-8")
-    for section in todo_sheet.SECTIONS:
-        block = re.search(r"key: '%s', label: '([^']+)', activities: \[([^\]]*)\]" % section["key"], source)
-        assert block, section["key"]
-        assert block.group(1) == section["label"]
-        assert re.findall(r"'([^']+)'", block.group(2)) == section["activities"]
-
-
-def test_activity_belongs_to_the_row_module(sheet_client):
-    line = add(sheet_client, section="payables", activity="Medical")
-    assert line["activity"] == "Medical"
-    url = f"{SHEET_URL}/rows"
-    assert sheet_client.post(url, json={"workDate": TODAY.isoformat(), "section": "payables", "client": "x", "activity": "Candidates"}).status_code == 422
-    assert add(sheet_client, section="admin")["activity"] == ""
-    # a line can be re-filed under another module: an activity that module does not have is dropped, one it has is kept
-    moved = sheet_client.patch(f"{url}/{line['id']}", json={"section": "receivables"}).json()
-    assert moved["section"] == "receivables" and moved["activity"] == ""
-    again = sheet_client.patch(f"{url}/{line['id']}", json={"section": "meetings", "activity": "Clients"}).json()
-    assert again["section"] == "meetings" and again["activity"] == "Clients" and again["position"] == 0
-    assert sheet_client.patch(f"{url}/{line['id']}", json={"activity": "Invoices"}).status_code == 422
-    assert sheet_client.patch(f"{url}/{line['id']}", json={"activity": ""}).json()["activity"] == ""
-    report = sheet_client.get(f"{SHEET_URL}/report").json()
-    assert {r["id"]: r["activity"] for r in report["rows"]}[line["id"]] == ""
+    assert sheet_client.get(f"{URL}/report", params={"userId": "all"}).json()["summary"]["totals"]["total"] == 1
+    assert sheet_client.get(f"{URL}/report", params={"userId": "other"}).status_code == 403
+    assert sheet_client.get(f"{URL}/report/export", params={"userId": "other"}).status_code == 403
 
 
 def test_the_sheet_counts_equal_the_report_counts(sheet_client, workspace):
@@ -254,105 +315,154 @@ def test_the_sheet_counts_equal_the_report_counts(sheet_client, workspace):
     seed(workspace, "owner", TODAY, "payables")
     seed(workspace, "owner", YESTERDAY, "admin")
     seed(workspace, "other", TODAY, "meetings")
-    mine = sheet_client.get(SHEET_URL, params={"date": TODAY.isoformat()}).json()["summary"]
+    mine = sheet_client.get(URL, params={"date": TODAY.isoformat()}).json()["summary"]
     sheet_client.sign_in("manager")
-    team = sheet_client.get(f"{SHEET_URL}/report", params={"rows": "false"}).json()["summary"]["byEmployee"]
+    team = sheet_client.get(f"{URL}/report", params={"rows": "false"}).json()["summary"]["byEmployee"]
     row = {p["id"]: p for p in team}["owner"]
     assert {k: row[k] for k in mine} == mine
     assert row["lastUpdate"] and {p["id"]: p for p in team}["admin"]["lastUpdate"] is None
 
 
-# ---------------------------------------------------------------------------------------------------- the client's workbook: export
+# ---------------------------------------------------------------------------------------------------------------------- Excel
 
-def test_client_format_download(sheet_client, workspace):
-    add(sheet_client, section="payables", client="Visa Agency", status="completed", remarks="Line one\nLine two")
-    add(sheet_client, section="recruitment", client="Al Ghurair, Dubai", purpose="Arrange air tickets for travelling workers", contact="Sabarish")
-    response = sheet_client.get(f"{SHEET_URL}/register/export", params={"from": TODAY.isoformat(), "to": TODAY.isoformat()})
-    assert response.status_code == 200 and f"daily-task-register-{TODAY.isoformat()}.xlsx" in response.headers["content-disposition"]
+def load_book(content):
     import warnings
     import openpyxl
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        book = openpyxl.load_workbook(BytesIO(response.content))
-    assert book.sheetnames == ["Daily Task Register", "6 Modules & Activities"]
-    register, modules = book["Daily Task Register"], book["6 Modules & Activities"]
-    assert [c.value for c in register[1]] == ["Module", "Client / Vendor", "Purpose / Task", "To Whom to Contact", "Remarks", "Status (Pending / Completed)"]
-    assert [register.column_dimensions[c].width for c in "ABCDEF"] == [25, 30, 43, 27, 48, 26]
-    assert register.freeze_panes == "A2" and register.auto_filter.ref == "A1:F3"
-    assert register["A1"].fill.fgColor.rgb.endswith("0876A8") and register["A1"].font.b
-    assert [c.value for c in register[2]] == ["Recruitment Follow-up", "Al Ghurair, Dubai", "Arrange air tickets for travelling workers", "Sabarish", "Confirm names", "Pending"]
-    assert [register.cell(3, c).value for c in (1, 2, 6)] == ["Payables", "Visa Agency", "Completed"]
-    assert [c.value for c in modules[1]] == ["S.No", "Module", "Specific Activities"]
-    assert [row[1].value for row in modules.iter_rows(min_row=2)] == [s["label"] for s in todo_sheet.SECTIONS]
-    assert modules["C2"].value == "Client requirements • Candidates • Offers • Visa • Travel" and modules["A7"].value == 6
-    # staff reach only their own lines; naming somebody else is refused
+        return openpyxl.load_workbook(BytesIO(content))
+
+
+def test_report_workbook_has_one_sheet_per_box_with_that_boxes_columns(sheet_client, workspace):
+    vendor = column(sheet_client, "payables", "Vendor")
+    amount = column(sheet_client, "payables", "Amount", "number")
+    admin_col = column(sheet_client, "admin", "Office")
+    add(sheet_client, {vendor["id"]: "=HYPERLINK(\"http://x\")", amount["id"]: "1250.5"}, section="payables")
+    seed(workspace, "owner", YESTERDAY, "admin", client="Carried vendor")
+    sheet_client.sign_in("admin")
+    response = sheet_client.get(f"{URL}/report/export", params={"from": TODAY.isoformat(), "to": TODAY.isoformat()})
+    assert response.status_code == 200 and response.headers["content-type"].startswith(XLSX_TYPE)
+    assert f"daily-organizer-{TODAY.isoformat()}.xlsx" in response.headers["content-disposition"]
+    with ZipFile(BytesIO(response.content)) as book:
+        assert sum(n.startswith("xl/worksheets/sheet") for n in book.namelist()) == 8
+        assert "<f>" not in book.read("xl/worksheets/sheet8.xml").decode()        # text, never a formula
+    sheets = load_book(response.content)
+    assert sheets.sheetnames[:2] == ["By employee", "By section"] and sheets.sheetnames[2:] == [f"{i} {s['label']}" for i, s in enumerate(todo_sheet.SECTIONS, 1)]
+    payables = sheets["6 Payables"]
+    assert [c.value for c in payables[1]][:5] == ["Employee", "Date", "Vendor", "Amount", "Status"]
+    assert payables["C2"].value == '=HYPERLINK("http://x")' and payables["D2"].value == 1250.5 and payables["E2"].value == "Pending"
+    admin = sheets["2 Admin Follow-up"]
+    assert [c.value for c in admin[1]][:4] == ["Employee", "Date", "Office", "Status"]
+    assert [c.value for c in admin[2]][3:5] == ["Pending", "Carried vendor"]          # the legacy line keeps its words in "Earlier entry"
+    assert [c.value for c in sheets["1 Recruitment Follow-up"][1]][:3] == ["Employee", "Date", "Status"]    # a box without columns: Status only
+    assert sheet_client.get(f"{URL}/report/export", params={"from": "x"}).status_code == 422
+
+
+def test_download_writes_each_boxes_own_columns_and_status(sheet_client):
+    vendor = column(sheet_client, "payables", "Vendor")
+    notes = column(sheet_client, "payables", "Notes", "longtext")
+    who = column(sheet_client, "recruitment", "Client")
+    add(sheet_client, {vendor["id"]: "Visa Agency", notes["id"]: "Line one\nLine two"}, section="payables", status="completed")
+    add(sheet_client, {who["id"]: "Al Ghurair, Dubai"})
+    response = sheet_client.get(f"{URL}/register/export", params={"from": TODAY.isoformat(), "to": TODAY.isoformat()})
+    assert response.status_code == 200 and f"daily-organizer-sheets-{TODAY.isoformat()}.xlsx" in response.headers["content-disposition"]
+    book = load_book(response.content)
+    assert book.sheetnames == [s["label"] for s in todo_sheet.SECTIONS]
+    assert [c.value for c in book["Payables"][1]] == ["Vendor", "Notes", "Status"]
+    assert [c.value for c in book["Payables"][2]] == ["Visa Agency", "Line one\nLine two", "Completed"]
+    assert [c.value for c in book["Recruitment Follow-up"][1]] == ["Client", "Status"] and [c.value for c in book["Recruitment Follow-up"][2]] == ["Al Ghurair, Dubai", "Pending"]
+    assert [c.value for c in book["Interviews"][1]] == ["Status"]
+    assert book["Payables"]["A1"].fill.fgColor.rgb.endswith("0876A8") and book["Payables"].freeze_panes == "A2"
+    wide = load_book(sheet_client.get(f"{URL}/register/export", params={"from": YESTERDAY.isoformat(), "to": TODAY.isoformat()}).content)
+    assert [c.value for c in wide["Payables"][1]] == ["Date", "Vendor", "Notes", "Status"]      # a range adds the Date column
+    sheet_client.sign_in("manager")
+    team = load_book(sheet_client.get(f"{URL}/register/export").content)
+    assert [c.value for c in team["Payables"][1]] == ["Employee", "Vendor", "Notes", "Status"] and team["Payables"]["A2"].value == "Owner"
     sheet_client.sign_in("other")
-    assert sheet_client.get(f"{SHEET_URL}/register/export", params={"userId": "owner"}).status_code == 403
-    assert sheet_client.get(f"{SHEET_URL}/register/export", params={"from": "bad"}).status_code == 422
+    assert sheet_client.get(f"{URL}/register/export", params={"userId": "owner"}).status_code == 403
+    assert sheet_client.get(f"{URL}/register/export", params={"from": "bad"}).status_code == 422
 
 
-# ---------------------------------------------------------------------------------------------------- the client's workbook: import
+# ---------------------------------------------------------------------------------------------------------------------- import
 
-def test_import_the_clients_real_file(sheet_client, workspace):
+REAL_FILE = Path(r"M:\crm\Care_India_Daily_Organizer_Final-1.xlsx")
+
+
+def workbook_bytes(rows, sheet="Payables", heading=None):
+    return lead_xlsx.build_workbook([{"name": sheet, "rows": [heading or ["Vendor", "Amount", "Status"], *rows], "header": True}])
+
+
+def upload(api, data, day=TODAY, dry=True, user=None, create=False, name="organizer.xlsx"):
+    form = {"date": day.isoformat(), "dryRun": "true" if dry else "false", "createColumns": "true" if create else "false", **({"userId": user} if user else {})}
+    return api.post(f"{URL}/import", data=form, files={"file": (name, data, XLSX_TYPE)})
+
+
+def test_import_the_clients_real_file_creating_the_missing_columns(sheet_client, workspace):
     if not REAL_FILE.exists():
         pytest.skip("the client's workbook is not on this machine")
     data = REAL_FILE.read_bytes()
-    preview = upload(sheet_client, data).json()
+    sheet_client.sign_in("admin")
+    plain = upload(sheet_client, data).json()                                 # boxes have no columns yet: nothing can be placed, and it says why
+    assert (plain["importable"], plain["unplaced"], plain["canCreateColumns"]) == (0, 5, True)
+    assert {(m["label"], m["name"]) for m in plain["missingColumns"]} >= {("Recruitment Follow-up", "Client / Vendor"), ("Receivables", "Remarks")}
+    preview = upload(sheet_client, data, create=True).json()
     assert (preview["total"], preview["importable"], preview["skipped"], preview["unplaced"], preview["imported"]) == (5, 5, 0, 0, 0)
     assert {m["key"]: m["count"] for m in preview["byModule"]} == {"recruitment": 3, "admin": 0, "meetings": 0, "interviews": 0, "receivables": 2, "payables": 0}
-    assert any("Receivables / Payables" in note for note in preview["notes"])
+    assert any("Receivables / Payables" in note for note in preview["notes"]) and any("only lists activities" in note for note in preview["notes"])
+    assert {m["name"] for m in preview["missingColumns"]} == {"Client / Vendor", "Purpose / Task", "To Whom to Contact", "Remarks"}
     with workspace() as db:
-        assert db.scalar(select(TodoSheetRow).where(TodoSheetRow.owner_id == "owner")) is None  # a preview writes nothing
-    done = upload(sheet_client, data, dry=False).json()
-    assert done["imported"] == 5
-    day = sheet_client.get(SHEET_URL, params={"date": TODAY.isoformat()}).json()
-    rows = day["rows"]
-    assert [r["section"] for r in rows].count("receivables") == 2 and [r["section"] for r in rows].count("recruitment") == 3
-    first = next(r for r in rows if r["client"] == "Al Ghurair, Dubai")
-    assert (first["purpose"], first["contact"], first["status"], first["createdByName"]) == ("Arrange air tickets for travelling workers", "Sabarish", "pending", "Owner")
-    combined = next(r for r in rows if r["purpose"].startswith("Prepare estimated December"))
-    assert combined["section"] == "receivables" and "[Receivables / Payables]" in combined["remarks"]
-    # the same file again adds nothing: every line is already on the day
-    again = upload(sheet_client, data, dry=False).json()
-    assert (again["imported"], again["skipped"], again["importable"]) == (0, 5, 0)
-    assert len(sheet_client.get(SHEET_URL, params={"date": TODAY.isoformat()}).json()["rows"]) == 5
+        assert db.scalar(select(TodoSheetRow).where(TodoSheetRow.owner_id == "admin")) is None and db.scalar(select(TodoSheetColumn)) is None   # a preview writes nothing
+    done = upload(sheet_client, data, dry=False, create=True).json()
+    assert (done["imported"], done["createdColumns"]) == (5, 8)
+    day = sheet_client.get(URL, params={"date": TODAY.isoformat()}).json()
+    names = {s: [c["name"] for c in cols] for s, cols in day["columns"].items()}
+    assert names["recruitment"] == ["Client / Vendor", "Purpose / Task", "To Whom to Contact", "Remarks"] == names["receivables"] and names["payables"] == []
+    ident = {c["name"]: c["id"] for c in day["columns"]["recruitment"]}
+    first = next(r for r in day["rows"] if r["cells"].get(ident["Client / Vendor"]) == "Al Ghurair, Dubai")
+    assert (first["cells"][ident["Purpose / Task"]], first["cells"][ident["To Whom to Contact"]], first["status"], first["createdByName"]) == ("Arrange air tickets for travelling workers", "Sabarish", "pending", "Admin")
+    assert len([r for r in day["rows"] if r["section"] == "receivables"]) == 2 and len(day["rows"]) == 5
+    # the same file again adds nothing: every line is already on the day, and no column is made twice
+    again = upload(sheet_client, data, dry=False, create=True).json()
+    assert (again["imported"], again["skipped"], again["createdColumns"]) == (0, 5, 0)
     with workspace() as db:
+        assert len(db.scalars(select(TodoSheetColumn)).all()) == 8
         assert db.scalar(select(AuditEntry).where(AuditEntry.action == "Imported organizer lines"))
+    # and a download of that day imports back into the same boxes (round trip)
+    exported = sheet_client.get(f"{URL}/register/export", params={"from": TODAY.isoformat(), "to": TODAY.isoformat()}).content
+    other = upload(sheet_client, exported, user="other", dry=False).json()
+    assert other["imported"] == 5 and other["missingColumns"] == []
 
 
-def test_import_status_places_and_refusals(sheet_client, workspace):
-    heading = todo_sheet.REGISTER_HEADINGS
-    data = workbook_bytes([
-        ["Payables", "Visa Agency, Mumbai", "Pay stamping charges", "Accounts", "Due Friday", "Completed"],
-        ["interviews", "Alpha, Doha", "6 electricians", "", "", ""],
-        ["Meetings & Appointments", "Labour office", "Appointment", "Officer", "", "done"],
-        ["Unknown module", "X", "Y", "", "", "Pending"],
-        ["", "No module", "", "", "", "Pending"],
-        ["Payables", "Y", "Z", "", "", "Maybe"],
-        ["Payables", "", "", "", "", "Pending"],
-        ["Admin Follow-up", "c" * 301, "", "", "", "Pending"],
-        [None, None, None, None, None, None],
-    ], heading=heading)
-    preview = upload(sheet_client, data).json()
-    assert (preview["total"], preview["importable"], preview["unplaced"]) == (8, 3, 5)
-    reasons = {r["row"]: r["reason"] for r in preview["unplacedRows"]}
-    assert "not one of the six modules" in reasons[5] and reasons[6] == "No module on this row." and "must be Pending or Completed" in reasons[7]
-    assert "no client, task" in reasons[8] and "longer than 300" in reasons[9]
-    done = upload(sheet_client, data, day=YESTERDAY, dry=False).json()
-    assert done["imported"] == 3
-    lines = sheet_client.get(SHEET_URL, params={"date": YESTERDAY.isoformat()}).json()["rows"]
-    assert {r["client"]: r["status"] for r in lines} == {"Visa Agency, Mumbai": "completed", "Alpha, Doha": "pending", "Labour office": "completed"}
-    assert next(r for r in lines if r["status"] == "completed" and r["client"] == "Visa Agency, Mumbai")["completedByName"] == "Owner"
+def test_import_matches_columns_by_name_and_creates_none_for_staff(sheet_client, workspace):
+    vendor = column(sheet_client, "payables", "Vendor")
+    amount = column(sheet_client, "payables", "Amount", "number")
+    pick = column(sheet_client, "payables", "Mode", "dropdown", ["Cash", "Bank"])
+    data = workbook_bytes([["Visa Agency", "1,200", "Completed", "Bank", "Due Friday"], ["Medical centre", "abc", "Pending", "Cash", ""],
+                           ["Courier", "50", "Maybe", "", ""], ["", "", "", "", ""], ["Taxi", "10", "", "Barter", ""], ["Office", 25, "Pending", "cash", ""]],
+                          heading=["vendor", "AMOUNT", "Status", "Mode", "Remarks"])
+    staff = upload(sheet_client, data).json()                                 # a recruiter previews; the unknown "Remarks" heading is left out, not created
+    assert (staff["total"], staff["importable"], staff["unplaced"]) == (5, 2, 3) and staff["canCreateColumns"] is False
+    assert [m["name"] for m in staff["missingColumns"]] == ["Remarks"] and any("Left out" in n for n in staff["notes"])
+    reasons = {r["row"]: r["reason"] for r in staff["unplacedRows"]}
+    assert "must be a number" in reasons[3] and "must be Pending or Completed" in reasons[4] and "choose one of the options" in reasons[6]
+    assert upload(sheet_client, data, dry=False, create=True).status_code == 403
+    done = upload(sheet_client, data, dry=False).json()
+    assert done["imported"] == 2 and done["createdColumns"] == 0
+    lines = sheet_client.get(URL, params={"date": TODAY.isoformat()}).json()["rows"]
+    by_vendor = {r["cells"][vendor["id"]]: r for r in lines}
+    assert by_vendor["Visa Agency"]["status"] == "completed" and by_vendor["Visa Agency"]["cells"][amount["id"]] == "1200" and by_vendor["Visa Agency"]["cells"][pick["id"]] == "Bank"
+    assert by_vendor["Office"]["cells"][pick["id"]] == "Cash" and by_vendor["Office"]["completedByName"] == ""
+    with workspace() as db:
+        assert len(db.scalars(select(TodoSheetColumn)).all()) == 3
 
 
 def test_import_refuses_unusable_files_and_other_peoples_sheets(sheet_client, workspace):
-    good_row = ["Payables", "A", "B", "", "", "Pending"]
+    vendor = column(sheet_client, "payables", "Vendor")
+    good_row = ["A", "B", "Pending"]
     assert upload(sheet_client, b"").status_code == 422
     assert upload(sheet_client, b"just text, not a workbook").status_code == 422
     wrong_sheet = upload(sheet_client, workbook_bytes([good_row], sheet="Other sheet"))
-    assert wrong_sheet.status_code == 422 and "Daily Task Register" in wrong_sheet.json()["detail"]
-    wrong_columns = upload(sheet_client, workbook_bytes([["a", "b"]], heading=["Name", "Phone"]))
-    assert wrong_columns.status_code == 422 and "Module" in wrong_columns.json()["detail"]
+    assert wrong_sheet.status_code == 422 and "named after a box" in wrong_sheet.json()["detail"]
     empty = upload(sheet_client, workbook_bytes([]))
     assert empty.status_code == 200 and empty.json()["total"] == 0 and empty.json()["importable"] == 0
     too_many = upload(sheet_client, workbook_bytes([good_row] * (todo_sheet.MAX_IMPORT_ROWS + 1)))
@@ -368,5 +478,10 @@ def test_import_refuses_unusable_files_and_other_peoples_sheets(sheet_client, wo
     assert done["imported"] == 1 and done["userName"] == "Other"
     with workspace() as db:
         row = db.scalar(select(TodoSheetRow).where(TodoSheetRow.owner_id == "other"))
-        assert row.created_by_id == "manager" and row.section == "payables"
+        assert row.created_by_id == "manager" and row.section == "payables" and row.cells == {vendor["id"]: "A"}
         assert db.scalar(select(TodoSheetRow).where(TodoSheetRow.owner_id == "manager")) is None
+    # a "Module" column routes rows to boxes one by one
+    routed = workbook_bytes([["Payables", "Pay charges", "Completed"], ["nowhere", "X", "Pending"], ["", "Y", "Pending"]], sheet="Register", heading=["Module", "Vendor", "Status"])
+    result = upload(sheet_client, routed, day=YESTERDAY).json()
+    assert (result["importable"], result["unplaced"]) == (1, 2)
+    assert {r["row"]: r["reason"] for r in result["unplacedRows"]} == {3: "“nowhere” is not one of the six boxes.", 4: "No module on this row."}
