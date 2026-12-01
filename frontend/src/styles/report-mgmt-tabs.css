@@ -36,7 +36,7 @@
 .rm-filter > span { color: var(--text-muted); font-size: 11.5px; font-weight: 700; letter-spacing: .03em; text-transform: none; }
 .rm-filter-wide { width: 216px; }
 .rm-stepper { display: flex; align-items: center; gap: 6px; }
-.rm-month { height: 36px; width: 176px; min-width: 0; padding: 0 10px; border: 1px solid var(--border-control); border-radius: 8px; background: var(--bg-card); color: var(--text-main); font: inherit; font-size: 14px; }
+.rm-month { height: 40px; width: 176px; min-width: 0; padding: 0 10px; border: 1px solid var(--border-control); border-radius: 8px; background: var(--bg-card); color: var(--text-main); font: inherit; font-size: 14px; }
 .rm-filters-end { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-left: auto; }
 .rm-viewchip { align-self: center; padding: 3px 10px; border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border-control)); border-radius: 999px; background: color-mix(in srgb, var(--primary) 8%, var(--bg-card)); color: var(--primary); font-size: 12px; font-weight: 700; }
 @media (max-width: 899px) { .rm-filter, .rm-filter-wide { flex: 1 1 150px; width: auto; } .rm-filters { padding: 10px 12px; } .rm-filters-end { margin-left: 0; width: 100%; } }

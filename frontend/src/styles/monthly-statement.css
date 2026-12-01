@@ -10,7 +10,7 @@
 /* The custom range: each date is a small labelled column (label above the field, like Month), the buttons sit on the fields' baseline. */
 .ms .rm-filters > form.rm-stepper { align-items: flex-end; flex-wrap: wrap; }
 .ms .rm-filters > form.rm-stepper > label { display: grid; gap: 3px; min-width: 0; color: var(--text-muted); font-size: 11.5px; font-weight: 700; letter-spacing: .03em; }
-.ms .rm-filters > form.rm-stepper input[type="date"] { height: 36px; min-width: 0; padding: 0 10px; border: 1px solid var(--border-control); border-radius: 8px; background: var(--bg-card); color: var(--text-main); font: inherit; font-size: 14px; font-weight: 400; letter-spacing: 0; }
+.ms .rm-filters > form.rm-stepper input[type="date"] { height: 40px; min-width: 0; padding: 0 10px; border: 1px solid var(--border-control); border-radius: 8px; background: var(--bg-card); color: var(--text-main); font: inherit; font-size: 14px; font-weight: 400; letter-spacing: 0; }
 :root:root:root .ms-table tbody th { vertical-align: middle; }
 :root:root:root .ms-table tbody th .ms-note { color: var(--warning-ink); font-weight: 500; }
 :root:root:root .ms-table tbody td.ms-strong { font-weight: 700; }
