@@ -2,7 +2,7 @@ import { Check, ChevronRight, Route } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { TOTAL_STAGES } from '@/shared/workflow/stages'
 import { Select } from '@/shared/ui/primitives'
-import { formatFormDate, STAGE_NAMES } from '../form-model'
+import { STAGE_NAMES } from '../form-model'
 import { stageRows } from '../process-stages'
 import { prescreenRows, type PrescreenState } from '../prescreening'
 import type { ApplicationFormData } from '../types'
@@ -56,9 +56,7 @@ export function RecruitmentStages({ form, canOpen, onOpen, selectedStage, prescr
               aria-pressed={selectedStage === row.stage} aria-controls="af-stage-feedback"
               aria-label={`Open stage ${row.stage}: ${row.name}, ${row.key === 'locked' ? 'upcoming' : row.chip.toLowerCase()}`}>
               <span className="af-stage-tile-number" aria-hidden="true">{row.key === 'done' ? <Check /> : row.stage}</span>
-              <span className="af-stage-tile-copy"><b>{row.name}</b>{row.key !== 'locked' && <small>
-                {row.key === 'done' ? row.date ? formatFormDate(row.date) : 'Completed' : row.key === 'current' ? 'In progress' : 'Closed'}
-              </small>}</span>
+              <span className="af-stage-tile-copy"><b>{row.name}</b></span>
             </button>
           </li>
         ))}
