@@ -14,6 +14,7 @@ import { cn } from '@/shared/lib/cn'
 import '@/features/inbox/mailbox.css'
 import '@/styles/inbox-v2.css'
 import '@/styles/ops-tables.css'
+import { SignupPreview } from '@/features/whatsapp/signup-preview'
 import { WhatsAppChat } from '@/features/whatsapp/whatsapp-chat'
 import { conversationFromSearch } from '@/features/whatsapp/chat-types'
 import { CandidateChip, FileIcon } from '@/features/inbox/mail-parts'
@@ -120,6 +121,7 @@ export default function WhatsAppPage() {
   const lastReceived = channels.map((channel) => channel.lastReceivedAt).filter(Boolean).sort().at(-1)
   const totalPages = data ? Math.max(1, Math.ceil(data.total / 20)) : 1
   return <div className="wa-v2">
+    {admin && new URLSearchParams(window.location.search).get("signup") === "preview" && <SignupPreview />}
     <PageHeader title="WhatsApp" eyebrow="Business conversations" actions={<>{admin && data?.configured && !configuredChannel?.enabled && <Button variant="primary" disabled={!!busy} onClick={() => void act('connect', () => api.post('/whatsapp/channels/connect'))}>{busy === 'connect' ? 'Connecting…' : configuredChannel ? 'Reconnect WhatsApp' : 'Connect WhatsApp'}</Button>}<Button icon={<RefreshCw size={15} />} disabled={refreshing || !!busy} onClick={() => setRevision((v) => v + 1)}>{refreshing ? 'Refreshing…' : 'Refresh'}</Button></>} />
     <SummaryCards items={[
       { label: 'Business numbers', value: data ? String(channels.length) : '–', detail: data ? `${connectedCount} connected` : error ? 'Unavailable' : 'Loading', icon: Phone },
