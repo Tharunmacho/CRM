@@ -7,7 +7,7 @@ import { Dialog } from '@/shared/ui/overlay'
 import { SuggestInput, useSuggestions } from '@/shared/ui/suggest-input'
 import { fileHref } from '@/shared/api/client'
 import {
-  adFileError, adKind, adSrc, closedReasonLabel, closedTitle, deadlineChip, fieldDisplay, flipStatus, hasDetails, historyShort, isoToText, lastEdit, positionsInfo, positionsSummary, readFieldInput, readTypedDate, shapeDateText, statusLabel, whoWhen,
+  adFileError, adKind, adSrc, closedReasonLabel, closedTitle, deadlineChip, fieldDisplay, flipStatus, hasDetails, isoToText, positionsInfo, positionsSummary, readFieldInput, readTypedDate, shapeDateText, statusLabel,
   type RequirementField, type RequirementItem,
 } from '@/features/job-requirements/job-requirements-model'
 import type { RowSave } from '@/features/job-requirements/use-job-requirements'
@@ -201,23 +201,7 @@ export function DetailsButton({ item, today, onOpen }: { item: RequirementItem; 
   )
 }
 
-/**
- * The small line under a client name: who changed the row last and when (in the agency's time zone), so a manager sees at a glance how each recruiter is
- * working. It opens the row's History, which lists every edit with its own time and what it changed. It moves as soon as the server accepts a save.
- */
-export function LastEditedStamp({ item, zone, onOpen }: { item: RequirementItem; zone?: string; onOpen: () => void }) {
-  const edit = lastEdit(item, zone)
-  if (!edit.when) return null
-  const who = edit.who || 'Someone'
-  return (
-    <button type="button" className="jr-edited" onClick={onOpen} title={`${whoWhen(item, zone)} (open the history)`}
-      aria-label={`Last edited by ${who} on ${edit.when}. Open the history of ${item.clientName || 'this requirement'}`}>
-      <span className="jr-edited-who">{who.split(' ')[0]}</span>
-      <span aria-hidden="true">&middot;</span>
-      <time className="jr-edited-when" dateTime={item.updatedAt || item.createdAt}>{historyShort(item.updatedAt || item.createdAt, zone)}</time>
-    </button>
-  )
-}
+
 
 /** The little status of a row's save: Saving..., Saved, or "Not saved" with the reason and a Retry. */
 export function SaveMark({ save, onRetry }: { save: RowSave | undefined; onRetry: () => void }) {

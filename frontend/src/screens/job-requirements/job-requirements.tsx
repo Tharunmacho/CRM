@@ -11,12 +11,12 @@ import { EmptyState, PageHeader } from '@/shared/ui/display'
 import { SummaryCards } from '@/shared/ui/workspace'
 import { RowMenu, type RowMenuItem } from '@/shared/ui/table'
 import {
-  CUSTOM_WIDTH, FIXED_WIDTHS, NO_FILTERS, STATUS_TABS, buildRows, columnWidths, positionsSummary, canDeleteBy, daysBefore, duplicateBody, filterCount, flipStatus, isoToText, localSummary, ownerChoices, shapeDateText, summaryCounts, whoWhen,
+  CUSTOM_WIDTH, FIXED_WIDTHS, NO_FILTERS, STATUS_TABS, buildRows, columnWidths, positionsSummary, canDeleteBy, daysBefore, duplicateBody, filterCount, flipStatus, isoToText, localSummary, ownerChoices, shapeDateText, summaryCounts,
   type ClosedReason, type ListFilters, type RequirementField, type RequirementItem, type RequirementPatch, type RowFilter, type StatusFilter,
 } from '@/features/job-requirements/job-requirements-model'
 import { downloadRequirementForm, downloadRequirements } from '@/features/job-requirements/job-requirements-api'
 import { useJobRequirements } from '@/features/job-requirements/use-job-requirements'
-import { AdCell, ColumnHead, CustomCell, DetailsButton, InlineCell, SaveMark, LastEditedStamp, StatusToggle, dateRead, identity, textRead } from './job-requirement-cells'
+import { AdCell, ColumnHead, CustomCell, DetailsButton, InlineCell, SaveMark, StatusToggle, dateRead, identity, textRead } from './job-requirement-cells'
 import { CloseDialog, ConfirmDialog, FieldDialog, HistoryDrawer } from './job-requirement-dialogs'
 import { JobRequirementForm } from './job-requirement-form'
 import { OwnersCell } from './job-requirement-owners'
@@ -269,7 +269,7 @@ export default function JobRequirementsPage() {
                       const name = rowName(item, serial)
                       const save = data.rowSave[item.id]
                       return (
-                        <tr key={item.id} className={cn('jr-row', save?.state === 'error' && 'has-error')} title={whoWhen(item, zone) || undefined}>
+                        <tr key={item.id} className={cn('jr-row', save?.state === 'error' && 'has-error')}>
                           <td data-label="S.No" className="jr-serial">{serial}</td>
                           <td data-label="DOC">
                             <InlineCell saved={item.docDate ?? ''} show={isoToText} read={dateRead} shape={shapeDateText} picker placeholder="dd/mm/yyyy" inputMode="numeric" maxLength={10}
@@ -279,7 +279,6 @@ export default function JobRequirementsPage() {
                             <InlineCell multiline centered saved={item.clientName} show={identity} read={textRead} placeholder="Client name" maxLength={200} label={`Client name of ${name}`}
                               inputRef={(node) => { clientBoxes.current[item.id] = node }}
                               onSave={(value) => keep(item.id, { clientName: value })} />
-                            <LastEditedStamp item={item} zone={zone} onOpen={() => setDialog({ kind: 'history', id: item.id })} />
                           </td>
                           <td data-label="Country">
                             <InlineCell multiline centered saved={item.country} show={identity} read={textRead} placeholder="Country" maxLength={100} options={countrySuggestions} label={`Country of ${name}`}
@@ -323,7 +322,7 @@ export default function JobRequirementsPage() {
       </section>
 
       {dialog?.kind === 'details' && (dialogItem ?? lastDialogItem.current) && (
-        <JobRequirementForm item={(dialogItem ?? lastDialogItem.current) as RequirementItem} zone={zone} options={data.options} onCreateOption={(kind, label) => data.createOption(kind, label)} gone={detailsGone} onClose={() => setDialog(null)} onSave={(patch) => data.save((dialogItem ?? lastDialogItem.current as RequirementItem).id, patch)} />
+        <JobRequirementForm item={(dialogItem ?? lastDialogItem.current) as RequirementItem} options={data.options} onCreateOption={(kind, label) => data.createOption(kind, label)} gone={detailsGone} onClose={() => setDialog(null)} onSave={(patch) => data.save((dialogItem ?? lastDialogItem.current as RequirementItem).id, patch)} />
       )}
       {dialog?.kind === 'close' && dialogItem && (
         <CloseDialog item={dialogItem} onClose={() => setDialog(null)} onPick={(reason) => close(dialogItem.id, reason)} />
