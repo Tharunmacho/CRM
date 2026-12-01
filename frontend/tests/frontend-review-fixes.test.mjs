@@ -139,7 +139,7 @@ test('the menu is right-anchored and sized from the real entry count; the drawer
 
 test('DocInput keeps what is being typed while a change arrives, and the workspace poll backs off and skips needless writes', async () => {
   const doc = await read('screens/tasks/doc-input.tsx')
-  assert.match(doc, /if \(focused\.current \|\| busy\.current\) return; setText\(saved\)/)
+  assert.match(doc, /if \(focused\.current \|\| busy\.current\) return\s*;?\s*setText\(saved\)/)
   assert.match(doc, /onFocus=\{\(\) => \{ focused\.current = true \}\}/)
   const store = await read('shared/state/crm-store.tsx')
   assert.match(store, /const reload = \(\): Promise<void> \| void => \{/)
