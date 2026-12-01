@@ -39,6 +39,7 @@ function LineRow({ line, timeZone, showPerson, showDate }: { line: SheetLine; ti
   return <tr className={cn(done && 'is-done', line.overdue && 'is-overdue')}>
     {showPerson && <td data-label="Employee">{line.ownerName}</td>}
     {showDate && <td data-label="Date">{dayText(line.workDate, false)}{line.carried && <span className="td-carried is-inline">Carried</span>}</td>}
+    <td data-label="Activity">{line.activity || '—'}</td>
     <td data-label="Client / Vendor">{line.client || '—'}</td>
     <td data-label="Purpose / Task">{line.purpose || '—'}</td>
     <td data-label="To Whom to Contact">{line.contact || '—'}</td>
@@ -167,10 +168,10 @@ export function TodoReport() {
               </div>
               {lines.length === 0 ? <p className="td-none">No entries in this period.</p> : <div className="td-table-wrap">
                 <table className="td-table td-report-table">
-                  <colgroup>{showPerson && <col className="td-rc-person" />}{showDate && <col className="td-rc-date" />}<col className="td-rc-client" /><col className="td-rc-purpose" /><col className="td-rc-contact" /><col className="td-rc-remarks" /><col className="td-rc-status" /><col className="td-rc-worked" /></colgroup>
+                  <colgroup>{showPerson && <col className="td-rc-person" />}{showDate && <col className="td-rc-date" />}<col className="td-rc-activity" /><col className="td-rc-client" /><col className="td-rc-purpose" /><col className="td-rc-contact" /><col className="td-rc-remarks" /><col className="td-rc-status" /><col className="td-rc-worked" /></colgroup>
                   <thead><tr>
                     {showPerson && <th scope="col">Employee</th>}{showDate && <th scope="col">Date</th>}
-                    <th scope="col">Client / Vendor</th><th scope="col">Purpose / Task</th><th scope="col">To Whom to Contact</th><th scope="col">Remarks</th>
+                    <th scope="col">Activity</th><th scope="col">Client / Vendor</th><th scope="col">Purpose / Task</th><th scope="col">To Whom to Contact</th><th scope="col">Remarks</th>
                     <th scope="col">Status</th><th scope="col">Worked on by</th>
                   </tr></thead>
                   <tbody>{lines.map(line => <LineRow key={line.id} line={line} timeZone={timeZone} showPerson={showPerson} showDate={showDate} />)}</tbody>

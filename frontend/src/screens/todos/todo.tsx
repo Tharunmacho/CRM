@@ -4,18 +4,19 @@ import { cn } from '@/shared/lib/cn'
 import { useWorkspaceRead } from '@/features/staff/use-workspace-read'
 import { DailyWorksheet } from './worksheet'
 import { TodoReport } from './todo-report'
+import { TodoRegister } from './todo-register'
 import '@/styles/todo-v2.css'
 import '@/styles/todo-sheet.css'
 
-type View = 'sheet' | 'report'
-const VIEWS: { key: View; label: string }[] = [{ key: 'sheet', label: 'Daily sheet' }, { key: 'report', label: 'Report' }]
+type View = 'sheet' | 'register' | 'report'
+const VIEWS: { key: View; label: string }[] = [{ key: 'sheet', label: 'Daily sheet' }, { key: 'register', label: 'Register' }, { key: 'report', label: 'Report' }]
 
 export default function TodoPage() {
   useWorkspaceRead() // keeps the older to-do records (shown read-only under the sheet) current; the sheet itself reads its own endpoint
   const [view, setView] = useState<View>(() => {
-    try { return window.location.hash === '#report' ? 'report' : 'sheet' } catch { return 'sheet' }
+    try { return window.location.hash === '#report' ? 'report' : window.location.hash === '#register' ? 'register' : 'sheet' } catch { return 'sheet' }
   })
-  useEffect(() => { document.title = view === 'report' ? 'To Do report' : 'To Do' }, [view])
+  useEffect(() => { document.title = view === 'report' ? 'To Do report' : view === 'register' ? 'To Do register' : 'To Do' }, [view])
 
   return (
     <div className="todo-screen td">
@@ -25,7 +26,7 @@ export default function TodoPage() {
             onClick={() => setView(item.key)}>{item.label}</button>)}
         </div>
       } />
-      {view === 'sheet' ? <DailyWorksheet /> : <TodoReport />}
+      {view === 'sheet' ? <DailyWorksheet /> : view === 'register' ? <TodoRegister /> : <TodoReport />}
     </div>
   )
 }

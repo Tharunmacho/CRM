@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AlertCircle, Check, ChevronLeft, ChevronRight, Loader2, RefreshCw } from 'lucide-react'
+import { AlertCircle, Check, ChevronLeft, ChevronRight, Loader2, RefreshCw, Upload, UserRound } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
 import { DatePicker } from '@/shared/ui/date-picker'
 import { Button, Select } from '@/shared/ui/primitives'
@@ -8,8 +8,9 @@ import { agencyDay } from '@/shared/lib/task-time'
 import { sections as legacySections, sectionKey as legacyKey } from './organiser'
 import { sheetApi, type ReportPerson } from './sheet-api'
 import { SECTIONS, dayText, rowsOf, shiftDay, tally, type CellPosition, type SectionKey } from './sheet-model'
-import { SectionTable } from './sheet-section'
+import { SectionTable, sectionDomId } from './sheet-section'
 import { SheetSummary, TeamOverview } from './sheet-summary'
+import { TodoImportDialog } from './todo-import'
 import { useSheet } from './use-sheet'
 
 const FALLBACK_ZONE = 'Asia/Kolkata'
@@ -24,7 +25,7 @@ export function DailyWorksheet() {
   const date = chosenDate ?? today
   const sheet = useSheet(date, person || undefined)
   const viewingOther = !!person && person !== store.me.id
-  const focusKey = useRef<string | null>(null)
+  const [importing, setImporting] = useState(false)
 
   /* ---- the team for the day (management) */
   const [team, setTeam] = useState<ReportPerson[]>([])
@@ -48,15 +49,17 @@ export function DailyWorksheet() {
 
   /* ---- focus handling: Enter moves to the next line, a new row takes the cursor */
   const focusCell = useCallback((selector: string) => {
-    window.requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(selector)?.focus())
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(selector)?.focus()))
   }, [])
   const jump = useCallback((target: CellPosition) => focusCell(`[data-cell="${target.section}:${target.row}:${target.column}"]`), [focusCell])
-  useEffect(() => {
-    if (!focusKey.current) return
-    const key = focusKey.current
-    focusKey.current = null
-    focusCell(`[data-row="${key}"] textarea`)
-  }, [sheet.rows, focusCell])
+  const addRow = useCallback((section: SectionKey, column = 0) => {
+    const key = sheet.addRow(section)
+    focusCell(`[data-row="${key}"] td:nth-child(${column + 2}) textarea`)
+  }, [focusCell, sheet])
+  const goTo = useCallback((section: SectionKey) => {
+    const target = document.getElementById(sectionDomId(section))
+    target?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+  }, [])
 
   const counts = Object.fromEntries(SECTIONS.map(section => [section.key, rowsOf(sheet.rows, section.key).length])) as Record<SectionKey, number>
   const failed = Object.keys(sheet.errors).length
@@ -75,7 +78,8 @@ export function DailyWorksheet() {
           <button type="button" aria-label="Next day" onClick={() => setChosenDate(shiftDay(date, 1))}><ChevronRight size={16} aria-hidden="true" /></button>
           <Button size="sm" onClick={() => setChosenDate(null)} disabled={date === today}>Today</Button>
         </div>
-        {management && <label className="td-person"><span>Employee</span>
+        {management && <label className="td-person" title="Whose sheet to open">
+          <UserRound size={16} aria-hidden="true" />
           <Select compact aria-label="Employee" value={person || store.me.id} onChange={event => setPerson(event.target.value === store.me.id ? '' : event.target.value)}>
             {options.map(item => <option key={item.id} value={item.id}>{item.name}{item.id === store.me.id ? ' (you)' : ''}</option>)}
           </Select>
@@ -86,23 +90,26 @@ export function DailyWorksheet() {
             : sheet.saving || sheet.dirty ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" />Saving…</>
             : <><Check size={14} aria-hidden="true" />All changes saved</>}
         </div>
-        <Button size="sm" icon={<RefreshCw />} onClick={() => void sheet.reload()} disabled={sheet.loading}>Refresh</Button>
+        <Button size="sm" className="td-import-btn" icon={<Upload />} onClick={() => setImporting(true)}>Import from Excel</Button>
+        <Button size="sm" className="td-refresh-btn" icon={<RefreshCw />} onClick={() => void sheet.reload()} disabled={sheet.loading} aria-label="Refresh" title="Refresh"><span className="td-sr">Refresh</span></Button>
       </div>
       <p className="td-sheet-sub">{dayText(date)}{date === today ? ' · Today' : ''} · {owner}{date !== today && date > today ? ' · Planning ahead' : ''}</p>
     </header>
 
-    {viewingOther && <p className="td-viewing" role="status">You are working on <b>{owner}</b>'s sheet. Every change is saved under their sheet and stamped with your name.</p>}
+    {viewingOther && <p className="td-viewing" role="status"><span>You are working on <b>{owner}</b>&rsquo;s sheet. Every change is saved under their sheet and stamped with your name.</span></p>}
     {sheet.loadError && <p className="td-alert" role="alert"><AlertCircle size={16} aria-hidden="true" />{sheet.loadError} <button type="button" onClick={() => void sheet.reload()}>Try again</button></p>}
 
-    <SheetSummary rows={sheet.rows} />
-    {management && team.length > 0 && <TeamOverview people={team} loading={teamBusy} selected={person || store.me.id} onPick={id => setPerson(id === store.me.id ? '' : id)} />}
+    <SheetSummary rows={sheet.rows} onGo={goTo} />
+    {management && team.length > 0 && <TeamOverview people={team} loading={teamBusy} timeZone={timeZone} selected={person || store.me.id} onPick={id => setPerson(id === store.me.id ? '' : id)} />}
     {total.overdue > 0 && <p className="td-overdue-note" role="status"><AlertCircle size={15} aria-hidden="true" />{total.overdue} {total.overdue === 1 ? 'line is' : 'lines are'} still pending from earlier days. They stay here until marked Completed.</p>}
 
     <div className={'td-stack' + (sheet.loading ? ' is-loading' : '')}>
       {SECTIONS.map((section, index) => <SectionTable key={section.key} info={section} index={index} rows={rowsOf(sheet.rows, section.key)} counts={counts}
-        errors={sheet.errors} timeZone={timeZone} onCell={sheet.setCell} onStatus={sheet.setStatus} onSave={key => void sheet.save(key)}
-        onRemove={key => void sheet.removeRow(key)} onJump={jump} onAdd={key => { focusKey.current = sheet.addRow(key) }} />)}
+        errors={sheet.errors} timeZone={timeZone} onCell={sheet.setCell} onActivity={sheet.setActivity} onStatus={sheet.setStatus} onSave={key => void sheet.save(key)}
+        onRemove={key => void sheet.removeRow(key)} onJump={jump} onAdd={addRow} />)}
     </div>
+
+    {importing && <TodoImportDialog date={date} userId={person || undefined} personName={owner} onClose={() => setImporting(false)} onImported={() => void sheet.reload()} />}
 
     {legacy.length > 0 && <details className="td-legacy">
       <summary>Earlier entries from the previous organiser ({legacy.length})</summary>

@@ -10,7 +10,7 @@ async function load(relative) {
 }
 
 const model = await load('../src/screens/todos/sheet-model.ts')
-const { SECTIONS, buildRows, ensureTrailingBlank, enterTarget, tally, countText, shiftDay, dayText, presetRange, periodText, needsSave, changesOf, draftOf,
+const { SECTIONS, WORDS, buildRows, ensureRows, trailingBlank, enterAction, enterTarget, tally, countText, shiftDay, dayText, presetRange, periodText, needsSave, changesOf, draftOf,
   carriedText, stampText, sectionLines, isBlank, emptyValues } = model
 
 let n = 0
@@ -18,37 +18,59 @@ const key = () => `k${(n += 1)}`
 const line = (over = {}) => ({
   id: 'l' + (n += 1), ownerId: 'u', ownerName: 'Priya', workDate: '2026-12-01', section: 'recruitment', client: 'Al Ghurair, Dubai', purpose: 'Arrange air tickets',
   contact: 'Sabarish', remarks: 'Confirm names', status: 'pending', position: 0, carried: false, overdue: false, createdAt: '2026-12-01T05:00:00Z',
-  createdByName: 'Priya', updatedAt: '2026-12-01T05:00:00Z', updatedByName: 'Priya', completedAt: null, completedByName: '', ...over,
+  createdByName: 'Priya', updatedAt: '2026-12-01T05:00:00Z', updatedByName: 'Priya', completedAt: null, completedByName: '', activity: '', ...over,
 })
 
 test('the six sections follow the client template, in order', () => {
   assert.deepEqual(SECTIONS.map(s => s.key), ['recruitment', 'admin', 'meetings', 'interviews', 'receivables', 'payables'])
   assert.deepEqual(SECTIONS.map(s => s.label), ['Recruitment Follow-up', 'Admin Follow-up', 'Meetings & Appointments', 'Interviews', 'Receivables', 'Payables'])
-  assert.equal(SECTIONS[0].topics.join(' • '), 'Client requirements • Candidates • Offers • Visa • Travel')
+  assert.equal(SECTIONS[0].activities.join(' • '), 'Client requirements • Candidates • Offers • Visa • Travel')
 })
 
-test('every section always ends with one empty row to type into', () => {
+test('every module has its own activities and its own words for the columns', () => {
+  assert.deepEqual(SECTIONS.map(s => s.activities.length), [5, 5, 4, 4, 4, 5])
+  assert.deepEqual(SECTIONS[4].activities, ['Invoices', 'Client payments', 'Overdue', 'Collection'])
+  assert.deepEqual(SECTIONS[5].activities, ['Suppliers', 'Associates', 'Medical', 'Expenses', 'Due dates'])
+  assert.deepEqual(SECTIONS.map(s => WORDS[s.key].client), ['Client / Vendor', 'Client / Vendor', 'With whom', 'Candidate / Client', 'Client', 'Supplier / Vendor'])
+  for (const s of SECTIONS) assert.ok(WORDS[s.key].clientHint && WORDS[s.key].purposeHint && WORDS[s.key].contactHint && WORDS[s.key].remarksHint)
+})
+
+test('an empty section gets one empty row, nothing else is added on its own', () => {
   const rows = buildRows([line({ section: 'interviews' })], key)
-  for (const section of SECTIONS) {
-    const mine = rows.filter(r => r.section === section.key)
-    assert.ok(mine.length >= 1)
-    const last = mine[mine.length - 1]
-    assert.equal(last.id, null)
-    assert.ok(isBlank(last.values))
-  }
-  assert.equal(rows.filter(r => r.section === 'interviews').length, 2)
+  for (const section of SECTIONS) assert.ok(rows.some(r => r.section === section.key))
+  assert.equal(rows.filter(r => r.section === 'interviews').length, 1)
+  assert.equal(rows.length, 6)
+  assert.equal(ensureRows(rows, key).length, rows.length)
   const order = rows.map(r => SECTIONS.findIndex(s => s.key === r.section))
   assert.deepEqual(order, [...order].sort((a, b) => a - b))
 })
 
-test('typing into the last empty row opens the next one, an untouched sheet does not grow', () => {
+test('one click on Add row is one new row: the empty row that already ends a section is reused', () => {
   const rows = buildRows([], key)
-  assert.equal(ensureTrailingBlank(rows, key).length, rows.length)
-  const typed = rows.map((r, i) => (i === 0 ? { ...r, values: { ...r.values, client: 'Vendor' } } : r))
-  const next = ensureTrailingBlank(typed, key)
-  assert.equal(next.length, rows.length + 1)
-  assert.equal(next[1].section, 'recruitment')
-  assert.ok(isBlank(next[1].values))
+  assert.equal(trailingBlank(rows, 'admin')?.id, null)
+  const typed = rows.map(r => (r.section === 'admin' ? { ...r, values: { ...r.values, client: 'Office' } } : r))
+  assert.equal(trailingBlank(typed, 'admin'), null)
+  const saved = buildRows([line({ section: 'admin' })], key)
+  assert.equal(trailingBlank(saved, 'admin'), null)
+})
+
+test('Enter in the last row with something typed adds the next row; in an empty last row it moves on', () => {
+  const counts = { recruitment: 1, admin: 1, meetings: 1, interviews: 1, receivables: 1, payables: 1 }
+  assert.deepEqual(enterAction({ section: 'recruitment', row: 0, column: 1 }, counts, true), { kind: 'add', section: 'recruitment', column: 1 })
+  assert.deepEqual(enterAction({ section: 'recruitment', row: 0, column: 1 }, counts, false), { kind: 'move', target: { section: 'admin', row: 0, column: 1 } })
+  assert.equal(enterAction({ section: 'payables', row: 0, column: 0 }, counts, false), null)
+  const more = { ...counts, recruitment: 3 }
+  assert.deepEqual(enterAction({ section: 'recruitment', row: 0, column: 2 }, more, true), { kind: 'move', target: { section: 'recruitment', row: 1, column: 2 } })
+})
+
+test('the activity and the module count as changes to save', () => {
+  const saved = draftOf(line())
+  assert.equal(changesOf(saved), null)
+  assert.deepEqual(changesOf({ ...saved, activity: 'Visa' }), { activity: 'Visa' })
+  assert.deepEqual(changesOf({ ...saved, section: 'payables', activity: '' }), { section: 'payables' })
+  assert.equal(needsSave({ ...saved, activity: 'Visa' }), true)
+  const draft = buildRows([], key)[0]
+  assert.equal(needsSave({ ...draft, activity: 'Visa' }), false)
 })
 
 test('Enter moves down the column, then to the next section, and stops at the very end', () => {

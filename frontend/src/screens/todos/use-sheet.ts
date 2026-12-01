@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '@/shared/api/client'
 import { sheetApi } from './sheet-api'
 import {
-  CELL_KEYS, buildRows, blankRow, changesOf, ensureTrailingBlank, isBlank, needsSave,
+  CELL_KEYS, buildRows, blankRow, changesOf, ensureRows, isBlank, needsSave, trailingBlank,
   type CellKey, type DraftRow, type SectionKey, type SheetStatus, type Values,
 } from './sheet-model'
 
@@ -53,13 +53,13 @@ export function useSheet(date: string, userId: string | undefined) {
           if (row.id === null) {
             const values = Object.fromEntries(CELL_KEYS.map(cell => [cell, row.values[cell].trim()])) as Values
             const line = await track(sheetApi.add({
-              ...values, workDate: context.current.date, section: row.section, status: row.status,
+              ...values, workDate: context.current.date, section: row.section, status: row.status, ...(row.activity ? { activity: row.activity } : {}),
               ...(context.current.userId ? { userId: context.current.userId } : {}),
             }))
             patch(key, entry => ({ ...entry, id: line.id, line }))
           } else if (isBlank(row.values)) {
             await track(sheetApi.remove(row.id))
-            commit(ensureTrailingBlank(rowsRef.current.filter(entry => entry.key !== key), newKey))
+            commit(ensureRows(rowsRef.current.filter(entry => entry.key !== key), newKey))
             setError(key, '')
             return
           } else {
@@ -128,18 +128,26 @@ export function useSheet(date: string, userId: string | undefined) {
 
   const setCell = useCallback((key: string, cell: CellKey, value: string) => {
     patch(key, row => ({ ...row, values: { ...row.values, [cell]: value } }))
-    // typing into the last empty row of a section opens the next empty row at once, like the next line of a spreadsheet
-    commit(ensureTrailingBlank(rowsRef.current, newKey))
-  }, [commit, newKey, patch])
+  }, [patch])
+
+  const setActivity = useCallback((key: string, activity: string) => {
+    const row = rowsRef.current.find(entry => entry.key === key)
+    if (!row || row.activity === activity) return
+    patch(key, entry => ({ ...entry, activity }))
+    if (row.id !== null && !isBlank(row.values)) void flushRow(key) // a saved line keeps its activity at once; an empty row keeps it until something is typed
+  }, [flushRow, patch])
 
   const setStatus = useCallback((key: string, status: SheetStatus) => {
     const row = rowsRef.current.find(entry => entry.key === key)
-    if (!row || isBlank(row.values) || row.status === status) return
+    if (!row || row.status === status) return
     patch(key, entry => ({ ...entry, status }))
-    void flushRow(key)
+    if (!isBlank(row.values)) void flushRow(key) // an empty row keeps the choice until something is typed
   }, [flushRow, patch])
 
+  /** One new empty row at the end of the section (or the empty one that is already there); returns the row to put the cursor in. */
   const addRow = useCallback((section: SectionKey) => {
+    const existing = trailingBlank(rowsRef.current, section)
+    if (existing) return existing.key
     const draft = blankRow(section, newKey())
     const at = rowsRef.current.reduce((last, row, index) => (row.section === section ? index : last), -1)
     const next = [...rowsRef.current]
@@ -151,7 +159,7 @@ export function useSheet(date: string, userId: string | undefined) {
   const removeRow = useCallback(async (key: string) => {
     const row = rowsRef.current.find(entry => entry.key === key)
     if (!row) return
-    commit(ensureTrailingBlank(rowsRef.current.filter(entry => entry.key !== key), newKey))
+    commit(ensureRows(rowsRef.current.filter(entry => entry.key !== key), newKey))
     if (row.id === null) return
     try { await track(sheetApi.remove(row.id)) } catch (failure) { setError(key, message(failure)); void load(true) }
   }, [commit, load, newKey, setError, track])
@@ -159,6 +167,6 @@ export function useSheet(date: string, userId: string | undefined) {
   const dirty = rows.some(needsSave)
   return {
     rows, loading, loadError, owner, today, errors, saving: busy > 0, dirty,
-    setCell, setStatus, addRow, removeRow, save: flushRow, saveAll: flushAll, reload: () => load(false),
+    setCell, setActivity, setStatus, addRow, removeRow, save: flushRow, saveAll: flushAll, reload: () => load(false),
   }
 }

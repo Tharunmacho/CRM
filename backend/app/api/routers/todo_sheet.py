@@ -4,12 +4,16 @@ All days are agency-time `YYYY-MM-DD`. Camel-case JSON.
 
 GET    /api/todo-sheet?date=&userId=            one person's sheet for a day: {date, today, userId, userName, sections, rows, summary}
                                                  (the day's lines plus earlier Pending ones, `carried`/`overdue` flagged)
-POST   /api/todo-sheet/rows                      {workDate, section, client, purpose, contact, remarks, status, userId?} -> the line (201)
-PATCH  /api/todo-sheet/rows/{id}                 any of {client, purpose, contact, remarks, status} -> the line
+POST   /api/todo-sheet/rows                      {workDate, section, activity?, client, purpose, contact, remarks, status, userId?} -> the line (201)
+PATCH  /api/todo-sheet/rows/{id}                 any of {section, activity, client, purpose, contact, remarks, status} -> the line
 DELETE /api/todo-sheet/rows/{id}                 204
 GET    /api/todo-sheet/report?from=&to=&userId=all|<id>&rows=true|false
                                                  {period, scope, sections, summary: {totals, bySection, byEmployee}, rows}
 GET    /api/todo-sheet/report/export?from=&to=&userId=   the same report as an .xlsx file
+GET    /api/todo-sheet/register/export?from=&to=&userId=  the lines in the CLIENT'S workbook format (sheets "Daily Task Register" and "6 Modules & Activities")
+POST   /api/todo-sheet/import                    multipart {file, date, userId?, dryRun}: read a workbook in that format; dryRun=true (default) only
+                                                 previews {total, importable, skipped, unplaced, byModule, rows, skippedRows, unplacedRows, notes},
+                                                 dryRun=false adds the importable lines to that person's sheet for that day
 
 Who: everybody reads and writes their own sheet. An Admin or MD (role admin / manager) reads and writes anybody's and sees the whole
 team in the report; anybody else naming another person gets 403, and a line that is not theirs is 404 (its existence is not revealed).
@@ -19,8 +23,8 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -28,6 +32,7 @@ from app.core.deps import current_user
 from app.core.roles import is_admin_level
 from app.db.models import AuditEntry, TodoSheetRow, User, not_deleted_user
 from app.db.session import get_db
+from app.services import lead_parsing, todo_register
 from app.services import todo_sheet as sheet
 
 router = APIRouter(prefix="/api/todo-sheet", tags=["todo-sheet"])
@@ -40,12 +45,18 @@ class RowIn(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     workDate: date
     section: Section
+    activity: str = Field(default="", max_length=60)
     client: str = Field(default="", max_length=300)
     purpose: str = Field(default="", max_length=1000)
     contact: str = Field(default="", max_length=300)
     remarks: str = Field(default="", max_length=4000)
     status: Status = "pending"
     userId: str | None = None
+
+    @model_validator(mode="after")
+    def own_activity(self):
+        self.activity = sheet.check_activity(self.section, self.activity)
+        return self
 
     @field_validator("workDate")
     @classmethod
@@ -57,6 +68,8 @@ class RowIn(BaseModel):
 
 class RowPatch(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    section: Section | None = None
+    activity: str | None = Field(default=None, max_length=60)
     client: str | None = Field(default=None, max_length=300)
     purpose: str | None = Field(default=None, max_length=1000)
     contact: str | None = Field(default=None, max_length=300)
@@ -122,7 +135,7 @@ def add_row(body: RowIn, user: User = Depends(current_user), db: Session = Depen
     now = datetime.now(timezone.utc)
     last = db.scalar(select(func.max(TodoSheetRow.position)).where(
         TodoSheetRow.owner_id == person.id, TodoSheetRow.work_date == body.workDate, TodoSheetRow.section == body.section))
-    row = TodoSheetRow(owner_id=person.id, work_date=body.workDate, section=body.section, client=body.client, purpose=body.purpose,
+    row = TodoSheetRow(owner_id=person.id, work_date=body.workDate, section=body.section, activity=body.activity or None, client=body.client, purpose=body.purpose,
                        contact=body.contact, remarks=body.remarks, position=0 if last is None else last + 1,
                        created_by_id=user.id, updated_by_id=user.id)
     _complete(row, body.status, user, now)
@@ -143,6 +156,20 @@ def change_row(row_id: str, body: RowPatch, user: User = Depends(current_user), 
     now = datetime.now(timezone.utc)
     new_status = changes.pop("status", None)
     changed = False
+    new_section = changes.pop("section", None) or row.section
+    asked = changes.pop("activity", None) if "activity" in changes else None
+    try:
+        # the activity must belong to the (new) module; moving a line to another module drops an activity that module does not have
+        activity = sheet.check_activity(new_section, asked) if asked is not None else (
+            row.activity if row.activity in sheet.ACTIVITIES[new_section] else "")
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+    if new_section != row.section:
+        last = db.scalar(select(func.max(TodoSheetRow.position)).where(
+            TodoSheetRow.owner_id == row.owner_id, TodoSheetRow.work_date == row.work_date, TodoSheetRow.section == new_section))
+        row.section, row.position, changed = new_section, 0 if last is None else last + 1, True
+    if (activity or None) != row.activity:
+        row.activity, changed = activity or None, True
     for field, value in changes.items():
         if getattr(row, field) != value:
             setattr(row, field, value)
@@ -217,3 +244,52 @@ def export_report(from_: str | None = Query(None, alias="from", pattern=DAY), to
     name = f'daily-organizer-{period["from"]}' + ("" if period["from"] == period["to"] else f'-to-{period["to"]}') + ".xlsx"
     return Response(sheet.workbook(data), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "private, no-store"})
+
+
+@router.get("/register/export")
+def export_register(from_: str | None = Query(None, alias="from", pattern=DAY), to: str | None = Query(None, pattern=DAY),
+                    userId: str | None = None, user: User = Depends(current_user), db: Session = Depends(get_db)) -> Response:
+    data = build_report(db, user, from_, to, userId)
+    period = data["period"]
+    name = f'daily-task-register-{period["from"]}' + ("" if period["from"] == period["to"] else f'-to-{period["to"]}') + ".xlsx"
+    return Response(todo_register.register_workbook(data["rows"]), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "private, no-store"})
+
+
+@router.post("/import")
+def import_register(file: UploadFile = File(...), date_: str = Form(..., alias="date", pattern=DAY), userId: str | None = Form(None),
+                    dryRun: bool = Form(True), user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    day = _day(date_, "date")
+    if abs((day - sheet.agency_today()).days) > 400:
+        raise HTTPException(422, "Choose a date within a year of today.")
+    person = _target(db, user, userId)
+    data = file.file.read(sheet.MAX_IMPORT_BYTES + 1)
+    try:
+        parsed = todo_register.parse_register(data)
+    except lead_parsing.LeadFileError as error:
+        raise HTTPException(error.status, error.message) from None
+    existing = db.scalars(select(TodoSheetRow).where(TodoSheetRow.owner_id == person.id, TodoSheetRow.work_date == day)).all()
+    taken = {(r.section, todo_register.norm(r.client), todo_register.norm(r.purpose), todo_register.norm(r.contact)) for r in existing}
+    result = todo_register.preview(parsed, taken)
+    fresh = result.pop("fresh")
+    result.update(userId=person.id, userName=person.name, date=day.isoformat(), imported=0)
+    if dryRun or not fresh:
+        return result
+    now = datetime.now(timezone.utc)
+    positions: dict[str, int] = {}
+    for key in {r["section"] for r in fresh}:
+        last = db.scalar(select(func.max(TodoSheetRow.position)).where(
+            TodoSheetRow.owner_id == person.id, TodoSheetRow.work_date == day, TodoSheetRow.section == key))
+        positions[key] = 0 if last is None else last + 1
+    for item in fresh:
+        row = TodoSheetRow(owner_id=person.id, work_date=day, section=item["section"], activity=item["activity"] or None, client=item["client"],
+                           purpose=item["purpose"], contact=item["contact"], remarks=item["remarks"], position=positions[item["section"]],
+                           created_by_id=user.id, updated_by_id=user.id)
+        positions[item["section"]] += 1
+        _complete(row, item["status"], user, now)
+        db.add(row)
+    db.add(AuditEntry(actor_id=user.id, action="Imported organizer lines", entity_type="todo_sheet", entity_id=None, target=person.name,
+                      meta={"owner": person.id, "date": day.isoformat(), "count": len(fresh), "file": (file.filename or "")[:120]}))
+    db.commit()
+    result["imported"] = len(fresh)
+    return result

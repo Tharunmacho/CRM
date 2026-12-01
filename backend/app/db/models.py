@@ -902,6 +902,7 @@ class TodoSheetRow(Base, PkMixin):
     owner_id: Mapped[str] = mapped_column(ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False)
     work_date: Mapped[date] = mapped_column(Date, nullable=False, comment="The agency-time day this line belongs to (where it was first written).")
     section: Mapped[str] = mapped_column(String(16), nullable=False)
+    activity: Mapped[str | None] = mapped_column(String(60), comment="One of the module's own specific activities (Client requirements, Invoices, ...); empty when not chosen.")
     client: Mapped[str] = mapped_column(String(300), nullable=False, server_default=text("''"), comment="Client / Vendor.")
     purpose: Mapped[str] = mapped_column(String(1000), nullable=False, server_default=text("''"), comment="Purpose / Task.")
     contact: Mapped[str] = mapped_column(String(300), nullable=False, server_default=text("''"), comment="To whom to contact.")

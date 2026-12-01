@@ -11,6 +11,7 @@ THE RULES (one place, so the sheet, the team overview, the report and the Excel 
 """
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 from typing import Iterable
@@ -20,20 +21,39 @@ from sqlalchemy.orm import Session
 
 from app.core.roles import is_admin_level
 from app.db.models import TodoSheetRow, User, not_deleted_user
-from app.services import lead_xlsx
+from app.services import lead_parsing, lead_xlsx
 
 SECTIONS: tuple[dict, ...] = (
-    {"key": "recruitment", "label": "Recruitment Follow-up", "topics": ["Client requirements", "Candidates", "Offers", "Visa", "Travel"]},
-    {"key": "admin", "label": "Admin Follow-up", "topics": ["Staff", "Documents", "Office", "Compliance", "CRM"]},
-    {"key": "meetings", "label": "Meetings & Appointments", "topics": ["Clients", "Associates", "Government", "Internal"]},
-    {"key": "interviews", "label": "Interviews", "topics": ["Client interviews", "Candidates", "Results", "Re-interviews"]},
-    {"key": "receivables", "label": "Receivables", "topics": ["Invoices", "Client payments", "Overdue", "Collection"]},
-    {"key": "payables", "label": "Payables", "topics": ["Suppliers", "Associates", "Medical", "Expenses", "Due dates"]},
+    {"key": "recruitment", "label": "Recruitment Follow-up", "activities": ["Client requirements", "Candidates", "Offers", "Visa", "Travel"]},
+    {"key": "admin", "label": "Admin Follow-up", "activities": ["Staff", "Documents", "Office", "Compliance", "CRM"]},
+    {"key": "meetings", "label": "Meetings & Appointments", "activities": ["Clients", "Associates", "Government", "Internal"]},
+    {"key": "interviews", "label": "Interviews", "activities": ["Client interviews", "Candidates", "Results", "Re-interviews"]},
+    {"key": "receivables", "label": "Receivables", "activities": ["Invoices", "Client payments", "Overdue", "Collection"]},
+    {"key": "payables", "label": "Payables", "activities": ["Suppliers", "Associates", "Medical", "Expenses", "Due dates"]},
 )
 SECTION_KEYS = tuple(s["key"] for s in SECTIONS)
 STATUSES = ("pending", "completed")
 MAX_DAYS = 366
 HEADINGS = ["Client / Vendor", "Purpose / Task", "To Whom to Contact", "Remarks", "Status"]
+ACTIVITIES: dict[str, tuple[str, ...]] = {s["key"]: tuple(s["activities"]) for s in SECTIONS}
+LABELS: dict[str, str] = {s["key"]: s["label"] for s in SECTIONS}
+# The client's own workbook (Care_India_Daily_Organizer): sheet names, headings and column widths, written and read exactly like this.
+REGISTER_SHEET = "Daily Task Register"
+MODULES_SHEET = "6 Modules & Activities"
+REGISTER_HEADINGS = ["Module", "Client / Vendor", "Purpose / Task", "To Whom to Contact", "Remarks", "Status (Pending / Completed)"]
+REGISTER_WIDTHS = [25, 30, 43, 27, 48, 26]
+MODULE_HEADINGS = ["S.No", "Module", "Specific Activities"]
+MODULE_WIDTHS = [10, 32, 85]
+MAX_IMPORT_BYTES = 5 * 1024 * 1024
+MAX_IMPORT_ROWS = 2000
+
+
+def check_activity(section: str, activity: str | None) -> str:
+    """The activity as stored: empty, or one of this module's own specific activities (anything else is refused)."""
+    value = " ".join((activity or "").split())
+    if value and value not in ACTIVITIES[section]:
+        raise ValueError(f"{value} is not one of the {LABELS[section]} activities.")
+    return value
 
 
 def agency_today() -> date:
@@ -68,7 +88,7 @@ def names_of(db: Session, ids: Iterable[str | None]) -> dict[str, str]:
 def serialise(rows: list[TodoSheetRow], names: dict[str, str], start: date, end: date) -> list[dict]:
     return [{
         "id": r.id, "ownerId": r.owner_id, "ownerName": names.get(r.owner_id, ""),
-        "workDate": r.work_date.isoformat(), "section": r.section,
+        "workDate": r.work_date.isoformat(), "section": r.section, "activity": r.activity or "",
         "client": r.client, "purpose": r.purpose, "contact": r.contact, "remarks": r.remarks,
         "status": r.status, "position": r.position,
         "carried": r.work_date < start,
@@ -104,7 +124,7 @@ def summarise(rows: list[dict], people: list[dict]) -> dict:
     employees = []
     for p in people:
         mine = by_person.get(p["id"], [])
-        employees.append({**p, **tally(mine),
+        employees.append({**p, **tally(mine), "lastUpdate": max((r["updatedAt"] for r in mine), default=None),
                           "sections": {s["key"]: tally([r for r in mine if r["section"] == s["key"]]) for s in SECTIONS}})
     return {
         "totals": tally(rows),
@@ -146,9 +166,9 @@ def workbook(report: dict) -> bytes:
         {"name": "By employee", "rows": [[f"Employee ({label})", *cols], *people]},
         {"name": "By section", "rows": [["Section", *cols], *sections]},
     ]
-    head = ["Employee", "Date", *HEADINGS, "Carried from", "Overdue", "Last changed by", "Last changed at", "Completed by", "Completed at"]
+    head = ["Employee", "Date", "Activity", *HEADINGS, "Carried from", "Overdue", "Last changed by", "Last changed at", "Completed by", "Completed at"]
     for number, section in enumerate(SECTIONS, 1):
-        body = [[r["ownerName"], date.fromisoformat(r["workDate"]), r["client"], r["purpose"], r["contact"], r["remarks"],
+        body = [[r["ownerName"], date.fromisoformat(r["workDate"]), r["activity"], r["client"], r["purpose"], r["contact"], r["remarks"],
                  "Completed" if r["status"] == "completed" else "Pending",
                  date.fromisoformat(r["workDate"]) if r["carried"] else "", "Yes" if r["overdue"] else "",
                  r["updatedByName"] or r["createdByName"], r["updatedAt"], r["completedByName"], r["completedAt"] or ""]

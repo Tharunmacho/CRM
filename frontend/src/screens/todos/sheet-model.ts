@@ -8,17 +8,31 @@ export type SectionKey = 'recruitment' | 'admin' | 'meetings' | 'interviews' | '
 export type CellKey = 'client' | 'purpose' | 'contact' | 'remarks'
 export type SheetStatus = 'pending' | 'completed'
 
-export interface SectionInfo { key: SectionKey; label: string; topics: string[] }
+export interface SectionInfo { key: SectionKey; label: string; activities: string[] }
 
-/** The client's template: "CARE INDIA - DAILY MANAGEMENT ORGANIZER", six cards in this order. */
+/**
+ * The client's workbook (Care_India_Daily_Organizer, sheet "6 Modules & Activities"): six modules in this order, each with its OWN
+ * specific activities. The server holds the same list (backend/app/services/todo_sheet.py) and a backend test keeps the two identical.
+ */
 export const SECTIONS: SectionInfo[] = [
-  { key: 'recruitment', label: 'Recruitment Follow-up', topics: ['Client requirements', 'Candidates', 'Offers', 'Visa', 'Travel'] },
-  { key: 'admin', label: 'Admin Follow-up', topics: ['Staff', 'Documents', 'Office', 'Compliance', 'CRM'] },
-  { key: 'meetings', label: 'Meetings & Appointments', topics: ['Clients', 'Associates', 'Government', 'Internal'] },
-  { key: 'interviews', label: 'Interviews', topics: ['Client interviews', 'Candidates', 'Results', 'Re-interviews'] },
-  { key: 'receivables', label: 'Receivables', topics: ['Invoices', 'Client payments', 'Overdue', 'Collection'] },
-  { key: 'payables', label: 'Payables', topics: ['Suppliers', 'Associates', 'Medical', 'Expenses', 'Due dates'] },
+  { key: 'recruitment', label: 'Recruitment Follow-up', activities: ['Client requirements', 'Candidates', 'Offers', 'Visa', 'Travel'] },
+  { key: 'admin', label: 'Admin Follow-up', activities: ['Staff', 'Documents', 'Office', 'Compliance', 'CRM'] },
+  { key: 'meetings', label: 'Meetings & Appointments', activities: ['Clients', 'Associates', 'Government', 'Internal'] },
+  { key: 'interviews', label: 'Interviews', activities: ['Client interviews', 'Candidates', 'Results', 'Re-interviews'] },
+  { key: 'receivables', label: 'Receivables', activities: ['Invoices', 'Client payments', 'Overdue', 'Collection'] },
+  { key: 'payables', label: 'Payables', activities: ['Suppliers', 'Associates', 'Medical', 'Expenses', 'Due dates'] },
 ]
+
+/** What each module calls its columns and what its empty cells hint at. The canonical headings (Client / Vendor, ...) stay in every export. */
+export interface ModuleWords { client: string; clientHint: string; purposeHint: string; contactHint: string; remarksHint: string }
+export const WORDS: Record<SectionKey, ModuleWords> = {
+  recruitment: { client: 'Client / Vendor', clientHint: 'Client or agency, country', purposeHint: 'e.g. Arrange air tickets for travelling workers', contactHint: 'Who to contact', remarksHint: 'e.g. Confirm worker names, travel dates, ticket status' },
+  admin: { client: 'Client / Vendor', clientHint: 'Office, authority or vendor', purposeHint: 'e.g. Renew the trade licence', contactHint: 'Staff or authority', remarksHint: 'Documents, deadline, next step' },
+  meetings: { client: 'With whom', clientHint: 'Client, associate or office', purposeHint: 'Purpose of the meeting', contactHint: 'Contact person', remarksHint: 'Time, place or link' },
+  interviews: { client: 'Candidate / Client', clientHint: 'Candidate or client', purposeHint: 'e.g. Client interview for 6 electricians', contactHint: 'Coordinator', remarksHint: 'Mode, time, result' },
+  receivables: { client: 'Client', clientHint: 'Client to collect from', purposeHint: 'Invoice or amount to collect', contactHint: 'Client accounts contact', remarksHint: 'Amount, due date, reminders' },
+  payables: { client: 'Supplier / Vendor', clientHint: 'Supplier or vendor', purposeHint: 'What is to be paid', contactHint: 'Who to pay or inform', remarksHint: 'Amount, due date, payment status' },
+}
 
 export const COLUMNS: { key: CellKey; label: string; limit: number }[] = [
   { key: 'client', label: 'Client / Vendor', limit: 300 },
@@ -35,6 +49,8 @@ export interface SheetLine {
   ownerName: string
   workDate: string
   section: SectionKey
+  /** One of the module's own activities, or an empty string. */
+  activity: string
   client: string
   purpose: string
   contact: string
@@ -58,6 +74,8 @@ export type Values = Record<CellKey, string>
 export interface DraftRow {
   key: string
   section: SectionKey
+  /** One of the module's own activities, or an empty string. */
+  activity: string
   id: string | null
   values: Values
   status: SheetStatus
@@ -68,40 +86,51 @@ export const emptyValues = (): Values => ({ client: '', purpose: '', contact: ''
 export const isBlank = (values: Values) => CELL_KEYS.every(key => !values[key].trim())
 
 export const draftOf = (line: SheetLine): DraftRow => ({
-  key: line.id, section: line.section, id: line.id, status: line.status, line,
+  key: line.id, section: line.section, activity: line.activity ?? '', id: line.id, status: line.status, line,
   values: { client: line.client, purpose: line.purpose, contact: line.contact, remarks: line.remarks },
 })
 
 export const blankRow = (section: SectionKey, key: string): DraftRow =>
-  ({ key, section, id: null, values: emptyValues(), status: 'pending', line: null })
+  ({ key, section, activity: '', id: null, values: emptyValues(), status: 'pending', line: null })
 
-/** What differs from the saved line (only the typed fields), or null when nothing does. A row that was never saved differs by everything. */
-export function changesOf(row: DraftRow): Partial<Values> | null {
-  const out: Partial<Values> = {}
+export type Changes = Partial<Values> & { activity?: string; section?: SectionKey }
+
+/** What differs from the saved line (the typed fields, the activity, the module), or null when nothing does. A row that was never saved differs by everything typed. */
+export function changesOf(row: DraftRow): Changes | null {
+  const out: Changes = {}
   for (const key of CELL_KEYS) {
     const saved = row.line ? row.line[key] : ''
     if (row.values[key].trim() !== saved) out[key] = row.values[key].trim()
   }
+  if (row.line) {
+    if (row.activity !== (row.line.activity ?? '')) out.activity = row.activity
+    if (row.section !== row.line.section) out.section = row.section
+  }
   return Object.keys(out).length ? out : null
 }
 
-/** Rows from the server's lines, keeping the server's order, always ending every section with one empty row to type into. */
+/** Rows from the server's lines; a section with nothing yet gets one empty row to start typing in. */
 export function buildRows(lines: SheetLine[], newKey: () => string): DraftRow[] {
-  return ensureTrailingBlank(lines.map(draftOf), newKey)
+  return ensureRows(lines.map(draftOf), newKey)
 }
 
-/** Every section ends with exactly one empty, unsaved row (Excel's next empty line); extra empty rows at the end are kept as the person added them. */
-export function ensureTrailingBlank(rows: DraftRow[], newKey: () => string): DraftRow[] {
+/**
+ * A section never shows an empty table: with no rows at all it gets one empty row. Nothing else is added on its own, so
+ * one click on "Add row" is exactly one new row and a section never piles up empty rows.
+ */
+export function ensureRows(rows: DraftRow[], newKey: () => string): DraftRow[] {
   const next = [...rows]
   for (const { key: section } of SECTIONS) {
-    const last = [...next].reverse().find(row => row.section === section)
-    if (!last || last.id !== null || !isBlank(last.values)) {
-      let at = -1
-      next.forEach((row, index) => { if (row.section === section) at = index })
-      next.splice(at + 1, 0, blankRow(section, newKey()))
-    }
+    if (!next.some(row => row.section === section)) next.push(blankRow(section, newKey()))
   }
   return sortBySection(next)
+}
+
+/** The empty unsaved row that ends a section, if there is one: "Add row" then goes to it instead of adding a second empty row. */
+export function trailingBlank(rows: DraftRow[], section: SectionKey): DraftRow | null {
+  const mine = rows.filter(row => row.section === section)
+  const last = mine[mine.length - 1]
+  return last && last.id === null && isBlank(last.values) ? last : null
 }
 
 /** Rows grouped in section order, the order inside a section untouched. */
@@ -135,6 +164,18 @@ export function enterTarget(from: CellPosition, counts: Record<SectionKey, numbe
     if (counts[SECTIONS[i].key] > 0) return { section: SECTIONS[i].key, row: 0, column: from.column }
   }
   return null
+}
+
+export type EnterAction = { kind: 'add'; section: SectionKey; column: number } | { kind: 'move'; target: CellPosition } | null
+
+/**
+ * Enter in the last row of a section that has something typed adds the next row (a spreadsheet's next line) and goes into it;
+ * everywhere else it behaves as `enterTarget`. Pressing Enter in an empty last row just moves on, so it never adds empty rows.
+ */
+export function enterAction(from: CellPosition, counts: Record<SectionKey, number>, rowHasContent: boolean): EnterAction {
+  if (from.row + 1 >= counts[from.section] && rowHasContent) return { kind: 'add', section: from.section, column: from.column }
+  const target = enterTarget(from, counts)
+  return target ? { kind: 'move', target } : null
 }
 
 export const cellId = (position: CellPosition) => `${position.section}:${position.row}:${position.column}`
