@@ -1,0 +1,52 @@
+/*
+ * To Do: the six landing tiles. Each tile is one link on a soft pastel card: a line icon top-left, a two-line title (the first line large and
+ * bold, the second smaller) and a number chip bottom-left. Six different colour families (blue, teal, violet, amber, emerald, rose) of equal
+ * weight. The colours are custom properties on any element with data-box="<key>", so the module sheet can reuse them:
+ *   --box (the colour), --box-on (what sits on it), --box-ink (the darker shade for text and the chip), --box-soft (the pastel surface), --box-line (its border).
+ * Two columns, three from 1200px; tiles of a row are equally tall.
+ */
+[data-box] { --box-on: #fff; --box-soft: color-mix(in srgb, var(--box) 13%, var(--bg-card, #fff)); --box-line: color-mix(in srgb, var(--box) 26%, var(--bg-card, #fff)); }
+[data-box='recruitment'] { --box: #2d6cdf; --box-ink: #1b3f93; }
+[data-box='admin'] { --box: #0b8f9c; --box-ink: #0a5961; }
+[data-box='meetings'] { --box: #7c5cdb; --box-ink: #4a2ea5; }
+[data-box='interviews'] { --box: #cf6f06; --box-ink: #7d4003; }
+[data-box='receivables'] { --box: #0c9560; --box-ink: #0a6141; }
+[data-box='payables'] { --box: #de3d66; --box-ink: #a0143c; }
+:root[data-theme='dark'] [data-box] { --box-on: #0e1522; --box-soft: color-mix(in srgb, var(--box) 16%, var(--bg-card, #151a22)); --box-line: color-mix(in srgb, var(--box) 38%, var(--bg-card, #151a22)); }
+:root[data-theme='dark'] [data-box='recruitment'] { --box: #6f9bff; --box-ink: #d3e0ff; }
+:root[data-theme='dark'] [data-box='admin'] { --box: #35c4d0; --box-ink: #c2f0f4; }
+:root[data-theme='dark'] [data-box='meetings'] { --box: #a58bff; --box-ink: #e3dcff; }
+:root[data-theme='dark'] [data-box='interviews'] { --box: #f5a93a; --box-ink: #ffe3b6; }
+:root[data-theme='dark'] [data-box='receivables'] { --box: #3fd093; --box-ink: #c8f4e0; }
+:root[data-theme='dark'] [data-box='payables'] { --box: #ff7b9c; --box-ink: #ffd5df; }
+
+.tb-grid { --tb-gap: 30px; --tb-pad: 26px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--tb-gap); min-width: 0; }
+.tb-box {
+  position: relative; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; min-height: 250px; padding: var(--tb-pad);
+  border: 1px solid var(--box-line); border-radius: 20px; text-decoration: none; color: var(--box-ink);
+  background: linear-gradient(160deg, var(--box-soft), color-mix(in srgb, var(--box-soft) 55%, var(--bg-card)));
+  box-shadow: 0 6px 16px -10px color-mix(in srgb, var(--box) 45%, transparent);
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+.tb-box:hover { transform: translateY(-4px); border-color: color-mix(in srgb, var(--box) 55%, var(--box-line)); box-shadow: 0 20px 34px -18px color-mix(in srgb, var(--box) 60%, transparent), 0 4px 10px -6px color-mix(in srgb, var(--box) 35%, transparent); }
+.tb-box:focus-visible { outline: 3px solid var(--box); outline-offset: 3px; }
+.tb-icon { display: grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: 16px; background: color-mix(in srgb, var(--box) 22%, var(--bg-card)); color: var(--box); }
+.tb-text { display: grid; gap: 4px; margin-top: 22px; min-width: 0; max-width: 100%; }
+.tb-main { display: block; font-size: 1.6rem; font-weight: 800; line-height: 1.15; letter-spacing: -.015em; overflow-wrap: anywhere; color: var(--box-ink); }
+.tb-sub { display: block; font-size: 1.05rem; font-weight: 500; line-height: 1.3; overflow-wrap: break-word; color: color-mix(in srgb, var(--box-ink) 78%, var(--text-main, #111)); }
+.tb-no { display: inline-grid; place-items: center; min-width: 40px; height: 28px; margin-top: auto; padding: 0 11px; border-radius: 999px; background: var(--box-ink); color: var(--box-soft); font-size: 12.5px; font-weight: 700; letter-spacing: .05em; font-variant-numeric: tabular-nums; }
+.tb-text { margin-bottom: 20px; }
+
+@media (min-width: 1200px) { .tb-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tb-box { width: 100%; aspect-ratio: 1.8 / 1; } }
+@media (max-width: 1023px) { .tb-grid { --tb-gap: 24px; } .tb-box { min-height: 220px; } }
+@media (max-width: 640px) {
+  .tb-grid { --tb-gap: 16px; --tb-pad: 16px; }
+  .tb-box { min-height: 188px; border-radius: 16px; }
+  .tb-icon { width: 44px; height: 44px; border-radius: 13px; }
+  .tb-icon > svg { width: 22px; height: 22px; }
+  .tb-text { margin-top: 14px; margin-bottom: 14px; }
+  .tb-main { font-size: 1.12rem; }
+  .tb-sub { font-size: .86rem; }
+  .tb-no { min-width: 34px; height: 24px; padding: 0 9px; font-size: 11.5px; }
+}
+@media (prefers-reduced-motion: reduce) { .tb-box { transition: none; } .tb-box:hover { transform: none; } }

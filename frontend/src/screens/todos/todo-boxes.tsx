@@ -1,25 +1,24 @@
 import { Link } from 'react-router-dom'
-import { CalendarDays, ClipboardList, HandCoins, MessagesSquare, UserRoundSearch, Wallet, type LucideIcon } from 'lucide-react'
 import { SECTIONS, type SectionKey } from './sheet-model'
+import { boxStyleOf } from './todo-box-style'
+import '@/styles/todo-boxes.css'
 
-const ICONS: Record<SectionKey, LucideIcon> = {
-  recruitment: UserRoundSearch,
-  admin: ClipboardList,
-  meetings: CalendarDays,
-  interviews: MessagesSquare,
-  receivables: HandCoins,
-  payables: Wallet,
-}
-
-/** The six boxes of the client's Daily Management Organizer: an icon and the title, nothing else. A box opens that module's sheet. */
+/**
+ * The six tiles of the client's Daily Management Organizer. Each is ONE link (icon, a two-line title, the number) in its own colour
+ * (styles/todo-boxes.css) and opens that module's sheet. The link's name is the two lines together, e.g. "Recruitment Follow-up".
+ */
 export function TodoBoxes({ hrefFor }: { hrefFor: (box: SectionKey) => string }) {
-  return <nav className="td-boxes" aria-label="Daily Management Organizer">
-    {SECTIONS.map((section, index) => {
-      const Icon = ICONS[section.key]
-      return <Link key={section.key} to={hrefFor(section.key)} className="td-box">
-        <span className="td-box-no" aria-hidden="true">{index + 1}</span>
-        <span className="td-box-icon" aria-hidden="true"><Icon size={30} strokeWidth={1.75} /></span>
-        <span className="td-box-title">{section.label}</span>
+  return <nav className="tb-grid" aria-label="Daily Management Organizer">
+    {SECTIONS.map(section => {
+      const style = boxStyleOf(section.key)
+      const Icon = style.icon
+      return <Link key={section.key} to={hrefFor(section.key)} className="tb-box" data-box={section.key} aria-label={`${style.titleMain} ${style.titleSub}`}>
+        <span className="tb-icon" aria-hidden="true"><Icon size={26} strokeWidth={1.85} /></span>
+        <span className="tb-text" aria-hidden="true">
+          <span className="tb-main">{style.titleMain}</span>
+          <span className="tb-sub">{style.titleSub}</span>
+        </span>
+        <span className="tb-no" aria-hidden="true">{style.number}</span>
       </Link>
     })}
   </nav>

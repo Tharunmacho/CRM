@@ -13,13 +13,14 @@ test('the landing is one card: the page title, "Daily Management Organizer", a t
   const boxes = await read('../src/screens/todos/todo-boxes.tsx')
   assert.match(boxes, /SECTIONS\.map/)
   assert.match(boxes, /<Link /)
-  assert.match(boxes, /td-box-title/)
-  assert.match(boxes, /td-box-icon/)
+  assert.match(boxes, /tb-main/)
+  assert.match(boxes, /tb-icon/)
   for (const gone of ['count', 'tally', 'pending', 'topic']) assert.ok(!boxes.includes(gone), `no ${gone} in a box`)
   const css = await read('../src/styles/todo-sheet.css')
   assert.match(css, /\.td-card \{ container: td-card \/ inline-size;/)
-  assert.match(css, /\.td-boxes \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/)
-  assert.match(css, /@container td-card \(max-width: 899px\) \{\s*\.td-boxes \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/)
+  const tiles = await read('../src/styles/todo-boxes.css')
+  assert.match(tiles, /\.tb-grid \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/)
+  assert.match(tiles, /@media \(min-width: 1200px\) \{ \.tb-grid \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/)
 })
 
 test('a box opens its module at ?box=<key>; back, Esc and the six hop pills move between modules and the landing', async () => {
