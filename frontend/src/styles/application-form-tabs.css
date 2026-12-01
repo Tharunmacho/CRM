@@ -354,6 +354,7 @@
 .af .af-docgroup .af-docfile-actions > :last-child { width: auto; }
 .af .af-doc-hint, .af .af-doc-manual small { font-size: 12px; line-height: 16px; }
 .af .af-docgroup .af-doc-manual { gap: 4px; }
+.af .af-doc-refiled { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 /* A card with a reading note, a failure box or several files takes the whole row, so those messages keep their room. */
 .af .af-docgroup .af-docrow:is(.is-multi-file.has-files, :has(.af-extract-line, .af-extract, .af-doc-manual, .document-upload-queue)) { grid-column: 1 / -1; }
 @media (min-width: 761px) {

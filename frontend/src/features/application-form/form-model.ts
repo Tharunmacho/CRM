@@ -19,6 +19,7 @@ import type {
   FeedbackReason,
   AssignmentChange,
   OptionalDocument,
+  RefiledDocument,
   StageClock,
   DocumentKind,
   DocumentSlot,
@@ -297,6 +298,25 @@ function normaliseDocument(raw: unknown): FormDocument | null {
   }
 }
 
+function normaliseRefiled(raw: unknown): RefiledDocument[] {
+  return list(raw).map((item) => {
+    const document = normaliseDocument(item)
+    const filedAs = list(rec(item).filedAs).map((entry) => ({ slot: str(rec(entry).slot), label: str(rec(entry).label) || documentLabel(str(rec(entry).slot)) })).filter((entry) => entry.slot)
+    return document && document.url && filedAs.length ? { ...document, filedAs } : null
+  }).filter((item): item is RefiledDocument => item !== null)
+}
+
+/**
+ * The line under an empty document field whose upload was read as another document and filed there: it says so, so the person does not
+ * upload the same file again. Empty when nothing was moved. (A field that has a file of its own never shows it.)
+ */
+export function refiledNote(slot: Pick<DocumentSlot, 'uploaded' | 'refiled'>): string {
+  const moved = slot.uploaded ? undefined : slot.refiled?.[0]
+  if (!moved) return ''
+  const where = [...new Set(moved.filedAs.map((entry) => entry.label))].join(' and ')
+  return `Uploaded here, but it was read as ${where} and filed there. This field still needs its own file.`
+}
+
 const IDENTITY_FIELDS = ['name', 'passport_no', 'candidate']
 const NAME_SOURCES = ['candidate', 'stored_document', 'other_document']
 
@@ -403,6 +423,7 @@ function normaliseSlot(slot: DocumentKind, raw: unknown, stage: number | null): 
     requiredFromStage: value.requiredFromStage == null ? (entry?.fromStage ?? null) : num(value.requiredFromStage),
     multiple,
     files: multiple && !files.length && current ? [current] : files,
+    refiled: normaliseRefiled(value.refiled),
     listed: raw != null && typeof raw === 'object',
   }
 }

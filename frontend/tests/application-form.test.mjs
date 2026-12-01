@@ -560,3 +560,24 @@ test('the candidate to merge into is found by name or phone, never by an ID, nev
   assert.deepEqual(merge.findMergeTargets(people, 's', 'b'), [])                                   // one letter searches nothing
   assert.deepEqual(merge.findMergeTargets(people, 'nobody', 'b'), [])
 })
+
+/* ------------------------------------------------------------------ An upload the reader filed under another document */
+
+test('a field whose upload was read as another document says where the file went, so nobody uploads it again', () => {
+  const moved = { attachmentId: 'b1', fileName: 'scan.pdf', sizeKb: 220, version: 1, url: '/api/files/b1', uploadedAt: '2026-12-01T05:00:00+00:00', uploadedBy: { id: 'u1', name: 'Ravi' }, filedAs: [{ slot: 'passport', label: 'Passport' }] }
+  const form = model.normalizeForm(server({ documents: { resume: { slot: 'resume', uploaded: false, current: null, versions: 0, refiled: [moved] }, passport: { slot: 'passport', uploaded: true, current: { attachmentId: 'p1', fileName: 'scan-passport.pdf', url: '/api/files/p1', version: 1 } } } }))
+  const resume = form.documents.resume
+  assert.equal(resume.uploaded, false, 'the Resume field still needs its own file')
+  assert.equal(resume.refiled.length, 1)
+  assert.deepEqual([resume.refiled[0].fileName, resume.refiled[0].uploadedBy, resume.refiled[0].filedAs], ['scan.pdf', 'Ravi', [{ slot: 'passport', label: 'Passport' }]])
+  assert.match(model.refiledNote(resume), /^Uploaded here, but it was read as Passport and filed there\./)
+  assert.equal(model.refiledNote(form.documents.passport), '', 'a field with a file of its own shows nothing')
+})
+
+test('an entry the server sends without a link or without a destination is ignored, and an older server sends none', () => {
+  const form = model.normalizeForm(server({ documents: { resume: { slot: 'resume', uploaded: false, current: null, refiled: [{ attachmentId: 'b1', fileName: 'x.pdf', filedAs: [] }, { fileName: 'y.pdf' }, 'nonsense'] } } }))
+  assert.deepEqual(form.documents.resume.refiled, [])
+  assert.equal(model.refiledNote(form.documents.resume), '')
+  assert.deepEqual(model.normalizeForm(server()).documents.resume.refiled, [])
+  assert.equal(model.refiledNote({ uploaded: false, refiled: undefined }), '')
+})

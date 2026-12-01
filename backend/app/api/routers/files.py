@@ -143,6 +143,17 @@ def _already_uploaded(db: Session, row: Attachment, slot: str, deferred: bool, r
     return {**existing, "alreadyUploaded": True, "existing": existing, "message": f"This file is already uploaded (version {row.version})."}
 
 
+def _already_refiled(db: Session, findings: file_ownership.Findings, slot: str, deferred: bool, response: Response | None) -> dict:
+    """The same bytes were uploaded before and the reader filed them in another field (a passport put in the Resume control): nothing is
+    stored again, and the answer says where the file is. Same shape as `_already_uploaded`, so every screen shows it as a quiet line."""
+    row = findings.bundle
+    db.commit()
+    if response is not None:
+        response.status_code = status.HTTP_200_OK
+    existing = _uploaded_file(row)
+    return {**existing, "alreadyUploaded": True, "existing": existing, "filedAs": list(findings.filed_as), "message": file_ownership.refiled_message(findings)}
+
+
 def _invoice_tickets_of(db: Session, pieces: list, user: User) -> None:
     """After a scan was filed and committed: a part that landed in the air ticket field starts the invoice request like a single
     ticket upload does. A failing invoice request cannot undo the filing, and never fails the upload."""
@@ -253,6 +264,8 @@ def upload(
             seen = file_ownership.check_file(db, user, early, slot, hashlib.sha256(payload).hexdigest(), file.filename or "file", lock=False)
             if seen.same_slot is not None:
                 return _already_uploaded(db, seen.same_slot, slot, deferred, response)
+            if file_ownership.already_refiled(seen):
+                return _already_refiled(db, seen, slot, deferred, response)
             # The reading takes up to ~2 minutes of OCR: give the pooled connection (and the transaction the check above
             # opened) back first. The session reconnects by itself for the locked work below, which checks permission again.
             db.close()
@@ -289,6 +302,8 @@ def upload(
             seen = file_ownership.check_file(db, user, record, slot, digest, file.filename or "file")
             if seen.same_slot is not None:
                 return _already_uploaded(db, seen.same_slot, slot, deferred, response)
+            if file_ownership.already_refiled(seen):
+                return _already_refiled(db, seen, slot, deferred, response)
             notes = seen.notes
             if split_plan is not None:
                 file_ownership.check_pieces(db, user, record, [(hashlib.sha256(piece.data).hexdigest(), target_slot)

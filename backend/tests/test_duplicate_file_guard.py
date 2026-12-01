@@ -156,6 +156,58 @@ def test_the_form_upload_answers_already_uploaded_with_the_form_and_stores_nothi
     assert len(rows(desk)) == 1 and len(stored_files(desk)) == 1
 
 
+# ------------------------------------------------------------------ the reader moved the upload to another field
+
+def reader_moves(env, slot="resume", to="passport"):
+    """What the reader does to a passport put in the Resume control: the file is filed in its own field and the upload is kept as the
+    original (the same file id, slot `source_bundle`)."""
+    with env.sessions() as db:
+        source = db.scalar(select(Attachment).where(Attachment.entity_id == "candidate", Attachment.slot == slot))
+        db.add(Attachment(id=str(uuid4()), entity_type="candidate", entity_id="candidate", slot=to, version=1, file_name="Alex-Passport.pdf",
+                          size_kb=source.size_kb, content_type=source.content_type, object_key=source.object_key, content_hash=source.content_hash,
+                          uploaded_by=source.uploaded_by, uploaded_at=source.uploaded_at))
+        source.slot, source.version = "source_bundle", 1
+        db.commit()
+
+
+def test_an_upload_the_reader_filed_elsewhere_says_so_on_the_field_it_was_uploaded_to(desk):
+    data = page("a passport page put in the resume control")
+    assert form_send(desk, data, "resume", name="my-passport.pdf").status_code == 202
+    reader_moves(desk)
+    form = desk.client.get("/api/candidates/candidate/application-form").json()
+    resume, passport = form["documents"]["resume"], form["documents"]["passport"]
+    assert resume["uploaded"] is False and resume["current"] is None
+    assert [(item["fileName"], [entry["slot"] for entry in item["filedAs"]]) for item in resume["refiled"]] == [("my-passport.pdf", ["passport"])]
+    assert resume["refiled"][0]["uploadedBy"]["name"] == "Staff" and resume["refiled"][0]["url"].startswith("/api/files/")
+    assert passport["uploaded"] is True and passport["refiled"] == []
+
+
+def test_the_same_file_again_after_the_reader_filed_it_elsewhere_is_answered_not_filed_a_second_time(desk):
+    data = page("a passport page put in the resume control")
+    assert form_send(desk, data, "resume").status_code == 202
+    reader_moves(desk)
+    before = [(row.slot, row.version) for row in rows(desk)]
+    again = form_send(desk, data, "resume", name="same again.pdf")
+    assert again.status_code == 200, again.text
+    body = again.json()
+    assert body["alreadyUploaded"] is True and body["message"] == "This file is already uploaded: it was read as Passport and is filed there."
+    assert body["form"]["documents"]["passport"]["uploaded"] is True and "existing" in body
+    assert [(row.slot, row.version) for row in rows(desk)] == before and len(stored_files(desk)) == 1
+    assert send(desk, data, "resume").json()["alreadyUploaded"] is True        # the plain upload route answers the same way
+
+
+def test_the_same_file_can_be_uploaded_again_once_its_filed_copy_was_removed(desk):
+    data = page("a passport page put in the resume control")
+    assert form_send(desk, data, "resume").status_code == 202
+    reader_moves(desk)
+    with desk.sessions() as db:
+        for row in db.scalars(select(Attachment).where(Attachment.entity_id == "candidate", Attachment.slot == "passport")):
+            row.deleted_at = row.uploaded_at
+        db.commit()
+    again = form_send(desk, data, "resume")
+    assert again.status_code == 202 and "alreadyUploaded" not in again.json()
+
+
 # ------------------------------------------------------------------ another candidate
 
 def test_a_personal_document_that_is_another_candidates_is_refused_and_nothing_is_stored(desk):

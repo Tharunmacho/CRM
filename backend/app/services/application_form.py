@@ -525,9 +525,35 @@ def _original_files(attachments, jobs, upload_metas, receipts, names):
     return originals
 
 
+def refiled_uploads(attachments: list, upload_metas, names: dict[str, str]) -> dict[str, list[dict]]:
+    """For each field a person uploaded into: the uploads the reader MOVED out of it (a passport put in the Resume control is filed as
+    a Passport and the whole file kept as the original upload). The field then has no file of its own, and without this it looks as if
+    nothing was uploaded; with it the field says "Uploaded here, filed as Passport" and links the file. Newest first, one per file."""
+    chosen = {meta["attachment_id"]: meta.get("slot") for meta in upload_metas or ()
+              if isinstance(meta, dict) and meta.get("attachment_id") and isinstance(meta.get("slot"), str)}
+    homes: dict[str, list[str]] = {}
+    for row in attachments:
+        slot = LEGACY_SLOTS.get(row.slot, row.slot)
+        if row.entity_type == "candidate" and row.content_hash and slot in SLOTS and slot != INVOICE_SLOT and slot not in homes.get(row.content_hash, []):
+            homes.setdefault(row.content_hash, []).append(slot)
+    out: dict[str, list[dict]] = {}
+    for row in sorted(attachments, key=lambda r: (r.uploaded_at, r.version, r.id), reverse=True):
+        if row.entity_type != "candidate" or row.slot != "source_bundle":
+            continue
+        origin = LEGACY_SLOTS.get(chosen.get(row.id), chosen.get(row.id))
+        filed = [slot for slot in homes.get(row.content_hash, []) if slot != origin]
+        if origin not in SLOTS or origin == INVOICE_SLOT or not filed:
+            continue
+        item = _document(row, names)
+        item["filedAs"] = [{"slot": slot, "label": SLOT_LABELS.get(slot, slot)} for slot in filed]
+        out.setdefault(origin, []).append(item)
+    return out
+
+
 def document_slots(attachments: list, jobs: list, names: dict[str, str], stage: int | None = None,
-                   manual_records: dict | None = None, splits: dict[str, dict] | None = None) -> dict:
+                   manual_records: dict | None = None, splits: dict[str, dict] | None = None, upload_metas=None) -> dict:
     """All document slots in order. `stage` is the shown application's current stage (None: no application, only the always-counted ones are required)."""
+    moved = refiled_uploads(attachments, upload_metas, names) if upload_metas else {}
     by_slot: dict[str, list] = {slot: [] for slot in SLOTS}
     for row in attachments:
         slot = LEGACY_SLOTS.get(row.slot, row.slot)
@@ -565,6 +591,8 @@ def document_slots(attachments: list, jobs: list, names: dict[str, str], stage: 
                        "current": current_view, "versions": len(rows),
                        "history": [_document(r, names, splits) for r in rows[1:]],
                        "files": files,
+                       # Uploaded into this field but read as another document and filed there (only while this field has no file of its own).
+                       "refiled": [] if accepted else moved.get(slot, [])[:3],
                        "extraction": reading,
                        "extractionPending": bool(readable and rows and (any(file["extractionPending"] for file in files) if multiple else current_view["extractionPending"]))}
     return slots
@@ -711,7 +739,7 @@ def build_form(db: Session, candidate_id: str, user: User, *, application_id: st
 
     sources = fx.sources_of(candidate)
     slots = document_slots(selected_document_attachments(attachments, application.id if application else None),
-                           jobs, names, application.current_stage if application is not None else None, manual_records, split_sources(upload_metas))
+                           jobs, names, application.current_stage if application is not None else None, manual_records, split_sources(upload_metas), upload_metas)
     if not show_invoice:
         slots.pop(INVOICE_SLOT, None)
     listing = _applications(application_rows)

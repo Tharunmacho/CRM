@@ -6,6 +6,8 @@ depends on the document field:
 
   * same candidate, same field (any earlier version)  -> nothing is stored; the screen says "This file is already uploaded (version N)".
   * same candidate, another field                      -> allowed (a combined scan is kept in its own fields); a quiet note says so.
+  * same candidate, the bytes were the original upload  -> nothing is stored when the reader already filed them in another field
+    of the candidate (a passport put in the Resume control): the screen says where the file is, instead of filing it a second time.
   * another candidate, PERSONAL field                  -> refused (HTTP 409) with the other candidate's name; nothing
                                                           is stored and the only trace is one audit entry "Refused duplicate file".
   * another candidate, SHARED field (group ticket ...) -> allowed, with a quiet note.
@@ -58,6 +60,8 @@ class Findings:
     same_slot: Attachment | None = None                       # the newest earlier version of this field holding these bytes
     elsewhere: Candidate | None = None                        # another candidate that holds these bytes in a PERSONAL field
     elsewhere_row: Attachment | None = None
+    bundle: Attachment | None = None                          # the newest "original upload" (`source_bundle`) of this candidate holding these bytes
+    filed_as: list[str] = field(default_factory=list)        # the other fields of THIS candidate that hold these bytes
     notes: list[str] = field(default_factory=list)           # quiet information for the screen; never blocks
 
 
@@ -91,7 +95,12 @@ def judge(held: list[tuple[Attachment, Candidate]], candidate_id: str, slot: str
             if row.slot == slot:
                 if found.same_slot is None or row.version > found.same_slot.version:
                     found.same_slot = row
-            elif row.slot != "source_bundle":
+            elif row.slot == "source_bundle":
+                if found.bundle is None or row.version > found.bundle.version:
+                    found.bundle = row
+            else:
+                if row.slot not in found.filed_as:
+                    found.filed_as.append(row.slot)
                 note = f"This file is also filed under {_slot_label(row.slot)}."
                 if note not in seen_notes:
                     seen_notes.add(note)
@@ -106,6 +115,18 @@ def judge(held: list[tuple[Attachment, Candidate]], candidate_id: str, slot: str
             seen_notes.add(note)
             found.notes.append(note)
     return found
+
+
+def refiled_message(findings: Findings) -> str:
+    """"This file is already uploaded: it was read as a Passport and is filed there." (the reader moved it out of the field it was put in)."""
+    where = " and ".join(_slot_label(slot) for slot in findings.filed_as)
+    return f"This file is already uploaded: it was read as {where} and is filed there."
+
+
+def already_refiled(findings: Findings) -> bool:
+    """These exact bytes were uploaded before, the reader filed them in another field, so putting them in this field again would only
+    repeat the same move (and leave this field empty again)."""
+    return findings.same_slot is None and findings.bundle is not None and bool(findings.filed_as)
 
 
 def refuse(db: Session, user: User, candidate: Candidate, slot: str, file_name: str, findings: Findings) -> None:
