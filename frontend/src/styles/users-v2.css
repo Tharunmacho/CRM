@@ -302,3 +302,8 @@ a.uv-phone:focus-visible { outline: 2px solid var(--primary); outline-offset: 2p
 :root:root .ops-fit.ops-users .ui-data-table :is(th, td) { padding-inline: 8px; }
 :root:root .ops-fit.ops-users .uv-flags label { gap: 8px; justify-content: space-between; font-size: 12.5px; white-space: nowrap; }
 :root:root .ops-fit.ops-users .uv-flags { width: 100%; max-width: 9.5rem; margin-inline: auto; }
+
+/* One row height for every account: rows with the two switches are 73px tall, so the others match them (they were 72px). */
+@media (min-width: 1280px) {
+  :root:root:root .ops-fit.ops-users .ui-data-table.ui-table-stack-1280 tbody td { height: 73px; }
+}
