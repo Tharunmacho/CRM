@@ -3,6 +3,7 @@
  * React, so they are tested without a browser. The rule they share: print only what is known. An empty entry is
  * left out; it is never replaced with a dash or with "Not set".
  */
+import { assignmentClientLabel } from '@/features/clients/client-label'
 import { ALL_EDITABLE_FIELDS, SECTION_TITLES, cleanAgencyName } from './form-model'
 import type { ApplicationFormData, ApplicationRef, AssignmentData, DocumentKind, DocumentSlot, MissingItem, RecruitmentDetails } from './types'
 
@@ -67,7 +68,7 @@ const line = (key: PaperLine['key'], label: string, value: string): PaperLine[] 
 export function identLines(assignment: AssignmentData | null | undefined): PaperLine[] {
   if (!assignment) return []
   const lines = [
-    ...line('client', 'Client', assignment.client?.name ?? ''),
+    ...line('client', 'Client', assignmentClientLabel(assignment.client)),
     ...line('job', 'Job', jobText(assignment.job)),
     ...line('source', 'Source', assignment.source?.label ?? ''),
     ...line('agency', 'Agency', cleanAgencyName(assignment.agency?.name)),
@@ -91,7 +92,7 @@ export function recruitmentRows(
   const sameJob = Boolean(job?.orderId) && job?.orderId === activeOrderId
   const country = text(job?.country) || (sameJob ? text(recruitment?.country) : '')
   return [
-    ...line('client', 'Client', assignment.client?.name ?? ''),
+    ...line('client', 'Client', assignmentClientLabel(assignment.client)),
     ...line('job', 'Job', jobText(job)),
     ...line('country', 'Country', country),
     ...line('source', 'Source', assignment.source?.label ?? ''),
@@ -157,7 +158,7 @@ export const readableReference = (reference: string | null | undefined): string 
 
 /** "CND-01004 · Client name · Job title": the candidate's reference and the live assignment; parts without a value are left out. */
 export function candidateSubtitle(reference: string | null | undefined, assignment: Pick<AssignmentData, 'client' | 'job'> | null | undefined): string {
-  return [readableReference(reference), text(assignment?.client?.name), text(assignment?.job?.title) || text(assignment?.job?.ref)].filter(Boolean).join(' · ')
+  return [readableReference(reference), assignmentClientLabel(assignment?.client), text(assignment?.job?.title) || text(assignment?.job?.ref)].filter(Boolean).join(' · ')
 }
 
 /** "5% complete". */

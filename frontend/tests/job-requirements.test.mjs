@@ -9,7 +9,7 @@ async function load(...relatives) {
   return import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`)
 }
 
-const f = await load('../src/features/clients/client-search.ts', '../src/features/jobs/job-search.ts', '../src/features/jobs/job-form.ts')
+const f = await load('../src/features/clients/client-search.ts', '../src/features/clients/client-label.ts', '../src/features/jobs/job-search.ts', '../src/features/jobs/job-form.ts')
 
 const designations = [
   { id: 'd1', title: 'Welder (6G)', category: 'Trades', description: 'Pipe welding', requiredSkills: ['TIG', 'MIG'], minExperience: 3 },

@@ -10,6 +10,7 @@ import { SuggestInput } from '@/shared/ui/suggest-input'
 import { FileDrop } from '@/shared/ui/file-drop'
 import { refreshMasterData } from '@/features/master-data/components/record-audit'
 import { DialogMark } from '@/features/master-data/components/dialog-mark'
+import { clientLabelWithCompanies } from '@/features/clients/client-label'
 import { CountryInput, useCountryOptions } from '@/features/clients/components/client-dialog'
 import { FormSection } from '@/features/clients/components/parts'
 import { frequentValues } from '@/shared/lib/suggestions'
@@ -78,7 +79,7 @@ export function CompanyDialog({ company, clientId, onClose }: { company?: Compan
     <form id="company-form" className="client-form" onSubmit={(event) => { event.preventDefault(); void save() }}>
       <fieldset disabled={saving} className="client-form-fields">
         <FormSection icon={<Building2 size={18} />} title="Company" hint="The business you create orders for">
-          <Field label="Client" required hint="The client this company belongs to" className="sm:col-span-2"><Select value={form.clientId} onChange={(e) => set('clientId', e.target.value)}><option value="">Choose a client</option>{store.clients.filter((client) => client.status === 'active' || client.id === form.clientId).map((client) => <option key={client.id} value={client.id}>{client.name}{client.status === 'inactive' ? ' (inactive)' : ''}</option>)}</Select></Field>
+          <Field label="Client" required hint="The client this company belongs to" className="sm:col-span-2"><Select value={form.clientId} onChange={(e) => set('clientId', e.target.value)}><option value="">Choose a client</option>{store.clients.filter((client) => client.status === 'active' || client.id === form.clientId).map((client) => <option key={client.id} value={client.id}>{clientLabelWithCompanies(client, store.companies)}{client.status === 'inactive' ? ' (inactive)' : ''}</option>)}</Select></Field>
           <Field label="Company name" required className="sm:col-span-2"><Input required maxLength={200} value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Gulf Build Contracting LLC" /></Field>
           <Field label="Industry"><SuggestInput maxLength={120} value={form.industry} onChange={(value) => set('industry', value)} options={industries} placeholder="Construction" /></Field>
           <Field label="Status"><Select value={form.status} onChange={(e) => set('status', e.target.value)}><option value="active">Active</option><option value="inactive">Inactive</option></Select></Field>

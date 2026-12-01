@@ -6,6 +6,7 @@ import { liveInterval } from '@/shared/state/live'
 import { useStore } from '@/shared/state/crm-store'
 import { Dialog } from '@/shared/ui/overlay'
 import { Button, Field, Select, Textarea } from '@/shared/ui/primitives'
+import { assignmentClientLabel } from '@/features/clients/client-label'
 import { jobOptionText, jobUnavailableReason } from '../form-model'
 import {
   forwardBlocker, jobChoices, prescreenBody, prescreenChip, prescreenFailure,
@@ -112,7 +113,7 @@ export function PrescreeningPanel({ candidateId, canWork, clients, onChanged, on
             <Select id="af-prescreen-client" searchable value={clientId} aria-label="Client" disabled={!writable || Boolean(busy)}
               onChange={(event) => { setClientId(event.target.value); setOrderId('') }}>
               <option value="">Select a client</option>
-              {clients.map((item) => <option key={item.id} value={item.id}>{item.companyName && item.companyName !== item.name ? `${item.name} · ${item.companyName}` : item.name}</option>)}
+              {clients.map((item) => <option key={item.id} value={item.id}>{assignmentClientLabel(item)}</option>)}
             </Select>
           </div>
           <div>
