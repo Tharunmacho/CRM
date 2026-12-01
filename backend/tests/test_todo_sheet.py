@@ -7,7 +7,7 @@ from zipfile import ZipFile
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.core.security import SESSION_COOKIE
 from app.db.models import AuditEntry, Session as LoginSession, TodoSheetColumn, TodoSheetRow
@@ -27,6 +27,7 @@ def sheet_client(workspace):
     from app.api.routers import todo_sheet as router
     from app.db.session import get_db
     with workspace() as db:
+        db.execute(delete(TodoSheetColumn))                                   # migration 0069 seeds the Recruitment box; these tests start from empty boxes
         db.add_all([LoginSession(id="sheet-" + uid, user_id=uid, expires_at=datetime.now(timezone.utc) + timedelta(days=1))
                     for uid in ("admin", "manager", "owner", "other")])
         db.commit()
