@@ -81,7 +81,7 @@
 
 /* the dialog: one 24px gutter for the header, the body and the footer, so the info bar and the section cards sit on the same left and right edges */
 .workspace-dialog:has(.jrf) .dialog-head { padding: 18px 24px; align-items: center; }
-.workspace-dialog:has(.jrf) .dialog-body { padding: 20px 24px 0; }
+.workspace-dialog:has(.jrf) .dialog-body { padding: 20px 14px 0 24px; } /* 14px + the 10px scrollbar gutter = the same 24px on the right */
 .workspace-dialog:has(.jrf) > footer { gap: 12px; padding: 16px 24px; }
 .workspace-dialog:has(.jrf) > footer > .ui-button { min-width: 120px; min-height: 40px; }
 .workspace-dialog:has(.jrf) > header > div, .workspace-dialog:has(.jrx) > header > div, .workspace-dialog:has(.jr-form.is-single) > header > div { padding-left: 32px; text-align: center; }
@@ -91,7 +91,7 @@
 @media (max-width: 699px) {
   .jrf { --jrf-control: 44px; --jrf-rm: 44px; gap: 16px; padding-bottom: 16px; }
   .workspace-dialog:has(.jrf) .dialog-head { padding: 14px 16px; }
-  .workspace-dialog:has(.jrf) .dialog-body { padding: 16px 12px 0; }
+  .workspace-dialog:has(.jrf) .dialog-body { padding: 16px 16px 0; }
   .workspace-dialog:has(.jrf) > footer { padding: 12px 16px; }
   .jrf-head { display: none; }
   .jrf-band { min-height: 40px; padding-inline: var(--jrf-gap); }
