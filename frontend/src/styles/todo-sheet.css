@@ -9,13 +9,13 @@
 
 /* ---------- page switch (Daily sheet / Register / Report) ---------- */
 .td-views { display: inline-flex; gap: 4px; padding: 3px; border: 1px solid var(--border-control); border-radius: 10px; background: var(--bg-card); }
-.td-views button { min-height: 34px; padding: 4px 16px; border: 1px solid transparent; border-radius: 7px; font-size: 13.5px; font-weight: 500; color: var(--text-muted); }
+.td-views button { min-height: 32px; padding: 4px 16px; border: 1px solid transparent; border-radius: 7px; font-size: 13.5px; font-weight: 500; color: var(--text-muted); }
 .td-views button:hover:not(.is-on) { background: var(--tint-2); color: var(--text-main); }
 .td-views button.is-on { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 8%, var(--bg-card)); color: var(--primary); font-weight: 600; }
 .td-views button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 
 /* ---------- the card: every view lives in it, with the same gap on the left and on the right ---------- */
-.td-card { padding: var(--td-pad); border: 1px solid var(--border-main); border-radius: 14px; background: var(--bg-card); min-width: 0; margin-bottom: 24px; }
+.td-card { display: block; gap: 0; padding: var(--td-pad); border: 1px solid var(--border-main); border-radius: 14px; background: var(--bg-card); min-width: 0; margin-bottom: 24px; } /* display: block: todo-v2.css also names a grid '.td-card' (the old item card) whose two 12px column gaps used to shorten the sheet by 24px on the right */
 .td-sheet, .td-register, .td-report { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
 .td-sheet[aria-busy='true'] .td-stack, .td-paper.is-loading .td-stack { opacity: .55; pointer-events: none; transition: opacity .15s; }
 .td-sheet-head { display: grid; justify-items: center; gap: 2px; text-align: center; }
@@ -26,25 +26,25 @@
 .td-toolbar { position: sticky; top: var(--td-top); z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-inline: calc(var(--td-pad) * -1); padding: 10px var(--td-pad); border-block: 1px solid var(--border-main); background: var(--bg-card); }
 .td-daynav { display: inline-flex; align-items: center; gap: 6px; }
 .td-daynav > * { flex: none; }
-.td-daynav > button { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--border-control); border-radius: 8px; background: var(--bg-card); color: var(--text-main); }
+.td-daynav > button { display: grid; place-items: center; width: var(--td-field); height: var(--td-field); border: 1px solid var(--border-control); border-radius: 8px; background: var(--bg-card); color: var(--text-main); }
 .td-daynav > button:hover { background: var(--tint-2); }
 .td-daynav > :nth-child(2) { width: 144px; }
-.td-daynav .ui-button { min-height: 36px; min-width: 66px; width: auto; padding-inline: 12px; white-space: nowrap; }
+.td-daynav .ui-button { min-height: var(--td-field); min-width: 66px; width: auto; padding-inline: 12px; white-space: nowrap; }
 .td-daynav .ui-button:disabled { opacity: .6; }
 .td-person { display: inline-flex; align-items: center; gap: 8px; color: var(--text-muted); }
 .td-person > svg { flex: none; }
-.td-person > :last-child { width: 160px; }
+.td-person > :last-child { width: 200px; }
 .td-totals { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
-.td-total { display: inline-flex; align-items: baseline; gap: 5px; min-height: 28px; padding: 3px 11px; border-radius: 999px; background: var(--tint-1); font-size: 12.5px; color: var(--text-muted); white-space: nowrap; }
+.td-total { display: inline-flex; align-items: center; gap: 5px; min-height: var(--td-field); padding: 0 14px; border-radius: 999px; background: var(--tint-1); font-size: 12.5px; color: var(--text-muted); white-space: nowrap; }
 .td-total b { font-size: 14px; font-weight: 700; color: var(--text-main); }
 .td-total.is-pending b { color: var(--warning-ink); }
 .td-total.is-done b { color: var(--success-ink); }
 .td-total.is-overdue.is-on { background: var(--warning-fill); color: var(--warning-ink); }
 .td-total.is-overdue.is-on b { color: var(--warning-ink); }
-.td-save { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px; border-radius: 999px; background: var(--success-fill); color: var(--success-ink); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.td-save { display: inline-flex; align-items: center; gap: 6px; min-height: var(--td-field); padding: 0 14px; border-radius: 999px; background: var(--success-fill); color: var(--success-ink); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
 .td-save.is-busy { background: var(--tint-2); color: var(--text-muted); }
 .td-save.is-error { background: var(--error-fill); color: var(--error-ink); }
-.td-toolbar .ui-button { min-height: 36px; }
+.td-toolbar .ui-button { min-height: var(--td-field); }
 .td-save button, .td-alert button { margin-left: 4px; font-weight: 600; text-decoration: underline; color: inherit; }
 .td-viewing, .td-overdue-note, .td-alert { display: flex; align-items: center; gap: 8px; margin: 0; padding: 9px 14px; border: 1px solid var(--border-main); border-radius: 10px; background: var(--tint-1); font-size: 13px; line-height: 1.5; }
 .td-viewing { padding: 6px 12px; border-color: color-mix(in srgb, var(--primary) 30%, var(--bg-card)); background: color-mix(in srgb, var(--primary) 7%, var(--bg-card)); font-size: 12.5px; }
@@ -53,7 +53,7 @@
 .td-overdue-note > svg, .td-alert > svg { flex: none; }
 
 /* ---------- management: one chip per team member ---------- */
-.td-chips { display: flex; flex: 1 1 520px; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.td-chips { display: flex; flex: 1 1 520px; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; margin: 0; }
 .td-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 6px 4px 14px; border: 1px solid var(--border-control); border-radius: 999px; background: var(--bg-card); font: inherit; font-size: 13px; color: var(--text-main); transition: border-color .12s, background-color .12s; }
 .td-chip:hover { border-color: var(--primary); }
 .td-chip:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
@@ -90,7 +90,7 @@ button.td-kpi:focus-visible { outline: 2px solid var(--primary); outline-offset:
 .td-subbar { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px; }
 .td-filter { display: inline-flex; align-items: center; gap: 4px; padding: 3px; border: 1px solid var(--border-control); border-radius: 10px; background: var(--bg-card); }
 .td-filter-label { padding: 0 8px 0 10px; font-size: 12.5px; font-weight: 600; color: var(--text-muted); }
-.td-filter button { min-height: 30px; padding: 3px 14px; border: 1px solid transparent; border-radius: 7px; font-size: 13px; font-weight: 500; color: var(--text-muted); }
+.td-filter button { min-height: 32px; padding: 3px 14px; border: 1px solid transparent; border-radius: 7px; font-size: 13px; font-weight: 500; color: var(--text-muted); }
 .td-filter button:hover:not(.is-on) { background: var(--tint-2); color: var(--text-main); }
 .td-filter button.is-on { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 8%, var(--bg-card)); color: var(--primary); font-weight: 600; }
 .td-filter button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
@@ -158,6 +158,7 @@ button.td-kpi:focus-visible { outline: 2px solid var(--primary); outline-offset:
 .td-toggle.is-done .td-toggle-word { padding: 2px 9px 2px 7px; border-radius: 999px; background: var(--success-fill); color: var(--success-ink); }
 .td-toggle .ui-switch:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .td-stamp, .td-row-error { display: block; margin: -2px 0 0; font-size: 11.5px; line-height: 1.35; color: var(--text-muted); overflow-wrap: anywhere; }
+.td .td-stamp { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
 .td-row-error { display: flex; align-items: flex-start; gap: 4px; margin-top: 4px; color: var(--error-ink); }
 .td-row-error > svg { flex: none; margin-top: 2px; }
 
@@ -191,7 +192,7 @@ button.td-kpi:focus-visible { outline: 2px solid var(--primary); outline-offset:
 .td-legacy ul { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border-main); }
 .td-legacy li { display: grid; gap: 2px; padding: 10px 16px; border-bottom: 1px solid var(--border-faint); font-size: 13px; }
 .td-legacy li:last-child { border-bottom: 0; }
-.td-legacy li span, .td-legacy li small { color: var(--text-muted); overflow-wrap: anywhere; }
+.td-legacy li span, .td-legacy li small { color: var(--text-muted); font-size: 12.5px; overflow-wrap: anywhere; }
 
 /* ---------- report ---------- */
 .td-report-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding-bottom: 16px; border-bottom: 1px solid var(--border-main); margin-inline: 0; }
@@ -223,7 +224,7 @@ button.td-kpi:focus-visible { outline: 2px solid var(--primary); outline-offset:
 .td-rc-remarks { width: 14%; } .td-rc-status { width: 9%; } .td-rc-worked { width: 11%; }
 
 /* ---------- every To Do line is a form line of the Job requirements form (the .jrf grid): S.No | boxes | toggle | Edit and Delete ---------- */
-.td .jrf { --jrf-gap: 10px; --jrf-no: 36px; --td-act: 88px; --td-status: 164px; gap: 16px; padding-bottom: 0; }
+.td .jrf { --jrf-gap: 10px; --jrf-no: 36px; --td-act: 88px; --td-status: 228px; gap: 16px; padding-bottom: 0; }
 .td .jrf-band { gap: 10px; }
 .td .jrf-band .td-section-count { margin-left: auto; }
 .td .jrf-band .td-band-sub { font-weight: 500; letter-spacing: 0; }
@@ -239,7 +240,9 @@ button.td-kpi:focus-visible { outline: 2px solid var(--primary); outline-offset:
 .td .jrf-todo .jrf-cell { align-content: start; }
 .td .jrf-todo .custom-select-trigger { width: 100%; min-height: var(--jrf-control); border-radius: 8px; }
 .td .jrf-head.jrf-todo > .jrf-h-rm { text-align: center; }
-.td-row-actions { grid-area: rm; display: flex; align-items: flex-start; justify-content: center; gap: 4px; min-width: 0; }
+.td .jrf-head > .jrf-h-sta { padding-inline: 0; } /* the toggle has no box: its heading starts at its left edge */
+.td .jrf-cell textarea::placeholder { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; } /* a long hint stays on one line, so empty lines are as tall as the select next to them */
+.td-row-actions { grid-area: rm; display: flex; align-items: flex-start; justify-content: center; gap: 8px; min-width: 0; }
 .td .jrf-m { color: var(--text-muted); font-size: 11.5px; font-weight: 700; letter-spacing: .03em; text-align: left; }
 .td .jrf-ed, .td .jrf-rm { display: inline-grid; place-items: center; width: var(--jrf-control); height: var(--jrf-control); border: 1px solid transparent; border-radius: 8px; color: var(--text-muted); transition: border-color .14s, background-color .14s, color .14s; }
 .td .jrf-ed:hover { border-color: color-mix(in srgb, var(--primary) 30%, var(--border-control)); background: color-mix(in srgb, var(--primary) 7%, var(--bg-card)); color: var(--primary); }
@@ -262,15 +265,23 @@ button.td-kpi:focus-visible { outline: 2px solid var(--primary); outline-offset:
 .td-editor-field.is-wide { grid-column: 1 / -1; }
 .td-editor-field .ui-input, .td-editor-field .custom-select-trigger { font-size: 14px; font-weight: 400; color: var(--text-main); }
 
-/* between laptop and wide desktop the line is two rows (the second holds Remarks and the toggle) so no box is squeezed; labels show above the boxes */
+/* between laptop and wide desktop the line is two rows (the second holds Remarks and the toggle) so no box is squeezed; labels show above the boxes.
+   The Activity track never goes under 192px: the longest activity ("Client requirements") must fit its select. */
 @media (min-width: 700px) and (max-width: 1759px) {
   .td .jrf-head.jrf-todo { display: none; }
   .td .jrf-m { display: block; }
-  .td .jrf-todo { grid-template-columns: var(--jrf-no) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.6fr) minmax(0, 1fr) var(--td-act); grid-template-areas: 'no act client purpose contact rm' '. remarks remarks remarks sta rm'; }
-  .td .jrf-todo.has-module { grid-template-columns: var(--jrf-no) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.4fr) minmax(0, .9fr) var(--td-act); grid-template-areas: 'no mod act client purpose contact rm' '. remarks remarks remarks remarks sta rm'; }
-  .td .jrf-todo > .jrf-no { padding-top: 20px; }
-  .td .jrf-row > .td-row-actions { padding-top: 20px; }
-  .td .jrf-m { margin-bottom: -2px; }
+  .td .jrf-todo { grid-template-columns: var(--jrf-no) minmax(192px, 1fr) minmax(0, 1.1fr) minmax(0, 1.6fr) minmax(0, 1fr) var(--td-act); grid-template-areas: 'no act client purpose contact rm' '. remarks remarks remarks sta rm'; }
+  .td .jrf-todo.has-module { grid-template-columns: var(--jrf-no) minmax(0, 1.1fr) minmax(192px, 1fr) minmax(0, 1.1fr) minmax(0, 1.4fr) minmax(0, .9fr) var(--td-act); grid-template-areas: 'no mod act client purpose contact rm' '. remarks remarks remarks remarks sta rm'; }
+  .td .jrf-todo { --td-lab: 16px; }
+  .td .jrf-todo > .jrf-no { margin-top: var(--td-lab); }
+  .td .td-stamp { display: block; min-height: 2.7em; white-space: normal; overflow-wrap: anywhere; } /* two lines for every saved line, so pending and completed lines are the same height */
+  .td .jrf-row > .td-row-actions { padding-top: var(--td-lab); }
+  .td .jrf-m { height: var(--td-lab); line-height: var(--td-lab); margin-bottom: 0; }
+}
+/* a narrow content area (tablet, or a laptop with the menu open): two boxes per row, three rows, so every box keeps room for its text */
+@media (min-width: 700px) and (max-width: 1279px) {
+  .td .jrf-todo { grid-template-columns: var(--jrf-no) minmax(0, 1fr) minmax(0, 1fr) var(--td-act); grid-template-areas: 'no act client rm' '. purpose contact rm' '. remarks sta rm'; }
+  .td .jrf-todo.has-module { grid-template-columns: var(--jrf-no) minmax(0, 1fr) minmax(0, 1fr) var(--td-act); grid-template-areas: 'no mod act rm' '. client purpose rm' '. contact remarks rm' '. sta sta rm'; }
 }
 
 /* phones: every line is a card (Entry 1 ...), the labels above the boxes, Edit and Delete as labelled buttons at the bottom */
@@ -292,8 +303,9 @@ button.td-kpi:focus-visible { outline: 2px solid var(--primary); outline-offset:
 @media (max-width: 1500px) {
   .td { --td-pad: 20px; }
   .td-toolbar { gap: 8px; }
-  .td-total { padding-inline: 9px; }
-  .td-person > :last-child { width: 148px; }
+  .td-total { padding-inline: 12px; }
+  .td-kpi { padding-inline: 10px; }
+  .td-person > :last-child { width: 190px; }
   .td-daynav > :nth-child(2) { width: 136px; }
   .td-daynav .ui-button { min-width: 58px; padding-inline: 10px; }
   .td-toolbar .ui-button { padding-inline: 10px; }

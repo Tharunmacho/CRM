@@ -31,7 +31,7 @@ export function keepVisible(event: FocusEvent<HTMLTextAreaElement>) {
 /** The header line of the grid: S.No | Activity | Client / Vendor | Purpose / Task | To Whom to Contact | Remarks | Status | Actions. */
 export function EntryHead({ clientLabel = 'Client / Vendor', withModule = false }: { clientLabel?: string; withModule?: boolean }) {
   return <div className={'jrf-head jrf-todo' + (withModule ? ' has-module' : '')} aria-hidden="true">
-    <span>S.No</span>{withModule && <span>Module</span>}<span>Activity</span><span>{clientLabel}</span><span>Purpose / Task</span><span>To Whom to Contact</span><span>Remarks</span><span>Status</span>
+    <span>S.No</span>{withModule && <span>Module</span>}<span>Activity</span><span>{clientLabel}</span><span>Purpose / Task</span><span>To Whom to Contact</span><span>Remarks</span><span className="jrf-h-sta">Status</span>
     <span className="jrf-h-rm">Actions</span>
   </div>
 }
