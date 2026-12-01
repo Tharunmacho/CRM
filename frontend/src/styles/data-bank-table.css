@@ -91,11 +91,12 @@ strong.dbt-main { font-weight: 600; }
 :root:root .db-tbl.is-bank .db-acts, :root:root .db-tbl.is-bank .db-acts.is-grid { justify-content: center; }
 
 /* ---- mobile cards: name and status on top, contact, source and recruiter below */
-.db-mini-head { align-items: center; }
+.db-mini-head { align-items: flex-start; min-height: 36px; }
 .db-mini-head > .dbt-stack { flex: 1 1 auto; }
-.db-mini-head > .db-pill { flex: none; }
+.db-mini-head > .db-pill { flex: none; margin-top: -3px; }
 .db-mini-meta > .is-wide { grid-column: 1 / -1; }
 .db-mini-meta dd .dbt-stack { gap: 1px; }
+.db-mini-meta dd { min-height: 22px; }
 .db-mini-meta dd .db-track { width: 100%; }
 .db-mini-meta dd .db-track-bar { max-width: 140px; }
 
