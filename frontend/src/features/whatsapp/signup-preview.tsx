@@ -9,23 +9,45 @@ type SDK = {
   login: (callback: (result: { authResponse?: { code?: string } }) => void, options: object) => void
 }
 
+let sdkPromise: Promise<SDK> | undefined
+
+function loadSdk() {
+  sdkPromise ??= new Promise<SDK>((resolve, reject) => {
+    const browser = window as Window & { FB?: SDK; fbAsyncInit?: () => void }
+    const script = document.createElement('script')
+    const timeout = window.setTimeout(() => reject(new Error('Meta signup timed out. Reload to retry.')), 20000)
+    browser.fbAsyncInit = () => {
+      window.clearTimeout(timeout)
+      try {
+        const fb = browser.FB
+        if (!fb) throw new Error('Meta signup could not load.')
+        fb.init({ appId, version: 'v24.0', xfbml: false })
+        resolve(fb)
+      } catch (error) { reject(error) }
+    }
+    script.onerror = () => {
+      window.clearTimeout(timeout)
+      reject(new Error('Meta signup could not load. Reload to retry.'))
+    }
+    script.src = 'https://connect.facebook.net/en_US/sdk.js'
+    script.async = true
+    document.head.appendChild(script)
+  })
+  return sdkPromise
+}
+
 /** Administrator preview only. This does not provision a production channel. */
 export function SignupPreview() {
   const [sdk, setSdk] = useState<SDK>()
   const [status, setStatus] = useState('Loading Meta signup…')
   const [account, setAccount] = useState('')
   useEffect(() => {
-    const script = document.createElement('script')
-    script.src = 'https://connect.facebook.net/en_US/sdk.js'
-    script.async = true
-    script.onload = () => {
-      const fb = (window as Window & { FB?: SDK }).FB
-      if (!fb) { setStatus('Meta signup could not load.'); return }
-      try { fb.init({ appId, version: 'v24.0', xfbml: false }) } catch { setStatus('Meta signup failed to initialize. Reload this page to retry.'); return }
-      setSdk(fb)
-      setStatus('')
-    }
-    script.onerror = () => setStatus('Meta signup could not load.')
+    let mounted = true
+    loadSdk().then(fb => {
+      if (mounted) { setSdk(fb); setStatus('') }
+    }).catch(error => {
+      if (mounted) setStatus(error instanceof Error ? error.message : 'Meta signup could not load.')
+    })
     function receive(event: MessageEvent) {
       if (!['https://www.facebook.com', 'https://web.facebook.com'].includes(event.origin)) return
       try {
@@ -36,8 +58,7 @@ export function SignupPreview() {
       } catch { /* Ignore unrelated browser messages. */ }
     }
     window.addEventListener('message', receive)
-    document.head.appendChild(script)
-    return () => { script.onload = null; script.onerror = null; script.remove(); window.removeEventListener('message', receive) }
+    return () => { mounted = false; window.removeEventListener('message', receive) }
   }, [])
   return <section aria-label="Care India signup preview">
     <Button disabled={!sdk} onClick={() => {
