@@ -462,7 +462,7 @@ def test_one_candidate_failing_does_not_stop_the_others_and_leaves_nothing_half_
     monkeypatch.setattr(script, "plan_files", broken)
     assert run("--candidate", a["candidateId"], b["candidateId"], "--apply") == 3
     captured = capsys.readouterr()
-    assert "FAILED" in captured.err and a["candidateId"] in captured.err
+    assert "FAILED" in captured.err and a["candidateId"].upper() in captured.err
     assert state(fix, a["candidateId"]) == before_a                                  # rolled back
     with fix.sessions() as db:
         assert db.get(m.Candidate, b["candidateId"]).name == "Ravi Kumar"
