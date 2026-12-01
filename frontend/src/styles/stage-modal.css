@@ -61,7 +61,7 @@
 .sm-head .sr.is-numbered { gap: 6px; }
 .sm-head .sr.is-numbered .sr-seg { height: 30px; border-radius: 8px; }
 
-.sm-head-foot { display: flex; align-items: center; padding: 8px 16px; border-top: 1px solid var(--border-faint); background: var(--tint-1); }
+.sm-head-foot { display: flex; align-items: center; padding: 8px 24px; border-top: 1px solid var(--border-faint); background: var(--tint-1); }
 .sm-record-toggle { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; font-size: 13.5px; font-weight: 500; color: var(--text-muted); cursor: pointer; transition: color .14s, background-color .14s; }
 .sm-record-toggle:hover { background: var(--tint-2); color: var(--primary); }
 .sm-record-toggle svg:last-child { transition: transform .18s; }
@@ -241,7 +241,7 @@ details[open] > .sm-summary .sm-chev { transform: rotate(180deg); }
   .sm-progress { padding: 14px 16px 16px; }
   .sm-head .sr.is-numbered { gap: 3px; }
   .sm-head .sr.is-numbered .sr-seg { height: 28px; border-radius: 6px; font-size: 11px; }
-  .sm-head-foot { padding: 4px 8px; }
+  .sm-head-foot { padding: 4px 16px; }
   .sm-timeline { margin-top: 16px; }
   .sm-step { padding-left: 0; }
   .sm-step::before, .sm-node { display: none; }
@@ -327,4 +327,13 @@ details[open] > .sm-summary .sm-chev { transform: rotate(180deg); }
   background: var(--success-fill);
   border-color: var(--success-ink);
   color: var(--success-ink);
+}
+
+/* The stage dialog's scrollbar must not make the left gutter narrower than the right one: reserve the same room on both edges. */
+.dialog-scroll-body:has(.sm-wrap) { scrollbar-gutter: stable both-edges; }
+
+/* Phones and tablets: every button of the stage dialog is a 44px target. */
+@media (max-width: 1023px), (pointer: coarse) {
+  :root:root [role='dialog']:has(.sm-head) :is(.ui-button, .ui-icon-button, button, input:not([type='checkbox']):not([type='radio']):not([type='file']), select, .custom-select-trigger) { min-height: 44px; }
+  :root:root [role='dialog']:has(.sm-head) .ui-icon-button { min-width: 44px; }
 }

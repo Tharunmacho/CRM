@@ -453,3 +453,8 @@
 /* The folder a card's files were picked in: a quiet tag, never the candidate's name. */
 .ic-folder-tag { color: var(--text-muted); }
 .ic-folder-tag b { font-weight: 500; color: var(--text-muted); }
+
+/* Phones and tablets: the screen's buttons and fields are 44px targets (the shared skin gives 40px). */
+@media (max-width: 1023px), (pointer: coarse) {
+  :root:root .ic-page :is(.ui-button, select, input:not([type='checkbox']):not([type='radio']):not([type='file'])) { min-height: 44px; }
+}
