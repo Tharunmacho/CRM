@@ -7,6 +7,7 @@ import { Button, Select } from '@/shared/ui/primitives'
 import { SuggestInput } from '@/shared/ui/suggest-input'
 import { FORM_OPTION_CATEGORIES, labelFor } from '@/features/form-options/form-options-model'
 import { useFormOptions } from '@/features/form-options/use-form-options'
+import { assignmentClientLabel } from '@/features/clients/client-label'
 import { FormOptionSelect } from './form-option-select'
 import { PICKERS_LOCKED_TEXT, cleanAgencyName, jobOptionText, jobUnavailableReason } from '../form-model'
 import { applicationOptions, applicationOptionText } from '../paper-model'
@@ -141,14 +142,14 @@ export function AssignmentBar({
       <Field id="client" label="Client" error={errors.client}
         hint={editJob && clientId && clientId !== serverClientId ? 'Now choose a job for this client.' : undefined}>
         {locked ? (
-          <p className="af-assign-locked" id="af-assign-client" aria-disabled="true"><Lock aria-hidden="true" /><span>{assignment.client?.name || NOT_SET}</span></p>
+          <p className="af-assign-locked" id="af-assign-client" aria-disabled="true"><Lock aria-hidden="true" /><span>{assignmentClientLabel(assignment.client) || NOT_SET}</span></p>
         ) : editJob ? (
           <Select id="af-assign-client" searchable value={clientId} aria-label="Client" onChange={(event) => setClientId(event.target.value)}>
-            <option value="">{assignment.client && !client ? assignment.client.name : 'Select a client'}</option>
-            {options.clients.map((item) => <option key={item.id} value={item.id}>{item.companyName && item.companyName !== item.name ? `${item.name} · ${item.companyName}` : item.name}</option>)}
+            <option value="">{assignment.client && !client ? assignmentClientLabel(assignment.client) : 'Select a client'}</option>
+            {options.clients.map((item) => <option key={item.id} value={item.id}>{assignmentClientLabel(item)}</option>)}
           </Select>
         ) : (
-          <p className="af-assign-value" id="af-assign-client" title={assignment.client?.companyName || undefined}>{assignment.client?.name || NOT_SET}</p>
+          <p className="af-assign-value" id="af-assign-client">{assignmentClientLabel(assignment.client) || NOT_SET}</p>
         )}
       </Field>
 

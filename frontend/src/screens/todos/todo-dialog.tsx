@@ -4,6 +4,7 @@ import { api } from '@/shared/api/client'
 import { cn } from '@/shared/lib/cn'
 import { useStore } from '@/shared/state/crm-store'
 import type { Priority, TodoItem } from '@/shared/model/types'
+import { clientLabelWithCompanies } from '@/features/clients/client-label'
 import { Button, Field, Input, Select, Textarea } from '@/shared/ui/primitives'
 import { SuggestInput } from '@/shared/ui/suggest-input'
 import { Dialog } from '@/shared/ui/overlay'
@@ -78,7 +79,7 @@ export function TodoDialog({ onClose, item, initialSection = 'reminders' }: { on
     const designations = new Map(store.designations.map((d) => [d.id, d.title]))
     const companies = new Map(store.companies.map((c) => [c.id, c.name]))
     const options: Record<LinkKind, { value: string; label: string; short: string }[]> = {
-      client: store.clients.map((c) => ({ value: `/clients/${c.id}`, label: c.name, short: c.name })),
+      client: store.clients.map((c) => { const label = clientLabelWithCompanies(c, store.companies); return { value: `/clients/${c.id}`, label, short: label } }),
       order: store.orders.map((o) => ({
         value: `/orders/${o.id}`,
         label: [o.ref, designations.get(o.designationId), companies.get(o.companyId)].filter(Boolean).join(' · '),

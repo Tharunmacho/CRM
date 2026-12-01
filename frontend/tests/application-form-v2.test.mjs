@@ -350,12 +350,13 @@ test('active clients and all labelled workspace jobs stay visible when an older 
 })
 
 /* ------------------------------------------------------------------ The paper form and the screen around it */
-const paper = await import(moduleUrl((await readFile(new URL('../src/features/application-form/paper-model.ts', import.meta.url), 'utf8')).replace("'./form-model'", `'${modelUrl}'`)))
+const clientLabelUrl = moduleUrl(await readFile(new URL('../src/features/clients/client-label.ts', import.meta.url), 'utf8'))
+const paper = await import(moduleUrl((await readFile(new URL('../src/features/application-form/paper-model.ts', import.meta.url), 'utf8')).replace("'./form-model'", `'${modelUrl}'`).replace("'@/features/clients/client-label'", `'${clientLabelUrl}'`)))
 
 test('the lines under the letterhead show only what is known and follow the live assignment', () => {
   const form = model.normalizeForm(v2())
   assert.deepEqual(paper.identLines(form.assignment).map((item) => [item.label, item.value]),
-    [['Client', 'Al Noor Staffing'], ['Job', 'Welder · ORD-1'], ['Source', 'Direct'], ['Agency', 'Kerala Recruiters']])
+    [['Client', 'Gulf Builders LLC · Al Noor Staffing'], ['Job', 'Welder · ORD-1'], ['Source', 'Direct'], ['Agency', 'Kerala Recruiters']])
   // No agency, no client: they are left out, never printed as a dash or "Not set".
   const sparse = { ...form.assignment, client: null, agency: null }
   assert.deepEqual(paper.identLines(sparse).map((item) => item.key), ['job', 'source'])
@@ -366,7 +367,7 @@ test('the lines under the letterhead show only what is known and follow the live
   // A job picked a moment ago (optimistic) shows with its client at once, before the server answers.
   const picked = model.applyAssignmentChange(form.assignment, { orderId: 'o4' })
   const lines = paper.identLines(picked)
-  assert.equal(lines.find((item) => item.key === 'client').value, 'Doha Projects')
+  assert.equal(lines.find((item) => item.key === 'client').value, 'Doha Projects WLL · Doha Projects')
   assert.equal(lines.find((item) => item.key === 'job').value, 'Electrician · ORD-4')
   // A title or a reference alone is enough.
   assert.equal(paper.jobText({ title: '', ref: 'ORD-9' }), 'ORD-9')
@@ -377,7 +378,7 @@ test('section 6 rows are Client, Job, Country, Source, Agency, Recruiter; empty 
   const form = model.normalizeForm(v2())
   const rows = paper.recruitmentRows(form.assignment, form.recruitment, form.application?.orderId)
   assert.deepEqual(rows.map((row) => [row.label, row.value]),
-    [['Client', 'Al Noor Staffing'], ['Job', 'Welder · ORD-1'], ['Country', 'UAE'], ['Source', 'Direct'], ['Agency', 'Kerala Recruiters'], ['Recruiter', 'Ravi']])
+    [['Client', 'Gulf Builders LLC · Al Noor Staffing'], ['Job', 'Welder · ORD-1'], ['Country', 'UAE'], ['Source', 'Direct'], ['Agency', 'Kerala Recruiters'], ['Recruiter', 'Ravi']])
   assert.ok(!rows.some((row) => row.label === 'Position'))
   const without = paper.recruitmentRows({ ...form.assignment, agency: null, recruiter: null, client: null }, form.recruitment, 'o1')
   assert.deepEqual(without.map((row) => row.label), ['Job', 'Country', 'Source'])
@@ -669,15 +670,15 @@ test('the title follows the typed name; the placeholder and an empty name read a
 
 test('the subtitle is the reference, the client and the job, with empty parts left out and no dashes', () => {
   const assignment = model.normalizeForm(v2()).assignment
-  assert.equal(paper.candidateSubtitle('CND-01004', assignment), 'CND-01004 · Al Noor Staffing · Welder')
+  assert.equal(paper.candidateSubtitle('CND-01004', assignment), 'CND-01004 · Gulf Builders LLC · Al Noor Staffing · Welder')
   assert.equal(paper.candidateSubtitle('CND-01004', { client: null, job: assignment.job }), 'CND-01004 · Welder')
-  assert.equal(paper.candidateSubtitle('CND-01004', { client: assignment.client, job: null }), 'CND-01004 · Al Noor Staffing')
+  assert.equal(paper.candidateSubtitle('CND-01004', { client: assignment.client, job: null }), 'CND-01004 · Gulf Builders LLC · Al Noor Staffing')
   assert.equal(paper.candidateSubtitle('', { client: null, job: { ...assignment.job, title: '', ref: 'ORD-9' } }), 'ORD-9')
   assert.equal(paper.candidateSubtitle('CND-01004', null), 'CND-01004')
   assert.equal(paper.candidateSubtitle(undefined, undefined), '')
   // A job picked a moment ago shows in the bar before the server answers.
   const picked = model.applyAssignmentChange(assignment, { orderId: 'o4' })
-  assert.equal(paper.candidateSubtitle('CND-01004', picked), 'CND-01004 · Doha Projects · Electrician')
+  assert.equal(paper.candidateSubtitle('CND-01004', picked), 'CND-01004 · Doha Projects WLL · Doha Projects · Electrician')
   assert.equal(paper.completeText(5), '5% complete')
   assert.equal(paper.completeText(100), '100% complete')
 })
@@ -727,7 +728,7 @@ test('the reference is shown only when it is a short readable code', () => {
   assert.equal(paper.readableReference('123456789012345'), '')
   assert.equal(paper.readableReference(undefined), '')
   const assignment = model.normalizeForm(v2()).assignment
-  assert.equal(paper.candidateSubtitle('CND-E-f238e22d89f44a5a8fd49f6be920a7a9', assignment), 'Al Noor Staffing · Welder')
+  assert.equal(paper.candidateSubtitle('CND-E-f238e22d89f44a5a8fd49f6be920a7a9', assignment), 'Gulf Builders LLC · Al Noor Staffing · Welder')
 })
 
 test('the experience totals never produce a warning, a message or a blocking error', () => {

@@ -2,6 +2,7 @@
  * Pure helpers behind the New job / Edit job dialog: the client list it offers, the job-title decision (use a saved title or
  * add a new one), validation, the request body and the mapping of server errors to the right box. No React, so they are unit tested.
  */
+import { clientOptionLabel } from '@/features/clients/client-label'
 import { filterByText } from './job-search'
 
 export type JobFieldErrors = Record<string, string>
@@ -85,8 +86,8 @@ export function buildClientOptions(input: { clients: ClientLike[]; companies: Co
   return options.sort((a, b) => a.company.localeCompare(b.company) || a.contact.localeCompare(b.contact))
 }
 
-/** The same entry as one line of text: "Gulf Build (Khalid Rahman)". */
-export const optionLabel = (option: Pick<ClientOption, 'company' | 'contact'>) => option.contact ? `${option.company} (${option.contact})` : option.company
+/** The same entry as one line of text: "Gulf Build · Khalid Rahman". */
+export const optionLabel = (option: Pick<ClientOption, 'company' | 'contact'>) => clientOptionLabel(option)
 
 /** "No jobs yet", "1 job", "2 jobs". */
 export const jobsLabel = (count: number) => count <= 0 ? 'No jobs yet' : count === 1 ? '1 job' : `${count} jobs`

@@ -35,7 +35,7 @@ function useListKeys(open: boolean, setOpen: (value: boolean) => void, count: nu
 }
 
 function ItemRow({ item, id, on, active, onPick, onHover }: { item: SelectItem; id: string; on: boolean; active: boolean; onPick: () => void; onHover: () => void }) {
-  return <li id={id} role="option" aria-selected={on} aria-label={item.sub ? `${item.label} (${item.sub})` : item.label} className={cn(on && 'is-on', active && 'is-cursor')} onMouseEnter={onHover} onClick={onPick}>
+  return <li id={id} role="option" aria-selected={on} aria-label={item.sub ? `${item.label} · ${item.sub}` : item.label} className={cn(on && 'is-on', active && 'is-cursor')} onMouseEnter={onHover} onClick={onPick}>
     {item.avatar && <Avatar name={item.label} size="sm" />}
     <span className="js-opt-text"><b>{item.label}</b>{item.sub && <small>{item.sub}</small>}</span>
     {item.note && <span className="js-opt-jobs">{item.note}</span>}

@@ -9,7 +9,7 @@ async function load(...relatives) {
   return import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`)
 }
 
-const f = await load('../src/features/clients/client-search.ts', '../src/features/jobs/job-search.ts', '../src/features/jobs/job-form.ts')
+const f = await load('../src/features/clients/client-search.ts', '../src/features/clients/client-label.ts', '../src/features/jobs/job-search.ts', '../src/features/jobs/job-form.ts')
 
 const designations = [{ id: 'd1', title: 'Welder (6G)' }, { id: 'd2', title: 'Cook' }]
 
@@ -48,9 +48,9 @@ const companies = [
 ]
 const orders = [{ companyId: 'co1' }, { companyId: 'co1' }, { companyId: 'co1' }, { companyId: 'co2' }, { companyId: 'co3' }, { companyId: 'co3' }, { companyId: 'co5' }]
 
-test('every company is its own entry: "Company (contact)", sorted by company', () => {
+test('every company is its own entry: "Company · contact", sorted by company', () => {
   const options = f.buildClientOptions({ clients, companies, orders })
-  assert.deepEqual(options.map((o) => f.optionLabel(o)), ['Gulf Build (Khalid Rahman)', 'Kerala Catering (Anita Rao)', 'Kerala Foods (Anita Rao)', 'Zed Marine (Zoe Hart)'])
+  assert.deepEqual(options.map((o) => f.optionLabel(o)), ['Gulf Build · Khalid Rahman', 'Kerala Catering · Anita Rao', 'Kerala Foods · Anita Rao', 'Zed Marine · Zoe Hart'])
   assert.deepEqual(options.map((o) => o.companyId), ['co1', 'co3', 'co2', 'co4'])
 })
 
