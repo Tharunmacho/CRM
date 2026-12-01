@@ -52,3 +52,15 @@ export async function freshWorkspace(earlier: Promise<boolean> | null, refresh: 
   if (earlier && await earlier) return
   await refresh()
 }
+
+/**
+ * The sentence shown when saving the candidate fails. A request that never got an answer (status 0: lost connection or timeout) may still have
+ * been completed by the server, so the person is told what is safe: nothing typed is lost, and pressing Save again is detected as a duplicate
+ * of the one that went through (the decision dialog offers to combine them) instead of silently adding a second candidate.
+ */
+export function saveFailureMessage(error: unknown): string {
+  const { status, message } = (error ?? {}) as { status?: unknown; message?: unknown }
+  const text = typeof message === 'string' && message ? message : 'We could not save this candidate. Please try again.'
+  if (status !== 0) return text
+  return `${text} Nothing you typed was lost. If the page was slow, the candidate may already be saved; press Save again and, if so, you will be offered to combine with it.`
+}

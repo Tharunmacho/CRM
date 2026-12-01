@@ -55,11 +55,15 @@ def create(kind: Literal["resume", "passport", "aadhaar", "photo", "education", 
     commit_attempted = False
     settings = get_settings()
     try:
+        # The file goes to storage BEFORE the assignment cursor is locked. That lock is the one every candidate save, merge and
+        # intake step waits on, and it is held until this request commits; writing the bytes (a network call to the object store,
+        # seconds for a large scan) while holding it made every recruiter's "Save candidate" queue behind other people's uploads
+        # until the browser gave up ("Failed to fetch"). A failure from here on removes the stored original again (see below).
+        key = put_bytes(settings, "manual/" + user.id + "/" + identifier + "/original", payload, media)
         lock_assignment_cursor(db)
         # A replacement upload must be possible before dismissing an incorrect
         # original. Only an already frozen person review prevents new sources.
         ensure_single_person_source(db, "manual", group_id, check_evidence=False)
-        key = put_bytes(settings, "manual/" + user.id + "/" + identifier + "/original", payload, media)
         recent = db.scalar(select(DocumentExtractionJob).where(DocumentExtractionJob.owner_id == user.id,
             DocumentExtractionJob.group_id == group_id).order_by(DocumentExtractionJob.updated_at.desc()).limit(1))
         job = DocumentExtractionJob(id=identifier, owner_id=user.id, group_id=group_id, kind=kind, instance=instance_name(settings),
@@ -74,6 +78,9 @@ def create(kind: Literal["resume", "passport", "aadhaar", "photo", "education", 
         return job_out(job, detail=True)
     except HTTPException:
         db.rollback()
+        if key and not commit_attempted:  # refused after the original was stored (e.g. the people review is frozen): do not leave it orphaned
+            try: delete_bytes(settings, key)
+            except Exception: pass
         raise
     except IntegrityError:
         db.rollback()

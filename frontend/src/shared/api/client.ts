@@ -72,6 +72,8 @@ interface RequestOptions {
   cache?: ReadCacheOptions
   /** Skip the cached copy and the 2-second freshness window (the response still refreshes them): a deliberate Refresh button. */
   fresh?: boolean
+  /** How long a write may take before it is given up (default 30 s). Saving a candidate waits its turn behind other saves on the hosted database. */
+  timeoutMs?: number
 }
 
 /** What a GET returned before it is turned into a value or an error. Shared by every caller of the same read. */
@@ -195,13 +197,13 @@ async function fetchRaw(method: string, path: string, body: unknown, controller:
   }
 }
 
-function startRead(method: string, path: string, body: unknown): SharedRead {
+function startRead(method: string, path: string, body: unknown, timeoutMs = 30_000): SharedRead {
   const controller = new AbortController()
   const timeout = { fired: false }
   const timer = setTimeout(() => {
     timeout.fired = true
     controller.abort()
-  }, 30_000)
+  }, timeoutMs)
   const done = fetchRaw(method, path, body, controller, timeout).finally(() => clearTimeout(timer))
   done.catch(() => {}) // a read every caller abandoned must not surface as an unhandled rejection
   return { startedAt: Date.now(), refs: 0, epoch, controller, done }
@@ -302,7 +304,7 @@ async function request<T>(
     // clear the table would split reads that were about to be shared (the daily list asked for by two components).
     const invalidate = segment === 'presence' ? () => {} : () => invalidateReads(segment === 'auth' ? undefined : [segment])
     invalidate()
-    const write = startRead(method, path, body)
+    const write = startRead(method, path, body, options.timeoutMs)
     const cancel = () => write.controller.abort()
     signal?.addEventListener('abort', cancel, { once: true })
     try {
@@ -448,8 +450,143 @@ export interface UploadedFile {
   notes?: string[]
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Sending a file without ever showing the browser's bare "Failed to fetch".
+//
+// `fetch` rejects with a TypeError ("Failed to fetch") whenever no usable answer arrives: the connection dropped, the proxy closed it
+// while the body was still going out, a deployment restarted the server, or the chosen file was moved, renamed or still syncing
+// (OneDrive, a WhatsApp download) while it was being read. None of that says what to do. `postFormResilient`
+//  - reads each chosen file into memory first, so a file that cannot be read is named as such before anything is sent;
+//  - can retry a lost connection (and a 502/503/504 from the proxy) a couple of times, for requests that are harmless to repeat: the
+//    upload endpoints return what the server already has for the same bytes in the same upload/field, so a repeat never duplicates;
+//  - turns what is left into a sentence that says what happened and what to do.
+// It lives in this file (no imports) because tests load the client on its own.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Pauses before the 2nd and 3rd attempt. */
+export const UPLOAD_RETRY_DELAYS_MS: readonly number[] = [1_000, 3_000]
+
+export interface ResilientUploadOptions {
+  /** Aborts every attempt (the person left the page / pressed Stop). */
+  signal?: AbortSignal
+  /** Per attempt; a request that takes longer is cancelled and is not retried. */
+  timeoutMs?: number
+  /** Pauses between attempts; `[]` sends once. */
+  retryDelaysMs?: readonly number[]
+  /** Sentence for a request that went nowhere, e.g. "The file was not saved." */
+  failure?: string
+  fetchImpl?: typeof fetch
+  sleep?: (ms: number) => Promise<void>
+}
+
+/** A request that failed before or instead of any answer. Callers map it to their own error type. */
+export class UploadFailure extends Error {
+  constructor(message: string, readonly kind: 'network' | 'timeout' | 'unreadable' | 'aborted' | 'bad-gateway') {
+    super(message)
+    this.name = 'UploadFailure'
+  }
+}
+
+const GATEWAY_STATUSES = new Set([502, 503, 504])
+const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+function offline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false
+}
+
+/** The sentence for a lost connection. */
+export function networkMessage(failure = 'The file was not saved.'): string {
+  return offline()
+    ? `You appear to be offline. ${failure} Reconnect to the internet and try again.`
+    : `Cannot reach the server. ${failure} Check your internet connection and try again; what you typed is still on the page.`
+}
+
+/** The sentence for an error status whose body is not the API's JSON (a proxy page, an empty reply). */
+export function statusMessage(status: number, failure = 'The file was not saved.'): string | null {
+  if (status === 413) return `This file is larger than the server accepts (25 MB). ${failure} Choose a smaller file.`
+  if (GATEWAY_STATUSES.has(status)) return `The server is busy or restarting (error ${status}). ${failure} Wait a moment and try again.`
+  if (status >= 500) return `The server had a problem (error ${status}). ${failure} Try again; if it keeps happening, tell your administrator.`
+  return null
+}
+
+/**
+ * Copy every File in the form into memory. A chosen file that has been moved, deleted or is still being written makes the browser
+ * fail the whole request with "Failed to fetch" while it streams the file; reading it here turns that into a clear message and
+ * means a retry resends the same bytes.
+ */
+export async function snapshotForm(form: FormData): Promise<FormData> {
+  const copy = new FormData()
+  for (const [key, value] of form.entries()) {
+    if (typeof value === 'string' || typeof (value as Blob).arrayBuffer !== 'function') { copy.append(key, value); continue }
+    const file = value as File
+    try {
+      const bytes = await file.arrayBuffer()
+      copy.append(key, new File([bytes], file.name, { type: file.type, lastModified: file.lastModified }))
+    } catch {
+      throw new UploadFailure(
+        `"${file.name}" could not be read from your computer. It may have been moved, renamed or deleted, or still be syncing. Choose the file again.`,
+        'unreadable',
+      )
+    }
+  }
+  return copy
+}
+
+/**
+ * POST `form` to `url`. Resolves with the final Response (any status other than a retried gateway error: the caller decides what
+ * a 4xx means) or throws an `UploadFailure` whose message is ready to show. `timeoutMs` is ONE budget for the whole call, retries and
+ * the reading of the answer included: pass `read` to read the body while that budget still runs (a stalled body is then cut off too).
+ */
+export async function postFormResilient<R = Response>(
+  url: string, form: FormData, options: ResilientUploadOptions & { read?: (response: Response) => Promise<R> } = {},
+): Promise<R> {
+  const { signal, timeoutMs, retryDelaysMs = UPLOAD_RETRY_DELAYS_MS, failure, fetchImpl = fetch, sleep = defaultSleep, read } = options
+  const controller = new AbortController()
+  const cancel = () => controller.abort()
+  if (signal?.aborted) cancel()
+  else signal?.addEventListener('abort', cancel, { once: true })
+  let timedOut = false
+  const timer = timeoutMs === undefined ? undefined : setTimeout(() => { timedOut = true; controller.abort() }, timeoutMs)
+  const timeoutFailure = () => new UploadFailure(`The upload took too long and was stopped. ${failure ?? 'The file was not saved.'} Check your connection and try again.`, 'timeout')
+  try {
+    const body = await snapshotForm(form)
+    let attempt = 0
+    for (;;) {
+      if (controller.signal.aborted) throw timedOut ? timeoutFailure() : new UploadFailure('The upload was cancelled.', 'aborted')
+      let response: Response
+      try {
+        response = await fetchImpl(url, { method: 'POST', credentials: 'include', body, signal: controller.signal })
+      } catch (error) {
+        if (signal?.aborted) throw error instanceof UploadFailure ? error : new UploadFailure('The upload was cancelled.', 'aborted')
+        if (timedOut) throw timeoutFailure()
+        // Lost connection: another attempt is safe (see the comment at the top of this section).
+        if (attempt < retryDelaysMs.length && !offline()) { await sleep(retryDelaysMs[attempt++]); continue }
+        throw new UploadFailure(networkMessage(failure), 'network')
+      }
+      if (GATEWAY_STATUSES.has(response.status) && attempt < retryDelaysMs.length) { await sleep(retryDelaysMs[attempt++]); continue }
+      try {
+        return read ? await read(response) : response as unknown as R
+      } catch (error) {
+        // The body stalled or broke while it was being read.
+        if (signal?.aborted) throw new UploadFailure('The upload was cancelled.', 'aborted')
+        if (timedOut) throw timeoutFailure()
+        if (error instanceof ApiError) throw error
+        throw new UploadFailure(networkMessage(failure), 'network')
+      }
+    }
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+    signal?.removeEventListener('abort', cancel)
+  }
+}
+
 interface FormRequestOptions extends RequestOptions {
   timeoutMs?: number
+  /**
+   * Send again (twice, after 1 s and 3 s) when the connection is lost or a proxy answers 502/503/504. Only for requests that are
+   * harmless to repeat: a file upload stores the same bytes once. Never for a request that creates or sends something.
+   */
+  retryLostConnection?: boolean
 }
 
 async function postForm<T>(
@@ -461,25 +598,19 @@ async function postForm<T>(
   // An upload changes what other reads return (candidate documents, intake queues): none that began earlier may be reused.
   const dropRelated = () => invalidateReads([firstSegment(path), 'documents', 'candidates'])
   dropRelated()
-  const controller = new AbortController()
-  const cancel = () => controller.abort()
-  if (options.signal?.aborted) cancel()
-  else options.signal?.addEventListener('abort', cancel, { once: true })
-  let timedOut = false
-  const timeout = options.timeoutMs === undefined ? undefined : setTimeout(() => {
-    timedOut = true
-    controller.abort()
-  }, options.timeoutMs)
-
   try {
-    const res = await fetch(`${BASE}/api${path}`, {
-      method: 'POST', credentials: 'include', body: form, signal: controller.signal,
+    // The one place that turns a lost connection into a sentence ("Failed to fetch" never reaches the page); see postFormResilient above.
+    const { res, text } = await postFormResilient(`${BASE}/api${path}`, form, {
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+      retryDelaysMs: options.retryLostConnection ? UPLOAD_RETRY_DELAYS_MS : [],
+      failure,
+      read: async (response) => ({ res: response, text: await response.text() }),
     })
-    const text = await res.text()
     const payload = text ? safeParse(text) : null
     if (!res.ok) {
       const detail = (payload as { detail?: unknown } | null)?.detail
-      throw new ApiError(res.status, messageFrom(detail) ?? failure, detail)
+      throw new ApiError(res.status, messageFrom(detail) ?? statusMessage(res.status, failure) ?? failure, detail)
     }
     if (!payload || typeof payload !== 'object') {
       throw new ApiError(502, 'The server returned an unexpected response. Please try again.')
@@ -487,14 +618,14 @@ async function postForm<T>(
     return payload as T
   } catch (error) {
     if (error instanceof ApiError) throw error
-    if (options.signal?.aborted) throw error
-    if (timedOut) {
-      throw new ApiError(0, 'Document reading exceeded 20 minutes. You can retry or enter the details manually.')
+    if (options.signal?.aborted) throw error instanceof UploadFailure ? abortError() : error
+    if (error instanceof UploadFailure) {
+      throw new ApiError(0, error.kind === 'timeout' && options.timeoutMs && options.timeoutMs >= 20 * 60_000
+        ? 'Document reading exceeded 20 minutes. You can retry or enter the details manually.'
+        : error.message)
     }
-    throw new ApiError(0, `Cannot reach the server. ${failure}`)
+    throw new ApiError(0, networkMessage(failure)) // the answer was lost while it was being read
   } finally {
-    if (timeout !== undefined) clearTimeout(timeout)
-    options.signal?.removeEventListener('abort', cancel)
     dropRelated()
   }
 }
@@ -516,7 +647,7 @@ async function upload(
   form.append('slot', slot)
   form.append('file', file)
   if (options.deferExtraction) form.append('defer_extraction', 'true')
-  const stored = await postForm<UploadedFile>('/files', form, 'The file was not uploaded.')
+  const stored = await postForm<UploadedFile>('/files', form, 'The file was not uploaded.', { retryLostConnection: true })
   // The server never stores a file twice: say so quietly. The screens already show `split.message` as their neutral toast, so the
   // "already uploaded" sentence (or a note that the file is also filed elsewhere) rides on it. A refused duplicate is a 409 error.
   const quiet = stored.alreadyUploaded ? stored.message : stored.notes?.join(' ')
@@ -696,7 +827,7 @@ async function ocr(kind: 'resume' | 'passport', file: File, options: RequestOpti
   const form = new FormData()
   form.append('file', file)
   return postForm<OcrScan>(`/ocr/${kind}`, form, 'The file could not be read.', {
-    ...options, timeoutMs: 20 * 60_000,
+    ...options, timeoutMs: 20 * 60_000, retryLostConnection: true, // reading stores nothing: a repeat is harmless
   })
 }
 
