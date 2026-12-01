@@ -105,6 +105,7 @@ a.cp-contact:hover { border-color: var(--border-hover); background: var(--tint-2
 .cp-fact { min-width: 0; padding: 10px 14px; border: 1px solid var(--border-faint); border-radius: 8px; background: var(--tint-1); }
 .cp-fact dt { font-size: 12.5px; line-height: 1.4; color: var(--text-muted); }
 .cp-fact dd { margin: 2px 0 0; font-size: 14px; line-height: 1.5; font-weight: 500; color: var(--text-main); overflow-wrap: anywhere; }
+.cp-fact dd .ident { font-size: inherit; }
 .cp-fact.is-wide { grid-column: 1 / -1; }
 .cp-facts.is-single { grid-template-columns: minmax(0, 1fr); }
 .cp-block { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-faint); }
