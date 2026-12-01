@@ -147,3 +147,9 @@ test('the screen and the server agree on the address, and the server limits it t
   const main = await read('../../backend/app/main.py')
   assert.ok(main.indexOf('monthly_statement_router.router') < main.indexOf('app.include_router(reports.router)'))   // before /{report}/export
 })
+
+test('the month stepper is not squeezed into the shared 196px filter column (its next arrow sat under the From date)', async () => {
+  const css = await read('../src/styles/monthly-statement.css')
+  assert.match(css, /\.ms \.rm-filters > \.rm-filter \{ width: auto; \}/)
+  assert.match(css, /form\.rm-stepper > label \{ display: grid;/)      // From date / To date: label above the field, like Month
+})
