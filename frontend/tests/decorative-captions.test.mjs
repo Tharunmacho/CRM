@@ -4,9 +4,8 @@ import test from 'node:test'
 
 const removed = {
   'screens/candidates/add-candidate.tsx': /ac-savebar-copy|savebarStatus|We check the Data Bank for a duplicate first/,
-  'screens/todos/worksheet.tsx': /className="td-sheet-sub"/,
-  'screens/todos/sheet-section.tsx': /className="td-topics"|className="td-section-count"/,
-  'screens/todos/sheet-summary.tsx': /className="td-kpi-sub"|Nothing carried over/,
+  'screens/todos/todo-sheet-view.tsx': /className="td-sheet-sub"|className="td-topics"/,
+  'screens/todos/todo-boxes.tsx': /className="td-topics"|className="td-section-count"/,
   'features/reports/monthly-statement.tsx': /person\.notes\.map|data\.definitions\.map/,
 }
 

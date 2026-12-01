@@ -1,35 +1,94 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { PageHeader } from '@/shared/ui/display'
-import { cn } from '@/shared/lib/cn'
-import { useWorkspaceRead } from '@/features/staff/use-workspace-read'
-import { DailyWorksheet } from './worksheet'
+import { useStore } from '@/shared/state/crm-store'
+import { useAgencyToday } from '@/features/daily-report/use-agency-today'
+import { SECTIONS } from './sheet-model'
+import { TodoBoxes } from './todo-boxes'
+import { TodoImportDialog } from './todo-import'
 import { TodoReport } from './todo-report'
-import { TodoRegister } from './todo-register'
-import '@/styles/todo-v2.css'
-import '@/styles/job-requirement-form.css'
+import { TodoSheetView } from './todo-sheet-view'
+import { TodoToolbar, useTeam } from './todo-toolbar'
 import '@/styles/todo-sheet.css'
 
-type View = 'sheet' | 'register' | 'report'
-const VIEWS: { key: View; label: string }[] = [{ key: 'sheet', label: 'Daily sheet' }, { key: 'register', label: 'Register' }, { key: 'report', label: 'Report' }]
+const FALLBACK_ZONE = 'Asia/Kolkata'
+const DAY = /^\d{4}-\d{2}-\d{2}$/
 
+/**
+ * To Do: the client's Daily Management Organizer. /todo shows six boxes (just their titles); a box opens that module's Excel-like sheet at
+ * /todo?box=<key>. The day, the employee (management only) and the report (/todo?view=report) are in the address too, so every state can be
+ * linked to and the browser's back and forward buttons walk through them.
+ */
 export default function TodoPage() {
-  useWorkspaceRead() // keeps the older to-do records (shown read-only under the sheet) current; the sheet itself reads its own endpoint
-  const [view, setView] = useState<View>(() => {
-    try { return window.location.hash === '#report' ? 'report' : window.location.hash === '#register' ? 'register' : 'sheet' } catch { return 'sheet' }
-  })
-  useEffect(() => { document.title = view === 'report' ? 'To Do report' : view === 'register' ? 'To Do register' : 'To Do' }, [view])
+  const store = useStore()
+  const timeZone = store.agencyTimezone || FALLBACK_ZONE
+  const today = useAgencyToday(timeZone)
+  const management = store.can('all_reports') // Admin and MD open anybody's boxes and the report; everybody else has their own
+  const [params, setParams] = useSearchParams()
+  const [importing, setImporting] = useState(false)
+  const [imports, setImports] = useState(0)
+
+  const box = SECTIONS.find(section => section.key === params.get('box'))?.key ?? null
+  const reporting = management && params.get('view') === 'report'
+  const day = params.get('date')
+  const date = day && DAY.test(day) ? day : today
+  const person = management ? params.get('person') ?? '' : ''
+  const team = useTeam(management, date)
+  const ownerName = person ? team.find(item => item.id === person)?.name ?? 'the employee' : store.me.name
+
+  const go = useCallback((patch: Record<string, string | null>, replace = false) => {
+    setParams(previous => {
+      const next = new URLSearchParams(previous)
+      for (const [name, value] of Object.entries(patch)) { if (value) next.set(name, value); else next.delete(name) }
+      return next
+    }, { replace })
+  }, [setParams])
+  const back = useCallback(() => go({ box: null, view: null }), [go])
+
+  useEffect(() => {
+    const info = SECTIONS.find(section => section.key === box)
+    document.title = reporting ? 'To Do report' : info ? `To Do: ${info.label}` : 'To Do'
+  }, [box, reporting])
+
+  // Esc returns to the six boxes, unless it is closing something (a dialog, a menu, a list) or the person is typing in a cell.
+  useEffect(() => {
+    if (!box && !reporting) return undefined
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"], .td-card [aria-expanded="true"]')) return
+      const active = document.activeElement
+      if (active instanceof HTMLElement && ['TEXTAREA', 'INPUT'].includes(active.tagName)) { active.blur(); return }
+      back()
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [back, box, reporting])
+
+  const hrefFor = (key: string) => {
+    const next = new URLSearchParams(params)
+    next.set('box', key)
+    next.delete('view')
+    return `?${next.toString()}`
+  }
+  const toolbar = <TodoToolbar date={date} today={today} onDate={value => go({ date: value && value !== today ? value : null }, true)}
+    team={team} person={person} onPerson={id => go({ person: id || null }, true)} onImport={() => setImporting(true)}
+    onReport={management ? () => go({ view: 'report', box: null }) : undefined} />
 
   return (
     <div className="todo-screen td">
-      <PageHeader title="To Do" actions={
-        <div className="td-views" role="tablist" aria-label="To Do views">
-          {VIEWS.map(item => <button key={item.key} type="button" role="tab" aria-selected={view === item.key} className={cn(view === item.key && 'is-on')}
-            onClick={() => setView(item.key)}>{item.label}</button>)}
-        </div>
-      } />
+      <PageHeader title="To Do" />
       <div className="td-card">
-        {view === 'sheet' ? <DailyWorksheet /> : view === 'register' ? <TodoRegister /> : <TodoReport />}
+        {reporting ? <TodoReport onBack={back} />
+          : box ? <TodoSheetView key={`${date}|${person}|${imports}`} box={box} date={date} person={person} timeZone={timeZone} toolbar={toolbar}
+            onBox={key => go({ box: key })} onBack={back} />
+          : <section className="td-landing" aria-label="Daily Management Organizer">
+            <h2>Daily Management Organizer</h2>
+            {toolbar}
+            <TodoBoxes hrefFor={hrefFor} />
+          </section>}
       </div>
+      {importing && <TodoImportDialog date={date} userId={person || undefined} personName={ownerName} onClose={() => setImporting(false)}
+        onImported={() => setImports(count => count + 1)} />}
     </div>
   )
 }

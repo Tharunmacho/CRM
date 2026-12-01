@@ -13,12 +13,3 @@ export function StatusToggle({ status, subject, onChange }: { status: SheetStatu
     <span className="td-toggle-word">{done ? <><Check size={13} aria-hidden="true" />Completed</> : 'Pending'}</span>
   </div>
 }
-
-/** "Show: All / Pending / Completed" as toggle buttons. */
-export function StatusFilter({ value, onChange }: { value: 'all' | SheetStatus; onChange: (value: 'all' | SheetStatus) => void }) {
-  return <div className="td-filter" role="group" aria-label="Show">
-    <span className="td-filter-label">Show</span>
-    {([['all', 'All'], ['pending', 'Pending'], ['completed', 'Completed']] as const).map(([key, label]) =>
-      <button key={key} type="button" aria-pressed={value === key} className={value === key ? 'is-on' : undefined} onClick={() => onChange(key)}>{label}</button>)}
-  </div>
-}

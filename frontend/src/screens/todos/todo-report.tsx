@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertCircle, FileSpreadsheet, Loader2, Printer, RefreshCw, UserRound } from 'lucide-react'
+import { AlertCircle, ArrowLeft, FileSpreadsheet, Loader2, Printer, RefreshCw, UserRound } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { downloadApiFile } from '@/shared/api/download'
 import { useStore } from '@/shared/state/crm-store'
@@ -40,17 +40,19 @@ function LineRow({ line, timeZone, showPerson, showDate }: { line: SheetLine; ti
     {showPerson && <td data-label="Employee">{line.ownerName}</td>}
     {showDate && <td data-label="Date">{dayText(line.workDate, false)}{line.carried && <span className="td-carried is-inline">Carried</span>}</td>}
     <td data-label="Activity">{line.activity || '—'}</td>
-    <td data-label="Client / Vendor">{line.client || '—'}</td>
-    <td data-label="Purpose / Task">{line.purpose || '—'}</td>
+    <td className="is-text" data-label="Client / Vendor">{line.client || '—'}</td>
+    <td className="is-text" data-label="Purpose / Task">{line.purpose || '—'}</td>
     <td data-label="To Whom to Contact">{line.contact || '—'}</td>
-    <td data-label="Remarks">{line.remarks || '—'}</td>
-    <td data-label="Status"><span className={cn('td-pill', done ? 'is-completed' : line.overdue ? 'is-overdue' : 'is-pending')}>{done ? 'Completed' : line.overdue ? 'Pending · overdue' : 'Pending'}</span></td>
-    <td className="td-worked" data-label="Worked on by">{worked}</td>
+    <td className="is-text" data-label="Remarks">{line.remarks || '—'}</td>
+    <td className="td-status-cell" data-label="Status">
+      <span className={cn('td-pill', done ? 'is-completed' : line.overdue ? 'is-overdue' : 'is-pending')} title={line.overdue && !done ? 'Pending and overdue' : undefined}>{done ? 'Completed' : line.overdue ? 'Overdue' : 'Pending'}</span>
+      <small className="td-worked">{worked}</small>
+    </td>
   </tr>
 }
 
 /** The management report: pick a period and a person (or the whole team), read the figures, download the Excel file or print it. */
-export function TodoReport() {
+export function TodoReport({ onBack }: { onBack: () => void }) {
   const store = useStore()
   const timeZone = store.agencyTimezone || FALLBACK_ZONE
   const today = useAgencyToday(timeZone)
@@ -107,6 +109,10 @@ export function TodoReport() {
   const forText = data?.scope === 'person' && data.forName ? data.forName : 'Whole team'
 
   return <div className="td-report">
+    <header className="td-head">
+      <button type="button" className="td-back" onClick={onBack} aria-label="Back to the six boxes" title="Back (Esc)"><ArrowLeft size={20} aria-hidden="true" /></button>
+      <h2>Report</h2>
+    </header>
     <section className="td-report-bar" aria-label="Report period and person">
       <div className="td-seg2" role="group" aria-label="Report period">
         {REPORT_PRESETS.map(item => <button key={item.key} type="button" aria-pressed={preset === item.key} className={cn(preset === item.key && 'is-on')}
@@ -179,11 +185,11 @@ export function TodoReport() {
               </div>
               {lines.length === 0 ? <p className="td-none">No entries in this period.</p> : <div className="td-table-wrap">
                 <table className="td-table td-report-table">
-                  <colgroup>{showPerson && <col className="td-rc-person" />}{showDate && <col className="td-rc-date" />}<col className="td-rc-activity" /><col className="td-rc-client" /><col className="td-rc-purpose" /><col className="td-rc-contact" /><col className="td-rc-remarks" /><col className="td-rc-status" /><col className="td-rc-worked" /></colgroup>
+                  <colgroup>{showPerson && <col className="td-rc-person" />}{showDate && <col className="td-rc-date" />}<col className="td-rc-activity" /><col className="td-rc-client" /><col className="td-rc-purpose" /><col className="td-rc-contact" /><col className="td-rc-remarks" /><col className="td-rc-status" /></colgroup>
                   <thead><tr>
                     {showPerson && <th scope="col">Employee</th>}{showDate && <th scope="col">Date</th>}
                     <th scope="col">Activity</th><th scope="col">Client / Vendor</th><th scope="col">Purpose / Task</th><th scope="col">To Whom to Contact</th><th scope="col">Remarks</th>
-                    <th scope="col">Status</th><th scope="col">Worked on by</th>
+                    <th scope="col">Status</th>
                   </tr></thead>
                   <tbody>{lines.map(line => <LineRow key={line.id} line={line} timeZone={timeZone} showPerson={showPerson} showDate={showDate} />)}</tbody>
                 </table>

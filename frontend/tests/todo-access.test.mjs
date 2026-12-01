@@ -14,22 +14,24 @@ test('recruiters can open the To Do page; the team views stay with Admin and MD'
   assert.match(shell, /to: '\/todo'[^\n]*capability: 'todo_list'/)
 })
 
-test('the employee picker and the team table are shown to management only, the page asks the server for everybody else', async () => {
-  for (const file of ['worksheet.tsx', 'todo-report.tsx', 'todo-register.tsx']) {
+test('the employee picker, the Report button and the team list are shown to management only; staff never get another person in the address', async () => {
+  for (const file of ['todo.tsx', 'todo-toolbar.tsx', 'todo-report.tsx']) {
     const source = await read(`../src/screens/todos/${file}`)
     assert.match(source, /store\.can\('all_reports'\)/, file)
   }
-  const sheet = await read('../src/screens/todos/worksheet.tsx')
-  assert.match(sheet, /\{management && <label className="td-person"/)
-  assert.match(sheet, /\{management && team\.length > 0 && <TeamOverview/)
+  const page = await read('../src/screens/todos/todo.tsx')
+  assert.match(page, /const person = management \? params\.get\('person'\)/)
+  assert.match(page, /const reporting = management && params\.get\('view'\) === 'report'/)
+  assert.match(page, /onReport=\{management \?/)
+  const toolbar = await read('../src/screens/todos/todo-toolbar.tsx')
+  assert.match(toolbar, /\{management && <label className="td-person"/)
+  assert.match(toolbar, /useTeam\(enabled/)
 })
 
-test('the page offers the three views and the client-format download and import', async () => {
-  const page = await read('../src/screens/todos/todo.tsx')
-  for (const label of ['Daily sheet', 'Register', 'Report']) assert.ok(page.includes(`label: '${label}'`), label)
-  const register = await read('../src/screens/todos/todo-register.tsx')
-  assert.match(register, /Download Excel \(client format\)/)
-  assert.match(register, /Import from Excel/)
+test('the Excel menu offers the import and the client-format download', async () => {
+  const toolbar = await read('../src/screens/todos/todo-toolbar.tsx')
+  assert.match(toolbar, /Import from Excel/)
+  assert.match(toolbar, /Download Excel \(client format\)/)
   const api = await read('../src/screens/todos/sheet-api.ts')
   assert.match(api, /\/todo-sheet\/register\/export/)
   assert.match(api, /\/todo-sheet\/import/)

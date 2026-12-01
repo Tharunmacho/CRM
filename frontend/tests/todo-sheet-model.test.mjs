@@ -10,7 +10,7 @@ async function load(relative) {
 }
 
 const model = await load('../src/screens/todos/sheet-model.ts')
-const { SECTIONS, WORDS, buildRows, ensureRows, trailingBlank, enterAction, enterTarget, tally, countText, shiftDay, dayText, presetRange, periodText, needsSave, changesOf, draftOf,
+const { SECTIONS, COLUMNS, buildRows, ensureRows, trailingBlank, enterAction, tally, shiftDay, dayText, presetRange, periodText, needsSave, changesOf, draftOf,
   carriedText, stampText, sectionLines, isBlank, emptyValues } = model
 
 let n = 0
@@ -27,12 +27,11 @@ test('the six sections follow the client template, in order', () => {
   assert.equal(SECTIONS[0].activities.join(' • '), 'Client requirements • Candidates • Offers • Visa • Travel')
 })
 
-test('every module has its own activities and its own words for the columns', () => {
+test('every module has its own activities; the columns carry the client headings in every module', () => {
   assert.deepEqual(SECTIONS.map(s => s.activities.length), [5, 5, 4, 4, 4, 5])
   assert.deepEqual(SECTIONS[4].activities, ['Invoices', 'Client payments', 'Overdue', 'Collection'])
   assert.deepEqual(SECTIONS[5].activities, ['Suppliers', 'Associates', 'Medical', 'Expenses', 'Due dates'])
-  assert.deepEqual(SECTIONS.map(s => WORDS[s.key].client), ['Client / Vendor', 'Client / Vendor', 'With whom', 'Candidate / Client', 'Client', 'Supplier / Vendor'])
-  for (const s of SECTIONS) assert.ok(WORDS[s.key].clientHint && WORDS[s.key].purposeHint && WORDS[s.key].contactHint && WORDS[s.key].remarksHint)
+  assert.deepEqual(COLUMNS.map(c => c.label), ['Client / Vendor', 'Purpose / Task', 'To Whom to Contact', 'Remarks'])
 })
 
 test('an empty section gets one empty row, nothing else is added on its own', () => {
@@ -54,13 +53,11 @@ test('one click on Add row is one new row: the empty row that already ends a sec
   assert.equal(trailingBlank(saved, 'admin'), null)
 })
 
-test('Enter in the last row with something typed adds the next row; in an empty last row it moves on', () => {
-  const counts = { recruitment: 1, admin: 1, meetings: 1, interviews: 1, receivables: 1, payables: 1 }
-  assert.deepEqual(enterAction({ section: 'recruitment', row: 0, column: 1 }, counts, true), { kind: 'add', section: 'recruitment', column: 1 })
-  assert.deepEqual(enterAction({ section: 'recruitment', row: 0, column: 1 }, counts, false), { kind: 'move', target: { section: 'admin', row: 0, column: 1 } })
-  assert.equal(enterAction({ section: 'payables', row: 0, column: 0 }, counts, false), null)
-  const more = { ...counts, recruitment: 3 }
-  assert.deepEqual(enterAction({ section: 'recruitment', row: 0, column: 2 }, more, true), { kind: 'move', target: { section: 'recruitment', row: 1, column: 2 } })
+test('Enter moves down the column; in the last row it adds a row when something is typed, else it just leaves the cell', () => {
+  assert.deepEqual(enterAction({ row: 0, column: 2 }, 3, true), { kind: 'move', target: { row: 1, column: 2 } })
+  assert.deepEqual(enterAction({ row: 0, column: 2 }, 3, false), { kind: 'move', target: { row: 1, column: 2 } })
+  assert.deepEqual(enterAction({ row: 2, column: 1 }, 3, true), { kind: 'add', column: 1 })
+  assert.equal(enterAction({ row: 0, column: 0 }, 1, false), null)
 })
 
 test('the activity and the module count as changes to save', () => {
@@ -73,24 +70,12 @@ test('the activity and the module count as changes to save', () => {
   assert.equal(needsSave({ ...draft, activity: 'Visa' }), false)
 })
 
-test('Enter moves down the column, then to the next section, and stops at the very end', () => {
-  const counts = { recruitment: 2, admin: 1, meetings: 0, interviews: 3, receivables: 1, payables: 1 }
-  assert.deepEqual(enterTarget({ section: 'recruitment', row: 0, column: 2 }, counts), { section: 'recruitment', row: 1, column: 2 })
-  assert.deepEqual(enterTarget({ section: 'recruitment', row: 1, column: 3 }, counts), { section: 'admin', row: 0, column: 3 })
-  assert.deepEqual(enterTarget({ section: 'admin', row: 0, column: 0 }, counts), { section: 'interviews', row: 0, column: 0 })
-  assert.equal(enterTarget({ section: 'payables', row: 0, column: 1 }, counts), null)
-})
-
 test('counts: pending and completed per section, completion rate, carried and overdue', () => {
   const rows = [
     draftOf(line()), draftOf(line({ status: 'completed' })), draftOf(line({ carried: true, overdue: true })),
     ...buildRows([], key).slice(0, 1),
   ]
   assert.deepEqual(tally(rows), { total: 3, completed: 1, pending: 2, carried: 1, overdue: 1, rate: 33 })
-  assert.equal(countText({ pending: 3, completed: 2 }), '3 pending · 2 completed')
-  assert.equal(countText({ pending: 0, completed: 2 }), '2 completed')
-  assert.equal(countText({ pending: 4, completed: 0 }), '4 pending')
-  assert.equal(countText({ pending: 0, completed: 0 }), 'No entries')
   assert.equal(tally([]).rate, 0)
 })
 

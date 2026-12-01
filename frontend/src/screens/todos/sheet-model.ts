@@ -1,6 +1,6 @@
 /**
  * Pure logic of the Daily Management Organizer (no React, no DOM, so it is unit tested): the six sections, the rows the page keeps while a
- * person types, where Enter moves to, the counts shown on every section and the wording of the stamps.
+ * person types, where Enter moves to, the totals and the wording of the stamps.
  * The rules behind "carried" and "overdue" live on the server (backend/app/services/todo_sheet.py); the page only displays them.
  */
 
@@ -22,17 +22,6 @@ export const SECTIONS: SectionInfo[] = [
   { key: 'receivables', label: 'Receivables', activities: ['Invoices', 'Client payments', 'Overdue', 'Collection'] },
   { key: 'payables', label: 'Payables', activities: ['Suppliers', 'Associates', 'Medical', 'Expenses', 'Due dates'] },
 ]
-
-/** What each module calls its columns and what its empty cells hint at. The canonical headings (Client / Vendor, ...) stay in every export. */
-export interface ModuleWords { client: string; clientHint: string; purposeHint: string; contactHint: string; remarksHint: string }
-export const WORDS: Record<SectionKey, ModuleWords> = {
-  recruitment: { client: 'Client / Vendor', clientHint: 'Client or agency, country', purposeHint: 'e.g. Arrange air tickets for travelling workers', contactHint: 'Who to contact', remarksHint: 'e.g. Confirm worker names, travel dates, ticket status' },
-  admin: { client: 'Client / Vendor', clientHint: 'Office, authority or vendor', purposeHint: 'e.g. Renew the trade licence', contactHint: 'Staff or authority', remarksHint: 'Documents, deadline, next step' },
-  meetings: { client: 'With whom', clientHint: 'Client, associate or office', purposeHint: 'Purpose of the meeting', contactHint: 'Contact person', remarksHint: 'Time, place or link' },
-  interviews: { client: 'Candidate / Client', clientHint: 'Candidate or client', purposeHint: 'e.g. Client interview for 6 electricians', contactHint: 'Coordinator', remarksHint: 'Mode, time, result' },
-  receivables: { client: 'Client', clientHint: 'Client to collect from', purposeHint: 'Invoice or amount to collect', contactHint: 'Client accounts contact', remarksHint: 'Amount, due date, reminders' },
-  payables: { client: 'Supplier / Vendor', clientHint: 'Supplier or vendor', purposeHint: 'What is to be paid', contactHint: 'Who to pay or inform', remarksHint: 'Amount, due date, payment status' },
-}
 
 export const COLUMNS: { key: CellKey; label: string; limit: number }[] = [
   { key: 'client', label: 'Client / Vendor', limit: 300 },
@@ -151,34 +140,21 @@ export const rowsOf = (rows: DraftRow[], section: SectionKey) => rows.filter(row
 
 /* ----------------------------------------------------------------------------------------------------------------- keyboard */
 
-export interface CellPosition { section: SectionKey; row: number; column: number }
+export interface CellPosition { row: number; column: number }
+
+export type EnterAction = { kind: 'add'; column: number } | { kind: 'move'; target: CellPosition } | null
 
 /**
- * Where Enter goes, like Excel: the cell below in the same column; from the last row of a section, the first row of the next section;
- * from the very last row nowhere (null: leave focus where it is). Shift+Enter inserts a line break instead, Tab keeps its natural order.
+ * Where Enter goes in the open module's grid, like Excel: the cell below in the same column. Enter in the last row, when something is
+ * typed in it, adds the next row (a spreadsheet's next line) and goes into it; in an empty last row there is nowhere to go (null: the
+ * cell just loses focus), so Enter never piles up empty rows. Shift+Enter writes a line break inside the cell, Tab keeps its natural order.
  */
-export function enterTarget(from: CellPosition, counts: Record<SectionKey, number>): CellPosition | null {
-  if (from.row + 1 < counts[from.section]) return { ...from, row: from.row + 1 }
-  const at = SECTIONS.findIndex(section => section.key === from.section)
-  for (let i = at + 1; i < SECTIONS.length; i += 1) {
-    if (counts[SECTIONS[i].key] > 0) return { section: SECTIONS[i].key, row: 0, column: from.column }
-  }
-  return null
+export function enterAction(from: CellPosition, rowCount: number, rowHasContent: boolean): EnterAction {
+  if (from.row + 1 < rowCount) return { kind: 'move', target: { row: from.row + 1, column: from.column } }
+  return rowHasContent ? { kind: 'add', column: from.column } : null
 }
 
-export type EnterAction = { kind: 'add'; section: SectionKey; column: number } | { kind: 'move'; target: CellPosition } | null
-
-/**
- * Enter in the last row of a section that has something typed adds the next row (a spreadsheet's next line) and goes into it;
- * everywhere else it behaves as `enterTarget`. Pressing Enter in an empty last row just moves on, so it never adds empty rows.
- */
-export function enterAction(from: CellPosition, counts: Record<SectionKey, number>, rowHasContent: boolean): EnterAction {
-  if (from.row + 1 >= counts[from.section] && rowHasContent) return { kind: 'add', section: from.section, column: from.column }
-  const target = enterTarget(from, counts)
-  return target ? { kind: 'move', target } : null
-}
-
-export const cellId = (position: CellPosition) => `${position.section}:${position.row}:${position.column}`
+export const cellId = (position: CellPosition) => `${position.row}:${position.column}`
 
 /* ------------------------------------------------------------------------------------------------------------------- counts */
 
@@ -191,14 +167,6 @@ export function tally(rows: Pick<DraftRow, 'id' | 'status' | 'line' | 'values'>[
     overdue: saved.filter(row => row.line?.overdue && row.status === 'pending').length,
     rate: saved.length ? Math.round((100 * completed) / saved.length) : 0,
   }
-}
-
-/** "3 pending · 2 completed", leaving out a zero part; "No entries" for an empty section. */
-export function countText(counts: Pick<Tally, 'pending' | 'completed'>): string {
-  const parts: string[] = []
-  if (counts.pending) parts.push(`${counts.pending} pending`)
-  if (counts.completed) parts.push(`${counts.completed} completed`)
-  return parts.length ? parts.join(' · ') : 'No entries'
 }
 
 /* ------------------------------------------------------------------------------------------------------------------ dates */
@@ -221,23 +189,8 @@ export function dayText(day: string, withYear = true): string {
   return `${+match[3]} ${MONTHS[+match[2] - 1]}${withYear ? ' ' + match[1] : ''}`
 }
 
-export function dayDistance(from: string, to: string): number {
-  const a = DAY.exec(from)
-  const b = DAY.exec(to)
-  if (!a || !b) return 0
-  return Math.round((Date.UTC(+b[1], +b[2] - 1, +b[3]) - Date.UTC(+a[1], +a[2] - 1, +a[3])) / 86_400_000)
-}
-
 /** "Carried from 28 Nov" for a line of an earlier day; null for the day's own lines. */
 export const carriedText = (line: SheetLine | null): string | null => (line?.carried ? `Carried from ${dayText(line.workDate, false)}` : null)
-
-/** "Mon 1 Dec" for a heading. */
-export function weekdayText(day: string): string {
-  const match = DAY.exec(day)
-  if (!match) return day
-  const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-  return `${names[new Date(Date.UTC(+match[1], +match[2] - 1, +match[3])).getUTCDay()]} ${dayText(day)}`
-}
 
 /** "2 Dec, 14:05" in the given time zone. */
 export function stampTime(iso: string, timeZone: string): string {
