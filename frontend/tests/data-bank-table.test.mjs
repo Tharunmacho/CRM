@@ -27,7 +27,7 @@ test('column shares add up to 100 percent and every width follows its share', ()
 test('job-group rows use the same shares as the table', () => {
   const template = table.bankGridTemplate().split(' minmax').length
   assert.equal(template, table.BANK_TABLE_COLUMNS.length)
-  assert.ok(table.bankGridTemplate().startsWith('minmax(0, 24fr)'))
+  assert.ok(table.bankGridTemplate().startsWith('minmax(0, 22fr)'))
 })
 
 test('every sortable column sorts on a key the server knows', async () => {

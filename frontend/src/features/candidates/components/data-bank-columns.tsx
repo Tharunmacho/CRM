@@ -311,7 +311,7 @@ export function dataBankColumns({ store, onOpen, onReassign, onEdit, options, di
   /** The least each column needs for its words and its heading in full (the table hides optional columns before it narrows one). */
   const base = (key: (typeof BANK_TABLE_COLUMNS)[number]['key']) => ({ key, header: spec[key].header, sortKey: spec[key].sortKey, width: Math.max(bankColumnWidth(spec[key]), BANK_COLUMN_LEAST[key] ?? 0), align: spec[key].align })
   const rowButtons: DbColumn<Candidate> = {
-    ...base('actions'), width: store.me.role === 'staff' ? STAFF_BUTTONS_WIDTH : ROW_BUTTONS_WIDTH, align: 'center', group: undefined,
+    ...base('actions'), width: store.me.role === 'staff' ? STAFF_BUTTONS_WIDTH : ROW_BUTTONS_WIDTH, align: 'center', group: undefined, fixed: true,
     render: (c) => <RowActions candidate={c} store={store} onOpen={onOpen} onReassign={onReassign} onEdit={onEdit} />,
   }
   const core: DbColumn<Candidate>[] = [

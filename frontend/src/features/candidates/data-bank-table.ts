@@ -18,8 +18,8 @@ export interface BankTableColumn {
 }
 
 export const BANK_TABLE_COLUMNS: readonly BankTableColumn[] = [
-  { key: 'candidate', header: 'Candidate', sortKey: 'name', share: 24, align: 'center' },
-  { key: 'contact', header: 'Contact', sortKey: 'phone', share: 19, align: 'center' },
+  { key: 'candidate', header: 'Candidate', sortKey: 'name', share: 22, align: 'center' },
+  { key: 'contact', header: 'Contact', sortKey: 'phone', share: 21, align: 'center' },
   { key: 'source', header: 'Source', sortKey: 'source', share: 12, align: 'center' },
   { key: 'agent', header: 'Agency', share: 12, align: 'center' },
   { key: 'owner', header: 'Recruiter', sortKey: 'owner', share: 11, align: 'center' },

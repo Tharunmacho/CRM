@@ -24,6 +24,8 @@ export interface DbColumn<T> {
   off?: boolean
   /** Columns menu group. */
   group?: string
+  /** Fit tables: the column keeps exactly `width` px (a button cell) and the other columns share the rest of the row by their widths. */
+  fixed?: boolean
   /** Extra class on the column's header and body cells (a screen's own alignment tweaks). */
   className?: string
   render: (row: T) => ReactNode
@@ -167,6 +169,13 @@ export function DbTable<T>({ rows, columns, rowKey, onRowClick, sort, onSort, se
   const checkWidth = merged ? 0 : grid ? GRID_CHECK : CHECK
   const total = columns.reduce((sum, column) => sum + column.width, selectable ? checkWidth : 0)
   const share = (width: number) => `${((width / total) * 100).toFixed(3)}%`
+  // A fixed column (the row buttons) keeps its pixels and the rest divide what is left. (A calc() in a <col> is ignored, so the shares are worked out from the measured box width.)
+  const fixedSum = fit && grid ? columns.reduce((sum, column) => sum + (column.fixed ? column.width : 0), 0) : 0
+  const fitWidth = (column: DbColumn<T>) => {
+    if (!fixedSum || !(edges.width > fixedSum)) return share(column.width)
+    if (column.fixed) return column.width
+    return `${(((edges.width - fixedSum) / edges.width) * (column.width / (total - fixedSum)) * 100).toFixed(3)}%`
+  }
   const selectedSet = useMemo(() => new Set(selected), [selected])
   const allSelected = ids.length > 0 && ids.every(id => selectedSet.has(id))
   const someSelected = !allSelected && ids.some(id => selectedSet.has(id))
@@ -222,7 +231,7 @@ export function DbTable<T>({ rows, columns, rowKey, onRowClick, sort, onSort, se
     <table className={cn('db-tbl', grid && 'is-grid', fit && grid && 'is-fit', flush && 'is-bank')} aria-label={label} style={grid && !fit ? { minWidth: total } : undefined}>
       <colgroup>
         {selectable && !merged && <col style={{ width: grid ? checkWidth : share(checkWidth) }} />}
-        {columns.map(column => <col key={column.key} style={{ width: grid && !fit ? column.width : share(column.width) }} />)}
+        {columns.map(column => <col key={column.key} style={{ width: grid && !fit ? column.width : fitWidth(column) }} />)}
       </colgroup>
       <thead>
         <tr>
