@@ -143,7 +143,7 @@ function TeamPage() {
 
   const columns: Column<User>[] = [
     {
-      key: 'name', header: 'Team member', width: '10%', sortable: true, align: 'text', value: (u) => u.name.toLowerCase(),
+      key: 'name', header: 'Team member', width: '12%', sortable: true, align: 'text', value: (u) => u.name.toLowerCase(),
       // The name alone, from the left. The e-mail (and "You" for your own row) are the tooltip and the screen-reader text.
       render: (u) => <span className="uv-member" title={u.email + (u.id === store.me.id ? ' (you)' : '')}>
         {u.name}<span className="sr-only">{u.id === store.me.id ? ' (you), ' : ', '}{u.email}</span>
@@ -151,7 +151,7 @@ function TeamPage() {
     },
     { key: 'role', header: 'Role', width: '11%', sortable: true, value: (u) => roleRank[u.role], render: (u) => <RolePill role={u.role} /> },
     {
-      key: 'sources', header: 'Assigned intake sources', width: '22%', align: 'text',
+      key: 'sources', header: 'Assigned intake sources', width: '20%', align: 'text',
       render: (u) => {
         if (u.role !== 'staff') return <span className="uv-none" title="Only recruiters are given intake sources">N/A</span>
         if (intake.loading) return <span className="uv-none">Loading…</span>

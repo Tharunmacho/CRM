@@ -66,3 +66,9 @@ test('User Management carries no explanatory captions under its headings or card
   const css = await read('styles/users-v2.css')
   assert.doesNotMatch(css, /uv-assignment-note|uv-foot|\.uv-email|\.uv-person/)
 })
+
+test('the Team member column is wide enough for its own heading and sort arrow', async () => {
+  const source = await read('screens/users/users.tsx')
+  const width = Number(/key: 'name', header: 'Team member', width: '(\d+)%'/.exec(source)?.[1])
+  assert.ok(width >= 12, `Team member column is ${width}%: the heading is cut off below 12%`)
+})
