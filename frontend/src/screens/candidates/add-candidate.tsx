@@ -72,7 +72,7 @@ export default function AddCandidatePage() {
   // The blank form: empty, except for the nationality the agency chose to pre-fill (none unless an admin sets one).
   const blank = useMemo(() => ({ ...EMPTY, nationality: store.settings.defaultNationality ?? '' }), [store.settings.defaultNationality])
   const [form, setForm] = useState(blank)
-  const [section, setSection] = useState('candidate-personal')
+  const [section, setSection] = useState('candidate-documents')
   const [showProgress, setShowProgress] = useState(false)
   const panel = useRef<HTMLDivElement>(null)
   useEffect(() => { panel.current?.scrollTo(0, 0) }, [section])
