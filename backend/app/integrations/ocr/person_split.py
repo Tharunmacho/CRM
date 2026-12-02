@@ -50,7 +50,7 @@ def page_identity(text):
     names = list(dict.fromkeys(" ".join(match.strip().split()) for match in NAME.findall(_candidate_text(text))))
     names = [name for name in names if len(name_key(name).split()) >= 2 and len(name) <= 150]
     phones = sorted({value for raw in PHONE.findall(text) if (value := normalize_phone(raw))})
-    emails = sorted({normalize_email(raw.rstrip('.,;')) for raw in EMAIL.findall(text)})
+    emails = sorted({value for raw in EMAIL.findall(text) if (value := normalize_email(raw.rstrip('.,;')))})
     passports = sorted({normalize_passport(raw) for raw in PASSPORT.findall(text)})
     # A single page with multiple explicit candidate names cannot be safely split
     # at page boundaries. No whole-page attachment is allowed for that page.

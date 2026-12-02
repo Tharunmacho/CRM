@@ -291,3 +291,20 @@ def test_bulk_reassignment_is_admin_level_only_and_moves_every_candidate(env):
     act_as(env, "admin")
     unavailable = env.client.post("/api/candidates/reassign", json={"candidateIds": ids, "toUserId": "away", "reason": "x"})
     assert unavailable.status_code == 422
+
+
+def test_shared_agency_email_on_another_recruiters_record_allows_new_candidate(env):
+    original = add_candidate(env, "a")
+    shared = "info@careindiaoverseas.com"
+    # An older upload already stored the letterhead email.
+    env.db.get(m.Candidate, original["id"]).email = shared
+    env.db.commit()
+    act_as(env, "b")
+    incoming = {"name": "Second Applicant", "phone": "9000000002", "email": shared.upper()}
+    check = env.client.post("/api/candidates/check-duplicate", json=incoming)
+    assert check.status_code == 200 and not check.json()["duplicate"]
+    created = env.client.post("/api/candidates", json=incoming)
+    assert created.is_success, created.text
+    assert env.db.get(m.Candidate, created.json()["id"]).email is None
+    same_phone = {**incoming, "phone": "9000000001"}
+    assert env.client.post("/api/candidates", json=same_phone).status_code == 409

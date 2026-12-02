@@ -17,6 +17,8 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 
+from app.services.candidate_email import normalize_email
+
 from .read_merge import compact, normalise_mrz_line, verhoeff_valid
 
 # ---------------------------------------------------------------------------- MRZ
@@ -399,7 +401,7 @@ def find_mobiles(text: str) -> list[str]:
 
 
 def find_emails(text: str) -> list[str]:
-    return list(dict.fromkeys(m.group().lower() for m in _EMAIL.finditer(text)))
+    return list(dict.fromkeys(email for m in _EMAIL.finditer(text) if (email := normalize_email(m.group()))))
 
 
 def dates_sane(birth: date | None, issue: date | None = None, expiry: date | None = None) -> bool:

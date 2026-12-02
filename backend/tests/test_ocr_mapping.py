@@ -367,3 +367,19 @@ def test_low_page_confidence_is_reported_but_zero_means_not_provided():
 
     assert any("low confidence" in w for w in flagged)
     assert quiet == []
+
+
+def test_agency_form_email_is_never_a_candidate_identity():
+    from app.api.routers.candidates import DuplicateLookup
+    from app.integrations.ocr.mapping import pick_email
+    from app.integrations.ocr.person_split import page_identity
+    from app.services.candidate_identity import normalize_candidate_values
+
+    shared = "INFO@CareIndiaOverseas.com"
+    personal = "candidate@example.org"
+    assert DuplicateLookup(email=shared).email is None
+    assert normalize_candidate_values({"email": shared})["email"] is None
+    assert page_identity(shared)["emails"] == []
+    assert pick_email(shared) is None
+    assert pick_email(f"{shared}, {personal}") == personal
+    assert DuplicateLookup(email=personal).email == personal

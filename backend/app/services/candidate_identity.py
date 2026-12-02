@@ -11,6 +11,7 @@ import unicodedata
 from sqlalchemy import case, func, or_, select
 from app.db.models import Candidate
 from app.services import agency_settings
+from app.services.candidate_email import normalize_email
 from app.services.phone_format import canonical_phone
 
 
@@ -36,10 +37,6 @@ def normalize_phone(value, home=None):
     elif len(digits) == 1 + NATIONAL_DIGITS and digits.startswith("0"):
         digits = digits[1:]
     return digits if len(digits) >= 7 else ""
-
-
-def normalize_email(value):
-    return text(value).lower()
 
 
 def normalize_passport(value):

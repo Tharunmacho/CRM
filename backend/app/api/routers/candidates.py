@@ -25,6 +25,7 @@ from app.integrations.ocr.mapping import resume_text_from
 from app.services import client_routing
 from app.services.order_label import order_label_sql
 from app.services import form_extraction as form_fx
+from app.services.candidate_email import normalize_email
 from app.services.candidate_identity import identity_matches, enrich_empty, normalize_candidate_values, normalize_phone
 from app.services.candidate_intake_binding import bind_intake, lock_intake_group, saved_candidate, saved_candidate_id
 from app.services.candidate_ref import new_candidate_ref
@@ -428,6 +429,8 @@ class CandidateIn(BaseModel):
                  "best_time_to_contact": 60}[info.field_name]
         if len(raw.strip()) > limit:
             raise ValueError(f"Use at most {limit} characters.")
+        if info.field_name == "email":
+            return normalize_email(raw) or None
         return raw.strip() or None
 
     @field_validator("skills", "designations", "languages")

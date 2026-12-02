@@ -16,6 +16,7 @@ from typing import Any
 from veriis.models import AadhaarResponse, PassportResponse, ResumeResponse
 
 from app.api.schemas import Wire
+from app.services.candidate_email import normalize_email
 from app.integrations.ocr.validators import fix_filler_k
 
 
@@ -231,9 +232,9 @@ def pick_email(emails: Any) -> str | None:
     for value in values:
         if value is None or isinstance(value, bool):
             continue
-        match = _EMAIL_ADDRESS.search(re.sub(r"\s*@\s*", "@", str(value)))
-        if match:
-            return match.group().lower()
+        for match in _EMAIL_ADDRESS.finditer(re.sub(r"\s*@\s*", "@", str(value))):
+            if email := normalize_email(match.group()):
+                return email
     return None
 
 
