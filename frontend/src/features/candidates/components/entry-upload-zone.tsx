@@ -100,7 +100,7 @@ export function EntryUploadZone({ rows, chips, reports = [], progress, disabled,
             const Icon = isImage(row.name) ? ImageIcon : FileText
             const found = findingsNames(row.findings)
             const notes = (reports.find((item) => item.id === row.id)?.report.notes ?? []).map(note => ({ ...note, text: uploadMessage(note.text) })).filter(note => note.text)
-            const lines = [uploadMessage(row.note), row.hint].filter(Boolean)
+            const lines = [uploadMessage(row.note), uploadMessage(row.hint || '')].filter(Boolean)
             const logCount = lines.length + notes.length
             const open = logOpen === row.id
             const logId = `uz-log-${row.id}`
@@ -124,6 +124,8 @@ export function EntryUploadZone({ rows, chips, reports = [], progress, disabled,
                 {row.sortLine && <p className="uz-sort tnum" role="status"><LoaderCircle size={13} className="ac-spin" aria-hidden /> {row.sortLine}</p>}
                 {row.foundLines.length > 0 && <ul className="uz-sorted" aria-label="Pages found">{row.foundLines.map((line) => <li key={line}><Check size={13} strokeWidth={3} aria-hidden /> {line}</li>)}</ul>}
                 {row.unplaced.length > 0 && onPlacePage && (
+                  <details>
+                    <summary>Assign document pages</summary>
                   <ul className="uz-unplaced" aria-label="Pages that could not be placed">
                     {row.unplaced.map((item) => {
                       const key = `${row.id}:${item.page}`
@@ -143,6 +145,7 @@ export function EntryUploadZone({ rows, chips, reports = [], progress, disabled,
                       )
                     })}
                   </ul>
+                  </details>
                 )}
                 {(row.canCheckAgain && onCheckAgain || row.retryLabel || row.canEnterManually && onManual) && (
                   <div className="uz-actions">

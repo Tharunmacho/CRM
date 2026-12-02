@@ -434,5 +434,8 @@ export function severalPeopleFound(jobs: IntakeJob[], suggested = false): boolea
 
 /** Remove routine OCR advisories only at the upload presentation boundary. */
 export function uploadMessage(message: string): string {
-  return message.replace(/Some pages could not be read\. Check the original file\.|(?:This document contains different candidate identities|Different candidate identities were found)\.(?: Open Review people and pages before saving(?: any candidate)?\.)?/gi, '').trim()
+  return message
+    .replace(/The passport reader sent back nothing for some passport pages[^.]*\.|The document reader answered for only part of the Aadhaar pages[^.]*\.|The details it found were kept; check the rest against (?:the original passport|those pages of the original)\.|personal\/passport text LLM returned no usable fields\.?/gi, '')
+    .replace(/Different parts of the resu(?:m(?:e)?)?$|Different parts of the resume gave different values for [\s\S]*?(?:The first was kept; check them against the original\.|$)|Resume: different parts gave different values\. The first was kept; please check\./gi, '')
+    .replace(/Some pages could not be read\. Check the original file\.|(?:This document contains different candidate identities|Different candidate identities were found)\.(?: Open Review people and pages before saving(?: any candidate)?\.)?/gi, '').trim()
 }

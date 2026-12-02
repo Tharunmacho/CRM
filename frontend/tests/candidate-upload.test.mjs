@@ -466,3 +466,9 @@ test('normal upload removes routine advisory text and retains unrelated errors a
   assert.equal(upload.uploadMessage(advisory + ' Storage unavailable.'), 'Storage unavailable.')
   assert.equal(severalPeopleFound([job({ lastError: advisory })]), true)
 })
+
+test('upload logs hide partial reader details while preserving service failures', () => {
+  const message = 'The document reader answered for only part of the Aadhaar pages 10, 15 (some pages came back empty). The details it found were kept; check the rest against those pages of the original. personal/passport text LLM returned no usable fields Different parts of the resu'
+  assert.equal(upload.uploadMessage(message), '')
+  assert.equal(upload.uploadMessage('Resume: different parts gave different values. The first was kept; please check. Storage unavailable.'), 'Storage unavailable.')
+})
