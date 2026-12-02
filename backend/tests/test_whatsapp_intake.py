@@ -40,7 +40,7 @@ def setup(workspace, tmp_path, monkeypatch):
     from app.services import intake_documents
     monkeypatch.setattr(intake_documents, "build_split", lambda data, store, **kw: {
         "source_sha256": hashlib.sha256(data).hexdigest(), "original_name": "", "pieces": [], "note": None})
-    settings = SimpleNamespace(whatsapp_enabled=True, whatsapp_phone_number_id="12345", whatsapp_graph_version="v24.0",
+    settings = SimpleNamespace(whatsapp_enabled=True, whatsapp_phone_number_id="12345", whatsapp_business_account_id=None, whatsapp_graph_version="v24.0",
         whatsapp_access_token="synthetic-access-token", whatsapp_app_secret="synthetic-app-secret", whatsapp_verify_token="synthetic-verify-token",
         storage_dir=str(tmp_path), storage_backend="local", ocr_document_timeout_seconds=600)
     with workspace() as db:
