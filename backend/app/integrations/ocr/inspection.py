@@ -725,6 +725,25 @@ def _text_direction(read: OCRRead, size: tuple[int, int]) -> tuple[int, int, flo
     return wide, tall, (low / counted if counted else 0.0)
 
 
+def _bordered_interior(image: Image.Image) -> tuple[int, int, int, int] | None:
+    """Find the text area inside a large inset printed frame."""
+    if not enhance.has_cv():
+        return None
+    import cv2
+    import numpy as np
+
+    mask = (np.asarray(image.convert("L")) < 190).astype("uint8")
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    width, height = image.size
+    for contour in sorted(contours, key=cv2.contourArea, reverse=True)[:1]:
+        x, y, w, h = cv2.boundingRect(contour)
+        if not (0.28 * width * height < cv2.contourArea(contour) and w < 0.96 * width and h < 0.96 * height):
+            return None
+        dx, dy = round(w * 0.09), round(h * 0.09)
+        return (x + dx, y + dy, x + w - dx, y + h - dy)
+    return None
+
+
 def _orientation_plan(read: OCRRead, size: tuple[int, int]) -> tuple[tuple[int, ...], bool]:
     """(turns worth reading the page at, whether the first read already shows the page upright).
 
@@ -865,10 +884,17 @@ def _ocr_page(image: Image.Image, *, command: str | None, languages: str, deadli
             best, best_name = OCRRead("", 0, "No readable text was found; the page is not confirmed blank."), ""
             candidates.clear()
             first = record(f"upright{turn} psm3 {dpi}dpi", memo["upright"])
-    elif first is not None and not timed_out and first.text.strip() and owned is not None:
+    elif first is not None and not timed_out and owned is not None:
         plan, oriented = _orientation_plan(first, image.size)
+        # A sideways scan can yield a few confident horizontal fragments from stamps or borders.
+        # Try both quarter turns before those fragments settle the page or consume the OCR budget.
+        sparse_probe = (not plan and first.words < 12 and first.good_words < 12
+                        and classify_page(first.text).document_type in {"unknown", "other"}
+                        and not kind_known(first.text))
+        if sparse_probe:
+            plan = (90, 270)
         if plan:
-            oriented = True
+            oriented = not sparse_probe
             probe: OCRRead | None = None
             probe_turn, probe_image = 0, None
             for angle in plan:
@@ -878,6 +904,21 @@ def _ocr_page(image: Image.Image, *, command: str | None, languages: str, deadli
                 turned = _turn(image, angle)
                 read = _tesseract(turned, command, languages, remaining, psm=3, dpi=dpi)
                 tried.append(f"probe{angle} psm3 {dpi}dpi")
+                if sparse_probe and read.good_words < 14 and deadline - time.monotonic() > 0.5:
+                    interior = _bordered_interior(turned)
+                    if interior is not None:
+                        with turned.crop(interior) as cropped:
+                            framed = _tesseract(cropped, command, languages, max(0.1, deadline - time.monotonic()), psm=6, dpi=dpi)
+                        tried.append(f"probe{angle} frame interior psm6")
+                        if kind_known(framed.text) and framed.good_words > read.good_words:
+                            x, y, right, bottom = interior
+                            def page_box(left, top, r, b):
+                                return ((x + left * (right-x)) / turned.width, (y + top * (bottom-y)) / turned.height,
+                                        (x + r * (right-x)) / turned.width, (y + b * (bottom-y)) / turned.height)
+                            for line in framed.lines:
+                                line.box = page_box(*line.box)
+                            framed.items = [(*page_box(*item[:4]), *item[4:]) for item in framed.items]
+                            read = framed
                 if read.retryable and "time limit" in read.reason:
                     timed_out = True
                 if read.text.strip() and (probe is None or _better(read, probe)):
@@ -887,11 +928,15 @@ def _ocr_page(image: Image.Image, *, command: str | None, languages: str, deadli
                 else:
                     turned.close()
             if probe is not None:
-                if len(plan) == 2:   # sideways: the right turn is known, only its direction was in question
+                if sparse_probe:
+                    adopt = probe.good_words >= max(6, first.good_words + 4) and (
+                        classify_page(probe.text).document_type in {"passport", "aadhaar", "resume"} or kind_known(probe.text))
+                elif len(plan) == 2:   # sideways: the right turn is known, only its direction was in question
                     adopt = probe.good_words >= 0.6 * first.good_words or probe.confidence >= first.confidence - 15
                 else:                # upside down: only a clearly better read moves the page
                     adopt = probe.good_words >= max(5, 1.5 * first.good_words) and probe.confidence > first.confidence + 10
                 if adopt:
+                    oriented = True
                     turn, image = probe_turn, probe_image
                     owned.append(probe_image)
                     best, best_name = OCRRead("", 0, "No readable text was found; the page is not confirmed blank."), ""

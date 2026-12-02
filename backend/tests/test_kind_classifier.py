@@ -710,3 +710,9 @@ def test_praise_wording_on_a_project_award_is_not_enough():
     # an award for a project (no person's own work, no letter wording) stays unclassified
     award = "CERTIFICATE OF APPRECIATION\nPRESENTED TO TESTER SAMPLE\nAWARDED ON 18TH OF JUNE 2020\nFor outstanding contribution to the safe execution of the SAMPLE PROJECT\nProject Manager"
     assert classify_kind(award).kind is None
+
+def test_interview_form_recognized_with_noisy_or_missing_heading():
+    for text in ("Interview Evaluation Forn\nPersonnel details\nCV Ref No",
+                 "CV Ref No\nPosition Accepted by Candidate: Accepted Salary: Candidate Signature:"):
+        assert classify_kind(text).kind == "application_form"
+    assert classify_kind("CV Ref No").kind != "application_form"

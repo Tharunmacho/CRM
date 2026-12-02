@@ -381,6 +381,10 @@ _SIGNALS: dict[str, tuple[tuple[str, int, "re.Pattern[str]"], ...]] = {
         _sig("ago", 1, r"\b\d+\W+(?:days?|weeks?|months?|years?)\W+ago\b|\ba\W+(?:day|week|month|year)\W+ago\b"),
     ),
     "application_form": (
+        _sig("interview evaluation", 4, r"\binterview\W+evaluation\W+for[mn]\b"),
+        _sig("interview assessment fields", 4, r"\binterview\W+remarks\b[\s\S]{0,180}\baccepted\b"),
+        _sig("acceptance fields", 5, r"\bposition\W+accepted\W+by\W+candidate\b[\s\S]{0,120}\baccepted\W+salary\b"),
+        _sig("personnel checklist", 2, ph("personnel details", "cv ref no")),
         _sig("form title", 3, r"^\W*(?:job\W+)?application\W+form\W*$|\bjob\W+application\W+form\b", re.M),
         _sig("post applied", 2, ph("post applied for", "position applied for", "applied for the post")),
         _sig("interview date", 1, ph("interview date", "date of interview")),
