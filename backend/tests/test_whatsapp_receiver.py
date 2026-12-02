@@ -21,7 +21,10 @@ def client(monkeypatch):
     settings = Settings(_env_file=None, whatsapp_enabled=True, whatsapp_phone_number_id="12345", whatsapp_app_secret="shared",
                         whatsapp_verify_token="first-verify", whatsapp_secondary_phone_number_id="67890",
                         whatsapp_secondary_access_token="access", whatsapp_secondary_app_secret="shared",
-                        whatsapp_secondary_verify_token="second-verify", whatsapp_secondary_business_account_id="second")
+                        whatsapp_secondary_verify_token="second-verify", whatsapp_secondary_business_account_id="second",
+                        whatsapp_tertiary_phone_number_id="2609", whatsapp_tertiary_access_token="third-access",
+                        whatsapp_tertiary_app_secret="third-secret", whatsapp_tertiary_verify_token="third-verify",
+                        whatsapp_tertiary_business_account_id="third")
     monkeypatch.setattr(whatsapp, "get_settings", lambda: settings)
     monkeypatch.setitem(whatsapp_receiver.app.dependency_overrides, whatsapp.get_db, lambda: object())
     return TestClient(whatsapp_receiver.app)
@@ -36,12 +39,14 @@ def test_each_path_answers_the_handshake_with_its_own_lines_token(client):
     assert handshake(client, "/webhook", "first-verify") == (200, "12345")
     assert handshake(client, "/whatsapp/webhook/0159", "first-verify") == (200, "12345")
     assert handshake(client, "/whatsapp/webhook", "second-verify") == (200, "12345")
+    assert handshake(client, "/api/whatsapp/tertiary/webhook", "third-verify") == (200, "12345")
+    assert handshake(client, "/api/whatsapp/tertiary/webhook", "second-verify")[0] == 403
     assert handshake(client, "/webhook", "second-verify")[0] == 403
     assert handshake(client, "/whatsapp/webhook", "first-verify")[0] == 403
 
 
 def test_unsigned_deliveries_are_refused_on_every_path(client):
-    for path in ("/webhook", "/whatsapp/webhook", "/whatsapp/webhook/0159"):
+    for path in ("/webhook", "/whatsapp/webhook", "/whatsapp/webhook/0159", "/api/whatsapp/tertiary/webhook"):
         assert client.post(path, content=b"{}").status_code == 401
 
 
@@ -77,4 +82,4 @@ print(sorted(route.path for route in app.whatsapp_receiver.app.routes))
 """
     result = subprocess.run([sys.executable, "-c", probe], cwd=BACKEND, capture_output=True, text=True, timeout=120)
     assert result.returncode == 0, result.stderr[-2000:]
-    assert result.stdout.strip().splitlines()[-1] == "['/health', '/webhook', '/webhook', '/whatsapp/webhook', '/whatsapp/webhook', '/whatsapp/webhook/0159', '/whatsapp/webhook/0159']"
+    assert result.stdout.strip().splitlines()[-1] == "['/api/whatsapp/tertiary/webhook', '/api/whatsapp/tertiary/webhook', '/health', '/webhook', '/webhook', '/whatsapp/webhook', '/whatsapp/webhook', '/whatsapp/webhook/0159', '/whatsapp/webhook/0159']"

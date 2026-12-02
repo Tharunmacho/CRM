@@ -10,12 +10,12 @@ from fastapi.responses import PlainTextResponse
 from sqlalchemy import text
 import uvicorn
 
-from app.api.routers.whatsapp import callback_router, secondary_webhook, verify, verify_secondary, webhook
+from app.api.routers.whatsapp import callback_router, secondary_webhook, tertiary_webhook, verify, verify_secondary, verify_tertiary, webhook
 from app.db.session import engine
 
 app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
 app.include_router(callback_router)
-for path, handshake, delivery in (("/whatsapp/webhook", verify_secondary, secondary_webhook), ("/whatsapp/webhook/0159", verify, webhook)):
+for path, handshake, delivery in (("/whatsapp/webhook", verify_secondary, secondary_webhook), ("/whatsapp/webhook/0159", verify, webhook), ("/api/whatsapp/tertiary/webhook", verify_tertiary, tertiary_webhook)):
     app.add_api_route(path, handshake, methods=["GET"], response_class=PlainTextResponse)
     app.add_api_route(path, delivery, methods=["POST"])
 

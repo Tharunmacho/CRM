@@ -46,6 +46,12 @@ class Settings(BaseSettings):
     whatsapp_secondary_app_secret: str | None = Field(default=None, repr=False)
     whatsapp_secondary_verify_token: str | None = Field(default=None, repr=False)
 
+    whatsapp_tertiary_phone_number_id: str | None = None
+    whatsapp_tertiary_business_account_id: str | None = None
+    whatsapp_tertiary_access_token: str | None = Field(default=None, repr=False)
+    whatsapp_tertiary_app_secret: str | None = Field(default=None, repr=False)
+    whatsapp_tertiary_verify_token: str | None = Field(default=None, repr=False)
+
     # Optional S3-compatible storage; existing local keys remain readable.
     storage_backend: str = "local"
     s3_bucket: str | None = None
@@ -259,11 +265,23 @@ def get_settings() -> Settings:
     return Settings(_env_file=Path(override))
 
 def secondary_whatsapp_settings(base):
-    phone = getattr(base, "whatsapp_secondary_phone_number_id", None)
+    return _additional_whatsapp_settings(base, "secondary")
+
+
+def tertiary_whatsapp_settings(base):
+    profile = _additional_whatsapp_settings(base, "tertiary")
+    if profile and profile.whatsapp_phone_number_id == getattr(base, "whatsapp_secondary_phone_number_id", None):
+        return None
+    return profile
+
+
+def _additional_whatsapp_settings(base, line):
+    prefix = f"whatsapp_{line}_"
+    phone = getattr(base, prefix + "phone_number_id", None)
     if not phone or phone == base.whatsapp_phone_number_id:
         return None
     fields = ("phone_number_id", "business_account_id", "access_token", "app_secret", "verify_token")
-    values = {"whatsapp_" + key: getattr(base, "whatsapp_secondary_" + key) for key in fields}
+    values = {"whatsapp_" + key: getattr(base, prefix + key) for key in fields}
     if not all(values.values()):
         return None
     return base.model_copy(update=values)
@@ -272,5 +290,8 @@ def secondary_whatsapp_settings(base):
 def whatsapp_settings_for_phone(base, phone_id):
     if base is None or base.whatsapp_phone_number_id == phone_id:
         return base
-    secondary = secondary_whatsapp_settings(base)
-    return secondary if secondary and secondary.whatsapp_phone_number_id == phone_id else base
+    for resolve in (secondary_whatsapp_settings, tertiary_whatsapp_settings):
+        profile = resolve(base)
+        if profile and profile.whatsapp_phone_number_id == phone_id:
+            return profile
+    return base

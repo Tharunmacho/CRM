@@ -697,16 +697,18 @@ def test_switch_off_records_incoming_document_without_queueing_ocr(setup):
 
 
 
-def test_secondary_webhook_accepts_only_its_token_signature_and_phone(setup, monkeypatch):
+@pytest.mark.parametrize("line", ["secondary", "tertiary"])
+def test_webhook_accepts_only_its_token_signature_and_phone(setup, monkeypatch, line):
     from app.api.routers import whatsapp
     from app.core.config import Settings
     from app.core.config import whatsapp_settings_for_phone
     sessions, primary = setup
     settings = Settings(_env_file=None, whatsapp_enabled=True, whatsapp_phone_number_id=primary.whatsapp_phone_number_id,
                         whatsapp_app_secret="first-secret", whatsapp_verify_token="first-verify",
-                        whatsapp_secondary_phone_number_id="67890", whatsapp_secondary_access_token="second-access",
-                        whatsapp_secondary_app_secret="second-secret", whatsapp_secondary_verify_token="second-verify",
-                        whatsapp_secondary_business_account_id="second-account")
+                        **{f"whatsapp_{line}_{key}": value for key, value in {
+                            "phone_number_id": "67890", "access_token": "second-access",
+                            "app_secret": "second-secret", "verify_token": "second-verify",
+                            "business_account_id": "second-account"}.items()})
     monkeypatch.setattr(whatsapp, "get_settings", lambda: settings)
     app = FastAPI()
     app.include_router(whatsapp.router)
@@ -717,7 +719,7 @@ def test_secondary_webhook_accepts_only_its_token_signature_and_phone(setup, mon
     with sessions() as db:
         db.add(WhatsAppChannel(phone_number_id="67890", enabled=True))
         db.commit()
-    path = "/api/whatsapp/secondary/webhook"
+    path = f"/api/whatsapp/{line}/webhook"
     with TestClient(app) as client:
         params = {"hub.mode":"subscribe","hub.verify_token":"second-verify","hub.challenge":"ok"}
         assert client.get(path, params=params).text == "ok"
@@ -732,14 +734,17 @@ def test_secondary_webhook_accepts_only_its_token_signature_and_phone(setup, mon
     assert whatsapp_settings_for_phone(settings,"67890").whatsapp_access_token == "second-access"
 
 
-@pytest.mark.parametrize(("secondary_secret", "expected"), [("shared", ["12345", "67890"]), ("other", ["12345"])])
+@pytest.mark.parametrize(("secondary_secret", "expected"), [("shared", ["12345", "67890", "2609"]), ("other", ["12345", "2609"])])
 def test_common_callback_routes_only_same_app_numbers(monkeypatch, secondary_secret, expected):
     from app.api.routers import whatsapp
     from app.core.config import Settings
     settings = Settings(_env_file=None, whatsapp_enabled=True, whatsapp_phone_number_id="12345",
                         whatsapp_app_secret="shared", whatsapp_secondary_phone_number_id="67890",
                         whatsapp_secondary_access_token="access", whatsapp_secondary_app_secret=secondary_secret,
-                        whatsapp_secondary_verify_token="verify", whatsapp_secondary_business_account_id="second")
+                        whatsapp_secondary_verify_token="verify", whatsapp_secondary_business_account_id="second",
+                        whatsapp_tertiary_phone_number_id="2609", whatsapp_tertiary_access_token="third-access",
+                        whatsapp_tertiary_app_secret="shared", whatsapp_tertiary_verify_token="third-verify",
+                        whatsapp_tertiary_business_account_id="third")
     monkeypatch.setattr(whatsapp, "get_settings", lambda: settings)
     routed = []
     def receive(db, event, profile):
@@ -752,6 +757,7 @@ def test_common_callback_routes_only_same_app_numbers(monkeypatch, secondary_sec
     app.dependency_overrides[whatsapp.get_db] = lambda: object()
     event = payload()
     event["entry"].extend(payload(phone="67890")["entry"])
+    event["entry"].extend(payload(phone="2609")["entry"])
     body = json.dumps(event).encode()
     signature = hmac.new(b"shared", body, hashlib.sha256).hexdigest()
     with TestClient(app) as client:
