@@ -714,5 +714,5 @@ def test_praise_wording_on_a_project_award_is_not_enough():
 def test_interview_form_recognized_with_noisy_or_missing_heading():
     for text in ("Interview Evaluation Forn\nPersonnel details\nCV Ref No",
                  "CV Ref No\nPosition Accepted by Candidate: Accepted Salary: Candidate Signature:"):
-        assert classify_kind(text).kind == "application_form"
-    assert classify_kind("CV Ref No").kind != "application_form"
+        assert classify_kind(text).kind == "interview_form"
+    assert classify_kind("CV Ref No").kind != "interview_form"

@@ -17,6 +17,7 @@ from app.db.models import (Attachment, AuditEntry, Candidate, CandidateStatus, D
     Notification, Role, Source, Task, TaskKind, User, WhatsAppMessage)
 from app.integrations.ocr.inspection import inspect_document
 from app.integrations.ocr.mapping import parse_loose_date
+from app.integrations.ocr.identity_version import PERSON_DETECTION_VERSION
 from app.integrations.ocr.person_split import page_identity, propose_groups
 from app.services.candidate_identity import (enrich_empty, identity_matches, merge_ocr_data, name_relation,
     normalize_candidate_values, normalize_phone, normalize_email, normalize_passport)
@@ -229,7 +230,8 @@ def process_bundle(identifier, *, sessions, settings):
             original = read_bytes(settings, source["object_key"])
             if hashlib.sha256(original).hexdigest() != source["hash"]:
                 raise ValueError("A saved file looks damaged. Restore the original file, then try again.")
-            if source.get("pdf_key") and source.get("page_evidence"):
+            if (source.get("pdf_key") and source.get("page_evidence")
+                    and source.get("person_detection_version") == PERSON_DETECTION_VERSION):
                 normalized = read_bytes(settings, source["pdf_key"])
                 if hashlib.sha256(normalized).hexdigest() != source["pdf_hash"]:
                     raise ValueError("A saved page preview looks damaged. Try again, and contact your administrator if it keeps happening.")
@@ -254,6 +256,7 @@ def process_bundle(identifier, *, sessions, settings):
                         "status": page.status if page else "unread", "text": text, "identity": identity,
                         "blocked": bool(identity["mixed"]), "reason": "Multiple candidate names occur on this page. Exclude it and upload separate pages." if identity["mixed"] else (page.reason if page else "Page was not inspected. Review its preview manually.")})
                 source["page_evidence"] = evidence
+                source["person_detection_version"] = PERSON_DETECTION_VERSION
                 with sessions() as db:
                     current = db.scalar(select(MultiPersonIntake).where(MultiPersonIntake.id == identifier).with_for_update())
                     if current.status != "pending":

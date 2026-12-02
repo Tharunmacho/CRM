@@ -14,6 +14,7 @@ from types import SimpleNamespace
 import pymupdf as fitz
 import pytest
 
+from app.integrations.ocr.identity_version import PERSON_DETECTION_VERSION
 from app.core.cpus import default_page_workers
 from app.db.models import EmailIngestionJob, WhatsAppMessage
 from app.integrations.ocr import inspection
@@ -200,12 +201,12 @@ def reading_extract(monkeypatch, outputs, *, pending_first=False):
         output = deepcopy(outputs[data])
         if pending_first and calls["n"] == 1:
             inspection.inspect_document(data, max_pages=300, page_timeout=20, document_timeout=600)
-            state.update(source_sha256=hashlib.sha256(data).hexdigest(), inspection=deepcopy(output["inspection"]), person_detection_version=1)
+            state.update(source_sha256=hashlib.sha256(data).hexdigest(), inspection=deepcopy(output["inspection"]), person_detection_version=PERSON_DETECTION_VERSION)
             save(state)
             raise subject.ExtractionPending("synthetic-accepted", "resume")
         if not state.get("inspection"):          # a resumed job restores its saved inspection: nothing is read
             inspection.inspect_document(data, max_pages=300, page_timeout=20, document_timeout=600)
-        state.update(source_sha256=hashlib.sha256(data).hexdigest(), inspection=deepcopy(output["inspection"]), person_detection_version=1)
+        state.update(source_sha256=hashlib.sha256(data).hexdigest(), inspection=deepcopy(output["inspection"]), person_detection_version=PERSON_DETECTION_VERSION)
         save(state)
         return output
     monkeypatch.setattr(subject, "extract_attachment", extract)
@@ -262,7 +263,7 @@ def test_a_job_saved_before_the_kinds_were_kept_still_reads_the_pages_as_before(
     outputs = {data: everything_output()}
 
     def extract(data, *, state, save, **kwargs):               # no local reading in this run, no kinds saved (an old job state)
-        state.update(source_sha256=hashlib.sha256(data).hexdigest(), inspection=deepcopy(outputs[data]["inspection"]), person_detection_version=1)
+        state.update(source_sha256=hashlib.sha256(data).hexdigest(), inspection=deepcopy(outputs[data]["inspection"]), person_detection_version=PERSON_DETECTION_VERSION)
         save(state)
         return deepcopy(outputs[data])
     monkeypatch.setattr(subject, "extract_attachment", extract)
@@ -291,7 +292,7 @@ def test_a_whatsapp_scan_is_read_once_too(setup, monkeypatch):
 
     def extract(data, *, state, save, **kwargs):
         inspection.inspect_document(data, max_pages=300, page_timeout=20, document_timeout=600)
-        state.update(source_sha256=hashlib.sha256(data).hexdigest(), inspection=deepcopy(output["inspection"]), person_detection_version=1)
+        state.update(source_sha256=hashlib.sha256(data).hexdigest(), inspection=deepcopy(output["inspection"]), person_detection_version=PERSON_DETECTION_VERSION)
         save(state)
         return deepcopy(output)
 
@@ -320,3 +321,35 @@ def test_the_setting_defaults_to_that_and_a_configured_value_wins(monkeypatch):
     monkeypatch.setenv("OCR_PAGE_WORKERS", "7")
     assert Settings(_env_file=None).ocr_page_workers == 7
     assert 1 <= inspection._DEFAULT_PAGE_WORKERS <= 4
+
+
+@pytest.mark.parametrize("second_name, mixed", [("Arun Dev", False), ("Maya Rao", True)])
+def test_legacy_person_evidence_is_recomputed_once(monkeypatch, second_name, mixed):
+    from app.services import document_extraction as extraction
+
+    pages = [SimpleNamespace(text=f"Name: {name}", document_type="resume", status="read")
+             for name in ("Arun Dev", second_name)]
+    calls = []
+
+    def inspect(data, **options):
+        calls.append(data)
+        return SimpleNamespace(pages=pages)
+
+    monkeypatch.setattr(extraction, "inspect_document", inspect)
+    state = {"person_detection_version": 1, "splitSuggested": not mixed}
+    warnings = ["Some pages are unread."]
+    if not mixed:
+        warnings.extend([extraction._UPLOAD_SPLIT_WARNING, extraction._CACHED_SPLIT_WARNING])
+    output = {"status": "needs_review", "splitSuggested": not mixed, "extractions": {}, "warnings": warnings}
+    state["warnings"] = list(warnings)
+    for _ in range(2):
+        output = extraction.checked_person_output(b"source", output, state, SimpleNamespace())
+        assert output["splitSuggested"] is mixed
+        assert output["status"] == "needs_review"
+        assert output["extractions"] == {}
+        if not mixed:
+            assert output["warnings"] == state["warnings"] == ["Some pages are unread."]
+    assert state["splitSuggested"] is mixed
+    assert state["person_detection_version"] == PERSON_DETECTION_VERSION
+    assert len(state["person_identities"]) == 2
+    assert calls == [b"source"]

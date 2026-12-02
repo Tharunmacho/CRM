@@ -16,7 +16,7 @@ import { mergeOcrForm, ocrSavePayload, type DocumentScans } from '@/features/can
 import { normalizedSkills } from '@/features/candidates/candidate-skills'
 import { passportExpiryNotice } from '@/features/candidates/passport-expiry'
 import { IDLE_POLL_MS, scansFromJobs, useDocumentIntake, useQueueClock, type IntakeJob } from '@/features/candidates/use-document-intake'
-import { documentPresence, fileRows, foundChips, isDocumentJob, isWorking, MAX_DOCUMENT_FILES, readingStatus, readProgress, severalPeopleFound } from '@/features/candidates/entry-upload'
+import { documentPresence, fileRows, foundChips, isDocumentJob, isWorking, MAX_DOCUMENT_FILES, readingStatus, readProgress, severalPeopleFound, uploadMessage } from '@/features/candidates/entry-upload'
 import { jobReports } from '@/features/candidates/read-report'
 import { EntryUploadZone } from '@/features/candidates/components/entry-upload-zone'
 import { DocumentBundleReview } from '@/features/candidates/components/document-bundle-review'
@@ -248,6 +248,7 @@ export default function AddCandidatePage() {
   // Where the reading really is (sorting the pages, then reading what was found), re-worked with every poll of the server.
   const readingNote = reading ? readingStatus(intake.jobs).text : ''
   // The strip under the zone: only while something is going on or went wrong; nothing to press otherwise.
+  const visibleSaveError = uploadMessage(saveError)
   const showFoot = reading || intake.uploading || Boolean(readError) || failedFiles > 0 || (severalPeopleFound(intake.jobs, splitSuggested) && Boolean(intake.jobs[0]?.groupId))
   const stillWorking = intake.jobs.some((job) => isDocumentJob(job) && isWorking(job))
   // After Stop waiting (or when a saved upload is opened) nothing is being waited on; a slower look keeps the rows and the form current.
@@ -281,7 +282,7 @@ export default function AddCandidatePage() {
       applyJobs(jobs)
     } catch (error) {
       failed = true
-      if (readController.current === controller && store.isCurrentSession()) setReadError(error instanceof Error && error.name !== 'AbortError' ? error.message : 'We could not finish reading. Your files are saved.')
+      if (readController.current === controller && store.isCurrentSession()) setReadError(error instanceof Error && error.name !== 'AbortError' ? uploadMessage(error.message) : 'We could not finish reading. Your files are saved.')
     } finally {
       if (readController.current === controller) {
         readController.current = null; setReading(false)
@@ -324,7 +325,10 @@ export default function AddCandidatePage() {
       if (savedCandidateId) await uploadDocuments(savedCandidateId)
       else await doSave()
     } catch (error) {
-      if (error instanceof ApiError && error.status === 409 && typeof error.detail === 'object' && error.detail && (error.detail as { splitSuggested?: boolean }).splitSuggested) setSplitSuggested(true)
+      if (error instanceof ApiError && error.status === 409 && typeof error.detail === 'object' && error.detail && (error.detail as { splitSuggested?: boolean }).splitSuggested) {
+        setSplitSuggested(true)
+        return
+      }
       // The server refuses a duplicate before it writes anything and names the match: the decision dialog opens, with no error banner.
       const match = duplicateFromSaveError<DuplicateMatch>(error)
       if (match) setDuplicate({ candidate: match, matchedOn: match.matchedOn })
@@ -518,7 +522,7 @@ export default function AddCandidatePage() {
         <div className="ac-stack">
           {bundleSource && <DocumentBundleReview sourceType="manual" sourceId={bundleSource} onClose={() => setBundleSource(null)} onCommitted={async result => { setSplitSuggested(false); intake.reset(); setForm(blank); edited.current = new Set(); scansRef.current = {}; setScans({}); setSavedCandidateId(null); setSavedResult(null); setErrors({}); setAddProblems([]); setUploadErrors({}); setSaveError(''); setReadMessage(`${result.candidateIds.length} candidate profiles saved from the reviewed document pages. This form is ready for a new candidate.`); await store.refresh({ keepCurrent: true }).catch(() => {}) }} />}
           {intake.draftError && <div role="alert" className="ac-inline-alert"><p>{intake.draftError}</p><Button size="sm" disabled={busyAny} onClick={() => void intake.saveDraft(snapshotDraft()).catch(() => {})}>Try saving the form again</Button></div>}
-          {saveError && <p role="alert" className="ac-alert"><AlertTriangle size={16} aria-hidden /><span>{saveError}</span></p>}
+          {visibleSaveError && <p role="alert" className="ac-alert"><AlertTriangle size={16} aria-hidden /><span>{visibleSaveError}</span></p>}
           {savedCandidateId && <EntrySection icon={CheckCircle2} className="ac-saved"
             title={savedResult?.merged ? 'Combined with the existing candidate' : failedUploads ? 'Candidate saved. Some documents are not attached yet.' : 'Candidate saved'}
             meta={savedResult ? (savedResult.name ?? 'This candidate') : 'Finish attaching the documents, or open the profile.'}>

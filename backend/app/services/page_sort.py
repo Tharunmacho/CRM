@@ -303,10 +303,11 @@ def final_summary(progress: dict, report: dict | None, kinds: dict | None) -> di
     plain reason. `report` is the inspection report (`Inspection.to_dict()`), `kinds` the pages of every other kind found
     (`document_splitting.kinds_found`)."""
     placed: dict[int, str] = {}
-    for kind in ("resume", "passport", "aadhaar"):
-        for number in (report or {}).get(kind + "_pages") or []:
-            placed.setdefault(number, kind)
-    for kind, numbers in sorted((kinds or {}).items(), key=lambda item: min(item[1]) if item[1] else 0):
+    # The split already reconciles inherited identity guesses with document evidence.
+    groups = kinds or (report or {}).get("document_pages") or {
+        kind: (report or {}).get(kind + "_pages", []) for kind in ("resume", "passport", "aadhaar")
+    }
+    for kind, numbers in sorted(groups.items(), key=lambda item: min(item[1]) if item[1] else 0):
         if kind == "other":
             continue                       # the pages nobody could place are filed there, but they are not "placed"
         for number in numbers:

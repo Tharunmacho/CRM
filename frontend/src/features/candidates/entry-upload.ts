@@ -314,13 +314,30 @@ const chipDetail = (pageCount: number, files: number) => [pageCount > 0 ? pageCo
  */
 export function foundChips(jobs: IntakeJob[], labelOf: (kind: string) => string = chipLabel): FoundChip[] {
   const docs = jobs.filter(isDocumentJob)
+  const assignments = new Map(docs.map(job => {
+    const sorting = sortingOf(job)
+    const kinds = job.result?.kinds
+    if (isWorking(job)) return [job, undefined] as const
+    if (sorting?.step !== 'done') return [job, kinds] as const
+    const grouped: Record<string, number[]> = Object.create(null)
+    for (const page of sorting.pages) {
+      if (page.kind) (grouped[page.kind] ??= []).push(page.page)
+    }
+    return [job, grouped] as const
+  }))
   const identity = DOC_KINDS.map((kind): FoundChip => {
-    const hits = docs.map((job) => ({ job, finding: jobFindings(job).find((item) => item.kind === kind) })).filter((hit) => hit.finding)
+    const hits = docs.flatMap(job => {
+      const saved = assignments.get(job)
+      const finding = jobFindings(job).find(item => item.kind === kind)
+      if (!saved || (!(kind in saved) && sortingOf(job)?.step !== 'done')) return finding ? [{ job, finding }] : []
+      const pages = pagesOf(saved[kind])
+      return pages.length ? [{ job, finding: { kind, pages, read: scanHasData(job.result?.scans?.[kind]) } }] : []
+    })
     const name = labelOf(kind)
     if (!hits.length) return { kind, state: 'idle' as const, label: name, detail: '', pages: [], pageCount: 0, files: 0 }
-    const pages = [...new Set(hits.flatMap((hit) => hit.finding!.pages))].sort((a, b) => a - b)
-    const pageCount = hits.reduce((sum, hit) => sum + new Set(hit.finding!.pages).size, 0)
-    const read = hits.some((hit) => hit.finding!.read)
+    const pages = [...new Set(hits.flatMap((hit) => hit.finding.pages))].sort((a, b) => a - b)
+    const pageCount = hits.reduce((sum, hit) => sum + new Set(hit.finding.pages).size, 0)
+    const read = hits.some((hit) => hit.finding.read)
     const working = hits.some((hit) => isWorking(hit.job))
     const state = read ? 'done' as const : working ? 'reading' as const : 'review' as const
     const label = state === 'review' ? `${name} needs a look` : name
@@ -328,7 +345,7 @@ export function foundChips(jobs: IntakeJob[], labelOf: (kind: string) => string 
   })
   const more = new Map<string, { pages: number[]; pageCount: number; files: number }>()
   for (const job of docs) {
-    for (const found of extraKinds(job)) {
+    for (const found of extraKinds({ result: { kinds: assignments.get(job) ?? job.result?.kinds } })) {
       const seen = more.get(found.kind) ?? { pages: [], pageCount: 0, files: 0 }
       more.set(found.kind, { pages: [...new Set([...seen.pages, ...found.pages])].sort((a, b) => a - b), pageCount: seen.pageCount + found.pages.length, files: seen.files + 1 })
     }
@@ -413,4 +430,9 @@ export function severalPeopleFound(jobs: IntakeJob[], suggested = false): boolea
     const warnings = [result.warnings, ...Object.values(result.scans ?? {}).map((scan) => scan?.warnings)].flatMap((value) => Array.isArray(value) ? value : [])
     return warnings.some((warning) => typeof warning === 'string' && SEVERAL_PEOPLE.test(warning))
   })
+}
+
+/** Remove routine OCR advisories only at the upload presentation boundary. */
+export function uploadMessage(message: string): string {
+  return message.replace(/Some pages could not be read\. Check the original file\.|(?:This document contains different candidate identities|Different candidate identities were found)\.(?: Open Review people and pages before saving(?: any candidate)?\.)?/gi, '').trim()
 }

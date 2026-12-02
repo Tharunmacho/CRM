@@ -3,7 +3,7 @@ import { AlertTriangle, Check, CloudUpload, FileText, Image as ImageIcon, Loader
 import { cn } from '@/shared/lib/cn'
 import { DOCUMENT_ACCEPT, DOCUMENT_HELP } from '@/shared/lib/document-files'
 import { FileLink } from '@/shared/ui/file-drop'
-import { chipLabel, findingsNames, PLACE_BUTTONS, PLACE_CHOICES, sizeText, type FileRow, type FoundChip, type ReadProgress } from '../entry-upload'
+import { chipLabel, findingsNames, PLACE_BUTTONS, PLACE_CHOICES, sizeText, uploadMessage, type FileRow, type FoundChip, type ReadProgress } from '../entry-upload'
 import type { JobReport } from '../read-report'
 import { LogToggle, ReadNotes } from './read-report'
 
@@ -99,8 +99,8 @@ export function EntryUploadZone({ rows, chips, reports = [], progress, disabled,
           {rows.map((row) => {
             const Icon = isImage(row.name) ? ImageIcon : FileText
             const found = findingsNames(row.findings)
-            const notes = reports.find((item) => item.id === row.id)?.report.notes ?? []
-            const lines = [row.note, row.hint].filter(Boolean)
+            const notes = (reports.find((item) => item.id === row.id)?.report.notes ?? []).map(note => ({ ...note, text: uploadMessage(note.text) })).filter(note => note.text)
+            const lines = [uploadMessage(row.note), row.hint].filter(Boolean)
             const logCount = lines.length + notes.length
             const open = logOpen === row.id
             const logId = `uz-log-${row.id}`
@@ -129,7 +129,7 @@ export function EntryUploadZone({ rows, chips, reports = [], progress, disabled,
                       const key = `${row.id}:${item.page}`
                       return (
                         <li key={key}>
-                          <span><AlertTriangle size={13} aria-hidden /> Page {item.page}: {item.reason}. Which field is it for?</span>
+                          <span>Page {item.page}</span>
                           <span className="uz-place">
                             {PLACE_CHOICES.slice(0, PLACE_BUTTONS).map((kind) => (
                               <button key={kind} type="button" className="uz-check" disabled={disabled || placing === key} onClick={() => void place(row.id, item.page, kind)}>{chipLabel(kind)}</button>

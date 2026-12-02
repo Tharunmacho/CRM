@@ -64,6 +64,7 @@ IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".heic")
 # so the more specific names ("visa stamping", "passport size photo") come before the general ones ("visa", "passport").
 _RULES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     ("photo", ("photo", "picture", "selfie", "passportsize", "ppsize"), ("pic",)),
+    ("interview_form", ("interviewevaluation", "interviewform"), ()),
     ("application_form", ("applicationform", "jobapplication"), ()),
     ("undertaking_letter", ("undertaking",), ()),
     ("insurance", ("insurance",), ()),

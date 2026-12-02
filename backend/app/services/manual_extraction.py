@@ -198,10 +198,14 @@ def _scan_results(output, kinds=None, sorting=None):
     report = output.get("inspection", {})
     raw_warnings = output.get("warnings", [])
     shown_report = {**report, "warnings": plain_notes(report.get("warnings") or [])} if "warnings" in report else report
+    groups = kinds or report.get("document_pages")
+    if groups:
+        shown_report = {**shown_report, **{kind + "_pages": list(groups.get(kind, []))
+                                         for kind in ("resume", "passport", "aadhaar")}}
     scans = {}
     for kind in ("resume", "passport", "aadhaar"):
         extraction = output.get("extractions", {}).get(kind)
-        selected = report.get(kind + "_pages", [])
+        selected = shown_report.get(kind + "_pages", [])
         if not selected and kind != "resume":
             continue
         scans[kind] = {

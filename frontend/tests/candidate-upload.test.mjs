@@ -452,3 +452,17 @@ test('a sorted file shows one line per kind found and the pages that could not b
   assert.deepEqual([row.sortLine, row.foundLines.length, row.unplaced.length], ['', 3, 2])
   assert.deepEqual(unplacedPages(job({ status: 'processing', result: { sorting: sorting() } })), [])                 // only once the sorting is over
 })
+
+test('finished assignments replace overlapping scan guesses, including kinds no longer present', () => {
+  const result = { scans: { resume: scan([1, 2]), passport: scan([2]) }, kinds: { medical: [2, 3] },
+    sorting: { step: 'done', pageCount: 3, pages: [{ page: 1, kind: 'resume' }, { page: 2, kind: 'medical' }, { page: 3 }] } }
+  const chips = foundChips([job({ status: 'completed', result })])
+  assert.deepEqual(chips.map(chip => [chip.kind, chip.pageCount]), [['resume', 1], ['passport', 0], ['aadhaar', 0], ['medical', 1]])
+})
+
+test('normal upload removes routine advisory text and retains unrelated errors and mixed-person detection', () => {
+  const advisory = 'Some pages could not be read. Check the original file. This document contains different candidate identities. Open Review people and pages before saving any candidate.'
+  assert.equal(upload.uploadMessage(advisory), '')
+  assert.equal(upload.uploadMessage(advisory + ' Storage unavailable.'), 'Storage unavailable.')
+  assert.equal(severalPeopleFound([job({ lastError: advisory })]), true)
+})

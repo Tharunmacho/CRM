@@ -32,7 +32,7 @@ from app.db.models import Attachment, AuditEntry, Candidate, User
 
 SHARED_SLOTS = frozenset({"signed_offer", "visa", "air_ticket", "undertaking_letter", "emigration", "insurance", "invoice", "google_review"})
 PERSONAL_SLOTS = frozenset({
-    "application_form", "resume", "passport", "aadhaar", "medical", "pcc", "photo", "education_certificate", "experience_certificate",
+    "interview_form", "application_form", "resume", "passport", "aadhaar", "medical", "pcc", "photo", "education_certificate", "experience_certificate",
     "visa_stamping", "other", "source_bundle", "education", "experience",       # the last two: slot names stored before the form had its own
 })
 

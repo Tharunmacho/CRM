@@ -61,6 +61,7 @@ from app.integrations.ocr.mapping import aadhaar_fields, passport_fields, resume
 from app.integrations.ocr.merge import merge_results
 from app.integrations.ocr.payload import flatten, prepare_job, rotations_from, unsendable
 from app.integrations.ocr.person_split import page_identity, incompatible
+from app.integrations.ocr.identity_version import PERSON_DETECTION_VERSION
 
 
 # Only a page that is itself the candidate's résumé, passport or Aadhaar says who the candidate is. A contract, a reference letter,
@@ -78,7 +79,7 @@ log = logging.getLogger("crm.reading")
 # The short id of the file being read (first characters of its hash), for the log lines of this reading.
 _FILE = READING_FILE
 PIPELINE_VERSION = "local-pages-v2"  # v2: jobs are sent as prepared files, so v1 keys (other bytes) must not be reused
-INSPECTION_VERSION = "mixed-bundle-passport-address-v2"
+INSPECTION_VERSION = "candidate-bundle-page-evidence-v3"
 _MODELS = {"resume": ResumeResponse, "passport": PassportResponse, "aadhaar": AadhaarResponse}
 _PENDING = {"queued", "running"}
 # The wall clock a job's age is measured with (stored, so it survives a worker restart); replaceable in tests.
@@ -138,9 +139,13 @@ def _unreadable(exc: InspectionError) -> ExtractionFailure:
     return ExtractionFailure(str(exc)) if exc.retryable else UnreadableDocument(str(exc))
 
 
+_CACHED_SPLIT_WARNING = "Different candidate identities were found. Open Review people and pages before saving."
+_UPLOAD_SPLIT_WARNING = "This document contains different candidate identities. Open Review people and pages before saving any candidate."
+
+
 def checked_person_output(data, output, state, settings):
     """Recheck legacy/cached results locally without discarding paid checkpoints."""
-    if state.get("person_detection_version") != 1:
+    if state.get("person_detection_version") != PERSON_DETECTION_VERSION:
         try:
             inspected = inspect_document(data, tesseract_cmd=getattr(settings, "tesseract_cmd", None), languages=getattr(settings, "ocr_languages", "eng"),
                 max_pages=getattr(settings, "ocr_max_pages", 300), page_timeout=getattr(settings, "ocr_page_timeout_seconds", 20),
@@ -148,13 +153,19 @@ def checked_person_output(data, output, state, settings):
         except InspectionError as exc:
             raise _unreadable(exc) from None
         evidence = _identity_evidence(inspected.pages)
-        state["person_detection_version"] = 1
+        state["person_detection_version"] = PERSON_DETECTION_VERSION
         state["person_identities"] = evidence
         state["splitSuggested"] = any(item["mixed"] for item in evidence) or any(
             incompatible(left, right) for index, left in enumerate(evidence) for right in evidence[index + 1:])
     if state.get("splitSuggested"):
         return {**output, "status": "needs_review", "splitSuggested": True, "extractions": {},
-            "warnings": list(dict.fromkeys([*output.get("warnings", []), "Different candidate identities were found. Open Review people and pages before saving."]))}
+            "warnings": list(dict.fromkeys([*output.get("warnings", []), _CACHED_SPLIT_WARNING]))}
+    if output.get("splitSuggested") and state.get("splitSuggested") is False:
+        obsolete = (_UPLOAD_SPLIT_WARNING, _CACHED_SPLIT_WARNING)
+        if "warnings" in state:
+            state["warnings"] = [warning for warning in state["warnings"] if warning not in obsolete]
+        return {**output, "splitSuggested": False,
+                "warnings": [warning for warning in output.get("warnings", []) if warning not in obsolete]}
     return output
 
 
@@ -2276,7 +2287,7 @@ def _extract_attachment(
     inspected = None
     previous = state.get("inspection") or {}
     can_restore = not candidate_filing or ("document_pages" in previous and "supporting_pages" in previous)
-    if can_restore and same_source and state.get("person_detection_version") == 1 and state.get("inspection_signature") == signature and isinstance(state.get("inspection"), dict):
+    if can_restore and same_source and state.get("person_detection_version") == PERSON_DETECTION_VERSION and state.get("inspection_signature") == signature and isinstance(state.get("inspection"), dict):
         try:
             # Unread pages may be a time limit or a hiccup, so only a report whose gaps
             # are classification gaps is trusted in place of reading the file again.
@@ -2305,7 +2316,7 @@ def _extract_attachment(
                 inspected = _inspect_and_send_early(
                     data, options, state=state, save=save, settings=settings, source_hash=source_hash, early=partial and not candidate_filing)
             evidence = _identity_evidence(inspected.pages)
-            state["person_detection_version"] = 1
+            state["person_detection_version"] = PERSON_DETECTION_VERSION
             state["inspection_version"] = INSPECTION_VERSION
             state["person_identities"] = evidence
             state["splitSuggested"] = any(item["mixed"] for item in evidence) or any(
@@ -2345,7 +2356,7 @@ def _extract_attachment(
         # Pages the local reading could only read once turned: sent upright (see integrations/ocr/payload.py).
         state["page_rotations"] = {str(page): angle for page, angle in rotations_from(inspected.completeness).items()}
     if state.get("splitSuggested"):
-        warnings.append("This document contains different candidate identities. Open Review people and pages before saving any candidate.")
+        warnings.append(_UPLOAD_SPLIT_WARNING)
         return _finish(state, save, report, {}, "needs_review", warnings)
     if candidate_filing and not partial and (inspected.unread_pages or set(inspected.unknown_pages) - supporting_reasons.keys()):
         warnings.append("Some pages are unread or unclassified. Review the document before extraction.")

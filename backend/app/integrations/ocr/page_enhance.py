@@ -280,6 +280,12 @@ def cv_clahe(grey: Image.Image, clip: float = 3.0, tiles: int = 8) -> Image.Imag
 def cv_adaptive(grey: Image.Image, block: int = 41, offset: int = 14) -> Image.Image:
     """Gaussian adaptive threshold: black ink on white paper whatever the lighting."""
     block |= 1
+    if not has_cv():
+        sigma = 0.3 * ((block - 1) / 2 - 1) + 0.8
+        with grey.convert("L") as mono, mono.filter(ImageFilter.MedianFilter(3)) as clean:
+            with clean.filter(ImageFilter.GaussianBlur(sigma)) as background:
+                with ImageChops.subtract(clean, background, offset=128) as difference:
+                    return difference.point(lambda value: 255 if value > 128 - offset else 0)
     return _img(cv2.adaptiveThreshold(cv2.medianBlur(_arr(grey), 3), 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
                                       cv2.THRESH_BINARY, block, offset))
 

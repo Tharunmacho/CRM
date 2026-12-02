@@ -345,3 +345,20 @@ def test_no_page_is_lost_whatever_the_mix_of_kinds_and_names():
             result = bulk._split_inspected(_fake_text(data, list(combo)), data, named, "x.pdf")
             _assert_nothing_lost(result, 3)
             assert all(piece.pages == sorted(piece.pages) and _pages(piece.data) == (len(piece.pages) or 3) for piece in result.pieces)
+
+
+def test_form_with_checklist_and_titled_job_form_precede_resume():
+    from app.services.page_sort import final_summary
+
+    rows = [
+        ("read", "unknown", "Interview Evaluation Form\nPersonnel details\nCV Ref No"),
+        ("read", "resume", "JOB APPLICATION FORM\nFull Name\nExpected salary"),
+        ("read", "resume", texts.CV),
+    ]
+    data = _text_pdf([row[2] for row in rows])
+    result = bulk._split_inspected(_fake_text(data, rows, inherited=(2,)), data, [], "packet.pdf")
+    groups = {piece.kinds[0]: piece.pages for piece in result.pieces}
+    assert groups == {"interview_form": [1], "application_form": [2], "resume": [3]}
+    summary = final_summary({"pages": [{"page": n} for n in range(1, 4)]}, {"resume_pages": [2, 3]}, groups)
+    assert [page["kind"] for page in summary["pages"]] == ["interview_form", "application_form", "resume"]
+    assert summary["pagesSorted"] == 3

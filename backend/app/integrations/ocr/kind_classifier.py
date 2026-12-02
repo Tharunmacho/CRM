@@ -24,7 +24,7 @@ from . import classification as _identity
 
 KINDS = (
     "signed_offer", "visa", "visa_stamping", "medical", "pcc", "emigration", "insurance", "invoice", "advance_receipt",
-    "undertaking_letter", "air_ticket", "education_certificate", "experience_certificate", "google_review", "application_form",
+    "undertaking_letter", "air_ticket", "education_certificate", "experience_certificate", "google_review", "application_form", "interview_form",
 )
 
 MIN_TEXT = 40            # a page with less text than this carries nothing to judge
@@ -380,11 +380,13 @@ _SIGNALS: dict[str, tuple[tuple[str, int, "re.Pattern[str]"], ...]] = {
         _sig("google word", 2, r"\bgoogle\b"),
         _sig("ago", 1, r"\b\d+\W+(?:days?|weeks?|months?|years?)\W+ago\b|\ba\W+(?:day|week|month|year)\W+ago\b"),
     ),
-    "application_form": (
+    "interview_form": (
         _sig("interview evaluation", 4, r"\binterview\W+evaluation\W+for[mn]\b"),
         _sig("interview assessment fields", 4, r"\binterview\W+remarks\b[\s\S]{0,180}\baccepted\b"),
         _sig("acceptance fields", 5, r"\bposition\W+accepted\W+by\W+candidate\b[\s\S]{0,120}\baccepted\W+salary\b"),
         _sig("personnel checklist", 2, ph("personnel details", "cv ref no")),
+    ),
+    "application_form": (
         _sig("form title", 3, r"^\W*(?:job\W+)?application\W+form\W*$|\bjob\W+application\W+form\b", re.M),
         _sig("post applied", 2, ph("post applied for", "position applied for", "applied for the post")),
         _sig("interview date", 1, ph("interview date", "date of interview")),
@@ -562,6 +564,9 @@ def classify_kind(text: str) -> KindGuess:
     scores = _scores(normalised)
     kind, score, names, why = _decide(scores, _noisy(raw))
     identity, solid = _identity_guard(raw)
+
+    if identity not in {"passport", "aadhaar", "resume"} and (kind == "interview_form" or (kind == "application_form" and "form title" in names)):
+        return KindGuess(kind, _confidence(score), f"{kind}: " + ", ".join(names), overrides_identity=True)
 
     if identity == "resume":
         # A resume page is the resume. Only a certificate or a form that is read together with it is also filed in its own field.

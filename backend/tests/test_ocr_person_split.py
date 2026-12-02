@@ -65,3 +65,23 @@ def test_a_name_variant_across_pages_is_not_a_different_person():
     a = page_identity("Name: Rahul Kumar Singh\nPhone: +91 90000 00001")
     b = page_identity("Name: Singh Rahul\nPhone: +91 90000 00001")
     assert not incompatible(a, b)
+
+
+def test_fragmented_ocr_name_cannot_conflict_with_a_candidate():
+    noise = page_identity("Name: zz Tae oo ky\nPassport No: Z1234567")
+    assert noise["names"] == []
+    assert not incompatible(noise, page_identity(RESUME_PAGE))
+    assert incompatible(noise, page_identity("Passport No: K7654321"))
+
+
+def test_distinct_short_names_still_conflict():
+    assert incompatible(page_identity("Name: Li An Yu"), page_identity("Name: Jo Bo Ng"))
+
+
+def test_linux_upload_uncorroborated_ocr_syllables_do_not_trigger_split():
+    noise = page_identity("Full Name: wy ae ee ty")
+    genuine = page_identity(RESUME_PAGE)
+    assert not noise["reliable"] and genuine["reliable"]
+    assert not incompatible(noise, genuine)
+    assert not incompatible(genuine, noise)
+    assert incompatible(page_identity("Name: Maya Rao"), genuine)

@@ -43,12 +43,21 @@ def name_key(value):
     return " ".join(re.findall(r"[^\W\d_]+", unicodedata.normalize("NFKC", value or "").casefold()))
 
 
+def _fragmented_name(name):
+    words = name_key(name).split()
+    return (len(words) >= 3 and all(len(word) <= 3 for word in words)
+            and any(re.fullmatch(r"([bcdfghjklmnpqrstvwxz])\1", word) for word in words))
+
+
 def page_identity(text):
     """Return only explicit labels/contacts, with competing names kept visible."""
     text = unicodedata.normalize("NFKC", text or "")
     # Referee / reporting-manager "Name:" lines are other people and never the candidate.
     names = list(dict.fromkeys(" ".join(match.strip().split()) for match in NAME.findall(_candidate_text(text))))
     names = [name for name in names if len(name_key(name).split()) >= 2 and len(name) <= 150]
+    # A standalone doubled consonant among short OCR fragments is noise. Keep
+    # short names and initials eligible when the labelled text lacks that signal.
+    names = [name for name in names if not _fragmented_name(name)]
     phones = sorted({value for raw in PHONE.findall(text) if (value := normalize_phone(raw))})
     emails = sorted({value for raw in EMAIL.findall(text) if (value := normalize_email(raw.rstrip('.,;')))})
     passports = sorted({normalize_passport(raw) for raw in PASSPORT.findall(text)})
@@ -62,10 +71,24 @@ def page_identity(text):
             "mixed": mixed, "reliable": bool(names and (phones or emails or passports)) and not several_names}
 
 
+def _comparison_names(identity):
+    names = identity.get("names", [])
+    if identity.get("reliable") or any(identity.get(field) for field in ("phones", "emails", "passports")):
+        return names
+    # A run of tiny OCR syllables containing an isolated repeated vowel can
+    # survive label extraction. Apply this to stored evidence as well as new reads.
+    def fragments(name):
+        words = name_key(name).split()
+        return (len(words) >= 4 and all(len(word) <= 2 for word in words)
+                and any(word in {"aa", "ee", "ii", "oo", "uu"} for word in words))
+
+    return [name for name in names if not fragments(name)]
+
+
 def incompatible(left, right):
     # Names may be written in a different order, with initials or a missing middle name;
     # only names sharing no word at all differ. Passport numbers are compared exactly.
-    lnames, rnames = left.get("names", []), right.get("names", [])
+    lnames, rnames = _comparison_names(left), _comparison_names(right)
     if lnames and rnames and all(name_relation(x, y) == "different" for x in lnames for y in rnames):
         return True
     a, b = {normalize_passport(value) for value in left.get("passports", [])}, {normalize_passport(value) for value in right.get("passports", [])}

@@ -104,3 +104,31 @@ def test_split_keeps_read_pages_and_notes_unread_ones():
     result = bulk._split_inspected(Inspection(pages, 3, "pdf", [], data), data, [], "scan.pdf")
     assert result.split and [(p.kinds, p.pages) for p in result.pieces] == [(["resume"], [1, 2]), (["other"], [3])]
     assert "page 3 could not be read in time" in result.note
+
+
+def test_bordered_certificate_crop_without_opencv(monkeypatch):
+    monkeypatch.setattr(subject.enhance, "has_cv", lambda: False)
+    with Image.new("L", (1000, 800), 255) as image:
+        assert subject._bordered_interior(image) is None
+        ImageDraw.Draw(image).rectangle((100, 100, 900, 700), outline=0, width=3)
+        assert subject._bordered_interior(image) == pytest.approx((172, 154, 828, 646), abs=4)
+
+
+@pytest.mark.parametrize("recognized", [True, False])
+def test_sparse_noise_requires_passport_evidence_to_adopt_adaptive_read(monkeypatch, recognized):
+    from ocr_synthetic import passport_lines
+
+    poor = subject.OCRRead("xq " * 234, 27.8, words=234, variants=["base psm3 200dpi", "sparse psm11"])
+    recovered = subject.OCRRead("\n".join(passport_lines(1)) if recognized else "xyz " * 60, 42, words=50)
+    monkeypatch.setattr(subject, "_ocr_image", lambda *args, **kwargs: poor)
+    monkeypatch.setattr(subject, "_tesseract", lambda *args, **kwargs: recovered)
+    monkeypatch.setattr(subject.enhance, "has_cv", lambda: False)
+    reader = subject._PageReader(None, command="tesseract", languages="eng", page_timeout=20,
+                                 deadline=time.monotonic() + 20, image_source=False)
+    with Image.new("L", (120, 200)) as image:
+        result = reader._ocr(0, image, 200)
+    if recognized:
+        assert result is recovered and result.notes["rotation"] == 90
+        assert result.variants[-1] == "rotate90 adaptive psm11"
+    else:
+        assert result is poor and "rotation" not in result.notes

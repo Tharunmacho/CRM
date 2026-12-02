@@ -15,10 +15,10 @@ IDENTITY_2 = "This document contains different candidate identities. Open Review
 
 # One resume + passport + Aadhaar upload, exactly as the reading produced it.
 THIRTEEN = [
-    "structured LLM structured complete resume — validated before persistence",
+    "structured LLM structured complete resume â€” validated before persistence",
     "MRZ region detected but its structure could not be parsed",
-    "MRZ region detected but yielded no data — extracting from visible bio fields",
-    "back-page vision LLM returned no usable fields — image quality may be too low or the page may not be a passport back page",
+    "MRZ region detected but yielded no data â€” extracting from visible bio fields",
+    "back-page vision LLM returned no usable fields â€” image quality may be too low or the page may not be a passport back page",
     "The passport details were read from the printed page, not the coded lines at the bottom of it, so they may be less accurate. "
     "Compare every value against the scan.",
     "The passport's check digits do not add up, so the number or a date may be misread. Compare them against the scan.",
@@ -118,7 +118,7 @@ def test_identity_conflicts_are_kept_verbatim_and_gate_saving():
     "The passport pages could not be read. Enter the passport details by hand, or upload a clearer copy.",
     "The Aadhaar number does not look right. Compare it with the original document.",
     "Only a birth year was read from Aadhaar. Enter the full date of birth manually.",
-    "No résumé, passport or Aadhaar pages were identified.",
+    "No rÃ©sumÃ©, passport or Aadhaar pages were identified.",
     "Something the reader said that we have never seen",
     "5 of 35 work history rows in the resume do not fit the form. They are saved with the document; read them there.",
     "Different parts of the resume gave different values for name. The first was kept; check them against the original.",
@@ -160,7 +160,7 @@ class _NoCandidateDb:
 
 
 def _job(draft_slot="passport"):
-    return SimpleNamespace(candidate_id="c1", owner_id="u1", status="needs_review", last_error=None, draft={"applicationForm": {"slot": draft_slot}})
+    return SimpleNamespace(candidate_id="c1", owner_id="u1", attachment_id=None, status="needs_review", last_error=None, draft={"applicationForm": {"slot": draft_slot}})
 
 
 def test_application_form_result_shows_plain_notes_and_keeps_raw_in_the_output():
@@ -212,3 +212,14 @@ def test_scan_endpoint_response_is_plain():
     out = _response({"warnings": [THIRTEEN[11]]}, list(THIRTEEN), "needs_review", kind="passport")
     assert out["warnings"] == [PASSPORT_GENERAL_NOTE, PAGES_NOTE]
     assert out["inspection"]["warnings"] == []
+
+def test_manual_scan_counts_use_filed_pages_and_preserve_reader_evidence():
+    from app.services.manual_extraction import _scan_results
+
+    report = {"resume_pages": [2, 3, 4, 5], "passport_pages": [], "aadhaar_pages": [12]}
+    output = {"inspection": report, "status": "complete", "extractions": {}}
+    groups = {"resume": [3, 4], "application_form": [2], "education_certificate": [5], "passport": [11], "aadhaar": [12]}
+    result = _scan_results(output, kinds=groups)
+    assert result["inspection"]["resume_pages"] == [3, 4]
+    assert result["scans"]["passport"]["inspection"]["selected_pages"] == [11]
+    assert report["resume_pages"] == [2, 3, 4, 5]

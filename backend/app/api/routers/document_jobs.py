@@ -17,7 +17,7 @@ from app.core.config import get_settings
 from app.core.deps import current_user
 from app.db.models import AuditEntry, DocumentExtractionJob, User
 from app.db.session import get_db
-from app.services.document_extraction import request_extraction_retry
+from app.services.document_extraction import INSPECTION_VERSION, request_extraction_retry
 from app.services.document_storage import delete_bytes, file_response, put_bytes
 from app.services.extraction_queue import notify_work, queue_positions
 from app.services.instance_guard import instance_name
@@ -259,12 +259,19 @@ def original(job_id: str, download: bool = False, db: Session = Depends(get_db),
 def retry(job_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
     lock_assignment_cursor(db)
     job = owned_job(db, job_id, user.id, lock=True)
-    ensure_single_person_source(db, "manual", job.group_id)
+    # A stale mixed-person finding may itself be the reason for this reread.
+    # A saved person review still owns its sources, and attaching always checks current evidence.
+    saved = deepcopy(job.state or {})
+    refresh = bool(saved.get("inspection") and saved.get("inspection_version") != INSPECTION_VERSION)
+    ensure_single_person_source(db, "manual", job.group_id, check_evidence=not refresh)
     if job.status in READY: return job_out(job, detail=True)
     if job.kind not in {"resume", "passport", "aadhaar"}:
         raise HTTPException(422, "This file is kept as an attachment. Nothing needs to be read from it.")
     if job.status == "attached": raise HTTPException(409, "These documents are already on the saved candidate")
-    saved = deepcopy(job.state or {})
+    if refresh:
+        from app.services import page_sort
+        page_sort.strip(saved)
+        saved.pop(page_sort.META_KEY, None)
     request_extraction_retry(saved)
     saved.pop("output", None)
     job.state, job.result = saved, {}

@@ -42,6 +42,7 @@ from app.core.roles import is_admin_level
 # Document slots of the form, in the order shown (docs/workflows/application-form-v2-contract.md section 2):
 # (slot, label, hint, required from this stage on (None: see `always`), always counted, read by OCR, several files allowed)
 SLOT_SPECS = (
+    ("interview_form", "Interview evaluation form", "A completed interview evaluation.", None, False, False, False),
     ("application_form", "Application form", "Optional. A completed candidate application form, if available.", None, False, False, False),
     ("resume", "Resume", "The latest resume. It is read to fill the form.", None, True, True, False),
     ("passport", "Passport", "Add the passport front, back and any additional pages. Each file is kept and read to fill the form.", None, True, True, True),

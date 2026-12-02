@@ -727,20 +727,44 @@ def _text_direction(read: OCRRead, size: tuple[int, int]) -> tuple[int, int, flo
 
 def _bordered_interior(image: Image.Image) -> tuple[int, int, int, int] | None:
     """Find the text area inside a large inset printed frame."""
-    if not enhance.has_cv():
-        return None
-    import cv2
-    import numpy as np
+    if enhance.has_cv():
+        import cv2
+        import numpy as np
 
-    mask = (np.asarray(image.convert("L")) < 190).astype("uint8")
-    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    width, height = image.size
-    for contour in sorted(contours, key=cv2.contourArea, reverse=True)[:1]:
-        x, y, w, h = cv2.boundingRect(contour)
-        if not (0.28 * width * height < cv2.contourArea(contour) and w < 0.96 * width and h < 0.96 * height):
-            return None
-        dx, dy = round(w * 0.09), round(h * 0.09)
-        return (x + dx, y + dy, x + w - dx, y + h - dy)
+        mask = (np.asarray(image.convert("L")) < 190).astype("uint8")
+        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        width, height = image.size
+        for contour in sorted(contours, key=cv2.contourArea, reverse=True)[:1]:
+            x, y, w, h = cv2.boundingRect(contour)
+            if not (0.28 * width * height < cv2.contourArea(contour) and w < 0.96 * width and h < 0.96 * height):
+                break
+            dx, dy = round(w * 0.09), round(h * 0.09)
+            return (x + dx, y + dy, x + w - dx, y + h - dy)
+    from PIL import ImageDraw
+    # Work on a small ink mask. Fill the exterior first so a closed printed
+    # frame becomes a solid component, just as with an external contour.
+    mask = image.convert("L").point(lambda v: 255 if v < 190 else 0)
+    mask.thumbnail((400, 400), Image.Resampling.BOX)
+    mask = mask.point(lambda v: 255 if v >= 24 else 0)
+    w, h = mask.size
+    padded = ImageOps.expand(mask, border=1, fill=0)
+    ImageDraw.floodfill(padded, (0, 0), 128)
+    components = padded.crop((1, 1, w + 1, h + 1)).point(lambda v: 0 if v == 128 else 255)
+    # Any component spanning 28% of the sheet intersects this sampling grid.
+    for y in range(h // 16, h, max(1, h // 8)):
+        for x in range(w // 16, w, max(1, w // 8)):
+            if components.getpixel((x, y)) != 255:
+                continue
+            ImageDraw.floodfill(components, (x, y), 128)
+            region = components.point(lambda v: 255 if v == 128 else 0)
+            components = components.point(lambda v: 0 if v == 128 else v)
+            if region.histogram()[255] <= 0.28 * w * h:
+                continue
+            left, top, right, bottom = region.getbbox()
+            dx, dy = right - left, bottom - top
+            if dx < 0.96 * w and dy < 0.96 * h:
+                return (round((left + 0.09 * dx) * image.width / w), round((top + 0.09 * dy) * image.height / h),
+                        round((right - 0.09 * dx) * image.width / w), round((bottom - 0.09 * dy) * image.height / h))
     return None
 
 
@@ -888,11 +912,12 @@ def _ocr_page(image: Image.Image, *, command: str | None, languages: str, deadli
         plan, oriented = _orientation_plan(first, image.size)
         # A sideways scan can yield a few confident horizontal fragments from stamps or borders.
         # Try both quarter turns before those fragments settle the page or consume the OCR budget.
-        sparse_probe = (not plan and first.words < 12 and first.good_words < 12
+        sparse_probe = (first.words < 12 and first.good_words < 12
                         and classify_page(first.text).document_type in {"unknown", "other"}
                         and not kind_known(first.text))
-        if sparse_probe:
-            plan = (90, 270)
+        noisy_probe = (first.words >= 30 and first.confidence < 35 and not kind_known(first.text))
+        if sparse_probe or noisy_probe:
+            plan = (90, 270, 180) if noisy_probe else (90, 270)
         if plan:
             oriented = not sparse_probe
             probe: OCRRead | None = None
@@ -904,7 +929,7 @@ def _ocr_page(image: Image.Image, *, command: str | None, languages: str, deadli
                 turned = _turn(image, angle)
                 read = _tesseract(turned, command, languages, remaining, psm=3, dpi=dpi)
                 tried.append(f"probe{angle} psm3 {dpi}dpi")
-                if sparse_probe and read.good_words < 14 and deadline - time.monotonic() > 0.5:
+                if sparse_probe and not kind_known(read.text) and deadline - time.monotonic() > 0.5:
                     interior = _bordered_interior(turned)
                     if interior is not None:
                         with turned.crop(interior) as cropped:
@@ -921,16 +946,22 @@ def _ocr_page(image: Image.Image, *, command: str | None, languages: str, deadli
                             read = framed
                 if read.retryable and "time limit" in read.reason:
                     timed_out = True
-                if read.text.strip() and (probe is None or _better(read, probe)):
+                # A correctly oriented ID can have fewer words than a dense page of noise.
+                verified_id = noisy_probe and any(classification_evidence(read.text).values())
+                if read.text.strip() and (verified_id or probe is None or _better(read, probe)):
                     if probe_image is not None:
                         probe_image.close()
                     probe, probe_turn, probe_image = read, angle, turned
+                    if verified_id:
+                        break
                 else:
                     turned.close()
             if probe is not None:
-                if sparse_probe:
+                if sparse_probe or noisy_probe:
                     adopt = probe.good_words >= max(6, first.good_words + 4) and (
                         classify_page(probe.text).document_type in {"passport", "aadhaar", "resume"} or kind_known(probe.text))
+                    if noisy_probe and any(classification_evidence(probe.text).values()):
+                        adopt = True
                 elif len(plan) == 2:   # sideways: the right turn is known, only its direction was in question
                     adopt = probe.good_words >= 0.6 * first.good_words or probe.confidence >= first.confidence - 15
                 else:                # upside down: only a clearly better read moves the page
@@ -1681,6 +1712,27 @@ class _PageReader:
                                   need_more=(lambda text: self.need_more(text, index)) if self.need_more else None,
                                   fast=self.fast, release=release, memo=self.memos.setdefault(index, {}),
                                   script_packs=self.script_packs, script_probe=self.script_probe)
+                # Sparse layout can turn the texture of a sideways ID into hundreds of
+                # low-confidence words. Recover the print against its local background.
+                if (read.words >= 30 and read.confidence < 40
+                        and classify_page(read.text).document_type in {"unknown", "other"}
+                        and not kind_known(read.text)):
+                    for angle in (90, 270):
+                        remaining = window - time.monotonic()
+                        if remaining < 0.5:
+                            break
+                        with _turn(image, angle) as turned, enhance.cv_adaptive(turned, block=17, offset=6) as binary:
+                            recovered = _tesseract(binary, self.command, self.languages, remaining, psm=11, dpi=dpi)
+                        name = f"rotate{angle} adaptive psm11"
+                        read.variants.append(name)
+                        if (recovered.confidence >= 25 and len(recovered.text.strip()) >= 150
+                                and classify_page(recovered.text).document_type == "passport"):
+                            recovered.setting = name
+                            recovered.variants = list(read.variants)
+                            recovered.raw_confidence = recovered.confidence
+                            recovered.notes = {**read.notes, "rotation": angle, "engine": "tesseract"}
+                            read = recovered
+                            break
                 if not read.retryable or time.monotonic() >= self.deadline:
                     break
                 if attempt == 1:

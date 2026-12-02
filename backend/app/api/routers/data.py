@@ -93,6 +93,7 @@ DOCUMENT_SLOTS = [
 # of services/application_form.SLOT_SPECS; "education"/"experience" above are the older keys and stay readable). The desk
 # snapshot keeps the seven above: it carries every candidate and the additional form slots are stored only.
 FORM_DOCUMENT_SLOTS = [
+    ("interview_form", "Interview evaluation form"),
     ("application_form", "Application form"),
     ("undertaking_letter", "Undertaking letter"),
     ("insurance", "Insurance"),
