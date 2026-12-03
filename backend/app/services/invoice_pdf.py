@@ -78,13 +78,8 @@ def render(snapshot: dict) -> bytes:
         rect = pymupdf.Rect(x0, y0, x1, y1)
         if border:
             page.draw_rect(rect, color=(0, 0, 0), width=0.65)
-        inner = rect + (5, 4, -5, -3)
-        markup = f'<div style="text-align:{align}">{content}</div>'
-        if border:
-            story = pymupdf.Story(html=markup, user_css=cell_css)
-            _, bounds = story.place(pymupdf.Rect(0, 0, inner.width, 10000))
-            inner.y0 += max(0, (inner.height - pymupdf.Rect(bounds).height) / 2)
-        page.insert_htmlbox(inner, markup, css=cell_css)
+        page.insert_htmlbox(rect + (5, 4, -5, -3),
+                            f'<div style="text-align:{align}">{content}</div>', css=cell_css)
 
     top = max(314, pymupdf.Rect(header).y1 + 12)
     if top + 412 > paper.height - 38:
@@ -93,16 +88,16 @@ def render(snapshot: dict) -> bytes:
     width = right - left
     sac, tax, value = [left + width * fraction for fraction in (0.13, 0.67, 0.85)]
     body, summary = top + 39, top + 202
-    for start, end, label, data in (
-        (left, sac, "HSN / SAC Code", issuer.get("sacCode")),
-        (sac, value, "Description of Services", snapshot.get("description", "Recruitment service fee")),
-        (value, right, "Taxable value", sums["subtotal"]),
+    for start, end, label, data, align in (
+        (left, sac, "HSN / SAC Code", issuer.get("sacCode"), "left"),
+        (sac, value, "Description of Services", snapshot.get("description", "Recruitment service fee"), "left"),
+        (value, right, "Taxable value", sums["subtotal"], "right"),
     ):
         cell(start, top, end, body, f"<b>{label}</b>", "center")
-        cell(start, body, end, summary, e(data), "center")
+        cell(start, body, end, summary, e(data), align)
     bottom = summary + 75
     cell(left, summary, tax, bottom,
-         f"<b>Total invoice value (in words)</b><br><br>Indian {e(amount_words(sums['total']))}", "center")
+         f"<b>Total invoice value (in words)</b><br><br>Indian {e(amount_words(sums['total']))}")
     for index, (label, amount) in enumerate((
         (f"CGST @ {e(sums['cgstRate'])}%", e(sums['cgst'])),
         (f"SGST @ {e(sums['sgstRate'])}%", e(sums['sgst'])),
@@ -110,7 +105,7 @@ def render(snapshot: dict) -> bytes:
     )):
         y = summary + 25 * index
         cell(tax, y, value, y + 25, label, "center")
-        cell(value, y, right, y + 25, amount, "center")
+        cell(value, y, right, y + 25, amount, "right")
     receipt = bottom + 38
     if bank:
         cell(left, receipt, right, receipt + 52, bank, border=False)
