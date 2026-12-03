@@ -30,29 +30,33 @@ def render(snapshot: dict) -> bytes:
     bank = ''
     if issuer.get('bankName') or issuer.get('bankAccount'):
         bank = f"<p>Bank: {e(issuer.get('bankName'))}<br>Account: {e(issuer.get('bankAccount'))}<br>IFSC: {e(issuer.get('bankIfsc'))}</p>"
-    html = f"""<h1>{e(issuer['companyName'])}</h1><p class="issuer">{e(issuer['address'])}<br>
-        GSTIN: {e(issuer['gstin'])} &nbsp; CIN: {e(issuer.get('cin'))}<br>{e(issuer.get('phone'))}<br>
-        {e(issuer.get('email'))} &nbsp; {e(issuer.get('website'))}</p>
-        <h2>TAX INVOICE</h2><table><tr><td><b>Invoice no.</b> {e(snapshot['number'])}</td>
-        <td><b>Date</b> {e(snapshot['date'])}</td></tr></table>
-        <p><b>Bill to</b><br>{e(recipient['name'])}<br>{e(recipient.get('address'))}<br>
-        Passport: {e(recipient.get('passport'))}</p>
-        <p>Place of supply: {e(issuer.get('placeOfSupply'))}</p>
-        <table><tr><th>Description</th><th>SAC</th><th class="amount">Amount (INR)</th></tr>
-        <tr><td>{e(snapshot.get('description') or 'Recruitment service fee')}</td><td>{e(issuer.get('sacCode'))}</td><td class="amount">{e(sums['subtotal'])}</td></tr>
-        <tr><td colspan="2">CGST ({e(sums['cgstRate'])}%)</td><td class="amount">{e(sums['cgst'])}</td></tr>
-        <tr><td colspan="2">SGST ({e(sums['sgstRate'])}%)</td><td class="amount">{e(sums['sgst'])}</td></tr>
-        <tr class="total"><td colspan="2">Total invoice amount (INR)</td><td class="amount">{e(sums['total'])}</td></tr></table>
-        <p><b>Amount in words:</b> {e(amount_words(sums['total']))}</p>
-        {bank}<p class="note">This invoice records the service charge and taxes. Payment receipt is recorded separately.</p>
-        <table class="signatures"><tr><td><br><br>Signature of Emigrant / Remitter</td>
-        <td>For {e(issuer['companyName'])}<br><br><br>Authorised signatory</td></tr></table>
-        <p class="note">This is a Computer Generated Invoice.</p>"""
-    css = 'body{font-family:sans-serif;font-size:10pt;color:#17253b}h1{font-size:20pt;text-align:center;margin-bottom:6pt}h2{text-align:center;font-size:15pt;margin:20pt 0}.issuer{text-align:center;font-size:9pt}table{width:100%;border-collapse:collapse;margin:12pt 0}td,th{border:.6pt solid #cad4df;padding:9pt;text-align:left}th,.total{background:#eef3f8}.amount{text-align:right}.note{font-size:8pt;color:#526078;margin-top:22pt}.signature{text-align:right;margin-top:26pt}'
+    sample = e(snapshot.get('previewLabel'))
+    html = f"""<h1>{e(issuer['companyName'])}</h1>
+        <p class="issuer">HR Consultancy<br>{e(issuer['address'])}<br>
+        Tel. {e(issuer.get('phone'))} &nbsp; {e(issuer.get('email'))}<br>{e(issuer.get('website'))}</p>
+        <hr><h2>TAX INVOICE</h2><p class="mark">{sample}</p>
+        <table><tr><td>CIN &nbsp; {e(issuer.get('cin'))}</td><td>Date of invoice &nbsp; {e(snapshot['date'])}</td></tr>
+        <tr><td>GSTIN &nbsp; {e(issuer['gstin'])}</td><td>Invoice no. &nbsp; {e(snapshot['number'])}</td></tr></table>
+        <table><tr><td><b>INVOICE TO</b><br>{e(recipient['name'])}<br>{e(recipient.get('address'))}<br>
+        Passport no. &nbsp; {e(recipient.get('passport'))}</td><td>Place of supply &nbsp; {e(issuer.get('placeOfSupply'))}</td></tr></table>
+        <table class="bill"><tr><th>HSN / SAC code</th><th>Description of services</th><th>Taxable value (INR)</th></tr>
+        <tr><td>{e(issuer.get('sacCode'))}</td><td>{e(snapshot.get('description') or 'Recruitment service fee')}<br><br><br><br><br><br></td><td class="amount">{e(sums['subtotal'])}</td></tr>
+        <tr><td colspan="2">CGST @ {e(sums['cgstRate'])}%</td><td class="amount">{e(sums['cgst'])}</td></tr>
+        <tr><td colspan="2">SGST @ {e(sums['sgstRate'])}%</td><td class="amount">{e(sums['sgst'])}</td></tr>
+        <tr><td colspan="2"><b>TOTAL</b></td><td class="amount"><b>{e(sums['total'])}</b></td></tr>
+        <tr><td colspan="3"><b>Total invoice value (in words)</b><br>Indian {e(amount_words(sums['total']))}</td></tr></table>
+        {bank}<table><tr><td>Payment reference __________________</td><td>For {e(issuer['companyName'])}</td></tr>
+        <tr><td><br><br>Signature of Emigrant / Remitter</td><td><br><br>Signature of Authorised Signatory</td></tr></table>
+        <p class="issuer">This is a Computer Generated Invoice.</p>"""
+    css = """body{font-family:serif;font-size:11pt;color:#121212}h1,h2,.issuer,.mark{text-align:center}
+        h1{font-size:22pt;margin:0}h2{font-size:14pt;margin:8pt 0}.issuer{font-size:10pt;margin:3pt 0}
+        .mark{font-weight:bold;font-size:10pt}table{width:100%;border-collapse:collapse;margin:16pt 0}
+        td,th{padding:5pt;vertical-align:top}.bill td,.bill th{border:0.7pt solid black}
+        .bill th{font-size:10pt}.amount{text-align:right}"""
     stream = BytesIO()
     story = pymupdf.Story(html=html, user_css=css)
     writer = pymupdf.DocumentWriter(stream)
-    page = pymupdf.Rect(0, 0, 612, 792)
+    page = pymupdf.Rect(0, 0, 595, 842)
     more = True
     while more:
         device = writer.begin_page(page)

@@ -4,7 +4,7 @@ import { ApiError, fileHref } from '@/shared/api/client'
 import { liveInterval } from '@/shared/state/live'
 import { Button, Field, Input } from '@/shared/ui/primitives'
 import { FileLink } from '@/shared/ui/file-drop'
-import { loadCandidateInvoice, reconcileCandidateInvoice, saveCandidateFee, type CandidateInvoiceState } from '../invoice-api'
+import { invoicePreviewPath, loadCandidateInvoice, reconcileCandidateInvoice, saveCandidateFee, type CandidateInvoiceState } from '../invoice-api'
 import { billingFieldLabel, feePaise, feePreview, invoiceMoney } from '../invoice-model'
 import { InvoiceSettingsPanel } from './invoice-settings-panel'
 import { CandidatePaymentsPanel } from './candidate-payments'
@@ -116,14 +116,14 @@ export function InvoiceCard({ candidateId, applicationId, canWork, canConfigure,
     : issued ? 'The PDF is saved with this candidate’s documents and included in file downloads.'
     : state.error || (state.status === 'pending_configuration' ? `Complete billing setup: ${state.missingConfiguration.map(billingFieldLabel).join(', ')}.`
       : state.ticketUploaded ? 'Air ticket received. Save the actual service fee to create the invoice automatically.'
-      : 'Save the actual fee now. The invoice is created automatically when the air ticket is uploaded.')
+      : '')
 
   return <section className="af-invoice" id="af-invoice" aria-labelledby="af-invoice-title" data-invoice-status={state?.status ?? 'loading'}>
     <header className="af-invoice-heading">
       <div><span className="af-invoice-icon"><FileText aria-hidden="true" /></span><div><h3 id="af-invoice-title">Candidate invoice</h3><p>{issued && serverInvoice?.number ? `Invoice ${serverInvoice.number}` : 'Service fee and GST'}</p></div></div>
       <div className="af-invoice-heading-actions">{canWork && state && <span className={`af-invoice-status${issued ? ' is-issued' : ''}`}>{status}</span>}{canConfigure && <Button size="sm" variant="ghost" icon={<Settings2 />} onClick={() => setSettingsOpen((value) => !value)} disabled={busy}>Billing settings</Button>}</div>
     </header>
-    <p className="af-invoice-hint" role="status">{message}</p>
+    {message && <p className="af-invoice-hint" role="status">{message}</p>}
     {state?.issuer && <p className="af-invoice-hint">{state.issuer.companyName}{state.issuer.gstin ? ` · GSTIN ${state.issuer.gstin}` : ''}</p>}
     {error && <p className="af-note is-error" role="alert">{error} {(!state || conflict) && <button type="button" disabled={busy} onClick={() => { if (conflict) { setEdited(false); editVersion.current = null; setConflict(false) }; void refresh() }}>{conflict ? 'Reload saved fee' : 'Retry'}</button>}</p>}
     {state && canWork && state.status !== 'pending_assignment' && <div className="af-invoice-body">
@@ -136,6 +136,9 @@ export function InvoiceCard({ candidateId, applicationId, canWork, canConfigure,
       {amounts && <dl className="af-invoice-totals" aria-label={edited ? 'Invoice amount preview' : 'Invoice amounts'}>
         <div><dt>Service fee</dt><dd>{invoiceMoney(amounts.subtotal)}</dd></div><div><dt>CGST · {Number(cgstRate)}%</dt><dd>{invoiceMoney(amounts.cgst)}</dd></div><div><dt>SGST · {Number(sgstRate)}%</dt><dd>{invoiceMoney(amounts.sgst)}</dd></div><div className="af-invoice-total"><dt>{edited ? 'Total preview' : 'Total'}</dt><dd>{invoiceMoney(amounts.total)}</dd></div>
       </dl>}
+    </div>}
+    {!issued && state?.serviceFee && state.applicationId && !edited && <div className="af-invoice-actions">
+      <a className="af-invoice-link" href={fileHref(invoicePreviewPath(candidateId, state.applicationId))} target="_blank" rel="noopener noreferrer"><Printer aria-hidden="true" />Preview draft invoice</a>
     </div>}
     {issued && serverInvoice?.downloadUrl && <div className="af-invoice-actions"><a className="af-invoice-link" href={fileHref(serverInvoice.downloadUrl)} target="_blank" rel="noopener noreferrer"><Printer aria-hidden="true" />Preview or print</a><FileLink url={serverInvoice.downloadUrl} download className="af-invoice-link" title={`Download invoice ${serverInvoice.number ?? ''}`}><Download aria-hidden="true" />Download PDF</FileLink></div>}
     {state?.status === 'pending_generation' && <Button size="sm" disabled={busy} onClick={() => void reconcile()} icon={<RefreshCw />}>Retry invoice</Button>}

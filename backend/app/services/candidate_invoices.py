@@ -184,6 +184,23 @@ def _ensure_record(db, candidate_id, app):
     return row
 
 
+def preview_pdf(db, candidate_id, user, application_id=None):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    details = state(db, candidate_id, user, application_id)
+    if not details["applicationId"] or not details["serviceFee"] or details["status"] == "issued":
+        raise HTTPException(409, "A draft requires a saved service fee on an unissued placement.")
+    candidate = db.get(Candidate, candidate_id)
+    issuer = settings_values(db.get(InvoiceSettings, 1))
+    return invoice_pdf.render({
+        "number": "DRAFT", "previewLabel": "DRAFT FOR REVIEW",
+        "date": datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat(),
+        "issuer": issuer, "recipient": {"name": candidate.name, "address": candidate.current_address,
+                                        "passport": candidate.passport_no},
+        "amounts": details["invoice"], "description": "Consultancy charges for recruitment",
+    })
+
+
 def save_fee(db, candidate_id, user, fee, lock_version, application_id=None):
     ensure_can_see_invoices(user)
     try:

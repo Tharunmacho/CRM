@@ -65,6 +65,14 @@ def read_invoice(candidate_id: str, response: Response, applicationId: str | Non
     return service.state(db, candidate_id, user, applicationId)
 
 
+@router.get("/candidates/{candidate_id}/invoice/preview")
+def preview_invoice(candidate_id: str, applicationId: str | None = Query(default=None, max_length=36),
+                    db: Session = Depends(get_db), user: User = Depends(invoice_admin)):
+    pdf = service.preview_pdf(db, candidate_id, user, applicationId)
+    return Response(pdf, media_type="application/pdf", headers={
+        "Cache-Control": "private, no-store", "Content-Disposition": 'inline; filename="draft-invoice.pdf"'})
+
+
 @router.put("/candidates/{candidate_id}/invoice")
 def save_fee(candidate_id: str, body: FeeIn, response: Response, applicationId: str | None = Query(default=None, max_length=36),
              db: Session = Depends(get_db), user: User = Depends(invoice_admin)):

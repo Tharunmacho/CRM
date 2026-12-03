@@ -36,6 +36,8 @@ function invoicePath(candidateId: string, applicationId?: string | null, suffix 
   return `/candidates/${encodeURIComponent(candidateId)}/invoice${suffix}${query}`
 }
 
+export const invoicePreviewPath = (candidateId: string, applicationId?: string | null) => '/api' + invoicePath(candidateId, applicationId, '/preview')
+
 export const loadCandidateInvoice = (candidateId: string, applicationId?: string | null) => api.get<CandidateInvoiceState>(invoicePath(candidateId, applicationId))
 export const saveCandidateFee = (candidateId: string, applicationId: string | null, serviceFee: string, lockVersion: number) =>
   api.put<CandidateInvoiceState>(invoicePath(candidateId, applicationId), { serviceFee, applicationId, lockVersion })
