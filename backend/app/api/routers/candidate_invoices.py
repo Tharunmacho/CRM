@@ -14,8 +14,22 @@ from app.services.invoice_access import invoice_admin
 router = APIRouter(prefix="/api", tags=["candidate-invoices"])
 
 
+class InvoiceFields(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    stateCode: str = Field(default="", pattern=r"^(?:[0-9]{2})?$")
+    placeOfSupply: str = Field(default="", max_length=120)
+    sacCode: str = Field(default="", max_length=20)
+    description: str = Field(default="", max_length=500)
+    name: str = Field(default="", max_length=200)
+    address: str = Field(default="", max_length=1000)
+    passport: str = Field(default="", max_length=40)
+    paymentReference: str = Field(default="", max_length=120)
+    paymentDate: str = Field(default="", max_length=10)
+
+
 class FeeIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    fields: InvoiceFields | None = None
     serviceFee: Decimal | None = Field(gt=0, max_digits=12, decimal_places=2)
     applicationId: str | None = Field(default=None, max_length=36)
     lockVersion: int = Field(ge=0)
@@ -73,13 +87,23 @@ def preview_invoice(candidate_id: str, download: bool = False, applicationId: st
         "Cache-Control": "private, no-store", "Content-Disposition": f'{"attachment" if download else "inline"}; filename="draft-invoice.pdf"'})
 
 
+@router.post("/candidates/{candidate_id}/invoice/preview")
+def preview_changes(candidate_id: str, body: FeeIn, db: Session = Depends(get_db), user: User = Depends(invoice_admin)):
+    if body.serviceFee is None:
+        raise HTTPException(422, "Enter a service fee to preview.")
+    pdf = service.preview_pdf(db, candidate_id, user, body.applicationId, body.serviceFee,
+                              body.fields.model_dump(exclude_unset=True) if body.fields else {})
+    return Response(pdf, media_type="application/pdf", headers={"Cache-Control": "private, no-store"})
+
+
 @router.put("/candidates/{candidate_id}/invoice")
 def save_fee(candidate_id: str, body: FeeIn, response: Response, applicationId: str | None = Query(default=None, max_length=36),
              db: Session = Depends(get_db), user: User = Depends(invoice_admin)):
     _private(response)
     if body.applicationId and applicationId and body.applicationId != applicationId:
         raise HTTPException(422, "Choose one application for this invoice")
-    return service.save_fee(db, candidate_id, user, body.serviceFee, body.lockVersion, body.applicationId or applicationId)
+    return service.save_fee(db, candidate_id, user, body.serviceFee, body.lockVersion, body.applicationId or applicationId,
+                            body.fields.model_dump(exclude_unset=True) if body.fields else None)
 
 
 @router.post("/candidates/{candidate_id}/invoice/reconcile")

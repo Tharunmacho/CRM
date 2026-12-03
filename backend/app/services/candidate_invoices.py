@@ -139,7 +139,7 @@ def _status(app, ticket, row, config):
 
 def state(db, candidate_id, user, application_id=None):
     from app.services.invoice_payments import summary as payment_summary
-    _candidate(db, candidate_id, user)
+    candidate = _candidate(db, candidate_id, user)
     placements = _placements(db, candidate_id)  # read once: both the application choice and the ticket check need it
     app = _application(db, candidate_id, application_id, placements)
     row = _record(db, candidate_id, app)
@@ -158,7 +158,11 @@ def state(db, candidate_id, user, application_id=None):
                    **{key: sums.get(key) for key in ("subtotal", "cgstRate", "sgstRate", "cgst", "sgst", "total")},
                    "downloadUrl": f"/api/files/{row.attachment_id}" if row.attachment_id else None,
                    "recipient": (row.snapshot or {}).get("recipient")}
-    return {"candidateId": candidate_id, "applicationId": app.id if app else None,
+    defaults = {"name": candidate.name, "address": candidate.current_address or "", "passport": candidate.passport_no or "",
+                "placeOfSupply": reviewed["placeOfSupply"], "sacCode": reviewed["sacCode"], "stateCode": "",
+                "description": "Consultancy charges for recruitment", "paymentReference": "", "paymentDate": ""}
+    custom = (row.snapshot or {}).get("customFields", {}) if row else {}
+    return {"fields": {**defaults, **custom}, "candidateId": candidate_id, "applicationId": app.id if app else None,
             "canEdit": row is None or row.status != "issued", "status": _status(app, ticket, row, config),
             "serviceFee": money(row.service_fee) if row and row.service_fee is not None else None,
             "currency": "INR", "ticketUploaded": ticket is not None,
@@ -184,24 +188,32 @@ def _ensure_record(db, candidate_id, app):
     return row
 
 
-def preview_pdf(db, candidate_id, user, application_id=None):
-    from datetime import datetime
-    from zoneinfo import ZoneInfo
+def _apply_fields(snapshot, fields):
+    for key in ("name", "address", "passport"):
+        if key in fields:
+            snapshot["recipient"][key] = fields[key]
+    for key in ("placeOfSupply", "sacCode"):
+        if key in fields:
+            snapshot["issuer"][key] = fields[key]
+    for key in ("description", "stateCode", "paymentReference", "paymentDate"):
+        if key in fields:
+            snapshot[key] = fields[key]
+
+
+def preview_pdf(db, candidate_id, user, application_id=None, fee=None, fields=None):
     details = state(db, candidate_id, user, application_id)
-    if not details["applicationId"] or not details["serviceFee"] or details["status"] == "issued":
-        raise HTTPException(409, "A draft requires a saved service fee on an unissued placement.")
-    candidate = db.get(Candidate, candidate_id)
-    issuer = settings_values(db.get(InvoiceSettings, 1))
-    return invoice_pdf.render({
-        "number": "DRAFT", "previewLabel": "DRAFT FOR REVIEW",
-        "date": datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat(),
-        "issuer": issuer, "recipient": {"name": candidate.name, "address": candidate.current_address,
-                                        "passport": candidate.passport_no},
-        "amounts": details["invoice"], "description": "Consultancy charges for recruitment",
-    })
+    amount = fee if fee is not None else details["serviceFee"]
+    if not details["applicationId"] or amount is None or details["status"] == "issued":
+        raise HTTPException(409, "A draft requires a service fee on an unissued placement.")
+    snapshot = {"number": "DRAFT", "previewLabel": "DRAFT FOR REVIEW",
+                "date": datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat(),
+                "issuer": settings_values(db.get(InvoiceSettings, 1)), "recipient": {},
+                "amounts": amounts(amount, details["taxRates"]["cgst"], details["taxRates"]["sgst"])}
+    _apply_fields(snapshot, {**details["fields"], **(fields or {})})
+    return invoice_pdf.render(snapshot)
 
 
-def save_fee(db, candidate_id, user, fee, lock_version, application_id=None):
+def save_fee(db, candidate_id, user, fee, lock_version, application_id=None, fields=None):
     ensure_can_see_invoices(user)
     try:
         candidate = _candidate(db, candidate_id, user, lock=True)
@@ -219,6 +231,15 @@ def save_fee(db, candidate_id, user, fee, lock_version, application_id=None):
             ensure_fee_covers_receipts(db, row, fee,
                                       reserved_rates.get("cgstRate", configuration.cgst_rate if configuration else 9),
                                       reserved_rates.get("sgstRate", configuration.sgst_rate if configuration else 9))
+            if row.number and (fee is None or fields):
+                raise HTTPException(409, "This invoice already has a reserved number.")
+            if fields is not None or fee is None:
+                saved = dict(row.snapshot or {})
+                if fee is None:
+                    saved.pop("customFields", None)
+                else:
+                    saved["customFields"] = {**saved.get("customFields", {}), **fields}
+                row.snapshot = saved or None
             row.service_fee, row.error = fee, None
             row.lock_version += 1
             ticket = _ticket(db, candidate_id, app, row)
@@ -296,6 +317,7 @@ def _issue(db, candidate_id, user, identifier):
         "description": "Recruitment service fee" + (" - " + ", ".join(value for value in (
             designation.title if designation else None, company.name if company else None,
             order.country if order and order.country else company.country if company else None) if value) if order else "")}
+    snapshot["customFields"] = (row.snapshot or {}).get("customFields", {})
     if row.number is None:
         # Reserve once before file generation. A failed PDF retains this number for retries;
         # another candidate cannot consume it, and no retry allocates a second invoice.
@@ -324,6 +346,8 @@ def _issue(db, candidate_id, user, identifier):
     snapshot["amounts"] = sums = amounts(row.service_fee, reserved["cgstRate"], reserved["sgstRate"])
     snapshot["recipient"] = {"name": candidate.name, "address": candidate.current_address or "",
                              "passport": candidate.passport_no or ""}
+    snapshot["customFields"] = (row.snapshot or {}).get("customFields", {})
+    _apply_fields(snapshot, snapshot["customFields"])
     payload = invoice_pdf.render(snapshot)
     config_for_storage = get_settings()
     key = document_storage.storage_key(config_for_storage, f"invoices/{row.id}/{uuid.uuid4().hex}.pdf")

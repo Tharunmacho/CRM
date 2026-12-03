@@ -291,3 +291,24 @@ def test_saved_fee_previews_and_downloads_receipt_without_allocating_number(bill
                     assert field in text
     with billing.sessions() as db:
         assert db.scalar(select(CandidateInvoice)).number is None
+
+
+def test_unsaved_preview_and_saved_custom_fields_are_isolated(billing):
+    placement = mapped(billing)
+    url = "/api/candidates/candidate/invoice"
+    body = {"serviceFee": "555", "applicationId": placement, "lockVersion": 0,
+            "fields": {"stateCode": "09", "placeOfSupply": "Example", "description": "Requested service"}}
+    with admin(billing):
+        preview = billing.client.post(url + "/preview", json=body)
+        assert preview.status_code == 200, preview.text
+        with pymupdf.open(stream=preview.content, filetype="pdf") as doc:
+            text = " ".join(doc[0].get_text().split())
+            assert "Requested service" in text and "654.90" in text and "State code 09" in text
+        assert read(billing, app=placement)["serviceFee"] is None
+        saved = billing.client.put(url, json=body)
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["fields"]["stateCode"] == "09"
+        body.update(serviceFee=None, lockVersion=saved.json()["lockVersion"])
+        cleared = billing.client.put(url, json=body)
+        assert cleared.status_code == 200, cleared.text
+        assert cleared.json()["serviceFee"] is None and cleared.json()["fields"]["stateCode"] == ""

@@ -4,7 +4,7 @@ import { ApiError, fileHref } from '@/shared/api/client'
 import { liveInterval } from '@/shared/state/live'
 import { Button, Field, Input } from '@/shared/ui/primitives'
 import { FileLink } from '@/shared/ui/file-drop'
-import { invoicePreviewPath, loadCandidateInvoice, reconcileCandidateInvoice, saveCandidateFee, type CandidateInvoiceState } from '../invoice-api'
+import { invoiceFieldLabels, previewInvoiceChanges, type InvoiceFields, invoicePreviewPath, loadCandidateInvoice, reconcileCandidateInvoice, saveCandidateFee, type CandidateInvoiceState } from '../invoice-api'
 import { feePaise, feePreview, invoiceMoney } from '../invoice-model'
 import { Sheet } from '@/shared/ui/overlay'
 import { CandidatePaymentsPanel } from './candidate-payments'
@@ -14,6 +14,9 @@ export function InvoiceCard({ candidateId, applicationId, canWork, onChanged }: 
   candidateId: string; applicationId?: string | null; canWork: boolean; onChanged: () => void
 }) {
   const [state, setState] = useState<CandidateInvoiceState | null>(null)
+  const [overrides, setOverrides] = useState<InvoiceFields>({})
+  const [previewBlob, setPreviewBlob] = useState('')
+  useEffect(() => () => { if (previewBlob) URL.revokeObjectURL(previewBlob) }, [previewBlob])
   const [fee, setFee] = useState('')
   const [edited, setEdited] = useState(false)
   const editedRef = useRef(edited); editedRef.current = edited
@@ -47,7 +50,7 @@ export function InvoiceCard({ candidateId, applicationId, canWork, onChanged }: 
   }, [candidateId, applicationId, canWork, context, accept])
 
   useEffect(() => {
-    setState(null); setFee(''); setEdited(false); setError(''); setConflict(false); setBusy(false); setPreviewOpen(false)
+    setOverrides({}); setPreviewBlob(''); setState(null); setFee(''); setEdited(false); setError(''); setConflict(false); setBusy(false); setPreviewOpen(false)
     attempted.current = ''; previousInvoice.current = null; writing.current = false
     editVersion.current = null
     void refresh()
@@ -88,13 +91,13 @@ export function InvoiceCard({ candidateId, applicationId, canWork, onChanged }: 
   const sgstRate = state?.status === 'issued' ? state.invoice?.sgstRate ?? '9.00' : state?.taxRates?.sgst ?? state?.invoice?.sgstRate ?? '9.00'
   const preview = feePreview(fee, cgstRate, sgstRate)
   const canEdit = canWork && state?.canEdit === true && state.status !== 'issued'
-  const save = async () => {
-    if (!state || !canEdit || parsed === null || writing.current) return
+  const save = async (clear = false) => {
+    if (!state || !canEdit || (!clear && parsed === null) || writing.current) return
     writing.current = true; reading.current++; setBusy(true); setError('')
     try {
-      const value = await saveCandidateFee(candidateId, state.applicationId, (parsed / 100).toFixed(2), editVersion.current ?? state.lockVersion)
+      const value = await saveCandidateFee(candidateId, state.applicationId, clear ? null : ((parsed ?? 0) / 100).toFixed(2), editVersion.current ?? state.lockVersion, clear ? undefined : overrides)
       if (contextRef.current !== context) return
-      accept(value, context); setPreviewOpen(true); setFee(value.serviceFee ?? ''); setEdited(false); setConflict(false); editVersion.current = null; changed.current()
+      accept(value, context); setOverrides({}); setPreviewBlob(''); setPreviewOpen(!clear); setFee(value.serviceFee ?? ''); setEdited(false); setConflict(false); editVersion.current = null; changed.current()
     } catch (cause) { if (contextRef.current === context) { setError(cause instanceof Error ? cause.message : 'The service fee was not saved.'); setConflict(cause instanceof ApiError && cause.isConflict) } }
     finally { if (contextRef.current === context) { writing.current = false; setBusy(false) } }
   }
@@ -104,6 +107,17 @@ export function InvoiceCard({ candidateId, applicationId, canWork, onChanged }: 
   const amounts = edited ? preview : savedAmounts ?? preview
   const issued = state?.status === 'issued'
   const pdf = issued ? serverInvoice?.downloadUrl : state?.applicationId && state.serviceFee ? invoicePreviewPath(candidateId, state.applicationId) : null
+  const openPreview = async () => {
+    if (!edited && pdf) { setPreviewBlob(''); setPreviewOpen(true); return }
+    if (!state?.applicationId || parsed === null || busy) return
+    setBusy(true); setError('')
+    try {
+      const blob = await previewInvoiceChanges(candidateId, state.applicationId, (parsed / 100).toFixed(2), overrides)
+      if (contextRef.current === context) { setPreviewBlob(URL.createObjectURL(blob)); setPreviewOpen(true) }
+    } catch (cause) { if (contextRef.current === context) setError(cause instanceof Error ? cause.message : 'Preview failed.') }
+    finally { if (contextRef.current === context) setBusy(false) }
+  }
+  const viewer = previewBlob || (pdf ? fileHref(pdf) : '')
   const message = !canWork ? 'Invoice access is restricted.' : state?.status === 'pending_assignment' ? 'Select a client and job to prepare an invoice.' : state?.error
 
   return <section className="af-invoice" id="af-invoice" aria-labelledby="af-invoice-title" data-invoice-status={state?.status ?? 'loading'}>
@@ -117,18 +131,30 @@ export function InvoiceCard({ candidateId, applicationId, canWork, onChanged }: 
         <Field label="Service fee before GST (₹)" error={edited && fee !== '' && parsed === null ? 'Enter a positive amount with up to two decimal places.' : undefined}>
           <Input aria-label="Service fee before GST" type="text" inputMode="decimal" value={fee} readOnly={!canEdit} disabled={busy} placeholder="Enter actual service fee" onChange={(event) => { editVersion.current ??= state.lockVersion; setFee(event.target.value); setEdited(true) }} />
         </Field>
+        {canEdit && <details><summary>Edit invoice details</summary>
+          <div className="af-invoice-settings-grid">{(Object.keys(invoiceFieldLabels) as (keyof InvoiceFields)[]).map(key =>
+            <Field key={key} label={invoiceFieldLabels[key]}><Input aria-label={invoiceFieldLabels[key]}
+              type={key === 'paymentDate' ? 'date' : 'text'} maxLength={key === 'stateCode' ? 2 : undefined}
+              value={overrides[key] ?? state.fields?.[key] ?? ''} disabled={busy}
+              onChange={event => { editVersion.current ??= state.lockVersion; setOverrides({ ...overrides, [key]: event.target.value }); setEdited(true) }} /></Field>
+          )}</div></details>}
         {canEdit && <Button variant="primary" disabled={busy || conflict || parsed === null || (!edited && state.serviceFee !== null)} icon={busy ? <Loader2 className="animate-spin" /> : <Save />} onClick={() => void save()}>{busy ? 'Saving…' : 'Save and preview invoice'}</Button>}
       </div>
       {amounts && <dl className="af-invoice-totals" aria-label={edited ? 'Invoice amount preview' : 'Invoice amounts'}>
         <div><dt>Service fee</dt><dd>{invoiceMoney(amounts.subtotal)}</dd></div><div><dt>CGST · {Number(cgstRate)}%</dt><dd>{invoiceMoney(amounts.cgst)}</dd></div><div><dt>SGST · {Number(sgstRate)}%</dt><dd>{invoiceMoney(amounts.sgst)}</dd></div><div className="af-invoice-total"><dt>{edited ? 'Total preview' : 'Total'}</dt><dd>{invoiceMoney(amounts.total)}</dd></div>
       </dl>}
     </div>}
-    {pdf && !edited && <div className="af-invoice-actions">
-      <Button icon={<Printer />} onClick={() => setPreviewOpen(true)}>Preview invoice</Button>
-      <FileLink url={pdf} download className="af-invoice-link"><Download />Download PDF</FileLink>
-      <Sheet open={previewOpen} onClose={() => setPreviewOpen(false)} title="Invoice preview" width="xl"
-        footer={<FileLink url={pdf} download className="af-invoice-link"><Download />Download PDF</FileLink>}>
-        <iframe key={pdf} title="Invoice PDF" src={fileHref(pdf)} style={{ width: '100%', height: '76vh', border: 0 }} />
+    {(pdf || (canEdit && (edited || parsed !== null)) || state?.serviceFee) && <div className="af-invoice-actions">
+      {(issued || parsed !== null) && <Button disabled={busy} icon={<Printer />} onClick={() => void openPreview()}>Preview invoice</Button>}
+      {pdf && !edited && <FileLink url={pdf} download className="af-invoice-link"><Download />Download PDF</FileLink>}
+      {canEdit && edited && <Button disabled={busy} onClick={() => {
+        setFee(state?.serviceFee ?? ''); setOverrides({}); setEdited(false); setError(''); editVersion.current = null
+      }}>Discard changes</Button>}
+      {canEdit && state?.serviceFee && <Button disabled={busy} onClick={() => { if (window.confirm('Delete the saved invoice draft?')) void save(true) }}>Delete draft</Button>}
+      <Sheet open={previewOpen && Boolean(viewer)} onClose={() => { setPreviewOpen(false); setPreviewBlob('') }} title="Invoice preview" width="xl"
+        footer={previewBlob ? <a href={previewBlob} download="draft-invoice.pdf" className="af-invoice-link"><Download />Download PDF</a> :
+          pdf && <FileLink url={pdf} download className="af-invoice-link"><Download />Download PDF</FileLink>}>
+        <iframe key={viewer} title="Invoice PDF" src={viewer} style={{ width: '100%', height: '76vh', border: 0 }} />
       </Sheet>
     </div>}
     {state?.status === 'pending_generation' && <Button size="sm" disabled={busy} onClick={() => void reconcile()} icon={<RefreshCw />}>Retry invoice</Button>}

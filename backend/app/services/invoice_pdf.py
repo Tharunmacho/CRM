@@ -38,14 +38,14 @@ def render(snapshot: dict) -> bytes:
         <table><tr><td>CIN &nbsp; {e(issuer.get('cin'))}</td><td>Date of invoice &nbsp; {e(snapshot['date'])}</td></tr>
         <tr><td>GSTIN &nbsp; {e(issuer['gstin'])}</td><td>Invoice no. &nbsp; {e(snapshot['number'])}</td></tr></table>
         <table><tr><td><b>INVOICE TO</b><br>{e(recipient['name'])}<br>{e(recipient.get('address'))}<br>
-        Passport no. &nbsp; {e(recipient.get('passport'))}</td><td>Place of supply &nbsp; {e(issuer.get('placeOfSupply'))}<br>State code &nbsp; {e('33' if issuer.get('placeOfSupply', '').strip().lower() == 'tamil nadu' else '________')}</td></tr></table>
+        Passport no. &nbsp; {e(recipient.get('passport'))}</td><td>Place of supply &nbsp; {e(issuer.get('placeOfSupply'))}<br>State code &nbsp; {e(snapshot.get('stateCode') or '________')}</td></tr></table>
         <table class="bill"><tr><th>HSN / SAC code</th><th>Description of services</th><th>Taxable value (INR)</th></tr>
-        <tr><td>{e(issuer.get('sacCode'))}</td><td>{e(snapshot.get('description') or 'Recruitment service fee')}<br><br><br><br><br><br></td><td class="amount">{e(sums['subtotal'])}</td></tr>
+        <tr><td>{e(issuer.get('sacCode'))}</td><td>{e(snapshot.get('description', 'Recruitment service fee'))}<br><br><br><br><br><br></td><td class="amount">{e(sums['subtotal'])}</td></tr>
         <tr><td colspan="2"><b>Total invoice value (in words)</b><br><br>Indian {e(amount_words(sums['total']))}</td>
         <td class="amount">CGST @ {e(sums['cgstRate'])}% &nbsp; {e(sums['cgst'])}<br>
         SGST @ {e(sums['sgstRate'])}% &nbsp; {e(sums['sgst'])}<br>
         <b>TOTAL &nbsp; {e(sums['total'])}</b></td></tr></table>
-        {bank}<table><tr><td>Received the sum of Rs. __________ by Cash /<br>Cheque / DD No. __________ dated __________</td><td>For {e(issuer['companyName'])}</td></tr>
+        {bank}<table><tr><td>Received the sum of Rs. __________ by Cash /<br>Cheque / DD No. {e(snapshot.get('paymentReference') or '__________')} dated {e(snapshot.get('paymentDate') or '__________')}</td><td>For {e(issuer['companyName'])}</td></tr>
         <tr><td><br><br>Signature of Emigrant / Remitter</td><td><br><br>Signature of Authorised Signatory</td></tr></table>
         <p class="issuer">This is a Computer Generated Invoice.</p>"""
     css = """body{font-family:serif;font-size:11pt;color:#121212}h1,h2,.issuer,.mark{text-align:center}
