@@ -35,10 +35,12 @@ def render(snapshot: dict) -> bytes:
         <p class="issuer">HR Consultancy / Approved by Govt. of India<br>{e(issuer['address'])}<br>
         Tel. {e(issuer.get('phone'))} &nbsp; {e(issuer.get('email'))}<br>{e(issuer.get('website'))}</p>
         <hr><h2>TAX INVOICE/RECEIPT</h2><p class="mark">{sample}</p>
-        <table><tr><td>CIN &nbsp; {e(issuer.get('cin'))}</td><td>Date of invoice &nbsp; {e(snapshot['date'])}</td></tr>
-        <tr><td>GSTIN &nbsp; {e(issuer['gstin'])}</td><td>Invoice no. &nbsp; {e(snapshot['number'])}</td></tr></table>
-        <table><tr><td><b>INVOICE TO</b><br>{e(recipient['name'])}<br>{e(recipient.get('address'))}<br>
-        Passport no. &nbsp; {e(recipient.get('passport'))}</td><td>Place of supply &nbsp; {e(issuer.get('placeOfSupply'))}<br>State code &nbsp; {e(snapshot.get('stateCode') or '________')}</td></tr></table>
+        <table class="details">
+        <tr><td>CIN</td><td>:</td><td>{e(issuer.get('cin'))}</td><td>Date of invoice</td><td>:</td><td>{e(snapshot['date'])}</td></tr>
+        <tr><td>GSTIN</td><td>:</td><td>{e(issuer['gstin'])}</td><td>Invoice no.</td><td>:</td><td>{e(snapshot['number'])}</td></tr>
+        <tr><td colspan="3" rowspan="2"><b>INVOICE TO</b><br>{e(recipient['name'])}<br>{e(recipient.get('address'))}<br>
+        Passport no.: {e(recipient.get('passport'))}</td><td>Place of supply</td><td>:</td>
+        <td>{e(issuer.get('placeOfSupply'))}</td></tr><tr><td>State code</td><td>:</td><td>{e(snapshot.get('stateCode') or '________')}</td></tr></table>
         <table class="bill"><tr><th>HSN / SAC code</th><th>Description of services</th><th>Taxable value (INR)</th></tr>
         <tr><td>{e(issuer.get('sacCode'))}</td><td>{e(snapshot.get('description', 'Recruitment service fee'))}<br><br><br><br><br><br></td><td class="amount">{e(sums['subtotal'])}</td></tr>
         <tr><td colspan="2"><b>Total invoice value (in words)</b><br><br>Indian {e(amount_words(sums['total']))}</td>

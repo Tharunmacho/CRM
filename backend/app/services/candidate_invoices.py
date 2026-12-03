@@ -159,7 +159,7 @@ def state(db, candidate_id, user, application_id=None):
                    "downloadUrl": f"/api/files/{row.attachment_id}" if row.attachment_id else None,
                    "recipient": (row.snapshot or {}).get("recipient")}
     defaults = {"name": candidate.name, "address": candidate.current_address or "", "passport": candidate.passport_no or "",
-                "placeOfSupply": reviewed["placeOfSupply"], "sacCode": reviewed["sacCode"], "stateCode": "",
+                "placeOfSupply": reviewed["placeOfSupply"], "sacCode": reviewed["sacCode"], "stateCode": "TN" if reviewed["placeOfSupply"].strip().lower() == "tamil nadu" else "",
                 "description": "Consultancy charges for recruitment", "paymentReference": "", "paymentDate": ""}
     custom = (row.snapshot or {}).get("customFields", {}) if row else {}
     return {"fields": {**defaults, **custom}, "candidateId": candidate_id, "applicationId": app.id if app else None,
