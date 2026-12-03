@@ -36,8 +36,8 @@ def render(snapshot: dict) -> bytes:
         Tel. {e(issuer.get('phone'))} &nbsp; {e(issuer.get('email'))}<br>{e(issuer.get('website'))}</p>
         <hr><h2>TAX INVOICE/RECEIPT</h2><p class="mark">{sample}</p>
         <table class="details">
-        <tr><td style="width:40pt">CIN</td><td style="width:255pt">:&nbsp;&nbsp;{e(issuer.get('cin'))}</td>
-        <td style="width:78pt">Date of invoice</td><td>:&nbsp;&nbsp;{e(snapshot['date'])}</td></tr>
+        <tr><td style="width:40pt">CIN</td><td style="width:330pt">:&nbsp;&nbsp;{e(issuer.get('cin'))}</td>
+        <td style="width:72pt">Date of invoice</td><td>:&nbsp;&nbsp;{e(snapshot['date'])}</td></tr>
         <tr><td class="registration-gap">GSTIN</td><td class="registration-gap">:&nbsp;&nbsp;{e(issuer['gstin'])}</td>
         <td class="registration-gap">Invoice no.</td><td class="registration-gap">:&nbsp;&nbsp;{e(snapshot['number'])}</td></tr>
         <tr><td colspan="2" class="recipient-start"><b>INVOICE TO</b></td><td class="supply-start">Place of supply</td>
@@ -49,7 +49,7 @@ def render(snapshot: dict) -> bytes:
         h1{font-size:22pt;margin:0}h2{font-size:14pt;margin:8pt 0}.issuer{font-size:10pt;margin:3pt 0}
         .mark{font-weight:bold;font-size:10pt}table{width:100%;border-collapse:collapse;margin:16pt 0}
         td,th{padding:5pt;vertical-align:top}.bill td,.bill th{border:0.7pt solid black}
-        .details{margin:8pt 0}.details td{padding:6pt 5pt}.details .registration-gap{padding-top:13pt}.details .recipient-start{padding-top:24pt}.details .supply-start{padding-top:25.1pt}.bill th{font-size:10pt}.amount{text-align:right}.bill .item{text-align:center;vertical-align:middle}"""
+        .details{margin:8pt 0}.details td{padding:6pt 5pt;font-size:10pt}.details .registration-gap{padding-top:13pt}.details .recipient-start{padding-top:24pt}.details .supply-start{padding-top:25.1pt}.bill th{font-size:10pt}.amount{text-align:right}.bill .item{text-align:center;vertical-align:middle}"""
     paper = pymupdf.paper_rect("a4")
     doc = pymupdf.open()
     page = doc.new_page(width=paper.width, height=paper.height)
@@ -59,7 +59,7 @@ def render(snapshot: dict) -> bytes:
     writer = pymupdf.DocumentWriter(stream)
     while True:
         device = writer.begin_page(paper)
-        more, header = story.place(pymupdf.Rect(left, 10, right, paper.height - 48))
+        more, header = story.place(pymupdf.Rect(left - 16, 10, right + 16, paper.height - 48))
         story.draw(device)
         writer.end_page()
         if not more:
