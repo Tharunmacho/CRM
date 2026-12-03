@@ -35,14 +35,14 @@ def render(snapshot: dict) -> bytes:
         <p class="issuer">HR Consultancy / Approved by Govt. of India<br>{e(issuer['address'])}<br>
         Tel. {e(issuer.get('phone'))} &nbsp; {e(issuer.get('email'))}<br>{e(issuer.get('website'))}</p>
         <hr><h2>TAX INVOICE/RECEIPT</h2><p class="mark">{sample}</p>
-        <table class="details">
-        <tr><td>CIN</td><td>:</td><td>{e(issuer.get('cin'))}</td><td>Date of invoice</td><td>:</td><td>{e(snapshot['date'])}</td></tr>
-        <tr><td>GSTIN</td><td>:</td><td>{e(issuer['gstin'])}</td><td>Invoice no.</td><td>:</td><td>{e(snapshot['number'])}</td></tr>
-        <tr><td colspan="3" rowspan="2"><b>INVOICE TO</b><br>{e(recipient['name'])}<br>{e(recipient.get('address'))}<br>
-        Passport no.: {e(recipient.get('passport'))}</td><td>Place of supply</td><td>:</td>
-        <td>{e(issuer.get('placeOfSupply'))}</td></tr><tr><td>State code</td><td>:</td><td>{e(snapshot.get('stateCode') or '________')}</td></tr></table>
+        <table class="details"><tr><td>
+        CIN: {e(issuer.get('cin'))}<br>GSTIN: {e(issuer['gstin'])}<br>
+        <b>INVOICE TO</b><br>{e(recipient['name'])}<br>{e(recipient.get('address'))}<br>
+        Passport no.: {e(recipient.get('passport'))}</td><td>
+        Date of invoice: {e(snapshot['date'])}<br>Invoice no.: {e(snapshot['number'])}<br>
+        Place&nbsp;of&nbsp;supply:&nbsp;{e(issuer.get('placeOfSupply'))}<br>State code: {e(snapshot.get('stateCode') or '________')}</td></tr></table>
         <table class="bill"><tr><th>HSN / SAC code</th><th>Description of services</th><th>Taxable value (INR)</th></tr>
-        <tr><td>{e(issuer.get('sacCode'))}</td><td>{e(snapshot.get('description', 'Recruitment service fee'))}<br><br><br><br><br><br></td><td class="amount">{e(sums['subtotal'])}</td></tr>
+        <tr><td>{e(issuer.get('sacCode'))}</td><td>{e(snapshot.get('description', 'Recruitment service fee'))}</td><td class="amount">{e(sums['subtotal'])}</td></tr>
         <tr><td colspan="2"><b>Total invoice value (in words)</b><br><br>Indian {e(amount_words(sums['total']))}</td>
         <td class="amount">CGST @ {e(sums['cgstRate'])}% &nbsp; {e(sums['cgst'])}<br>
         SGST @ {e(sums['sgstRate'])}% &nbsp; {e(sums['sgst'])}<br>
@@ -54,7 +54,7 @@ def render(snapshot: dict) -> bytes:
         h1{font-size:22pt;margin:0}h2{font-size:14pt;margin:8pt 0}.issuer{font-size:10pt;margin:3pt 0}
         .mark{font-weight:bold;font-size:10pt}table{width:100%;border-collapse:collapse;margin:16pt 0}
         td,th{padding:5pt;vertical-align:top}.bill td,.bill th{border:0.7pt solid black}
-        .bill th{font-size:10pt}.amount{text-align:right}"""
+        .details{margin:8pt 0}.bill th{font-size:10pt}.amount{text-align:right}"""
     stream = BytesIO()
     story = pymupdf.Story(html=html, user_css=css)
     writer = pymupdf.DocumentWriter(stream)
