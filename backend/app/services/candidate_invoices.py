@@ -174,6 +174,10 @@ def state(db, candidate_id, user, application_id=None):
                    **{key: sums.get(key) for key in ("subtotal", "cgstRate", "sgstRate", "cgst", "sgst", "total")},
                    "downloadUrl": f"/api/files/{row.attachment_id}" if row.attachment_id else None,
                    "recipient": (row.snapshot or {}).get("recipient")}
+    if invoice and row.status == "issued" and row.application_id and all(
+        (row.snapshot or {}).get(key) for key in ("issuer", "recipient", "amounts", "number", "date")
+    ):
+        invoice["documentUrl"] = f"/api/candidates/{candidate_id}/invoice/document?applicationId={row.application_id}"
     defaults = {"name": candidate.name, "address": candidate.current_address or "", "passport": candidate.passport_no or "",
                 "placeOfSupply": reviewed["placeOfSupply"], "sacCode": reviewed["sacCode"], "stateCode": "TN" if reviewed["placeOfSupply"].strip().lower() == "tamil nadu" else "",
                 **_service_details(db, app), "paymentReference": "", "paymentDate": ""}
@@ -237,6 +241,15 @@ def _apply_fields(snapshot, fields):
     for key in ("description", "clientName", "jobTitle", "country", "stateCode", "paymentReference", "paymentDate"):
         if key in fields:
             snapshot[key] = fields[key]
+
+
+def issued_pdf(db, candidate_id, user, application_id):
+    _candidate(db, candidate_id, user)
+    app = _application(db, candidate_id, application_id)
+    row = _record(db, candidate_id, app)
+    if not row or row.status != "issued":
+        raise HTTPException(404, "Issued invoice not found")
+    return invoice_pdf.render(row.snapshot), row.number
 
 
 def preview_pdf(db, candidate_id, user, application_id=None, fee=None, fields=None):

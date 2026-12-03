@@ -43,7 +43,7 @@ export interface CandidateInvoiceState {
   error?: string | null
   taxRates?: { cgst: string; sgst: string }
   issuer?: { companyName: string; gstin: string }
-  invoice: { id: string; number: string | null; issuedAt: string | null; subtotal: string | null; cgstRate: string; sgstRate: string; cgst: string | null; sgst: string | null; total: string | null; downloadUrl: string | null } | null
+  invoice: { id: string; number: string | null; issuedAt: string | null; subtotal: string | null; cgstRate: string; sgstRate: string; cgst: string | null; sgst: string | null; total: string | null; documentUrl?: string; downloadUrl: string | null } | null
 }
 
 export interface InvoiceSettingsFields {

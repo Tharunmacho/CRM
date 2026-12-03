@@ -122,7 +122,7 @@ export function InvoiceCard({ candidateId, applicationId, clientName, jobTitle, 
   const savedAmounts = serverInvoice && [serverInvoice.subtotal, serverInvoice.cgst, serverInvoice.sgst, serverInvoice.total].every((value) => value !== null && Number.isFinite(Number(value)))
     ? { subtotal: Math.round(Number(serverInvoice.subtotal) * 100), cgst: Math.round(Number(serverInvoice.cgst) * 100), sgst: Math.round(Number(serverInvoice.sgst) * 100), total: Math.round(Number(serverInvoice.total) * 100) } : null
   const amounts = edited ? preview : savedAmounts ?? preview
-  const pdf = issued ? serverInvoice?.downloadUrl : state?.applicationId && state.serviceFee ? invoicePreviewPath(candidateId, state.applicationId) : null
+  const pdf = issued && state?.applicationId && serverInvoice?.downloadUrl ? serverInvoice.documentUrl ?? serverInvoice.downloadUrl : state?.applicationId && state.serviceFee ? invoicePreviewPath(candidateId, state.applicationId) : null
   const openPreview = async () => {
     if (!edited && pdf) { setPreviewBlob(''); setPreviewOpen(true); return }
     if (!state || parsed === null || busy) return

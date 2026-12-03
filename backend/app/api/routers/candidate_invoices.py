@@ -1,6 +1,7 @@
 """Authorized fee entry and automatic ticket-triggered candidate invoices."""
 from decimal import Decimal
 from typing import Literal
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -101,6 +102,16 @@ def read_invoice(candidate_id: str, response: Response, applicationId: str | Non
                  db: Session = Depends(get_db), user: User = Depends(invoice_admin)):
     _private(response)
     return service.state(db, candidate_id, user, applicationId)
+
+
+@router.get("/candidates/{candidate_id}/invoice/document")
+def issued_document(candidate_id: str, applicationId: str = Query(max_length=36), download: bool = False,
+                    db: Session = Depends(get_db), user: User = Depends(invoice_admin)):
+    pdf, number = service.issued_pdf(db, candidate_id, user, applicationId)
+    filename = quote(f"Invoice-{number.replace('/', '-')}.pdf", safe="")
+    disposition = "attachment" if download else "inline"
+    return Response(pdf, media_type="application/pdf", headers={
+        "Cache-Control": "private, no-store", "Content-Disposition": f"{disposition}; filename*=UTF-8''{filename}"})
 
 
 @router.get("/candidates/{candidate_id}/invoice/preview")
