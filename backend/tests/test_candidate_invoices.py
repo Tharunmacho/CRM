@@ -274,3 +274,20 @@ def test_settings_refuse_reusing_reserved_numbers_and_overlong_final_numbers(bil
     assert billing.client.put("/api/invoice-settings", json=body).status_code == 409
     body.update(invoicePrefix="ABCDEFGHIJKLM", nextNumber=10000)
     assert billing.client.put("/api/invoice-settings", json=body).status_code == 422
+
+
+def test_saved_fee_previews_and_downloads_receipt_without_allocating_number(billing):
+    placement = mapped(billing)
+    assert fee(billing, "499.99", app=placement)["serviceFee"] == "499.99"
+    with admin(billing):
+        for download, disposition in ((False, "inline"), (True, "attachment")):
+            response = billing.client.get("/api/candidates/candidate/invoice/preview",
+                params={"applicationId": placement, "download": str(download).lower()})
+            assert response.status_code == 200, response.text
+            assert response.headers["content-disposition"].startswith(disposition)
+            with pymupdf.open(stream=response.content, filetype="pdf") as document:
+                text = " ".join(document[0].get_text().split())
+                for field in ("TAX INVOICE/RECEIPT", "State code", "DRAFT FOR REVIEW", "499.99", "589.99", "Cheque / DD No."):
+                    assert field in text
+    with billing.sessions() as db:
+        assert db.scalar(select(CandidateInvoice)).number is None
