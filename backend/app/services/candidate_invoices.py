@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.deps import ensure_can_work_candidate
-from app.db.models import Application, ApplicationStatus, Attachment, AuditEntry, Candidate, CandidateInvoice, Company, Designation, InvoiceSettings, Order, Role
+from app.db.models import Application, ApplicationStatus, Attachment, AuditEntry, Candidate, CandidateInvoice, Client, Company, Designation, InvoiceSettings, Order, Role
 from app.services import document_storage, invoice_pdf
 from app.services.invoice_access import ensure_can_see_invoices
 from app.core.roles import is_admin_level
@@ -140,6 +140,22 @@ def _status(app, ticket, row, config):
     return "pending_generation"
 
 
+def _service_description(db, app):
+    base = "Recruitment service fee"
+    if not app:
+        return base
+    order = db.get(Order, app.order_id)
+    company = db.get(Company, order.company_id) if order else None
+    designation = db.get(Designation, order.designation_id) if order else None
+    client = db.get(Client, company.client_id) if company else None
+    parts = [designation.title if designation else None, company.name if company else None,
+             (order.country if order else None) or (company.country if company else None)]
+    if client and (not company or client.name.casefold() != company.name.casefold()):
+        parts.append(f"Client: {client.name}")
+    details = ", ".join(part for part in parts if part)
+    return f"{base} - {details}" if details else base
+
+
 def state(db, candidate_id, user, application_id=None):
     from app.services.invoice_payments import summary as payment_summary
     candidate = _candidate(db, candidate_id, user)
@@ -163,7 +179,7 @@ def state(db, candidate_id, user, application_id=None):
                    "recipient": (row.snapshot or {}).get("recipient")}
     defaults = {"name": candidate.name, "address": candidate.current_address or "", "passport": candidate.passport_no or "",
                 "placeOfSupply": reviewed["placeOfSupply"], "sacCode": reviewed["sacCode"], "stateCode": "TN" if reviewed["placeOfSupply"].strip().lower() == "tamil nadu" else "",
-                "description": "Consultancy charges for recruitment", "paymentReference": "", "paymentDate": ""}
+                "description": _service_description(db, app), "paymentReference": "", "paymentDate": ""}
     defaults.update({key: reviewed[key] for key in ['companyName', 'cin', 'gstin', 'phone', 'email', 'website', 'bankName', 'bankAccount', 'bankIfsc']})
     defaults.update({'subtitle': 'HR Consultancy / Approved by Govt. of India', 'documentTitle': 'TAX INVOICE/RECEIPT', 'remitterLabel': 'Signature of Emigrant / Remitter', 'signatoryLabel': 'Signature of Authorised Signatory', 'footerText': 'This is a Computer Generated Invoice.', 'paymentMethod': 'Cash', 'receivedAmount': ''})
     defaults.update(issuerAddress=reviewed["address"], invoiceDate=datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat(),
@@ -333,18 +349,13 @@ def _issue(db, candidate_id, user, identifier):
     if db.scalar(select(CandidateInvoice.id).where(CandidateInvoice.number == number, CandidateInvoice.id != row.id)):
         raise ValueError("The configured invoice number is already used")
     at = datetime.now(timezone.utc)
-    order = db.get(Order, app.order_id)
-    company = db.get(Company, order.company_id) if order else None
-    designation = db.get(Designation, order.designation_id) if order else None
     sums = amounts(row.service_fee, custom.get("cgstRate") or config.cgst_rate, custom.get("sgstRate") or config.sgst_rate)
     snapshot = {"number": number, "date": at.astimezone(ZoneInfo("Asia/Kolkata")).date().isoformat(),
         "issuer": {key: values[key] for key in TEMPLATE},
         "recipient": {"name": candidate.name, "address": candidate.current_address or "",
                       "passport": candidate.passport_no or ""},
         "applicationId": app.id, "amounts": sums,
-        "description": "Recruitment service fee" + (" - " + ", ".join(value for value in (
-            designation.title if designation else None, company.name if company else None,
-            order.country if order and order.country else company.country if company else None) if value) if order else "")}
+        "description": _service_description(db, app)}
     snapshot["customFields"] = (row.snapshot or {}).get("customFields", {})
     if row.number is None:
         # Reserve once before file generation. A failed PDF retains this number for retries;

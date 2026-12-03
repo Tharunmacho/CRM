@@ -102,6 +102,7 @@ def test_ticket_upload_automatically_issues_actual_fee_invoice_and_keeps_stage_u
     assert response.status_code == 200
     with pymupdf.open(stream=response.content, filetype="pdf") as document:
         text = "".join(page.get_text() for page in document)
+        assert all(value in text for value in ("Gulf Builders LLC", "Welder", "Mr Contact"))
         assert "33AABCC8349LIZF" in text and "5900.00" in text and "TAX INVOICE" in text
         assert "Received sum" not in text
     with billing.sessions() as db:
@@ -296,6 +297,8 @@ def test_saved_fee_previews_and_downloads_receipt_without_allocating_number(bill
 def test_unsaved_preview_and_saved_custom_fields_are_isolated(billing):
     placement = mapped(billing)
     url = "/api/candidates/candidate/invoice"
+    description = read(billing, app=placement)["fields"]["description"]
+    assert all(value in description for value in ("Gulf Builders LLC", "Welder", "Mr Contact"))
     body = {"serviceFee": "555", "applicationId": placement, "lockVersion": 0,
             "fields": {"stateCode": "TN", "placeOfSupply": "Example", "description": "Requested service",
                        "email": "billing@example.org", "cgstRate": "7", "invoiceNumber": "TEST-123"}}

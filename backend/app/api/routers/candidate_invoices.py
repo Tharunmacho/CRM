@@ -40,7 +40,7 @@ class InvoiceFields(BaseModel):
     stateCode: str = Field(default="", pattern=r"^(?:[0-9]{2}|[A-Za-z]{2})?$")
     placeOfSupply: str = Field(default="", max_length=120)
     sacCode: str = Field(default="", max_length=20)
-    description: str = Field(default="", max_length=500)
+    description: str = Field(default="", max_length=1000)
     name: str = Field(default="", max_length=200)
     address: str = Field(default="", max_length=1000)
     passport: str = Field(default="", max_length=40)
