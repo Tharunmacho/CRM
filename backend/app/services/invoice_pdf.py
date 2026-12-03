@@ -38,7 +38,7 @@ def render(snapshot: dict) -> bytes:
         <table class="details"><tr><td>
         CIN: {e(issuer.get('cin'))}<br>GSTIN: {e(issuer['gstin'])}<br>
         <b>INVOICE TO</b><br>{e(recipient['name'])}<br>{e(recipient.get('address'))}<br>
-        Passport no.: {e(recipient.get('passport'))}</td><td>
+        Passport no&nbsp;:&nbsp;&nbsp;{e(recipient.get('passport'))}</td><td>
         Date of invoice: {e(snapshot['date'])}<br>Invoice no.: {e(snapshot['number'])}<br>
         Place&nbsp;of&nbsp;supply:&nbsp;{e(issuer.get('placeOfSupply'))}<br>State code: {e(snapshot.get('stateCode') or '________')}</td></tr></table>
         <table class="bill"><tr><th>HSN / SAC code</th><th>Description of services</th><th>Taxable value (INR)</th></tr>
