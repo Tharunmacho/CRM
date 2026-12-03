@@ -24,7 +24,7 @@ TEMPLATE = {
     "companyName": "Care India Overseas Pvt. Ltd.",
     "address": "74/3, Dhanalakshmi Apts., I Avenue, Ashok Nagar, Chennai 600083",
     "gstin": "33AABCC8349LIZF", "sacCode": "998519", "placeOfSupply": "Tamil Nadu",
-    "phone": "044 24711234 / 24746751 / 42318227", "email": "careindia@gmail.com",
+    "phone": "044 24711234 / 24746751", "email": "careindia@gmail.com",
     "website": "www.careindiaoverseas.com", "cin": "U74999TN1998PTC039920",
     "bankName": "", "bankAccount": "", "bankIfsc": "",
 }
@@ -45,7 +45,10 @@ def amounts(fee, cgst="9", sgst="9") -> dict:
 
 def settings_values(row) -> dict:
     # Reviewed template values are prefilled only. Issuance requires a saved enabled settings row.
-    return {**TEMPLATE, **(row.profile if row else {}), "invoicePrefix": row.invoice_prefix if row else "CI/26-27/",
+    profile = dict(row.profile or {}) if row else {}
+    if profile.get("phone") == TEMPLATE["phone"] + " / 42318227":
+        profile["phone"] = TEMPLATE["phone"]
+    return {**TEMPLATE, **profile, "invoicePrefix": row.invoice_prefix if row else "CI/26-27/",
             "nextNumber": row.next_number if row else 1,
             "cgstRate": money(row.cgst_rate if row else 9), "sgstRate": money(row.sgst_rate if row else 9)}
 
