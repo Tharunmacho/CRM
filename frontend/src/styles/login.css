@@ -22,18 +22,20 @@ html:has(.lg-page), body:has(.lg-page) { height: 100dvh; overflow: hidden; backg
 .lg-story::before { content: ''; position: absolute; inset: 0; z-index: -1; background-image: radial-gradient(color-mix(in srgb, var(--lg-blue) 26%, transparent) 1.1px, transparent 1.3px); background-size: 22px 22px; -webkit-mask-image: linear-gradient(115deg, transparent 22%, #000 78%); mask-image: linear-gradient(115deg, transparent 22%, #000 78%); opacity: .5; }
 .lg-kicker { display: inline-flex; align-items: center; gap: 10px; align-self: flex-start; margin: 0; padding: 6px 12px 6px 10px; border: 1px solid var(--lg-line); border-radius: 999px; background: color-mix(in srgb, var(--bg-card) 72%, transparent); font-size: 11.5px; font-weight: 600; letter-spacing: .12em; text-transform: none; color: var(--lg-ink); }
 .lg-kicker-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--lg-green); box-shadow: 0 0 0 4px color-mix(in srgb, var(--lg-green) 24%, transparent); animation: lg-beat 2.4s ease-in-out infinite; }
-.lg-story-copy { max-width: 620px; }
-.lg-story-copy h1 { margin: 0 0 clamp(8px, 1.6dvh, 16px); font-size: clamp(30px, min(3.5vw, 6dvh), 54px); font-weight: 600; letter-spacing: -.04em; line-height: 1.08; text-wrap: balance; }
-.lg-story-copy h1 em { font-style: normal; color: var(--lg-blue); background: linear-gradient(transparent 70%, color-mix(in srgb, var(--lg-green) 38%, transparent) 70% 92%, transparent 92%); padding: 0 .05em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.lg-story-top { display: grid; gap: clamp(14px, 2.6dvh, 26px); align-content: start; }
+.lg-story::after { content: ''; position: absolute; z-index: -1; right: -90px; top: 24%; width: 340px; height: 340px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--lg-green) 20%, transparent), transparent 68%); pointer-events: none; }
+.lg-story-copy { max-width: 560px; }
+.lg-story-copy h2 { margin: 0 0 clamp(8px, 1.6dvh, 16px); font-size: clamp(28px, min(2.9vw, 5dvh), 44px); font-weight: 600; letter-spacing: -.04em; line-height: 1.08; text-wrap: balance; }
+.lg-story-copy h2 em { font-style: normal; color: var(--lg-blue); background: linear-gradient(transparent 70%, color-mix(in srgb, var(--lg-green) 38%, transparent) 70% 92%, transparent 92%); padding: 0 .05em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .lg-story-copy p { max-width: 500px; margin: 0; font-size: clamp(13px, 1.5dvh, 14.5px); line-height: 1.65; color: var(--lg-muted); }
 
 /* ---- Placement journey ---- */
-.lg-journey { display: grid; gap: 4px; padding: 14px 18px 16px; border: 1px solid var(--lg-border); border-radius: 18px; background: var(--bg-card); box-shadow: 0 10px 30px -22px color-mix(in srgb, var(--lg-blue) 55%, transparent); }
+.lg-journey { display: grid; gap: 6px; padding: 18px 22px 20px; border: 1px solid var(--lg-border); border-radius: 18px; background: var(--bg-card); box-shadow: 0 22px 46px -26px color-mix(in srgb, var(--lg-blue) 60%, transparent); }
 .lg-j-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .lg-j-tag { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--lg-ink); }
 .lg-j-tag svg { color: var(--lg-blue); }
 .lg-j-count { padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--lg-blue) 12%, var(--bg-card)); color: var(--lg-blue); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.lg-j-map { position: relative; width: 100%; max-height: min(34dvh, 300px); aspect-ratio: 640 / 230; justify-self: center; }
+.lg-j-map { position: relative; width: 100%; max-height: min(36dvh, 320px); aspect-ratio: 640 / 230; justify-self: center; }
 .lg-j-svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .lg-route-bed { fill: none; stroke: var(--border-hover); stroke-width: 2; stroke-dasharray: 2 7; stroke-linecap: round; }
 .lg-route { fill: none; stroke: none; }
@@ -64,9 +66,9 @@ html:has(.lg-page), body:has(.lg-page) { height: 100dvh; overflow: hidden; backg
 .lg-tracker li.is-done { background: linear-gradient(90deg, var(--lg-blue), color-mix(in srgb, var(--lg-blue) 55%, var(--lg-green))); }
 .lg-tracker li.is-now { background: color-mix(in srgb, var(--lg-blue) 55%, var(--tint-3)); }
 
-.lg-values { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0; padding: 0; list-style: none; font-size: 12.5px; font-weight: 500; color: var(--lg-muted); }
-.lg-values li { display: inline-flex; align-items: center; gap: 8px; }
-.lg-values svg { color: var(--lg-green); }
+.lg-values { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: 12.5px; font-weight: 500; color: var(--lg-ink); }
+.lg-values li { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px 7px 11px; border: 1px solid var(--lg-line); border-radius: 999px; background: color-mix(in srgb, var(--bg-card) 78%, transparent); }
+.lg-values svg { color: var(--lg-blue); }
 .lg-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* ---- Form side ---- */
@@ -145,7 +147,7 @@ html:has(.lg-page), body:has(.lg-page) { height: 100dvh; overflow: hidden; backg
   .lg-top { max-width: 480px; margin: 8px 0 14px; padding: 0 4px; }
   .lg-story { border-radius: 20px; padding: 18px 20px; gap: 14px; justify-content: flex-start; }
   .lg-kicker { display: none; }
-  .lg-story-copy h1 { font-size: clamp(24px, 6vw, 32px); margin-bottom: 0; }
+  .lg-story-copy h2 { font-size: clamp(24px, 6vw, 32px); margin-bottom: 0; }
   .lg-story-copy p, .lg-values, .lg-j-map, .lg-j-head { display: none; }
   .lg-journey { padding: 12px 14px; }
   .lg-j-now { padding-top: 0; border-top: 0; }

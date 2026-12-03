@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AlertCircle, Briefcase, Eye, EyeOff, Globe2, LoaderCircle, Lock, Mail, Moon, Plane, Sun, Workflow } from 'lucide-react'
+import { AlertCircle, Briefcase, Eye, EyeOff, FileCheck2, LoaderCircle, Lock, Mail, Moon, Plane, Sun, Users } from 'lucide-react'
 import { ApiError } from '@/shared/api/client'
 import { useStore } from '@/shared/state/crm-store'
 import { useTheme } from '@/shared/lib/theme'
@@ -204,10 +204,21 @@ export default function LoginPage() {
       </header>
 
       <section className="lg-story" aria-label={`${agency.name} placement desk`}>
+        <div className="lg-story-top">
+          <p className="lg-kicker"><span className="lg-kicker-dot" aria-hidden="true" />{agency.name} · Placement desk</p>
+          <div className="lg-story-copy">
+            <h2>Every placement, tracked <em>from India to the Gulf</em></h2>
+            <p>Candidates, documents, interviews and travel in one workspace, so nothing waits and nothing is missed.</p>
+          </div>
+          <ul className="lg-values">
+            <li><Users size={16} aria-hidden="true" />Candidates</li>
+            <li><FileCheck2 size={16} aria-hidden="true" />Documents</li>
+            <li><Briefcase size={16} aria-hidden="true" />Job requirements</li>
+            <li><Plane size={16} aria-hidden="true" />Travel</li>
+          </ul>
+        </div>
         <PlacementJourney />
         <ol className="lg-sr">{STAGES.map((stage) => <li key={stage.key}>{stage.title}</li>)}</ol>
-
-
       </section>
 
       <section className="lg-access" aria-label="Sign in to your workspace">
