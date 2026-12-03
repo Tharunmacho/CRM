@@ -164,6 +164,10 @@ def state(db, candidate_id, user, application_id=None):
     defaults = {"name": candidate.name, "address": candidate.current_address or "", "passport": candidate.passport_no or "",
                 "placeOfSupply": reviewed["placeOfSupply"], "sacCode": reviewed["sacCode"], "stateCode": "TN" if reviewed["placeOfSupply"].strip().lower() == "tamil nadu" else "",
                 "description": "Consultancy charges for recruitment", "paymentReference": "", "paymentDate": ""}
+    defaults.update({key: reviewed[key] for key in ['companyName', 'cin', 'gstin', 'phone', 'email', 'website', 'bankName', 'bankAccount', 'bankIfsc']})
+    defaults.update({'subtitle': 'HR Consultancy / Approved by Govt. of India', 'documentTitle': 'TAX INVOICE/RECEIPT', 'remitterLabel': 'Signature of Emigrant / Remitter', 'signatoryLabel': 'Signature of Authorised Signatory', 'footerText': 'This is a Computer Generated Invoice.', 'paymentMethod': 'Cash', 'receivedAmount': ''})
+    defaults.update(issuerAddress=reviewed["address"], invoiceDate=datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat(),
+                    invoiceNumber=row.number if row and row.number else "", cgstRate=central_rate, sgstRate=state_rate)
     custom = (row.snapshot or {}).get("customFields", {}) if row else {}
     return {"fields": {**defaults, **custom}, "candidateId": candidate_id, "applicationId": app.id if app else None,
             "canEdit": row is None or row.status != "issued", "status": _status(app, ticket, row, config),
@@ -195,9 +199,17 @@ def _apply_fields(snapshot, fields):
     for key in ("name", "address", "passport"):
         if key in fields:
             snapshot["recipient"][key] = fields[key]
-    for key in ("placeOfSupply", "sacCode"):
+    for key in ['placeOfSupply', 'sacCode', 'companyName', 'cin', 'gstin', 'phone', 'email', 'website', 'bankName', 'bankAccount', 'bankIfsc']:
         if key in fields:
             snapshot["issuer"][key] = fields[key]
+    if "issuerAddress" in fields:
+        snapshot["issuer"]["address"] = fields["issuerAddress"]
+    for key, target in (("invoiceDate", "date"), ("invoiceNumber", "number")):
+        if fields.get(key):
+            snapshot[target] = fields[key]
+    for key in ['subtitle', 'documentTitle', 'remitterLabel', 'signatoryLabel', 'footerText', 'paymentMethod', 'receivedAmount']:
+        if key in fields:
+            snapshot[key] = fields[key]
     for key in ("description", "stateCode", "paymentReference", "paymentDate"):
         if key in fields:
             snapshot[key] = fields[key]
@@ -208,11 +220,13 @@ def preview_pdf(db, candidate_id, user, application_id=None, fee=None, fields=No
     amount = fee if fee is not None else details["serviceFee"]
     if not details["applicationId"] or amount is None or details["status"] == "issued":
         raise HTTPException(409, "A draft requires a service fee on an unissued placement.")
+    merged = {**details["fields"], **(fields or {})}
     snapshot = {"number": "DRAFT", "previewLabel": "DRAFT FOR REVIEW",
                 "date": datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat(),
                 "issuer": settings_values(db.get(InvoiceSettings, 1)), "recipient": {},
-                "amounts": amounts(amount, details["taxRates"]["cgst"], details["taxRates"]["sgst"])}
-    _apply_fields(snapshot, {**details["fields"], **(fields or {})})
+                "amounts": amounts(amount, merged.get("cgstRate") or details["taxRates"]["cgst"],
+                                   merged.get("sgstRate") or details["taxRates"]["sgst"])}
+    _apply_fields(snapshot, merged)
     return invoice_pdf.render(snapshot)
 
 
@@ -231,17 +245,22 @@ def save_fee(db, candidate_id, user, fee, lock_version, application_id=None, fie
             from app.services.invoice_payments import ensure_fee_covers_receipts
             configuration = db.get(InvoiceSettings, 1)
             reserved_rates = (row.snapshot or {}).get("amounts", {})
-            ensure_fee_covers_receipts(db, row, fee,
-                                      reserved_rates.get("cgstRate", configuration.cgst_rate if configuration else 9),
-                                      reserved_rates.get("sgstRate", configuration.sgst_rate if configuration else 9))
+            rates = settings_values(configuration)
+            custom = {**(row.snapshot or {}).get("customFields", {}), **(fields or {})}
+            central = custom.get("cgstRate") or reserved_rates.get("cgstRate", rates["cgstRate"])
+            state_tax = custom.get("sgstRate") or reserved_rates.get("sgstRate", rates["sgstRate"])
+            ensure_fee_covers_receipts(db, row, fee, central, state_tax)
             if row.number and (fee is None or fields):
                 raise HTTPException(409, "This invoice already has a reserved number.")
             if fields is not None or fee is None:
                 saved = dict(row.snapshot or {})
                 if fee is None:
                     saved.pop("customFields", None)
+                    saved.pop("amounts", None)
                 else:
-                    saved["customFields"] = {**saved.get("customFields", {}), **fields}
+                    saved["customFields"] = custom
+                    if "cgstRate" in custom or "sgstRate" in custom:
+                        saved["amounts"] = amounts(fee, central, state_tax)
                 row.snapshot = saved or None
             row.service_fee, row.error = fee, None
             row.lock_version += 1
@@ -302,7 +321,13 @@ def _issue(db, candidate_id, user, identifier):
         db.commit()
         return
     values = settings_values(config)
-    number = row.number or f"{config.invoice_prefix}{config.next_number:03d}"
+    custom = (row.snapshot or {}).get("customFields", {})
+    number = row.number or custom.get("invoiceNumber")
+    if not number:
+        number = f"{config.invoice_prefix}{config.next_number:03d}"
+        while db.scalar(select(CandidateInvoice.id).where(CandidateInvoice.number == number)):
+            config.next_number += 1
+            number = f"{config.invoice_prefix}{config.next_number:03d}"
     if len(number) > 16:
         raise ValueError("Invoice number exceeds 16 characters")
     if db.scalar(select(CandidateInvoice.id).where(CandidateInvoice.number == number, CandidateInvoice.id != row.id)):
@@ -311,7 +336,7 @@ def _issue(db, candidate_id, user, identifier):
     order = db.get(Order, app.order_id)
     company = db.get(Company, order.company_id) if order else None
     designation = db.get(Designation, order.designation_id) if order else None
-    sums = amounts(row.service_fee, config.cgst_rate, config.sgst_rate)
+    sums = amounts(row.service_fee, custom.get("cgstRate") or config.cgst_rate, custom.get("sgstRate") or config.sgst_rate)
     snapshot = {"number": number, "date": at.astimezone(ZoneInfo("Asia/Kolkata")).date().isoformat(),
         "issuer": {key: values[key] for key in TEMPLATE},
         "recipient": {"name": candidate.name, "address": candidate.current_address or "",

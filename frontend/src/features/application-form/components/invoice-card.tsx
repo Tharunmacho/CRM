@@ -89,7 +89,7 @@ export function InvoiceCard({ candidateId, applicationId, canWork, onChanged }: 
   const parsed = feePaise(fee)
   const cgstRate = state?.status === 'issued' ? state.invoice?.cgstRate ?? '9.00' : state?.taxRates?.cgst ?? state?.invoice?.cgstRate ?? '9.00'
   const sgstRate = state?.status === 'issued' ? state.invoice?.sgstRate ?? '9.00' : state?.taxRates?.sgst ?? state?.invoice?.sgstRate ?? '9.00'
-  const preview = feePreview(fee, cgstRate, sgstRate)
+  const preview = feePreview(fee, overrides.cgstRate || cgstRate, overrides.sgstRate || sgstRate)
   const canEdit = canWork && state?.canEdit === true && state.status !== 'issued'
   const save = async (clear = false) => {
     if (!state || !canEdit || (!clear && parsed === null) || writing.current) return
@@ -134,14 +134,14 @@ export function InvoiceCard({ candidateId, applicationId, canWork, onChanged }: 
         {canEdit && <details><summary>Edit invoice details</summary>
           <div className="af-invoice-settings-grid">{(Object.keys(invoiceFieldLabels) as (keyof InvoiceFields)[]).map(key =>
             <Field key={key} label={invoiceFieldLabels[key]}><Input aria-label={invoiceFieldLabels[key]}
-              type={key === 'paymentDate' ? 'date' : 'text'} maxLength={key === 'stateCode' ? 2 : undefined}
+              type={(key === 'paymentDate' || key === 'invoiceDate') ? 'date' : 'text'} maxLength={key === 'stateCode' ? 2 : undefined}
               value={overrides[key] ?? state.fields?.[key] ?? ''} disabled={busy}
               onChange={event => { editVersion.current ??= state.lockVersion; setOverrides({ ...overrides, [key]: event.target.value }); setEdited(true) }} /></Field>
           )}</div></details>}
         {canEdit && <Button variant="primary" disabled={busy || conflict || parsed === null || (!edited && state.serviceFee !== null)} icon={busy ? <Loader2 className="animate-spin" /> : <Save />} onClick={() => void save()}>{busy ? 'Saving…' : 'Save and preview invoice'}</Button>}
       </div>
       {amounts && <dl className="af-invoice-totals" aria-label={edited ? 'Invoice amount preview' : 'Invoice amounts'}>
-        <div><dt>Service fee</dt><dd>{invoiceMoney(amounts.subtotal)}</dd></div><div><dt>CGST · {Number(cgstRate)}%</dt><dd>{invoiceMoney(amounts.cgst)}</dd></div><div><dt>SGST · {Number(sgstRate)}%</dt><dd>{invoiceMoney(amounts.sgst)}</dd></div><div className="af-invoice-total"><dt>{edited ? 'Total preview' : 'Total'}</dt><dd>{invoiceMoney(amounts.total)}</dd></div>
+        <div><dt>Service fee</dt><dd>{invoiceMoney(amounts.subtotal)}</dd></div><div><dt>CGST · {Number(overrides.cgstRate || cgstRate)}%</dt><dd>{invoiceMoney(amounts.cgst)}</dd></div><div><dt>SGST · {Number(overrides.sgstRate || sgstRate)}%</dt><dd>{invoiceMoney(amounts.sgst)}</dd></div><div className="af-invoice-total"><dt>{edited ? 'Total preview' : 'Total'}</dt><dd>{invoiceMoney(amounts.total)}</dd></div>
       </dl>}
     </div>}
     {(pdf || (canEdit && (edited || parsed !== null)) || state?.serviceFee) && <div className="af-invoice-actions">

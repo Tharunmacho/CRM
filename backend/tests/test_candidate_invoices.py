@@ -297,13 +297,15 @@ def test_unsaved_preview_and_saved_custom_fields_are_isolated(billing):
     placement = mapped(billing)
     url = "/api/candidates/candidate/invoice"
     body = {"serviceFee": "555", "applicationId": placement, "lockVersion": 0,
-            "fields": {"stateCode": "TN", "placeOfSupply": "Example", "description": "Requested service"}}
+            "fields": {"stateCode": "TN", "placeOfSupply": "Example", "description": "Requested service",
+                       "email": "billing@example.org", "cgstRate": "7", "invoiceNumber": "TEST-123"}}
     with admin(billing):
         preview = billing.client.post(url + "/preview", json=body)
         assert preview.status_code == 200, preview.text
         with pymupdf.open(stream=preview.content, filetype="pdf") as doc:
             text = " ".join(doc[0].get_text().split())
-            assert "Requested service" in text and "654.90" in text and "State code 09" in text
+            assert "Requested service" in text and "643.80" in text and "State code" in text and "TN" in text
+            assert "billing@example.org" in text and "TEST-123" in text
         assert read(billing, app=placement)["serviceFee"] is None
         saved = billing.client.put(url, json=body)
         assert saved.status_code == 200, saved.text

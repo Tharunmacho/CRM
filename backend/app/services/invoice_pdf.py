@@ -30,11 +30,13 @@ def render(snapshot: dict) -> bytes:
     bank = ''
     if issuer.get('bankName') or issuer.get('bankAccount'):
         bank = f"<p>Bank: {e(issuer.get('bankName'))}<br>Account: {e(issuer.get('bankAccount'))}<br>IFSC: {e(issuer.get('bankIfsc'))}</p>"
+    email = e(issuer.get("email"))
+    email_line = f' &nbsp; Email: <u>{email}</u>' if email else ""
     sample = e(snapshot.get('previewLabel'))
     html = f"""<h1>{e(issuer['companyName'])}</h1>
-        <p class="issuer">HR Consultancy / Approved by Govt. of India<br>{e(issuer['address'])}<br>
-        Tel. {e(issuer.get('phone'))} &nbsp; {e(issuer.get('email'))}<br>{e(issuer.get('website'))}</p>
-        <hr><h2>TAX INVOICE/RECEIPT</h2><p class="mark">{sample}</p>
+        <p class="issuer">{e(snapshot.get('subtitle', 'HR Consultancy / Approved by Govt. of India'))}<br>{e(issuer['address'])}<br>
+        Tel. {e(issuer.get('phone'))}{email_line}<br>{e(issuer.get('website'))}</p>
+        <hr><h2>{e(snapshot.get('documentTitle', 'TAX INVOICE/RECEIPT'))}</h2><p class="mark">{sample}</p>
         <table class="details">
         <tr><td style="width:40pt">CIN</td><td style="width:330pt">:&nbsp;&nbsp;{e(issuer.get('cin'))}</td>
         <td style="width:72pt">Date of invoice</td><td class="meta-value">:&nbsp;&nbsp;{e(snapshot['date'])}</td></tr>
@@ -49,7 +51,7 @@ def render(snapshot: dict) -> bytes:
         h1{font-size:22pt;margin:0}h2{font-size:14pt;margin:8pt 0}.issuer{font-size:10pt;margin:3pt 0}
         .mark{font-weight:bold;font-size:10pt}table{width:100%;border-collapse:collapse;margin:16pt 0}
         td,th{padding:5pt;vertical-align:top}.bill td,.bill th{border:0.7pt solid black}
-        .details{margin:8pt 0}.details td{padding:6pt 5pt;font-size:10pt}.details .meta-value{text-align:right;padding-right:10pt}.details .registration-gap{padding-top:13pt}.details .recipient-start{padding-top:24pt}.details .supply-start{padding-top:25.1pt}.bill th{font-size:10pt}.amount{text-align:right}.bill .item{text-align:center;vertical-align:middle}"""
+        .details{margin:8pt 0}.details td{padding:6pt 5pt;font-size:10pt}.details .meta-value{text-align:left;padding-right:3pt}.details .registration-gap{padding-top:1pt}.details .recipient-start{padding-top:24pt}.details .supply-start{padding-top:25.1pt}.bill th{font-size:10pt}.amount{text-align:right}.bill .item{text-align:center;vertical-align:middle}"""
     paper = pymupdf.paper_rect("a4")
     doc = pymupdf.open()
     page = doc.new_page(width=paper.width, height=paper.height)
@@ -76,8 +78,13 @@ def render(snapshot: dict) -> bytes:
         rect = pymupdf.Rect(x0, y0, x1, y1)
         if border:
             page.draw_rect(rect, color=(0, 0, 0), width=0.65)
-        page.insert_htmlbox(rect + (5, 4, -5, -3),
-                            f'<div style="text-align:{align}">{content}</div>', css=cell_css)
+        inner = rect + (5, 4, -5, -3)
+        markup = f'<div style="text-align:{align}">{content}</div>'
+        if border:
+            story = pymupdf.Story(html=markup, user_css=cell_css)
+            _, bounds = story.place(pymupdf.Rect(0, 0, inner.width, 10000))
+            inner.y0 += max(0, (inner.height - pymupdf.Rect(bounds).height) / 2)
+        page.insert_htmlbox(inner, markup, css=cell_css)
 
     top = max(314, pymupdf.Rect(header).y1 + 12)
     if top + 412 > paper.height - 38:
@@ -86,16 +93,16 @@ def render(snapshot: dict) -> bytes:
     width = right - left
     sac, tax, value = [left + width * fraction for fraction in (0.13, 0.67, 0.85)]
     body, summary = top + 39, top + 202
-    for start, end, label, data, align in (
-        (left, sac, "HSN / SAC Code", issuer.get("sacCode"), "left"),
-        (sac, value, "Description of Services", snapshot.get("description", "Recruitment service fee"), "left"),
-        (value, right, "Taxable value", sums["subtotal"], "right"),
+    for start, end, label, data in (
+        (left, sac, "HSN / SAC Code", issuer.get("sacCode")),
+        (sac, value, "Description of Services", snapshot.get("description", "Recruitment service fee")),
+        (value, right, "Taxable value", sums["subtotal"]),
     ):
         cell(start, top, end, body, f"<b>{label}</b>", "center")
-        cell(start, body, end, summary, e(data), align)
+        cell(start, body, end, summary, e(data), "center")
     bottom = summary + 75
     cell(left, summary, tax, bottom,
-         f"<b>Total invoice value (in words)</b><br><br>Indian {e(amount_words(sums['total']))}")
+         f"<b>Total invoice value (in words)</b><br><br>Indian {e(amount_words(sums['total']))}", "center")
     for index, (label, amount) in enumerate((
         (f"CGST @ {e(sums['cgstRate'])}%", e(sums['cgst'])),
         (f"SGST @ {e(sums['sgstRate'])}%", e(sums['sgst'])),
@@ -103,7 +110,7 @@ def render(snapshot: dict) -> bytes:
     )):
         y = summary + 25 * index
         cell(tax, y, value, y + 25, label, "center")
-        cell(value, y, right, y + 25, amount, "right")
+        cell(value, y, right, y + 25, amount, "center")
     receipt = bottom + 38
     if bank:
         cell(left, receipt, right, receipt + 52, bank, border=False)
@@ -112,10 +119,10 @@ def render(snapshot: dict) -> bytes:
         page = doc.new_page(width=paper.width, height=paper.height)
         receipt = 40
     cell(left, receipt, tax, receipt + 53,
-         f"Received the sum of Rs. __________ by Cash /<br><br>Cheque / DD No. {e(snapshot.get('paymentReference') or '__________')} dated {e(snapshot.get('paymentDate') or '__________')}", border=False)
-    cell(tax, receipt + 20, right, receipt + 55, f"<b>For {e(issuer['companyName'])}</b>", border=False)
+         f"Received the sum of Rs. {e(snapshot.get('receivedAmount') or '__________')} by {e(snapshot.get('paymentMethod', 'Cash'))} /<br><br>Cheque / DD No. {e(snapshot.get('paymentReference') or '__________')} dated {e(snapshot.get('paymentDate') or '__________')}", border=False)
+    cell(tax, receipt + 20, right, receipt + 55, f"<b>For {e(issuer['companyName'])}</b>", "center", border=False)
     signatures = max(receipt + 86, paper.height - 100)
-    cell(left, signatures, tax, signatures + 34, "<b>Signature of Emigrant / Remitter</b>", border=False)
-    cell(tax, signatures, right, signatures + 34, "<b>Signature of Authorised Signatory</b>", border=False)
-    cell(left, paper.height - 33, right, paper.height - 8, "This is a Computer Generated Invoice.", "center", False)
+    cell(left, signatures, tax, signatures + 34, f"<b>{e(snapshot.get('remitterLabel', 'Signature of Emigrant / Remitter'))}</b>", border=False)
+    cell(tax, signatures, right, signatures + 34, f"<b>{e(snapshot.get('signatoryLabel', 'Signature of Authorised Signatory'))}</b>", "center", border=False)
+    cell(left, paper.height - 33, right, paper.height - 8, e(snapshot.get("footerText", "This is a Computer Generated Invoice.")), "center", False)
     return doc.tobytes(garbage=4, deflate=True)
