@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.deps import ensure_can_work_candidate
-from app.db.models import Application, ApplicationStatus, Attachment, AuditEntry, Candidate, CandidateInvoice, Client, Company, Designation, InvoiceSettings, Order, Role
+from app.db.models import Application, ApplicationStatus, Attachment, AuditEntry, Candidate, CandidateInvoice, Company, Designation, InvoiceSettings, Order, Role
 from app.services import document_storage, invoice_pdf
 from app.services.invoice_access import ensure_can_see_invoices
 from app.core.roles import is_admin_level
@@ -143,16 +143,14 @@ def _status(app, ticket, row, config):
 def _service_details(db, app):
     base = "Recruitment service fee"
     if not app:
-        return {"description": base, "clientName": ""}
+        return {"description": base}
     order = db.get(Order, app.order_id)
     company = db.get(Company, order.company_id) if order else None
     designation = db.get(Designation, order.designation_id) if order else None
-    client = db.get(Client, company.client_id) if company else None
     parts = [designation.title if designation else None, company.name if company else None,
              (order.country if order else None) or (company.country if company else None)]
     details = ", ".join(part for part in parts if part)
-    return {"description": f"{base} - {details}" if details else base,
-            "clientName": client.name if client else ""}
+    return {"description": f"{base} - {details}" if details else base}
 
 
 def state(db, candidate_id, user, application_id=None):
@@ -225,7 +223,7 @@ def _apply_fields(snapshot, fields):
     for key in ['subtitle', 'documentTitle', 'remitterLabel', 'signatoryLabel', 'footerText', 'paymentMethod', 'receivedAmount']:
         if key in fields:
             snapshot[key] = fields[key]
-    for key in ("description", "clientName", "stateCode", "paymentReference", "paymentDate"):
+    for key in ("description", "stateCode", "paymentReference", "paymentDate"):
         if key in fields:
             snapshot[key] = fields[key]
 

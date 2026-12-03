@@ -102,7 +102,7 @@ def test_ticket_upload_automatically_issues_actual_fee_invoice_and_keeps_stage_u
     assert response.status_code == 200
     with pymupdf.open(stream=response.content, filetype="pdf") as document:
         text = "".join(page.get_text() for page in document)
-        assert all(value in text for value in ("Gulf Builders LLC", "Welder", "Mr Contact"))
+        assert all(value in text for value in ("Gulf Builders LLC", "Welder"))
         assert "33AABCC8349LIZF" in text and "5900.00" in text and "TAX INVOICE" in text
         assert "Received sum" not in text
     with billing.sessions() as db:
@@ -299,7 +299,6 @@ def test_unsaved_preview_and_saved_custom_fields_are_isolated(billing):
     url = "/api/candidates/candidate/invoice"
     description = read(billing, app=placement)["fields"]["description"]
     assert all(value in description for value in ("Gulf Builders LLC", "Welder"))
-    assert read(billing, app=placement)["fields"]["clientName"] == "Mr Contact"
     body = {"serviceFee": "555", "applicationId": placement, "lockVersion": 0,
             "fields": {"stateCode": "TN", "placeOfSupply": "Example", "description": "Requested service",
                        "email": "billing@example.org", "cgstRate": "7", "invoiceNumber": "TEST-123"}}
@@ -310,7 +309,7 @@ def test_unsaved_preview_and_saved_custom_fields_are_isolated(billing):
             text = " ".join(doc[0].get_text().split())
             assert "Requested service" in text and "643.80" in text and "State code" in text and "TN" in text
             assert "billing@example.org" in text and "TEST-123" in text
-            assert "Client: Mr Contact" in text
+            assert "Client: Mr Contact" not in text
         assert read(billing, app=placement)["serviceFee"] is None
         saved = billing.client.put(url, json=body)
         assert saved.status_code == 200, saved.text

@@ -23,7 +23,7 @@ export const invoiceFieldLabels = {
   paymentMethod: 'Payment method',
   receivedAmount: 'Receipt amount',
   name: 'Invoice to', passport: 'Passport number', placeOfSupply: 'Place of supply',
-  stateCode: 'State code', sacCode: 'HSN / SAC code', description: 'Description of services', clientName: 'Client name',
+  stateCode: 'State code', sacCode: 'HSN / SAC code', description: 'Description of services',
   paymentReference: 'Cheque / DD number', paymentDate: 'Cheque / DD date',
 }
 export type InvoiceFields = Partial<Record<keyof typeof invoiceFieldLabels, string>>

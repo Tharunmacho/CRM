@@ -99,10 +99,7 @@ def render(snapshot: dict) -> bytes:
         (value, right, "Taxable value", sums["subtotal"], "right"),
     ):
         cell(start, top, end, body, f"<b>{label}</b>", "center", middle=True)
-        content = e(data)
-        if label == "Description of Services" and snapshot.get("clientName"):
-            content += f"<br><b>Client:</b> {e(snapshot['clientName'])}"
-        cell(start, body, end, summary, content, align)
+        cell(start, body, end, summary, e(data), align)
     bottom = summary + 75
     cell(left, summary, tax, bottom,
          f"<b>Total invoice value (in words)</b><br><br>Indian {e(amount_words(sums['total']))}")
