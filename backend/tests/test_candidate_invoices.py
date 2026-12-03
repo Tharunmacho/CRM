@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import DBAPIError
 
 from app.api.routers import candidate_invoices as routes
-from app.db.models import Application, ApplicationStatus, Attachment, CandidateInvoice, InvoiceSettings, Role
+from app.db.models import Application, ApplicationStatus, Attachment, CandidateInvoice, Company, Designation, InvoiceSettings, Order, Role
 from app.services import candidate_invoices as service
 from test_application_form import as_user, desk, form, upload
 from test_application_workflow import complete, mapped, reach, save
@@ -297,8 +297,9 @@ def test_saved_fee_previews_and_downloads_receipt_without_allocating_number(bill
 def test_unsaved_preview_and_saved_custom_fields_are_isolated(billing):
     placement = mapped(billing)
     url = "/api/candidates/candidate/invoice"
-    description = read(billing, app=placement)["fields"]["description"]
-    assert all(value in description for value in ("Gulf Builders LLC", "Welder"))
+    defaults = read(billing, app=placement)["fields"]
+    assert defaults["clientName"] == "Gulf Builders LLC"
+    assert defaults["jobTitle"] == "Welder"
     body = {"serviceFee": "555", "applicationId": placement, "lockVersion": 0,
             "fields": {"stateCode": "TN", "placeOfSupply": "Example", "description": "Requested service",
                        "email": "billing@example.org", "cgstRate": "7", "invoiceNumber": "TEST-123"}}
@@ -309,6 +310,7 @@ def test_unsaved_preview_and_saved_custom_fields_are_isolated(billing):
             text = " ".join(doc[0].get_text().split())
             assert "Requested service" in text and "643.80" in text and "State code" in text and "TN" in text
             assert "billing@example.org" in text and "TEST-123" in text
+            assert defaults["clientName"] in text and defaults["jobTitle"] in text
             assert "Client: Mr Contact" not in text
         assert read(billing, app=placement)["serviceFee"] is None
         saved = billing.client.put(url, json=body)
@@ -318,3 +320,100 @@ def test_unsaved_preview_and_saved_custom_fields_are_isolated(billing):
         cleared = billing.client.put(url, json=body)
         assert cleared.status_code == 200, cleared.text
         assert cleared.json()["serviceFee"] is None and cleared.json()["fields"]["stateCode"] == "TN"
+
+
+REVISION_URL = "/api/candidates/candidate/invoice/revise"
+
+
+def invoice_text(response):
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"].startswith("application/pdf")
+    with pymupdf.open(stream=response.content, filetype="pdf") as document:
+        return " ".join(" ".join(page.get_text() for page in document).split())
+
+
+def test_revise_issued_invoice_previews_and_persists_client_and_job_without_changing_placement(billing):
+    placement = mapped(billing)
+    configure(billing)
+    upload(billing, "air_ticket", pdf("Ticket"))
+    issued = fee(billing, "5000", app=placement)
+    assert issued["status"] == "issued"
+    assert issued["fields"]["clientName"] == "Gulf Builders LLC"
+    assert issued["fields"]["jobTitle"] == "Welder"
+    edits = {"clientName": "Example Services", "jobTitle": "Workshop Supervisor"}
+    body = {"applicationId": placement, "lockVersion": issued["lockVersion"], "serviceFee": "6000", "fields": edits}
+
+    with admin(billing):
+        preview = invoice_text(billing.client.post("/api/candidates/candidate/invoice/preview", json=body))
+        assert all(value in preview for value in edits.values())
+        assert read(billing, app=placement) == issued
+        response = billing.client.post(REVISION_URL, json=body)
+        assert response.status_code == 200, response.text
+
+    revised = read(billing, app=placement)
+    assert revised["status"] == "issued"
+    assert revised["invoice"]["id"] == issued["invoice"]["id"]
+    assert revised["invoice"]["number"] == issued["invoice"]["number"]
+    assert revised["invoice"]["downloadUrl"] != issued["invoice"]["downloadUrl"]
+    assert revised["serviceFee"] == "6000.00"
+    assert revised["invoice"]["total"] == "7080.00"
+    assert revised["lockVersion"] > issued["lockVersion"]
+    assert {key: revised["fields"][key] for key in edits} == edits
+    with admin(billing):
+        rendered = invoice_text(billing.client.get(revised["invoice"]["downloadUrl"]))
+        assert all(value in rendered for value in (*edits.values(), "7080.00"))
+        stale = billing.client.post(REVISION_URL, json={**body, "fields": {"clientName": "Stale edit"}})
+        assert stale.status_code == 409, stale.text
+    assert read(billing, app=placement) == revised
+    with billing.sessions() as db:
+        invoice = db.get(CandidateInvoice, revised["invoice"]["id"])
+        snapshot = invoice.snapshot
+        for key, value in edits.items():
+            assert snapshot.get(key, snapshot.get("customFields", {}).get(key)) == value
+        application = db.get(Application, placement)
+        assert (application.candidate_id, application.order_id) == ("candidate", "order")
+        order = db.get(Order, application.order_id)
+        assert db.get(Company, order.company_id).name == "Gulf Builders LLC"
+        assert db.get(Designation, order.designation_id).title == "Welder"
+
+
+def test_revision_rejects_staff_stale_and_invalid_requests_without_changing_issued_invoice(billing):
+    placement = mapped(billing)
+    configure(billing)
+    upload(billing, "air_ticket", pdf("Ticket"))
+    issued = fee(billing, "5000", app=placement)
+    body = {"applicationId": placement, "serviceFee": "6000", "lockVersion": issued["lockVersion"]}
+    assert billing.client.post(REVISION_URL, json=body).status_code == 403
+    with admin(billing):
+        for invalid in ({"serviceFee": False}, {"serviceFee": -1}, {"unknown": "x"}):
+            response = billing.client.post(REVISION_URL, json={**body, **invalid})
+            assert response.status_code == 422, response.text
+        stale = billing.client.post(REVISION_URL, json={**body, "lockVersion": body["lockVersion"] + 1})
+        assert stale.status_code == 409, stale.text
+    assert read(billing, app=placement) == issued
+
+
+def test_legacy_issued_invoice_defaults_missing_job_and_preserves_saved_client(billing):
+    placement = mapped(billing)
+    configure(billing)
+    with billing.sessions() as db:
+        db.add(CandidateInvoice(candidate_id="candidate", application_id=placement, scope_key=placement,
+                                service_fee=Decimal("5000"), status="issued", number="CI/LEGACY",
+                                snapshot={"amounts": service.amounts("5000"), "number": "CI/LEGACY",
+                                          "date": "2026-01-10", "issuer": service.settings_values(db.get(InvoiceSettings, 1)),
+                                          "recipient": {"name": "Example Recipient", "address": "", "passport": ""},
+                                          "customFields": {"clientName": "Historic Client"}}))
+        db.commit()
+    legacy = read(billing, app=placement)
+    assert legacy["fields"]["clientName"] == "Historic Client"
+    assert legacy["fields"]["jobTitle"] == "Welder"
+    body = {"serviceFee": "5000", "applicationId": placement, "lockVersion": legacy["lockVersion"],
+            "fields": {"jobTitle": "Revised Foreman"}}
+    with admin(billing):
+        response = billing.client.post(REVISION_URL, json=body)
+        assert response.status_code == 200, response.text
+        revised = read(billing, app=placement)
+        rendered = invoice_text(billing.client.get(revised["invoice"]["downloadUrl"]))
+    assert revised["fields"]["clientName"] == "Historic Client"
+    assert revised["fields"]["jobTitle"] == "Revised Foreman"
+    assert "Historic Client" in rendered and "Revised Foreman" in rendered

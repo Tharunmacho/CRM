@@ -1,6 +1,7 @@
 """Idempotent per-placement invoices, issued only for an actual ticket and an entered fee."""
 from __future__ import annotations
 
+from copy import deepcopy
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 import hashlib
@@ -9,7 +10,7 @@ import uuid
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -143,14 +144,13 @@ def _status(app, ticket, row, config):
 def _service_details(db, app):
     base = "Recruitment service fee"
     if not app:
-        return {"description": base}
+        return {"description": base, "clientName": "", "jobTitle": ""}
     order = db.get(Order, app.order_id)
     company = db.get(Company, order.company_id) if order else None
     designation = db.get(Designation, order.designation_id) if order else None
-    parts = [designation.title if designation else None, company.name if company else None,
-             (order.country if order else None) or (company.country if company else None)]
-    details = ", ".join(part for part in parts if part)
-    return {"description": f"{base} - {details}" if details else base}
+    country = (order.country if order else None) or (company.country if company else None)
+    return {"description": f"{base} - {country}" if country else base,
+            "clientName": company.name if company else "", "jobTitle": designation.title if designation else ""}
 
 
 def state(db, candidate_id, user, application_id=None):
@@ -182,8 +182,19 @@ def state(db, candidate_id, user, application_id=None):
     defaults.update(issuerAddress=reviewed["address"], invoiceDate=datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat(),
                     invoiceNumber=row.number if row and row.number else "", cgstRate=central_rate, sgstRate=state_rate)
     custom = (row.snapshot or {}).get("customFields", {}) if row else {}
+    snapshot = (row.snapshot or {}) if row else {}
+    if snapshot:
+        issuer = snapshot.get("issuer", {})
+        defaults.update({key: issuer[key] for key in TEMPLATE if key != "address" and key in issuer})
+        if "address" in issuer:
+            defaults["issuerAddress"] = issuer["address"]
+        defaults.update(snapshot.get("recipient", {}))
+        defaults.update({key: snapshot[key] for key in defaults if key in snapshot})
+        if snapshot.get("date"):
+            defaults["invoiceDate"] = snapshot["date"]
     return {"fields": {**defaults, **custom}, "candidateId": candidate_id, "applicationId": app.id if app else None,
-            "canEdit": row is None or row.status != "issued", "status": _status(app, ticket, row, config),
+            "canEdit": row is None or row.status != "issued", "canRevise": bool(row and row.status == "issued"),
+            "status": _status(app, ticket, row, config),
             "serviceFee": money(row.service_fee) if row and row.service_fee is not None else None,
             "currency": "INR", "ticketUploaded": ticket is not None,
             "lockVersion": row.lock_version if row else 0, "missingConfiguration": missing_settings(config),
@@ -223,7 +234,7 @@ def _apply_fields(snapshot, fields):
     for key in ['subtitle', 'documentTitle', 'remitterLabel', 'signatoryLabel', 'footerText', 'paymentMethod', 'receivedAmount']:
         if key in fields:
             snapshot[key] = fields[key]
-    for key in ("description", "stateCode", "paymentReference", "paymentDate"):
+    for key in ("description", "clientName", "jobTitle", "stateCode", "paymentReference", "paymentDate"):
         if key in fields:
             snapshot[key] = fields[key]
 
@@ -231,9 +242,12 @@ def _apply_fields(snapshot, fields):
 def preview_pdf(db, candidate_id, user, application_id=None, fee=None, fields=None):
     details = state(db, candidate_id, user, application_id)
     amount = fee if fee is not None else details["serviceFee"]
-    if not details["applicationId"] or amount is None or details["status"] == "issued":
-        raise HTTPException(409, "A draft requires a service fee on an unissued placement.")
+    if not details["applicationId"] or amount is None:
+        raise HTTPException(409, "A draft requires a service fee on a placement.")
     merged = {**details["fields"], **(fields or {})}
+    if details["status"] == "issued":
+        _check_number(details["invoice"]["number"], merged)
+        merged["invoiceNumber"] = details["invoice"]["number"]
     snapshot = {"number": "DRAFT", "previewLabel": "DRAFT FOR REVIEW",
                 "date": datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat(),
                 "issuer": settings_values(db.get(InvoiceSettings, 1)), "recipient": {},
@@ -384,17 +398,7 @@ def _issue(db, candidate_id, user, identifier):
                              "passport": candidate.passport_no or ""}
     snapshot["customFields"] = (row.snapshot or {}).get("customFields", {})
     _apply_fields(snapshot, snapshot["customFields"])
-    payload = invoice_pdf.render(snapshot)
-    config_for_storage = get_settings()
-    key = document_storage.storage_key(config_for_storage, f"invoices/{row.id}/{uuid.uuid4().hex}.pdf")
-    document_storage.put_bytes(config_for_storage, key, payload, "application/pdf")
-    previous = db.scalar(select(func.max(Attachment.version)).where(Attachment.entity_type == "application",
-                         Attachment.entity_id == app.id, Attachment.slot == "invoice")) or 0
-    attachment = Attachment(id=str(uuid.uuid4()), entity_type="application", entity_id=app.id, slot="invoice", version=previous + 1,
-        file_name=f"Invoice-{number.replace('/', '-')}.pdf", content_type="application/pdf", object_key=key,
-        size_kb=max(1, (len(payload) + 1023) // 1024), content_hash=hashlib.sha256(payload).hexdigest(), uploaded_by=user.id, uploaded_at=at)
-    db.add(attachment)
-    db.flush()
+    attachment = _store_pdf(db, row, user, snapshot, at)
     row.number, row.snapshot, row.attachment_id = number, snapshot, attachment.id
     row.ticket_attachment_id = ticket.id
     row.status, row.issued_at, row.issued_by, row.error = "issued", at, user.id, None
@@ -402,6 +406,76 @@ def _issue(db, candidate_id, user, identifier):
     db.add(AuditEntry(actor_id=user.id, action="Issued candidate service invoice", entity_type="candidate", entity_id=candidate_id,
         target=candidate.name, meta={"invoice_id": row.id, "number": number, "application_id": app.id, "amounts": sums}))
     db.commit()
+
+
+def _store_pdf(db, row, user, snapshot, at):
+    payload = invoice_pdf.render(snapshot)
+    config_for_storage = get_settings()
+    key = document_storage.storage_key(config_for_storage, f"invoices/{row.id}/{uuid.uuid4().hex}.pdf")
+    document_storage.put_bytes(config_for_storage, key, payload, "application/pdf")
+    previous = db.scalar(select(func.max(Attachment.version)).where(Attachment.entity_type == "application",
+                         Attachment.entity_id == row.application_id, Attachment.slot == "invoice")) or 0
+    attachment = Attachment(id=str(uuid.uuid4()), entity_type="application", entity_id=row.application_id, slot="invoice", version=previous + 1,
+        file_name=f"Invoice-{row.number.replace('/', '-')}.pdf", content_type="application/pdf", object_key=key,
+        size_kb=max(1, (len(payload) + 1023) // 1024), content_hash=hashlib.sha256(payload).hexdigest(), uploaded_by=user.id, uploaded_at=at)
+    db.add(attachment)
+    db.flush()
+    return attachment
+
+
+def _check_number(number, fields):
+    if fields.get("invoiceNumber") and fields["invoiceNumber"] != number:
+        raise HTTPException(422, "The issued invoice must keep its original number.")
+
+
+def revise(db, candidate_id, user, fee, lock_version, application_id=None, fields=None):
+    from app.services.invoice_payments import ensure_fee_covers_receipts
+
+    ensure_can_see_invoices(user)
+    if fee is None:
+        raise HTTPException(422, "Enter a service fee for the revised invoice.")
+    fields = fields or {}
+    try:
+        candidate = _candidate(db, candidate_id, user, lock=True)
+        app = _application(db, candidate_id, application_id)
+        row = _record(db, candidate_id, app, lock=True)
+        if not row or row.status != "issued":
+            raise HTTPException(409, "Choose an issued placement invoice to revise.")
+        if row.lock_version != lock_version:
+            raise HTTPException(409, "The invoice changed. Refresh it before saving the revision.")
+        _check_number(row.number, fields)
+        snapshot = deepcopy(row.snapshot or {})
+        # Early invoices may have only amounts and custom fields.
+        config = settings_values(db.get(InvoiceSettings, 1))
+        snapshot["issuer"] = {**{key: config[key] for key in TEMPLATE}, **snapshot.get("issuer", {})}
+        snapshot["recipient"] = {"name": candidate.name, "address": candidate.current_address or "",
+                                 "passport": candidate.passport_no or "", **snapshot.get("recipient", {})}
+        issued = row.issued_at or datetime.now(timezone.utc)
+        snapshot.setdefault("date", issued.astimezone(ZoneInfo("Asia/Kolkata")).date().isoformat())
+        snapshot.setdefault("applicationId", row.application_id)
+        old_amounts = snapshot.get("amounts") or amounts(row.service_fee, config["cgstRate"], config["sgstRate"])
+        central = fields.get("cgstRate") or old_amounts["cgstRate"]
+        state_rate = fields.get("sgstRate") or old_amounts["sgstRate"]
+        ensure_fee_covers_receipts(db, row, fee, central, state_rate)
+        custom = {**snapshot.get("customFields", {}), **fields}
+        for key, value in _service_details(db, app).items():
+            snapshot.setdefault(key, value)
+        _apply_fields(snapshot, custom)
+        snapshot.update(number=row.number, customFields=custom, amounts=amounts(fee, central, state_rate))
+        previous_id = row.attachment_id
+        attachment = _store_pdf(db, row, user, snapshot, datetime.now(timezone.utc))
+        db.execute(text("SET LOCAL crm.invoice_revision = 'on'"))
+        row.service_fee, row.snapshot, row.attachment_id = fee, snapshot, attachment.id
+        row.lock_version += 1
+        db.add(AuditEntry(actor_id=user.id, action="Revised candidate service invoice", entity_type="candidate",
+            entity_id=candidate_id, target=candidate.name, meta={"invoice_id": row.id, "application_id": row.application_id,
+            "number": row.number, "previous_attachment_id": previous_id, "attachment_id": attachment.id,
+            "previous_amounts": old_amounts, "amounts": snapshot["amounts"], "fields": sorted(fields)}))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return state(db, candidate_id, user, application_id)
 
 
 def on_ticket_uploaded(db, attachment, user):
@@ -417,7 +491,6 @@ def save_settings(db, user, values, lock_version):
     ensure_can_see_invoices(user)
     try:
         # An advisory transaction lock also serializes the first singleton insert.
-        from sqlalchemy import text
         db.execute(text("SELECT pg_advisory_xact_lock(7340061)"))
         row = db.scalar(select(InvoiceSettings).where(InvoiceSettings.id == 1).with_for_update())
         if (row.lock_version if row else 0) != lock_version:

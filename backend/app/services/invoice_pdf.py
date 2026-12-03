@@ -93,9 +93,14 @@ def render(snapshot: dict) -> bytes:
     width = right - left
     sac, tax, value = [left + width * fraction for fraction in (0.13, 0.67, 0.85)]
     body, summary = top + 39, top + 202
+    description = snapshot.get("description", "Recruitment service fee")
+    service_lines = [description]
+    for key, label in (("clientName", "Client"), ("jobTitle", "Job")):
+        if snapshot.get(key):
+            service_lines.append(f"{label}: {snapshot[key]}")
     for start, end, label, data, align in (
         (left, sac, "HSN / SAC Code", issuer.get("sacCode"), "left"),
-        (sac, value, "Description of Services", snapshot.get("description", "Recruitment service fee"), "left"),
+        (sac, value, "Description of Services", "\n".join(service_lines), "left"),
         (value, right, "Taxable value", sums["subtotal"], "right"),
     ):
         cell(start, top, end, body, f"<b>{label}</b>", "center", middle=True)

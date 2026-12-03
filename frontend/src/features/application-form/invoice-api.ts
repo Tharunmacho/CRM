@@ -1,6 +1,7 @@
 import { api, fileHref } from '@/shared/api/client'
 
 export const invoiceFieldLabels = {
+  clientName: 'Client', jobTitle: 'Job',
   companyName: 'Company name',
   issuerAddress: 'Company address',
   cin: 'CIN',
@@ -32,6 +33,7 @@ export interface CandidateInvoiceState {
   candidateId: string
   applicationId: string | null
   canEdit: boolean
+  canRevise?: boolean
   status: 'pending_assignment' | 'pending_ticket' | 'pending_fee' | 'pending_configuration' | 'pending_generation' | 'issued'
   serviceFee: string | null
   currency: 'INR'
@@ -69,15 +71,17 @@ export const invoicePreviewPath = (candidateId: string, applicationId?: string |
 export const loadCandidateInvoice = (candidateId: string, applicationId?: string | null) => api.get<CandidateInvoiceState>(invoicePath(candidateId, applicationId))
 export const saveCandidateFee = (candidateId: string, applicationId: string | null, serviceFee: string | null, lockVersion: number, fields?: InvoiceFields) =>
   api.put<CandidateInvoiceState>(invoicePath(candidateId, applicationId), { serviceFee, applicationId, lockVersion, fields })
+export const reviseCandidateInvoice = (candidateId: string, applicationId: string | null, serviceFee: string, lockVersion: number, fields: InvoiceFields) =>
+  api.post<CandidateInvoiceState>(invoicePath(candidateId, applicationId, '/revise'), { applicationId, serviceFee, lockVersion, fields })
 export const reconcileCandidateInvoice = (candidateId: string, applicationId?: string | null) =>
   api.post<CandidateInvoiceState>(invoicePath(candidateId, applicationId, '/reconcile'), { applicationId: applicationId ?? undefined })
 export const loadInvoiceSettings = () => api.get<InvoiceSettingsState>('/invoice-settings')
 export const saveInvoiceSettings = (settings: InvoiceSettingsFields, lockVersion: number) => api.put<InvoiceSettingsState>('/invoice-settings', { ...settings, lockVersion })
 
-export async function previewInvoiceChanges(candidateId: string, applicationId: string, serviceFee: string, fields: InvoiceFields) {
+export async function previewInvoiceChanges(candidateId: string, applicationId: string | null, serviceFee: string, fields: InvoiceFields, lockVersion: number) {
   const response = await fetch(fileHref(invoicePreviewPath(candidateId, applicationId)), {
     method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ applicationId, serviceFee, fields, lockVersion: 0 }),
+    body: JSON.stringify({ applicationId, serviceFee, fields, lockVersion }),
   })
   if (!response.ok) throw new Error('The invoice preview could not be prepared. Check the fields and try again.')
   return response.blob()
