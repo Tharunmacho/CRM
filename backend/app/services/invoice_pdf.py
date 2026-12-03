@@ -34,9 +34,9 @@ def render(snapshot: dict) -> bytes:
     email = e(issuer.get("email"))
     email_line = f' &nbsp; Email: <u>{email}</u>' if email else ""
     sample = e(snapshot.get('previewLabel'))
-    html = f"""<table style="margin:0"><tr><td style="width:92pt;padding:0;vertical-align:middle"><img src="care-india-logo.png" width="112"></td><td style="padding:0"><h1>{e(issuer['companyName'])}</h1>
+    html = f"""<table style="margin:0"><tr><td style="width:155pt;padding:0;vertical-align:middle"><img src="care-india-logo.png" width="205"></td><td style="padding:0"><h1>{e(issuer['companyName'])}</h1>
         <p class="issuer">{e(snapshot.get('subtitle', 'HR Consultancy / Approved by Govt. of India'))}<br>{e(issuer['address'])}<br>
-        Tel. {e(issuer.get('phone'))}{email_line}<br>{e(issuer.get('website'))}</p></td><td style="width:92pt;padding:0"></td></tr></table>
+        Tel. {e(issuer.get('phone'))}{email_line}<br>{e(issuer.get('website'))}</p></td><td style="width:60pt;padding:0"></td></tr></table>
         <hr><h2>{e(snapshot.get('documentTitle', 'TAX INVOICE/RECEIPT'))}</h2><p class="mark">{sample}</p>
         <table class="details">
         <tr><td style="width:40pt">CIN</td><td style="width:330pt">:&nbsp;&nbsp;{e(issuer.get('cin'))}</td>
