@@ -1,7 +1,7 @@
 import { api, fileHref } from '@/shared/api/client'
 
 export const invoiceFieldLabels = {
-  name: 'Invoice to', address: 'Billing address', passport: 'Passport number', placeOfSupply: 'Place of supply',
+  name: 'Invoice to', passport: 'Passport number', placeOfSupply: 'Place of supply',
   stateCode: 'State code', sacCode: 'HSN / SAC code', description: 'Description of services',
   paymentReference: 'Cheque / DD number', paymentDate: 'Cheque / DD date',
 }
