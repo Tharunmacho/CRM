@@ -42,7 +42,7 @@ def render(snapshot: dict) -> bytes:
         Date of invoice: {e(snapshot['date'])}<br>Invoice no.: {e(snapshot['number'])}<br>
         Place&nbsp;of&nbsp;supply:&nbsp;{e(issuer.get('placeOfSupply'))}<br>State code: {e(snapshot.get('stateCode') or '________')}</td></tr></table>
         <table class="bill"><tr><th>HSN / SAC code</th><th>Description of services</th><th>Taxable value (INR)</th></tr>
-        <tr><td>{e(issuer.get('sacCode'))}</td><td>{e(snapshot.get('description', 'Recruitment service fee'))}</td><td class="amount">{e(sums['subtotal'])}</td></tr>
+        <tr><td class="item">{e(issuer.get('sacCode'))}</td><td class="item">{e(snapshot.get('description', 'Recruitment service fee'))}</td><td class="item">{e(sums['subtotal'])}</td></tr>
         <tr><td colspan="2"><b>Total invoice value (in words)</b><br><br>Indian {e(amount_words(sums['total']))}</td>
         <td class="amount">CGST @ {e(sums['cgstRate'])}% &nbsp; {e(sums['cgst'])}<br>
         SGST @ {e(sums['sgstRate'])}% &nbsp; {e(sums['sgst'])}<br>
@@ -54,7 +54,7 @@ def render(snapshot: dict) -> bytes:
         h1{font-size:22pt;margin:0}h2{font-size:14pt;margin:8pt 0}.issuer{font-size:10pt;margin:3pt 0}
         .mark{font-weight:bold;font-size:10pt}table{width:100%;border-collapse:collapse;margin:16pt 0}
         td,th{padding:5pt;vertical-align:top}.bill td,.bill th{border:0.7pt solid black}
-        .details{margin:8pt 0}.bill th{font-size:10pt}.amount{text-align:right}"""
+        .details{margin:8pt 0}.bill th{font-size:10pt}.amount{text-align:right}.bill .item{text-align:center;vertical-align:middle}"""
     stream = BytesIO()
     story = pymupdf.Story(html=html, user_css=css)
     writer = pymupdf.DocumentWriter(stream)
