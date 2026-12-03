@@ -140,20 +140,19 @@ def _status(app, ticket, row, config):
     return "pending_generation"
 
 
-def _service_description(db, app):
+def _service_details(db, app):
     base = "Recruitment service fee"
     if not app:
-        return base
+        return {"description": base, "clientName": ""}
     order = db.get(Order, app.order_id)
     company = db.get(Company, order.company_id) if order else None
     designation = db.get(Designation, order.designation_id) if order else None
     client = db.get(Client, company.client_id) if company else None
     parts = [designation.title if designation else None, company.name if company else None,
              (order.country if order else None) or (company.country if company else None)]
-    if client and (not company or client.name.casefold() != company.name.casefold()):
-        parts.append(f"Client: {client.name}")
     details = ", ".join(part for part in parts if part)
-    return f"{base} - {details}" if details else base
+    return {"description": f"{base} - {details}" if details else base,
+            "clientName": client.name if client else ""}
 
 
 def state(db, candidate_id, user, application_id=None):
@@ -179,7 +178,7 @@ def state(db, candidate_id, user, application_id=None):
                    "recipient": (row.snapshot or {}).get("recipient")}
     defaults = {"name": candidate.name, "address": candidate.current_address or "", "passport": candidate.passport_no or "",
                 "placeOfSupply": reviewed["placeOfSupply"], "sacCode": reviewed["sacCode"], "stateCode": "TN" if reviewed["placeOfSupply"].strip().lower() == "tamil nadu" else "",
-                "description": _service_description(db, app), "paymentReference": "", "paymentDate": ""}
+                **_service_details(db, app), "paymentReference": "", "paymentDate": ""}
     defaults.update({key: reviewed[key] for key in ['companyName', 'cin', 'gstin', 'phone', 'email', 'website', 'bankName', 'bankAccount', 'bankIfsc']})
     defaults.update({'subtitle': 'HR Consultancy / Approved by Govt. of India', 'documentTitle': 'TAX INVOICE/RECEIPT', 'remitterLabel': 'Signature of Emigrant / Remitter', 'signatoryLabel': 'Signature of Authorised Signatory', 'footerText': 'This is a Computer Generated Invoice.', 'paymentMethod': 'Cash', 'receivedAmount': ''})
     defaults.update(issuerAddress=reviewed["address"], invoiceDate=datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat(),
@@ -226,7 +225,7 @@ def _apply_fields(snapshot, fields):
     for key in ['subtitle', 'documentTitle', 'remitterLabel', 'signatoryLabel', 'footerText', 'paymentMethod', 'receivedAmount']:
         if key in fields:
             snapshot[key] = fields[key]
-    for key in ("description", "stateCode", "paymentReference", "paymentDate"):
+    for key in ("description", "clientName", "stateCode", "paymentReference", "paymentDate"):
         if key in fields:
             snapshot[key] = fields[key]
 
@@ -355,7 +354,7 @@ def _issue(db, candidate_id, user, identifier):
         "recipient": {"name": candidate.name, "address": candidate.current_address or "",
                       "passport": candidate.passport_no or ""},
         "applicationId": app.id, "amounts": sums,
-        "description": _service_description(db, app)}
+        **_service_details(db, app)}
     snapshot["customFields"] = (row.snapshot or {}).get("customFields", {})
     if row.number is None:
         # Reserve once before file generation. A failed PDF retains this number for retries;

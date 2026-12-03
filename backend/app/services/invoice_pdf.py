@@ -74,12 +74,17 @@ def render(snapshot: dict) -> bytes:
             page.show_pdf_page(paper, headers, index)
 
     cell_css = "body{margin:0;font-family:serif;font-size:10pt;line-height:1.2}"
-    def cell(x0, y0, x1, y1, content, align="left", border=True):
+    def cell(x0, y0, x1, y1, content, align="left", border=True, middle=False):
         rect = pymupdf.Rect(x0, y0, x1, y1)
         if border:
             page.draw_rect(rect, color=(0, 0, 0), width=0.65)
-        page.insert_htmlbox(rect + (5, 4, -5, -3),
-                            f'<div style="text-align:{align}">{content}</div>', css=cell_css)
+        inner = rect + (5, 4, -5, -3)
+        markup = f'<div style="text-align:{align}">{content}</div>'
+        if middle:
+            measure = pymupdf.Story(html=markup, user_css=cell_css)
+            _, bounds = measure.place(pymupdf.Rect(0, 0, inner.width, 10000))
+            inner.y0 += max(0, (inner.height - pymupdf.Rect(bounds).height) / 2)
+        page.insert_htmlbox(inner, markup, css=cell_css)
 
     top = max(314, pymupdf.Rect(header).y1 + 12)
     if top + 412 > paper.height - 38:
@@ -93,8 +98,11 @@ def render(snapshot: dict) -> bytes:
         (sac, value, "Description of Services", snapshot.get("description", "Recruitment service fee"), "left"),
         (value, right, "Taxable value", sums["subtotal"], "right"),
     ):
-        cell(start, top, end, body, f"<b>{label}</b>", "center")
-        cell(start, body, end, summary, e(data), align)
+        cell(start, top, end, body, f"<b>{label}</b>", "center", middle=True)
+        content = e(data)
+        if label == "Description of Services" and snapshot.get("clientName"):
+            content += f"<br><b>Client:</b> {e(snapshot['clientName'])}"
+        cell(start, body, end, summary, content, align)
     bottom = summary + 75
     cell(left, summary, tax, bottom,
          f"<b>Total invoice value (in words)</b><br><br>Indian {e(amount_words(sums['total']))}")

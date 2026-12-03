@@ -298,7 +298,8 @@ def test_unsaved_preview_and_saved_custom_fields_are_isolated(billing):
     placement = mapped(billing)
     url = "/api/candidates/candidate/invoice"
     description = read(billing, app=placement)["fields"]["description"]
-    assert all(value in description for value in ("Gulf Builders LLC", "Welder", "Mr Contact"))
+    assert all(value in description for value in ("Gulf Builders LLC", "Welder"))
+    assert read(billing, app=placement)["fields"]["clientName"] == "Mr Contact"
     body = {"serviceFee": "555", "applicationId": placement, "lockVersion": 0,
             "fields": {"stateCode": "TN", "placeOfSupply": "Example", "description": "Requested service",
                        "email": "billing@example.org", "cgstRate": "7", "invoiceNumber": "TEST-123"}}
@@ -309,6 +310,7 @@ def test_unsaved_preview_and_saved_custom_fields_are_isolated(billing):
             text = " ".join(doc[0].get_text().split())
             assert "Requested service" in text and "643.80" in text and "State code" in text and "TN" in text
             assert "billing@example.org" in text and "TEST-123" in text
+            assert "Client: Mr Contact" in text
         assert read(billing, app=placement)["serviceFee"] is None
         saved = billing.client.put(url, json=body)
         assert saved.status_code == 200, saved.text
