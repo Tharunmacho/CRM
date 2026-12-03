@@ -1,4 +1,5 @@
 """Escaped, printable tax invoices from the immutable issued snapshot; no payment claims."""
+from pathlib import Path
 from html import escape
 from io import BytesIO
 from decimal import Decimal
@@ -33,9 +34,9 @@ def render(snapshot: dict) -> bytes:
     email = e(issuer.get("email"))
     email_line = f' &nbsp; Email: <u>{email}</u>' if email else ""
     sample = e(snapshot.get('previewLabel'))
-    html = f"""<h1>{e(issuer['companyName'])}</h1>
+    html = f"""<table style="margin:0"><tr><td style="width:58pt;vertical-align:middle"><img src="care-india-logo.png" width="66"></td><td style="padding:0"><h1>{e(issuer['companyName'])}</h1>
         <p class="issuer">{e(snapshot.get('subtitle', 'HR Consultancy / Approved by Govt. of India'))}<br>{e(issuer['address'])}<br>
-        Tel. {e(issuer.get('phone'))}{email_line}<br>{e(issuer.get('website'))}</p>
+        Tel. {e(issuer.get('phone'))}{email_line}<br>{e(issuer.get('website'))}</p></td><td style="width:58pt"></td></tr></table>
         <hr><h2>{e(snapshot.get('documentTitle', 'TAX INVOICE/RECEIPT'))}</h2><p class="mark">{sample}</p>
         <table class="details">
         <tr><td style="width:40pt">CIN</td><td style="width:330pt">:&nbsp;&nbsp;{e(issuer.get('cin'))}</td>
@@ -56,7 +57,7 @@ def render(snapshot: dict) -> bytes:
     doc = pymupdf.open()
     page = doc.new_page(width=paper.width, height=paper.height)
     left, right = 22, paper.width - 22
-    story = pymupdf.Story(html=html, user_css=css)
+    story = pymupdf.Story(html=html, user_css=css, archive=pymupdf.Archive(str(Path(__file__).resolve().parents[1] / "assets")))
     stream = BytesIO()
     writer = pymupdf.DocumentWriter(stream)
     while True:
@@ -93,18 +94,25 @@ def render(snapshot: dict) -> bytes:
     width = right - left
     sac, tax, value = [left + width * fraction for fraction in (0.13, 0.67, 0.85)]
     body, summary = top + 39, top + 202
-    description = snapshot.get("description", "Recruitment service fee")
-    service_lines = [description]
-    for key, label in (("clientName", "Client"), ("jobTitle", "Job")):
-        if snapshot.get(key):
-            service_lines.append(f"{label}: {snapshot[key]}")
+    heading = "CONSULTANCY CHARGES FOR MANPOWER RECRUITMENT"
+    description = snapshot.get("description") or heading
+    position, client, country = (snapshot.get(key) or "" for key in ("jobTitle", "clientName", "country"))
+    legacy_details = ", ".join(filter(None, (position, client, country)))
+    if description in {"Recruitment service fee", f"Recruitment service fee - {country}", f"Recruitment service fee - {legacy_details}"}:
+        description = heading
+    if country.upper() in {"UAE", "UNITED ARAB EMIRATES"}:
+        country = "United Arab Emirates (UAE)"
+    service_lines = [f"<b>{e(description)}</b>", ""]
+    for label, text in (("Position", position), ("Client Name", client), ("Country", country)):
+        if text:
+            service_lines.append(f"<b>{label}:</b> {e(text)}")
     for start, end, label, data, align in (
-        (left, sac, "HSN / SAC Code", issuer.get("sacCode"), "left"),
-        (sac, value, "Description of Services", "\n".join(service_lines), "left"),
-        (value, right, "Taxable value", sums["subtotal"], "right"),
+        (left, sac, "HSN / SAC Code", e(issuer.get("sacCode")), "left"),
+        (sac, value, "Description of Services", "<br>".join(service_lines), "left"),
+        (value, right, "Taxable value", e(sums["subtotal"]), "right"),
     ):
         cell(start, top, end, body, f"<b>{label}</b>", "center", middle=True)
-        cell(start, body, end, summary, e(data), align)
+        cell(start, body, end, summary, data, align)
     bottom = summary + 75
     cell(left, summary, tax, bottom,
          f"<b>Total invoice value (in words)</b><br><br>Indian {e(amount_words(sums['total']))}")

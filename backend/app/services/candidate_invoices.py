@@ -142,14 +142,14 @@ def _status(app, ticket, row, config):
 
 
 def _service_details(db, app):
-    base = "Recruitment service fee"
+    base = "CONSULTANCY CHARGES FOR MANPOWER RECRUITMENT"
     if not app:
-        return {"description": base, "clientName": "", "jobTitle": ""}
+        return {"description": base, "clientName": "", "jobTitle": "", "country": ""}
     order = db.get(Order, app.order_id)
     company = db.get(Company, order.company_id) if order else None
     designation = db.get(Designation, order.designation_id) if order else None
     country = (order.country if order else None) or (company.country if company else None)
-    return {"description": f"{base} - {country}" if country else base,
+    return {"description": base, "country": country or "",
             "clientName": company.name if company else "", "jobTitle": designation.title if designation else ""}
 
 
@@ -234,7 +234,7 @@ def _apply_fields(snapshot, fields):
     for key in ['subtitle', 'documentTitle', 'remitterLabel', 'signatoryLabel', 'footerText', 'paymentMethod', 'receivedAmount']:
         if key in fields:
             snapshot[key] = fields[key]
-    for key in ("description", "clientName", "jobTitle", "stateCode", "paymentReference", "paymentDate"):
+    for key in ("description", "clientName", "jobTitle", "country", "stateCode", "paymentReference", "paymentDate"):
         if key in fields:
             snapshot[key] = fields[key]
 

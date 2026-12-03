@@ -1,7 +1,7 @@
 import { api, fileHref } from '@/shared/api/client'
 
 export const invoiceFieldLabels = {
-  clientName: 'Client', jobTitle: 'Job',
+  jobTitle: 'Position', clientName: 'Client Name', country: 'Country',
   companyName: 'Company name',
   issuerAddress: 'Company address',
   cin: 'CIN',
