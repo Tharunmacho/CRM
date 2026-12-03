@@ -44,29 +44,78 @@ def render(snapshot: dict) -> bytes:
         <td class="supply-start">:&nbsp;&nbsp;{e(issuer.get('placeOfSupply'))}</td></tr>
         <tr><td colspan="2">{e(recipient['name'])}</td><td>State code</td><td>:&nbsp;&nbsp;{e(snapshot.get('stateCode') or '________')}</td></tr>
         <tr><td colspan="4">Passport no&nbsp;:&nbsp;&nbsp;{e(recipient.get('passport'))}</td></tr></table>
-        <table class="bill"><tr><th>HSN / SAC code</th><th>Description of services</th><th>Taxable value (INR)</th></tr>
-        <tr><td class="item">{e(issuer.get('sacCode'))}</td><td class="item">{e(snapshot.get('description', 'Recruitment service fee'))}</td><td class="item">{e(sums['subtotal'])}</td></tr>
-        <tr><td colspan="2"><b>Total invoice value (in words)</b><br><br>Indian {e(amount_words(sums['total']))}</td>
-        <td class="amount">CGST @ {e(sums['cgstRate'])}% &nbsp; {e(sums['cgst'])}<br>
-        SGST @ {e(sums['sgstRate'])}% &nbsp; {e(sums['sgst'])}<br>
-        <b>TOTAL &nbsp; {e(sums['total'])}</b></td></tr></table>
-        {bank}<table><tr><td>Received the sum of Rs. __________ by Cash /<br>Cheque / DD No. {e(snapshot.get('paymentReference') or '__________')} dated {e(snapshot.get('paymentDate') or '__________')}</td><td>For {e(issuer['companyName'])}</td></tr>
-        <tr><td><br><br>Signature of Emigrant / Remitter</td><td><br><br>Signature of Authorised Signatory</td></tr></table>
-        <p class="issuer">This is a Computer Generated Invoice.</p>"""
+        """
     css = """body{font-family:serif;font-size:11pt;color:#121212}h1,h2,.issuer,.mark{text-align:center}
         h1{font-size:22pt;margin:0}h2{font-size:14pt;margin:8pt 0}.issuer{font-size:10pt;margin:3pt 0}
         .mark{font-weight:bold;font-size:10pt}table{width:100%;border-collapse:collapse;margin:16pt 0}
         td,th{padding:5pt;vertical-align:top}.bill td,.bill th{border:0.7pt solid black}
         .details{margin:8pt 0}.details td{padding:6pt 5pt}.details .registration-gap{padding-top:13pt}.details .recipient-start{padding-top:24pt}.details .supply-start{padding-top:25.1pt}.bill th{font-size:10pt}.amount{text-align:right}.bill .item{text-align:center;vertical-align:middle}"""
-    stream = BytesIO()
+    paper = pymupdf.paper_rect("a4")
+    doc = pymupdf.open()
+    page = doc.new_page(width=paper.width, height=paper.height)
+    left, right = 22, paper.width - 22
     story = pymupdf.Story(html=html, user_css=css)
+    stream = BytesIO()
     writer = pymupdf.DocumentWriter(stream)
-    page = pymupdf.Rect(0, 0, 595, 842)
-    more = True
-    while more:
-        device = writer.begin_page(page)
-        more, _ = story.place(page + (38, 34, -38, -34))
+    while True:
+        device = writer.begin_page(paper)
+        more, header = story.place(pymupdf.Rect(left, 10, right, paper.height - 48))
         story.draw(device)
         writer.end_page()
+        if not more:
+            break
     writer.close()
-    return stream.getvalue()
+    with pymupdf.open(stream=stream.getvalue(), filetype="pdf") as headers:
+        for index in range(len(headers)):
+            if index:
+                page = doc.new_page(width=paper.width, height=paper.height)
+            page.show_pdf_page(paper, headers, index)
+
+    cell_css = "body{margin:0;font-family:serif;font-size:10pt;line-height:1.2}"
+    def cell(x0, y0, x1, y1, content, align="left", border=True):
+        rect = pymupdf.Rect(x0, y0, x1, y1)
+        if border:
+            page.draw_rect(rect, color=(0, 0, 0), width=0.65)
+        page.insert_htmlbox(rect + (5, 4, -5, -3),
+                            f'<div style="text-align:{align}">{content}</div>', css=cell_css)
+
+    top = max(314, pymupdf.Rect(header).y1 + 12)
+    if top + 412 > paper.height - 38:
+        page = doc.new_page(width=paper.width, height=paper.height)
+        top = 32
+    width = right - left
+    sac, tax, value = [left + width * fraction for fraction in (0.13, 0.67, 0.85)]
+    body, summary = top + 39, top + 202
+    for start, end, label, data, align in (
+        (left, sac, "HSN / SAC Code", issuer.get("sacCode"), "left"),
+        (sac, value, "Description of Services", snapshot.get("description", "Recruitment service fee"), "left"),
+        (value, right, "Taxable value", sums["subtotal"], "right"),
+    ):
+        cell(start, top, end, body, f"<b>{label}</b>", "center")
+        cell(start, body, end, summary, e(data), align)
+    bottom = summary + 75
+    cell(left, summary, tax, bottom,
+         f"<b>Total invoice value (in words)</b><br><br>Indian {e(amount_words(sums['total']))}")
+    for index, (label, amount) in enumerate((
+        (f"CGST @ {e(sums['cgstRate'])}%", e(sums['cgst'])),
+        (f"SGST @ {e(sums['sgstRate'])}%", e(sums['sgst'])),
+        ("<b>TOTAL</b>", f"<b>{e(sums['total'])}</b>"),
+    )):
+        y = summary + 25 * index
+        cell(tax, y, value, y + 25, label, "center")
+        cell(value, y, right, y + 25, amount, "right")
+    receipt = bottom + 38
+    if bank:
+        cell(left, receipt, right, receipt + 52, bank, border=False)
+        receipt += 54
+    if receipt + 108 > paper.height - 40:
+        page = doc.new_page(width=paper.width, height=paper.height)
+        receipt = 40
+    cell(left, receipt, tax, receipt + 53,
+         f"Received the sum of Rs. __________ by Cash /<br><br>Cheque / DD No. {e(snapshot.get('paymentReference') or '__________')} dated {e(snapshot.get('paymentDate') or '__________')}", border=False)
+    cell(tax, receipt + 20, right, receipt + 55, f"<b>For {e(issuer['companyName'])}</b>", border=False)
+    signatures = max(receipt + 86, paper.height - 100)
+    cell(left, signatures, tax, signatures + 34, "<b>Signature of Emigrant / Remitter</b>", border=False)
+    cell(tax, signatures, right, signatures + 34, "<b>Signature of Authorised Signatory</b>", border=False)
+    cell(left, paper.height - 33, right, paper.height - 8, "This is a Computer Generated Invoice.", "center", False)
+    return doc.tobytes(garbage=4, deflate=True)
