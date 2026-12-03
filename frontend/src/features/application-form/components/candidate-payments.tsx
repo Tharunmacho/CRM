@@ -57,8 +57,6 @@ export function CandidatePaymentsPanel({ candidateId, applicationId, revision }:
     {data && <>
       <dl className="af-payment-summary"><div><dt>Agreed total incl. GST</dt><dd>{currency(data.total)}</dd></div><div><dt>Actually received</dt><dd>{currency(data.received)}</dd></div><div><dt>Balance to collect</dt><dd>{currency(data.balance)}</dd></div></dl>
       {Number(data.credit) > 0 && <p className="af-invoice-hint">Credit recorded: {currency(data.credit)}</p>}
-      {!data.serviceFee && <p className="af-invoice-hint">Save the actual service fee before recording a payment.</p>}
-      {data.total && !data.invoiceNumber && <p className="af-invoice-hint">Invoice pending. Received payments are recorded against the agreed fee and GST.</p>}
       {editing && <div className="af-payment-form">
         <header><b>{draft.sourceStageId ? 'Confirm an earlier advance was received' : 'Record money already received'}</b><Button size="sm" variant="ghost" icon={<X />} disabled={busy} onClick={() => { setEditing(false); requestKey.current = null }}>Cancel</Button></header>
         <div className="af-invoice-settings-grid">
@@ -74,7 +72,7 @@ export function CandidatePaymentsPanel({ candidateId, applicationId, revision }:
       {data.payments.length ? <details className="af-payment-history" open><summary>Payment history ({data.payments.length})</summary><ul>{data.payments.map((payment) => <li key={payment.id} className={payment.voidedAt ? 'is-void' : ''}>
         <div><b>{currency(payment.amount)}</b><span>{dateLabel(payment.date)} · {METHODS[payment.method]}{payment.reference ? ` · ${payment.reference}` : ''}</span>{payment.note && <p>{payment.note}</p>}<small>Recorded by {payment.createdBy.name || 'Former team member'}{payment.voidedAt ? ` · Voided: ${payment.voidReason}` : ''}</small></div>
         {data.canVoid && !payment.voidedAt && <Button size="sm" variant="ghost" disabled={busy} icon={<RotateCcw />} onClick={() => { setVoiding(payment.id); setVoidReason('') }}>Void receipt</Button>}
-      </li>)}</ul></details> : <p className="af-invoice-hint">No payments have been recorded.</p>}
+      </li>)}</ul></details> : null}
       {voiding && <div className="af-payment-form"><Field label="Reason for voiding this receipt" required hint="Use at least 3 characters. This corrects the record. It does not refund money."><Textarea value={voidReason} disabled={busy} minLength={3} maxLength={1000} onChange={(event) => setVoidReason(event.target.value)} /></Field><div className="af-invoice-actions"><Button variant="danger" disabled={busy || voidReason.trim().length < 3} onClick={() => void voidPayment()}>Void receipt record</Button><Button disabled={busy} onClick={() => setVoiding(null)}>Cancel</Button></div></div>}
     </>}
   </section>

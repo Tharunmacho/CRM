@@ -354,7 +354,7 @@ export default function ApplicationFormPage() {
               </div>
               {canSeeInvoice && (
                 <div className="af-pane af-card af-work" id="af-pane-invoice" role="tabpanel" aria-labelledby="af-tab-invoice" hidden={!here('invoice')}>
-                  <InvoiceCard candidateId={id} applicationId={form.application?.id} canWork={canWork} canConfigure={isAdminLevel(store.me.role)} onChanged={() => void state.reload(true)} />
+                  <InvoiceCard candidateId={id} applicationId={form.application?.id} canWork={canWork} onChanged={() => void state.reload(true)} />
                 </div>
               )}
               {canSeeNotes && (

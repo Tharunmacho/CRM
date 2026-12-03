@@ -16,7 +16,7 @@ router = APIRouter(prefix="/api", tags=["candidate-invoices"])
 
 class FeeIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    serviceFee: Decimal | None = Field(ge=5000, le=30000, max_digits=7, decimal_places=2)
+    serviceFee: Decimal | None = Field(gt=0, max_digits=12, decimal_places=2)
     applicationId: str | None = Field(default=None, max_length=36)
     lockVersion: int = Field(ge=0)
 
@@ -66,11 +66,11 @@ def read_invoice(candidate_id: str, response: Response, applicationId: str | Non
 
 
 @router.get("/candidates/{candidate_id}/invoice/preview")
-def preview_invoice(candidate_id: str, applicationId: str | None = Query(default=None, max_length=36),
+def preview_invoice(candidate_id: str, download: bool = False, applicationId: str | None = Query(default=None, max_length=36),
                     db: Session = Depends(get_db), user: User = Depends(invoice_admin)):
     pdf = service.preview_pdf(db, candidate_id, user, applicationId)
     return Response(pdf, media_type="application/pdf", headers={
-        "Cache-Control": "private, no-store", "Content-Disposition": 'inline; filename="draft-invoice.pdf"'})
+        "Cache-Control": "private, no-store", "Content-Disposition": f'{"attachment" if download else "inline"}; filename="draft-invoice.pdf"'})
 
 
 @router.put("/candidates/{candidate_id}/invoice")

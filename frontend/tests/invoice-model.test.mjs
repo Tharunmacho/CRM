@@ -7,11 +7,13 @@ const source = await readFile(new URL('../src/features/application-form/invoice-
 const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } })
 const { feePaise, feePreview, paymentPaise } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`)
 
-test('only staff-entered fees from 5000 through 30000 with up to two decimal places are accepted', () => {
+test('positive fees support fractional rupees and amounts outside the former range', () => {
   assert.equal(feePaise('5000'), 500000)
   assert.equal(feePaise('30000.00'), 3000000)
   assert.equal(feePaise(' 12345.67 '), 1234567)
-  for (const value of ['', '0', '4999.99', '30000.01', '-5000', '5000.001', '5e3', 'Infinity', 'NaN', '5,000']) assert.equal(feePaise(value), null, value)
+  assert.equal(feePaise('4999.99'), 499999)
+  assert.equal(feePaise('30000.01'), 3000001)
+  for (const value of ['', '0', '10000000000', '-5000', '5000.001', '5e3', 'Infinity', 'NaN', '5,000']) assert.equal(feePaise(value), null, value)
 })
 
 test('the confirmed CGST and SGST are calculated separately in paise before showing the total', () => {

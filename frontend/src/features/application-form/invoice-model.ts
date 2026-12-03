@@ -4,7 +4,7 @@ export function feePaise(value: string): number | null {
   if (!/^\d+(?:\.\d{1,2})?$/.test(input)) return null
   const [whole, decimal = ''] = input.split('.')
   const amount = Number(whole) * 100 + Number(decimal.padEnd(2, '0'))
-  return Number.isSafeInteger(amount) && amount >= 500_000 && amount <= 3_000_000 ? amount : null
+  return Number.isSafeInteger(amount) && amount > 0 && amount <= 999_999_999_999 ? amount : null
 }
 
 export function feePreview(value: string, cgstRate = '9.00', sgstRate = '9.00') {

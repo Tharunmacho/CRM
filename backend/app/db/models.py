@@ -1997,7 +1997,7 @@ class CandidateInvoice(Base, PkMixin, TimestampMixin):
     error: Mapped[str | None] = mapped_column(Text)
     __table_args__ = (
         UniqueConstraint("candidate_id", "scope_key", name="uq_candidate_invoice_placement"),
-        CheckConstraint("service_fee IS NULL OR (service_fee >= 5000 AND service_fee <= 30000)", name="ck_candidate_invoice_fee"),
+        CheckConstraint("service_fee IS NULL OR service_fee > 0", name="ck_candidate_invoice_fee"),
         {"comment": "One automatic service invoice per candidate placement, with pending prerequisites and frozen issued evidence."},
     )
 

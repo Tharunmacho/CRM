@@ -215,7 +215,7 @@ def test_another_recruiter_cannot_read_fees_or_write_settings(billing):
     assert billing.client.get("/api/invoice-settings").status_code == 403
 
 
-@pytest.mark.parametrize("value", ["4999", "30000.01", "5000.001", "NaN", True])
+@pytest.mark.parametrize("value", ["0", "-1", "5000.001", "NaN", True])
 def test_fee_is_actual_valid_pre_gst_amount_in_confirmed_range(billing, value):
     mapped(billing)
     with admin(billing):
