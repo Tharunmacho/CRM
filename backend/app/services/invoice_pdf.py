@@ -36,11 +36,14 @@ def render(snapshot: dict) -> bytes:
         Tel. {e(issuer.get('phone'))} &nbsp; {e(issuer.get('email'))}<br>{e(issuer.get('website'))}</p>
         <hr><h2>TAX INVOICE/RECEIPT</h2><p class="mark">{sample}</p>
         <table class="details">
-        <tr><td style="width:320pt">CIN&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;:&nbsp;{e(issuer.get('cin'))}</td><td>Date of invoice: {e(snapshot['date'])}</td></tr>
-        <tr><td class="registration-gap">GSTIN&nbsp;:&nbsp;{e(issuer['gstin'])}</td><td class="registration-gap">Invoice no.: {e(snapshot['number'])}</td></tr>
-        <tr><td class="recipient-start"><b>INVOICE TO</b></td><td class="recipient-start" style="padding-top:25.1pt">Place of supply: {e(issuer.get('placeOfSupply'))}</td></tr>
-        <tr><td>{e(recipient['name'])}</td><td>State code: {e(snapshot.get('stateCode') or '________')}</td></tr>
-        <tr><td>Passport no&nbsp;:&nbsp;&nbsp;{e(recipient.get('passport'))}</td><td></td></tr></table>
+        <tr><td style="width:40pt">CIN</td><td style="width:255pt">:&nbsp;&nbsp;{e(issuer.get('cin'))}</td>
+        <td style="width:78pt">Date of invoice</td><td>:&nbsp;&nbsp;{e(snapshot['date'])}</td></tr>
+        <tr><td class="registration-gap">GSTIN</td><td class="registration-gap">:&nbsp;&nbsp;{e(issuer['gstin'])}</td>
+        <td class="registration-gap">Invoice no.</td><td class="registration-gap">:&nbsp;&nbsp;{e(snapshot['number'])}</td></tr>
+        <tr><td colspan="2" class="recipient-start"><b>INVOICE TO</b></td><td class="supply-start">Place of supply</td>
+        <td class="supply-start">:&nbsp;&nbsp;{e(issuer.get('placeOfSupply'))}</td></tr>
+        <tr><td colspan="2">{e(recipient['name'])}</td><td>State code</td><td>:&nbsp;&nbsp;{e(snapshot.get('stateCode') or '________')}</td></tr>
+        <tr><td colspan="4">Passport no&nbsp;:&nbsp;&nbsp;{e(recipient.get('passport'))}</td></tr></table>
         <table class="bill"><tr><th>HSN / SAC code</th><th>Description of services</th><th>Taxable value (INR)</th></tr>
         <tr><td class="item">{e(issuer.get('sacCode'))}</td><td class="item">{e(snapshot.get('description', 'Recruitment service fee'))}</td><td class="item">{e(sums['subtotal'])}</td></tr>
         <tr><td colspan="2"><b>Total invoice value (in words)</b><br><br>Indian {e(amount_words(sums['total']))}</td>
@@ -54,7 +57,7 @@ def render(snapshot: dict) -> bytes:
         h1{font-size:22pt;margin:0}h2{font-size:14pt;margin:8pt 0}.issuer{font-size:10pt;margin:3pt 0}
         .mark{font-weight:bold;font-size:10pt}table{width:100%;border-collapse:collapse;margin:16pt 0}
         td,th{padding:5pt;vertical-align:top}.bill td,.bill th{border:0.7pt solid black}
-        .details{margin:8pt 0}.details td{padding:6pt 5pt}.details .registration-gap{padding-top:13pt}.details .recipient-start{padding-top:24pt}.bill th{font-size:10pt}.amount{text-align:right}.bill .item{text-align:center;vertical-align:middle}"""
+        .details{margin:8pt 0}.details td{padding:6pt 5pt}.details .registration-gap{padding-top:13pt}.details .recipient-start{padding-top:24pt}.details .supply-start{padding-top:25.1pt}.bill th{font-size:10pt}.amount{text-align:right}.bill .item{text-align:center;vertical-align:middle}"""
     stream = BytesIO()
     story = pymupdf.Story(html=html, user_css=css)
     writer = pymupdf.DocumentWriter(stream)
