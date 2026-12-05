@@ -130,6 +130,18 @@ html:has(.lg-page), body:has(.lg-page) { height: 100dvh; overflow: hidden; backg
 @keyframes lg-swap { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 /* Short desktop windows (for example 1534 x 694): drop the secondary row so nothing is squeezed. */
+@media (min-width: 1024px) {
+  .lg-page {
+    grid-template-rows: minmax(12px, 1fr) auto minmax(0, auto) auto minmax(12px, 1fr);
+    grid-template-areas: 'story .' 'story top' 'story form' 'story foot' 'story .';
+  }
+  .lg-story { justify-content: safe center; gap: clamp(20px, 4dvh, 44px); overflow-y: auto; }
+  .lg-story-top, .lg-journey { width: 100%; max-width: 720px; margin-inline: auto; }
+  .lg-top, .lg-foot { width: min(420px, calc(100% - 80px)); margin-inline: auto; }
+  .lg-top { align-items: center; margin-bottom: 12px; }
+  .lg-theme { align-self: center; }
+  .lg-foot { margin-block: 16px 0; padding: 0; }
+}
 @media (max-height: 780px) and (min-width: 1024px) {
   .lg-values { display: none; }
   .lg-story-copy p { display: none; }
