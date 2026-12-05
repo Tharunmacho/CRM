@@ -77,14 +77,12 @@ test('the nine tiles fill two rows with no empty slot: the grid spans add up to 
   assert.match(css, /summary-card, html:root:root:root \.dashsimple \.ds-summary \.workspace-summary > \.summary-card:nth-child\(n \+ 6\) \{ grid-column: auto; \}/, 'the spans are reset where the columns change, so no tile is left stretched')
 })
 
-test('a tile is compact and calm: 128-150 px tall, a white surface with a hairline and a light shadow, no coloured wash', () => {
+test('a tile is compact and calm: 112 px minimum height, a white surface with a hairline and a light shadow, no coloured wash', () => {
   const tile = rule('html:root:root:root .dashsimple .ds-summary .summary-card {')
-  const [low, , high] = /min-height: clamp\((\d+)px, ([\d.]+)cqw, (\d+)px\)/.exec(tile).slice(1).map((value) => Number(value))
-  assert.ok(low >= 112 && low <= 140, `lower height bound ${low}px`)
-  assert.ok(high >= 130 && high <= 160, `upper height bound ${high}px (the old tile was 225 px)`)
+  assert.match(tile, /min-height: 112px/)
   assert.match(tile, /border: 1px solid var\(--border-main\); border-radius: 12px; background: var\(--bg-card\); box-shadow: var\(--shadow-card\)/)
   assert.doesNotMatch(tile, /gradient\(/, 'the global coloured wash is switched off for these tiles')
-  assert.match(tile, /padding: 16px 12px/)
+  assert.match(tile, /padding: 18px/)
   assert.match(css, /summary-card::before \{ content: none; display: none; \}/, 'no accent bar')
   // type scale: label 13 px / 500 muted, figure 32 px / 650 with tabular figures and tight tracking, icon chip 36 px
   assert.match(css, /summary-card-top \{[^}]*font-size: 13px; font-weight: 500;[^}]*color: var\(--text-muted\)/)
@@ -101,14 +99,13 @@ test('a tile is compact and calm: 128-150 px tall, a white surface with a hairli
   assert.doesNotMatch(css, /aspect-ratios*:/)
 })
 
-test('every tile is one centred column on its own centre line: icon, then label, then figure; words wrap at spaces and are never cut', () => {
+test('every tile aligns its icon beside the label and its figure below; words wrap at spaces and are never cut', () => {
   const tile = rule('html:root:root:root .dashsimple .ds-summary .summary-card {')
-  assert.match(tile, /display: flex; flex-direction: column; align-items: center; justify-content: center;/)
-  assert.match(tile, /text-align: center/)
-  assert.match(css, /summary-card-top \{ flex-direction: column-reverse; align-items: center;/)
+  assert.match(tile, /display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start;/)
+  assert.match(tile, /text-align: left/)
+  assert.match(css, /summary-card-top \{ flex-direction: row-reverse; align-items: center;/)
   assert.match(css, /summary-value \{[^}]*text-align: center;/)
   assert.match(css, /overflow-wrap: normal; word-break: normal; hyphens: none; text-wrap: balance;/)
-  assert.doesNotMatch(css, /\.summary-card[^{]*\{[^}]*text-align: left/)
 })
 
 test('the label, the figure and the overdue red keep a readable contrast against the tile in the light and the dark theme (WCAG AA, 4.5:1)', () => {
