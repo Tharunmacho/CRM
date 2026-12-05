@@ -47,6 +47,7 @@ export default function DashboardPage() {
   const travelled = useTravelled(EMPTY_FILTERS, store.me.id)
   const travelledTotal = travelled.data ? travelled.data.total : null
 
+  const openTasks = useMemo(() => store.visibleTasks.filter(task => !task.completedAt && !task.cancelledAt).length, [store.visibleTasks])
   const cards: Card[] = [
     { key: 'inbox', label: 'Inbox', value: inbox.value, note: inbox.note, detail: inbox.detail, icon: Mail, tone: 'blue', to: '/inbox' },
     { key: 'requirements', label: 'Job requirements', value: requirements.value, note: requirements.note, danger: requirements.danger, icon: ClipboardPenLine, tone: 'blue', to: '/job-requirements' },
@@ -55,7 +56,7 @@ export default function DashboardPage() {
     { key: 'candidates', label: 'Candidates', value: afterPrescreening, note: 'from prescreening onward', icon: UserCheck, tone: 'violet', to: '/mapped' },
     { key: 'leads', label: 'Lead sheet', value: leadTotal, note: `${noun(leadTotal, 'lead', 'leads')} on the sheet`, icon: Users, tone: 'blue', to: '/leads' },
     { key: 'databank', label: 'Data Bank', value: bankTotal, note: `${noun(bankTotal, 'resume', 'resumes')} stored`, icon: Database, tone: 'blue', to: bankPath },
-    { key: 'tasks', label: 'Tasks', icon: ListChecks, tone: 'blue', to: '/tasks' },
+    { key: 'tasks', label: 'Tasks', value: openTasks, note: 'open', icon: ListChecks, tone: 'blue', to: '/tasks' },
     { key: 'travelled', label: 'Travelled', value: travelledTotal, note: travelledTotal === null ? 'loading' : `${noun(travelledTotal, 'candidate', 'candidates')} deployed`, icon: Plane, tone: 'green', to: '/travelled' },
   ]
 
