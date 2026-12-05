@@ -33,8 +33,8 @@ test('the dashboard shows the nine cards through the same SummaryCards as the Tr
   assert.doesNotMatch(dashboard, /detail: card\.detail|detail: text/)
   const task = dashboard.split('\n').find(line => line.includes("key: 'tasks'"))
   assert.match(task, /to: '\/tasks'/)
-  assert.doesNotMatch(task, /value:|note:|danger:/)
-  assert.doesNotMatch(dashboard, /visibleTasks|anchor=/)
+  assert.match(task, /value: openTasks/)
+  assert.match(dashboard, /visibleTasks\.filter\(task => !task\.completedAt && !task\.cancelledAt\)/)
   assert.match(dashboard, /tone: card\.danger \? 'red' : card\.tone, danger: card\.danger/)
 })
 
