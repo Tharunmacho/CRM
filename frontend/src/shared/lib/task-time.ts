@@ -7,7 +7,9 @@ export function browserTimeZone() {
 
 /** Calendar-day comparisons use the agency zone (bootstrap `agencyTimezone`) even on a travelling user's device. */
 export function agencyDay(value: string | Date, timeZone?: string) {
-  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(value))
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(value))
+  const fields = Object.fromEntries(parts.map(({ type, value }) => [type, value]))
+  return `${fields.year}-${fields.month}-${fields.day}`
 }
 
 export function taskClockStart(task: Task) {

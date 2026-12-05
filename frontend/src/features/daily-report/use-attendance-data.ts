@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api } from '@/shared/api/client'
+import { api, ApiError } from '@/shared/api/client'
 import { liveInterval } from '@/shared/state/live'
 import { createCoalescer } from '@/shared/lib/coalesce'
 import { answerFor } from './answer-for'
@@ -89,8 +89,8 @@ export function useDayAttendance(date: string, staff: string, reload: number, sh
       const [attendance, month] = await Promise.all([
         api.get<AttendanceResponse>('/attendance?' + sessionsQuery, { signal }),
         // The policy record is a bonus: a viewer who may not see it, or a failed read, leaves the sessions part standing
-        sharesMonth || blocked.current === key ? Promise.resolve(null) : api.get<MonthlyAttendance>('/attendance/month?' + monthQuery, { signal }).catch(() => {
-          if (!signal.aborted) blocked.current = key
+        sharesMonth || blocked.current === key ? Promise.resolve(null) : api.get<MonthlyAttendance>('/attendance/month?' + monthQuery, { signal }).catch((error) => {
+          if (!signal.aborted && error instanceof ApiError && error.status === 403) blocked.current = key
           return null
         }),
       ])

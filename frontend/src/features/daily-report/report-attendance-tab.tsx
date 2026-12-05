@@ -70,10 +70,10 @@ export function AttendanceReportTab() {
 
   const choose = (next: BoardFilter) => setFilter((current) => (current === next ? 'all' : next))
   const cards = [
-    { label: isToday ? 'Not in yet' : 'Absent', value: figures.notIn, detail: isToday ? 'no login so far today' : dayName, icon: UserX, tone: figures.notIn ? 'red' as const : 'blue' as const, active: filter === 'out', onSelect: () => choose('out') },
-    { label: 'Late arrivals', value: figures.late, detail: isToday ? 'today' : dayName, icon: Clock3, tone: figures.late ? 'amber' as const : 'blue' as const, active: filter === 'late', onSelect: () => choose('late') },
+    { label: isToday ? 'Not in yet' : 'Absent', value: dayState.attendance ? figures.notIn : '\u2014', detail: isToday ? 'no login so far today' : dayName, icon: UserX, tone: figures.notIn ? 'red' as const : 'blue' as const, active: filter === 'out', onSelect: () => choose('out') },
+    { label: 'Late arrivals', value: dayState.attendance ? figures.late : '\u2014', detail: isToday ? 'today' : dayName, icon: Clock3, tone: figures.late ? 'amber' as const : 'blue' as const, active: filter === 'late', onSelect: () => choose('late') },
     { label: 'Average hours', value: hoursCardText(figures.averageSeconds), detail: grid.totals.workedDays ? `${hoursCardText(grid.totals.averageMinutes * 60)} a day in ${title.split(' ')[0]}` : isToday ? 'today' : dayName, icon: Timer, tone: 'violet' as const },
-    { label: 'Missed check‑outs', value: grid.totals.missed, detail: title, icon: LogOut, tone: grid.totals.missed ? 'amber' as const : 'blue' as const },
+    { label: 'Missed check‑outs', value: monthState.data ? grid.totals.missed : '\u2014', detail: title, icon: LogOut, tone: grid.totals.missed ? 'amber' as const : 'blue' as const },
   ]
 
   const exportFile = async () => {
@@ -111,7 +111,7 @@ export function AttendanceReportTab() {
           <Button size="sm" variant="ghost" icon={<X size={14} />} onClick={() => setFilter('all')}>Clear</Button>
         </>}
         <div className="rm-filters-end">
-          <Button disabled={monthState.loading || dayState.loading} icon={<RefreshCw size={16} className={monthState.loading || dayState.loading ? 'rm-spin' : ''} />} onClick={() => setReload((value) => value + 1)}>Refresh</Button>
+          <Button icon={<RefreshCw size={16} className={monthState.loading || dayState.loading ? 'rm-spin' : ''} />} onClick={() => setReload((value) => value + 1)}>Refresh</Button>
           <Button variant="secondary" disabled={exporting || monthBusy || !grid.people.length} icon={exporting ? <Loader2 size={16} className="rm-spin" /> : <FileSpreadsheet size={16} />} onClick={() => void exportFile()}
             title={`Download ${title} as an Excel file: the overview and every day`}>Export Excel</Button>
         </div>
