@@ -6,7 +6,7 @@ export const plural = (count: number, one: string, many = `${one}s`) => `${numbe
 
 /** The ways a candidate can arrive. The colour is a chart token and the name is always written beside it. */
 export const INTAKE_SOURCES = [
-  { key: 'email', label: 'Email' }, { key: 'whatsapp', label: 'WhatsApp' }, { key: 'walk_in', label: 'Direct' }, { key: 'other', label: 'Other' },
+  { key: 'email', label: 'Email' }, { key: 'whatsapp', label: 'WhatsApp' }, { key: 'walk_in', label: 'Direct' },
 ] as const
 export const SOURCE_KEYS: string[] = INTAKE_SOURCES.map(source => source.key)
 export const colourOf = (key: string) => `var(--dc-${key})`

@@ -6,8 +6,8 @@ import { PERIODS, pipelineCounts, inWindow, periodStart, type Period } from '@/f
 interface Arrival { addedAt: string; source: string; status?: string; needsReview?: boolean }
 interface Slice { key: string; label: string; color: string; value: number }
 
-/** Referral and anything else the screen does not name is counted under "Other", so the parts always add up. */
-const sourceKey = (source: string) => (SOURCE_KEYS.includes(source) ? source : 'other')
+/** Referral and anything else the screen does not name is grouped under "Direct", so the parts always add up. */
+const sourceKey = (source: string) => (SOURCE_KEYS.includes(source) ? source : 'walk_in')
 const percent = (part: number, total: number) => (total ? Math.round(part / total * 100) : 0)
 
 /** Where a candidate stands. The colours are the dashboard's own hues; every slice is also named in text. */
@@ -93,7 +93,7 @@ function RoundCard({ title, icon: Icon, tone, unit, slices, empty, openLabel, on
 }
 
 /**
- * The dashboard's round graphs, over one chosen period: where candidates came from (Email, WhatsApp, Direct, Other) and where
+ * The dashboard's round graphs, over one chosen period: where candidates came from (Email, WhatsApp, Direct) and where
  * they stand (New, In process, Deployed). Everything is computed from the candidates already
  * loaded, so the graphs follow the workspace live.
  */

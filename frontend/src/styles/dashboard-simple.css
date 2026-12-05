@@ -51,6 +51,7 @@ html:root:root:root .dashsimple .ds-summary .summary-card-top { flex-direction: 
 html:root:root:root .dashsimple .ds-summary .summary-card-top > :not(.summary-icon) { flex: 0 0 auto; max-width: 100%; min-width: 0; overflow-wrap: normal; word-break: normal; hyphens: none; text-wrap: balance; }
 html:root:root:root .dashsimple .ds-summary .summary-icon { width: 36px; height: 36px; border-radius: 10px; box-shadow: none; transition: none; background: color-mix(in srgb, var(--tone) 11%, var(--bg-card)); color: color-mix(in srgb, var(--tone) 90%, var(--text-main)); }
 html:root:root:root .dashsimple .ds-summary .summary-value { margin: 0; font-size: 32px; font-weight: 650; line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: var(--text-main); text-align: center; }
+html:root:root:root .dashsimple .ds-summary .summary-value:empty { min-height: 1.1em; }
 html:root:root:root .dashsimple .ds-summary .summary-value.is-danger { color: var(--error-ink); }
 html:root:root:root .dashsimple .ds-summary .summary-card:has(.summary-value.is-danger) { border-color: color-mix(in srgb, var(--error-ink) 34%, var(--border-main)); }
 /* restrained interaction: a tinted hairline, a soft shadow and a 1 px lift; a clear ring for the keyboard */
