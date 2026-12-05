@@ -1,5 +1,5 @@
 import { useMemo, useState, type CSSProperties } from 'react'
-import { ArrowRight, PieChart, UserCheck } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { INTAKE_SOURCES, SOURCE_KEYS, colourOf, number, plural } from '@/features/dashboard/components/intake-model'
 import { PERIODS, pipelineCounts, inWindow, periodStart, type Period } from '@/features/dashboard/metrics'
 
@@ -54,8 +54,8 @@ function Donut({ title, unit, slices, visible, hover, onHover }: { title: string
 }
 
 /** One round graph with its legend: a count and a share per slice. The names show or hide a slice. */
-function RoundCard({ title, icon: Icon, tone, unit, slices, empty, openLabel, onOpen }: {
-  title: string; subtitle: string; icon: typeof PieChart; tone: string; unit: [string, string]; slices: Slice[]; empty: string; openLabel: string; onOpen: () => void
+function RoundCard({ title, tone, unit, slices, empty, openLabel, onOpen }: {
+  title: string; subtitle: string; tone: string; unit: [string, string]; slices: Slice[]; empty: string; openLabel: string; onOpen: () => void
 }) {
   const [off, setOff] = useState<string[]>([])
   const [hover, setHover] = useState<string | null>(null)
@@ -65,10 +65,6 @@ function RoundCard({ title, icon: Icon, tone, unit, slices, empty, openLabel, on
   const shown = slices.filter(slice => visible.includes(slice.key)).reduce((sum, slice) => sum + slice.value, 0)
   const top = slices.reduce((best, slice) => (slice.value > best.value ? slice : best), slices[0])
   return <section className={`sg-card ${tone}`} aria-label={title}>
-    <header className="sg-head">
-      <span className="sg-chip"><Icon size={18} strokeWidth={1.9} /></span>
-      <div><h2>{title}</h2></div>
-    </header>
     <div className="sg-body">
       <Donut title={title} unit={unit} slices={slices} visible={visible} hover={hover} onHover={setHover} />
       <ul className="sg-list" aria-label={`Show or hide a slice of ${title}`}>{slices.map(slice => {
@@ -122,8 +118,8 @@ export function DashboardGraphs({ candidates, onOpen }: { candidates: Arrival[];
       <div className="sg-seg" role="group" aria-label="Period">{PERIODS.map(option => <button key={option.value} type="button" aria-pressed={period === option.value} className={period === option.value ? 'is-active' : ''} onClick={() => setPeriod(option.value)}>{option.short}</button>)}</div>
     </div>
     <div className="sg-grid">
-      <RoundCard title="Where they came from" subtitle={subtitle} icon={PieChart} tone="sg-blue" unit={['candidate', 'candidates']} slices={sources} empty="No candidates in this period yet." openLabel="Open Data Bank" onOpen={onOpen} />
-      <RoundCard title="Where they stand" subtitle={pipelineSubtitle} icon={UserCheck} tone="sg-violet" unit={['candidate', 'candidates']} slices={statuses} empty="No candidates in this period yet." openLabel="Open Data Bank" onOpen={onOpen} />
+      <RoundCard title="Candidate sources" subtitle={subtitle} tone="sg-blue" unit={['candidate', 'candidates']} slices={sources} empty="No candidates in this period yet." openLabel="Open Data Bank" onOpen={onOpen} />
+      <RoundCard title="Candidate statuses" subtitle={pipelineSubtitle} tone="sg-violet" unit={['candidate', 'candidates']} slices={statuses} empty="No candidates in this period yet." openLabel="Open Data Bank" onOpen={onOpen} />
     </div>
   </div>
 }

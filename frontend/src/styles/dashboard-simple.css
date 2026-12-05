@@ -39,15 +39,15 @@ html:root:root:root .dashsimple .ds-summary .workspace-summary { display: grid; 
 html:root:root:root .dashsimple .ds-summary .workspace-summary > .summary-card { grid-column: span 4; }
 html:root:root:root .dashsimple .ds-summary .workspace-summary > .summary-card:nth-child(n + 6) { grid-column: span 5; }
 html:root:root:root .dashsimple .ds-summary .summary-card {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
-  min-height: clamp(128px, 12.5cqw, 150px); padding: 16px 12px; text-align: center;
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 12px;
+  min-height: 112px; padding: 18px; text-align: left;
   border: 1px solid var(--border-main); border-radius: 12px; background: var(--bg-card); box-shadow: var(--shadow-card);
   color: inherit; text-decoration: none; cursor: pointer; overflow: hidden;
   transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
 }
 html:root:root:root .dashsimple .ds-summary .summary-card::before { content: none; display: none; }
 /* icon on top, label under it, the figure last: one centred column on the card's own axis */
-html:root:root:root .dashsimple .ds-summary .summary-card-top { flex-direction: column-reverse; align-items: center; justify-content: flex-end; gap: 10px; width: 100%; min-height: 0; font-size: 13px; font-weight: 500; line-height: 1.35; color: var(--text-muted); text-align: center; }
+html:root:root:root .dashsimple .ds-summary .summary-card-top { flex-direction: row-reverse; align-items: center; justify-content: flex-end; gap: 10px; width: 100%; min-height: 0; font-size: 13px; font-weight: 500; line-height: 1.35; color: var(--text-muted); text-align: center; }
 html:root:root:root .dashsimple .ds-summary .summary-card-top > :not(.summary-icon) { flex: 0 0 auto; max-width: 100%; min-width: 0; overflow-wrap: normal; word-break: normal; hyphens: none; text-wrap: balance; }
 html:root:root:root .dashsimple .ds-summary .summary-icon { width: 36px; height: 36px; border-radius: 10px; box-shadow: none; transition: none; background: color-mix(in srgb, var(--tone) 11%, var(--bg-card)); color: color-mix(in srgb, var(--tone) 90%, var(--text-main)); }
 html:root:root:root .dashsimple .ds-summary .summary-value { margin: 0; font-size: 32px; font-weight: 650; line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: var(--text-main); text-align: center; }
