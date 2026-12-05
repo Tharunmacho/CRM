@@ -339,11 +339,12 @@ export const viewParam = (view: DailyView): string | null => (view === 'current'
  * The server path of a list: `/daily-work?staff=all&view=declined`. `staff` and `view` are left out when they are the default, and
  * `view` only goes to `/daily-work` (Follow-up has no views).
  */
-export function listRequest(path: string, staff?: string, view: DailyView = 'current'): string {
+export function listRequest(path: string, staff?: string, view: DailyView = 'current', q = ''): string {
   const parts: string[] = []
   if (staff) parts.push(`staff=${encodeURIComponent(staff)}`)
   const named = path === '/daily-work' ? viewParam(view) : null
   if (named) parts.push(`view=${named}`)
+  if (q) parts.push(`q=${encodeURIComponent(q)}`)
   return parts.length ? `${path}?${parts.join('&')}` : path
 }
 
@@ -676,9 +677,9 @@ export function docLabel(iso: string | null | undefined): string {
 }
 
 /** The server path of the Excel export for the same list the screen shows: everyone (supervisors) or one recruiter, in the chosen view (nothing added for the current process). */
-export function exportPath(staff?: string, view: DailyView = 'current'): string {
+export function exportPath(staff?: string, view: DailyView = 'current', q = ''): string {
   const named = viewParam(view)
-  return `/daily-work/export?format=xlsx&staff=${encodeURIComponent(staff || 'all')}${named ? `&view=${named}` : ''}`
+  return `/daily-work/export?format=xlsx&staff=${encodeURIComponent(staff || 'all')}${named ? `&view=${named}` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}`
 }
 
 /** "tasks-2026-11-19.xlsx", "tasks-asha-devi-2026-11-19.xlsx" for one recruiter's list, "tasks-declined-2026-11-19.xlsx" for another view. */

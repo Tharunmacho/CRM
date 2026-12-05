@@ -8,9 +8,10 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.core.deps import current_user, require_role, require_admin_level
-from app.db.models import AuditEntry, DailyGoal, Role, User, not_deleted_user
+from app.db.models import AuditEntry, Candidate, DailyGoal, Role, User, not_deleted_user
 from app.db.session import get_db
 from app.services import daily_work, tasks_export
+from app.services.candidate_search import Search, search_statement
 from app.services.parallel_reads import parallel_reads
 from app.services.response_cache import cached, scope_of
 from app.core.roles import is_admin_level
@@ -56,9 +57,16 @@ def _run(db, named: dict) -> dict:
     return dict(zip(named, daily_work.read_together(db, *named.values()))) if named else {}
 
 
+def _search_predicates(q: str):
+    if not q:
+        return ()
+    matches = search_statement(Search(q=q)).with_only_columns(Candidate.id).order_by(None).correlate(None)
+    return (Candidate.id.in_(matches),)
+
+
 @router.get("/daily-work")
 def daily_work_today(staff: str | None = None, view: Literal["current", "declined", "rejected", "travelled", "all"] = "current",
-                     db: Session = Depends(get_db), user: User = Depends(current_user)):
+                     db: Session = Depends(get_db), user: User = Depends(current_user), q: str = ""):
     """
     Today's candidates. A recruiter gets their own candidates that still have prescreening to do (new, in process or needs review,
     with no application yet or one at stage 1; no daily cap, slots or deadlines): the ones still to work first, then "done today".
@@ -70,31 +78,32 @@ def daily_work_today(staff: str | None = None, view: Literal["current", "decline
     `outcome` {kind, label, reason, stage, at}; `viewCounts` {current, declined, rejected, travelled} counts each view for the same scope.
     """
     # Every open tab refetches when a task or candidate changes; tabs of the same person (or a second supervisor) share one build.
-    return cached(("daily-work", scope_of(db), user.id, user.role.value, staff, view), WORK_TOPICS, WORK_SECONDS, lambda: _daily_work(db, user, staff, view))
+    return cached(("daily-work", scope_of(db), user.id, user.role.value, staff, view, q), WORK_TOPICS, WORK_SECONDS, lambda: _daily_work(db, user, staff, view, q))
 
 
-def _daily_work(db: Session, user: User, staff: str | None, view: str = "current") -> dict:
+def _daily_work(db: Session, user: User, staff: str | None, view: str = "current", q: str = "") -> dict:
     now = datetime.now(timezone.utc)
     supervisor, selector, _everyone = _who(user, staff)
     kinds = daily_work.outcome_kinds(view)
     current = view in ("current", "all")
-    wide = isinstance(selector, list)     # a recruiter, or one recruiter picked by a supervisor: everything in one round of reads
+    predicates = _search_predicates(q)
+    wide = isinstance(selector, list) and not predicates     # a recruiter, or one recruiter picked by a supervisor: everything in one round of reads
     shown, roster, counts, rows, outcome_rows, counts_by_view = [], [], {}, [], [], {"declined": 0, "rejected": 0, "travelled": 0}
     items: list[dict] = []
     outcome_items: list[dict] = []
     if supervisor or selector:
         named: dict = {}
         if not current:
-            named["counts"] = lambda s: daily_work.owner_counts(s, selector, now=now)
+            named["counts"] = lambda s: daily_work.owner_counts(s, selector, *predicates, now=now)
         elif wide:
             named.update(zip(("rows", "placed", "tasks", "facts", "remarks"), daily_work.wide_reads(selector, now=now)))
         else:
-            named["rows"] = lambda s: daily_work.fetch_rows(s, selector, now=now)
+            named["rows"] = lambda s: daily_work.fetch_rows(s, selector, *predicates, now=now)
         if supervisor:
             named["roster"] = _roster
-        named["views"] = lambda s: daily_work.view_counts(s, selector)
+        named["views"] = lambda s: daily_work.view_counts(s, selector, *predicates)
         if kinds:
-            named["outcome"] = lambda s: daily_work.fetch_outcome_rows(s, selector, kinds)
+            named["outcome"] = lambda s: daily_work.fetch_outcome_rows(s, selector, kinds, *predicates)
         got = _run(db, named)
         roster = got.get("roster", [])
         shown = _shown(supervisor, staff, selector, roster)
@@ -103,7 +112,7 @@ def _daily_work(db: Session, user: User, staff: str | None, view: str = "current
         outcome_rows = got.get("outcome", [])
         if current:
             # The rows ARE the counts unless the row cap cut them off (then one grouped statement tells the exact numbers).
-            counts = daily_work.counts_from_rows(rows) if len(rows) < daily_work.MAX_ROWS else daily_work.owner_counts(db, selector, now=now)
+            counts = daily_work.counts_from_rows(rows) if len(rows) < daily_work.MAX_ROWS else daily_work.owner_counts(db, selector, *predicates, now=now)
         else:
             counts = got["counts"]
         if view == "all":   # a safety net: a declined / rejected candidate is parked (never on today's list too), but one is never listed twice
@@ -137,33 +146,34 @@ def _daily_work(db: Session, user: User, staff: str | None, view: str = "current
 
 
 @router.get("/follow-up")
-def follow_up(staff: str | None = None, db: Session = Depends(get_db), user: User = Depends(current_user)):
+def follow_up(staff: str | None = None, db: Session = Depends(get_db), user: User = Depends(current_user), q: str = ""):
     """
     Follow-up: the candidates a recruiter owns whose application is active at stage 2 to 12 (still going forward), stalest first.
     A closed application (a negative exit) or a deployed one (it shows on Travelled) is not listed. Same scoping as `/daily-work`:
     a recruiter sees their own, admin and MD everyone's or `staff=<id>`'s, with a per-recruiter count. A read only.
     """
-    return cached(("follow-up", scope_of(db), user.id, user.role.value, staff), WORK_TOPICS, WORK_SECONDS, lambda: _follow_up(db, user, staff))
+    return cached(("follow-up", scope_of(db), user.id, user.role.value, staff, q), WORK_TOPICS, WORK_SECONDS, lambda: _follow_up(db, user, staff, q))
 
 
-def _follow_up(db: Session, user: User, staff: str | None) -> dict:
+def _follow_up(db: Session, user: User, staff: str | None, q: str = "") -> dict:
     now = datetime.now(timezone.utc)
     supervisor, selector, _everyone = _who(user, staff)
-    wide = isinstance(selector, list)
+    predicates = _search_predicates(q)
+    wide = isinstance(selector, list) and not predicates
     shown, roster, counts, items = [], [], {}, []
     if supervisor or selector:
         named: dict = {}
         if wide:
             named.update(zip(("rows", "remarks", "tasks", "facts"), daily_work.follow_up_wide_reads(selector, now=now)))
         else:
-            named["rows"] = lambda s: daily_work.fetch_follow_up(s, selector)
+            named["rows"] = lambda s: daily_work.fetch_follow_up(s, selector, *predicates)
         if supervisor:
             named["roster"] = _roster
         got = _run(db, named)
         roster = got.get("roster", [])
         shown = _shown(supervisor, staff, selector, roster)
         rows = got["rows"]
-        counts = daily_work.follow_up_counts_from_rows(rows) if len(rows) < daily_work.MAX_ROWS else daily_work.follow_up_counts(db, selector)
+        counts = daily_work.follow_up_counts_from_rows(rows) if len(rows) < daily_work.MAX_ROWS else daily_work.follow_up_counts(db, selector, *predicates)
         if rows and not wide:
             got.update(zip(("remarks", "tasks", "facts"), daily_work.read_together(db, *daily_work.follow_up_reads([app.id for app, *_ in rows], sorted({cand.id for _, cand, *_ in rows}), now=now))))
         if rows:
@@ -180,15 +190,15 @@ def _follow_up(db: Session, user: User, staff: str | None) -> dict:
 @router.get("/daily-work/export")
 def tasks_export_file(format: Literal["xlsx"] = "xlsx", staff: str | None = None,
                       view: Literal["current", "declined", "rejected", "travelled", "all"] = "current",
-                      db: Session = Depends(get_db), user: User = Depends(current_user)):
+                      db: Session = Depends(get_db), user: User = Depends(current_user), q: str = ""):
     """
     The Tasks table as an Excel file (`tasks-<agency day>.xlsx`, sheet "Tasks"): S.No, DOC, Recruiter, Job, Client, Country, Candidate,
     Agency, Advance, Stage, Today, Remark, Notes; one row per candidate in the order the screen lists them. `staff=<userId|all>` and
     the permissions are those of `GET /api/daily-work`: admin and MD any recruiter or all, a recruiter only themself. `view` is the
     page's view: the candidates whose placement ended read "Declined at 5 · Offer letter" in the Stage column.
     """
-    daily = daily_work_today(staff=staff, view=view, db=db, user=user)
-    follow = follow_up(staff=staff, db=db, user=user) if view in ("current", "all") else {"items": []}
+    daily = daily_work_today(staff=staff, view=view, db=db, user=user, q=q)
+    follow = follow_up(staff=staff, db=db, user=user, q=q) if view in ("current", "all") else {"items": []}
     rows = tasks_export.table(db, daily["items"], follow["items"], daily["agencyDate"])
     return Response(tasks_export.xlsx_bytes(rows), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={
         "Content-Disposition": f'attachment; filename="tasks-{daily["agencyDate"]}.xlsx"', "Cache-Control": "private, no-store"})

@@ -46,7 +46,6 @@ import type { Capability } from '@/shared/state/crm-store'
 import { AttendanceProvider } from '@/features/attendance/attendance-context'
 import { CommandSearch } from './command-search'
 import { GATE_REASON, gateBlocks, gateState, readGate, subscribeGate } from '@/features/leads/lead-gate'
-import { useDailyWork } from '@/features/daily-work/use-daily-work'
 import { isAdminLevel, roleLabel } from '@/shared/model/role-labels'
 import '@/styles/shell.css'
 import '@/styles/surface.css'
@@ -57,7 +56,7 @@ interface NavItem {
   icon: typeof LayoutDashboard
   capability?: Capability
   supervisorsOnly?: boolean
-  signal?: 'tasks' | 'inbox'
+  signal?: 'inbox'
   /** Pages beyond the PRD's ten-item sidebar stay mounted and searchable, but are not listed in the menu. */
   extension?: boolean
   group: 'main' | 'Recruitment' | 'Workspace'
@@ -75,7 +74,7 @@ const NAV: NavItem[] = [
   { to: '/leads', label: 'Lead sheet', icon: ClipboardList, group: 'Recruitment' },
   { to: '/data-bank', label: 'Data Bank', icon: Database, group: 'Recruitment' },
   { to: '/mapped', label: 'Matched Candidates', icon: GitBranch, group: 'Recruitment', extension: true },
-  { to: '/tasks', label: 'Tasks', icon: ListChecks, signal: 'tasks', group: 'Workspace' },
+  { to: '/tasks', label: 'Tasks', icon: ListChecks, group: 'Workspace' },
   { to: '/todo', label: 'To Do', icon: SquareCheckBig, capability: 'todo_list', group: 'Workspace' },
   { to: '/travelled', label: 'Travelled', icon: Plane, group: 'Workspace' },
   { to: '/reports', label: 'Reports', icon: FileBarChart, group: 'Workspace' },
@@ -188,15 +187,11 @@ export function AppShell() {
   // Staff see a small lock on Lead sheet while today's daily tasks are unfinished (read from the daily prompt's own data).
   const sidebarGate = useSyncExternalStore(subscribeGate, () => readGate(store.me.id), () => null)
   const leadsLocked = gateBlocks(gateState(store.me.role, sidebarGate))
-  const overdue = useMemo(
-    () => store.visibleTasks.filter((t) => !t.completedAt && !t.cancelledAt && slaState(taskClockStart(t)).overdue).length,
-    [store.visibleTasks],
-  )
-  // A recruiter's Tasks badge is today's candidates still to work (the same list as Tasks > Today's candidates, no deadline
-  // wording); admin and MD keep the count of overdue 48-hour tasks, since their list is everybody's.
   const isRecruiter = store.me.role === 'staff'
-  const todays = useDailyWork({ enabled: isRecruiter, debounceMs: 4000 })
-  const tasksBadge = isRecruiter ? todays.data?.summary.toWork ?? 0 : overdue
+  const hasOverdue = useMemo(
+    () => !isRecruiter && store.visibleTasks.some(t => !t.completedAt && !t.cancelledAt && slaState(taskClockStart(t)).overdue),
+    [isRecruiter, store.visibleTasks],
+  )
 
   // Reading mail happens inside the inbox; refresh the badge as soon as you leave it.
   const refreshInboxUnread = store.refreshInboxUnread
@@ -332,7 +327,7 @@ export function AppShell() {
                   const list = items.filter((item) => item.group === group.id)
                   if (!list.length) return null
                   const closed = Boolean(group.label) && closedGroups.includes(group.id) && !collapsed
-                  const signals = list.some((item) => (item.signal === 'tasks' && tasksBadge > 0) || (item.signal === 'inbox' && store.inboxUnread > 0))
+                  const signals = list.some((item) => item.signal === 'inbox' && store.inboxUnread > 0)
                   return (
                     <div key={group.id} className={cn('rail-group', index === 0 && 'is-main', closed && 'is-closed')} role="group" aria-label={group.label ?? 'Overview'}>
                       {group.label && (
@@ -345,7 +340,7 @@ export function AppShell() {
                       <div className="rail-list-wrap" id={`rail-list-${group.id}`}>
                         <div className="rail-list">
                           {list.map((item) => {
-                            const count = item.signal === 'tasks' ? tasksBadge : item.signal === 'inbox' ? store.inboxUnread : 0
+                            const count = item.signal === 'inbox' ? store.inboxUnread : 0
                             return (
                               <NavLink
                                 key={item.to}
@@ -363,7 +358,7 @@ export function AppShell() {
                                 <span className="rail-nav-icon" aria-hidden="true"><item.icon size={20} strokeWidth={1.75} /></span>
                                 <span className="rail-item-label">{item.label}</span>
                                 {item.to === '/leads' && leadsLocked && <span className="rail-lock" role="img" aria-label={GATE_REASON} title={GATE_REASON}><Lock size={13} strokeWidth={2} aria-hidden="true" /></span>}
-                                {count > 0 && <span className={cn('rail-badge', item.signal === 'tasks' && !isRecruiter && 'is-alert')} role="img" aria-label={item.signal === 'tasks' ? (isRecruiter ? `${count} to work today` : `${count} overdue`) : `${count} unread`}>{badgeText(count)}</span>}
+                                {count > 0 && <span className="rail-badge" role="img" aria-label={`${count} unread`}>{badgeText(count)}</span>}
                               </NavLink>
                             )
                           })}
@@ -381,7 +376,7 @@ export function AppShell() {
         </nav>
 
         <div className="shell-body">
-          <Topbar menuRef={menuButtonRef} menuAlert={(!isRecruiter && overdue > 0) || store.inboxUnread > 0} onMenu={() => setMobileOpen(true)} />
+          <Topbar menuRef={menuButtonRef} menuAlert={hasOverdue || store.inboxUnread > 0} onMenu={() => setMobileOpen(true)} />
           <main className="workspace">
             <div className={cn('workspace-inner', location.pathname !== '/' && 'workspace-page')}>
               <Suspense fallback={<PageLoading onRetry={() => window.location.reload()} retryLabel="Reload page" />}>

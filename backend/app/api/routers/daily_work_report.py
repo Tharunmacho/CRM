@@ -56,6 +56,10 @@ previousUntil are null, period.partial false, period.allTime true), series by we
     {"metric","label","total","page","pageSize","rows": [{"at": ISO, "staffName", "kind": "candidate"|"lead", "candidateId"|null,
       "leadId"|null, "name", "client"|null, "job"|null, "detail"}]}   newest first; never a phone/passport/ID number.
 
+    taskInsight.pendingAtEnd = {perStaff: [{id, counts, total}], totals: {counts, total}, notes: [string]}.
+    Numbered stages use string keys. metric=pending:<stage|all> lists the placements behind those counts at the
+    end of the agency day (through now for an unfinished day). /export/task accepts the same client and staff filters.
+
 (3) POST /api/reports/daily-work/submit {"date": "YYYY-MM-DD" (today or yesterday), "note": str|null (<= 500)}
     -> {"date","submittedAt": ISO,"figures": {<8 keys>: int, "interviewsOnline": int},"note"}; only for oneself; idempotent per
     (person, date): a repeat updates the note and the figures and keeps the first submittedAt. The record is an AuditEntry
@@ -149,11 +153,11 @@ def daily_work_export(from_: date | None = Query(default=None, alias="from"), to
 
 @router.get("/export/{view}")
 def daily_work_export_view(view: Literal["task", "lead"], from_: date | None = Query(default=None, alias="from"), to: date | None = None,
-                           staff: str | None = None, period: Literal["all"] | None = None, user: User = Depends(current_user),
+                           staff: str | None = None, client: str | None = None, period: Literal["all"] | None = None, user: User = Depends(current_user),
                            db: Session = Depends(get_db)):
     """The Excel file of one tab as the screen shows it (Task report or Lead sheet report): the same period and recruiter filter."""
     zone, now = get_settings().agency_timezone, _now()
-    data = report_service.build_report(db, user, from_, to, staff, None, zone, now, all_time=period == "all")
+    data = report_service.build_report(db, user, from_, to, staff, client, zone, now, all_time=period == "all")
     whole = staff in (None, "", "all") and data["scope"] == "team"
     body = report_service.task_report_workbook(data) if view == "task" else report_service.lead_report_workbook(data, whole)
     shown = data["period"]

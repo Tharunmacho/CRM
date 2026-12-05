@@ -19,13 +19,11 @@ import '@/styles/touch-targets.css'
 import { isAdminLevel } from '@/shared/model/role-labels'
 
 type Tone = 'blue' | 'green' | 'amber' | 'violet' | 'red'
-interface Card { key: string; label: string; value: number | null; note: string; detail?: string; icon: typeof Users; tone: Tone; to: string; danger?: boolean }
+interface Card { key: string; label: string; value?: number | null; note?: string; detail?: string; icon: typeof Users; tone: Tone; to: string; danger?: boolean }
 
 const count = (value: number | null) => value === null ? '–' : value.toLocaleString('en-IN')
 const noun = (value: number | null, one: string, many: string) => value === 1 ? one : many
 
-/** Nine numbers and one graph. Everything is live: the workspace refreshes itself when anything changes, the inbox badge is
- *  polled, and the lead total is re-read whenever the lead sheet changes. Counts follow the viewer's role. */
 export default function DashboardPage() {
   const store = useStore()
   const navigate = useNavigate()
@@ -37,15 +35,10 @@ export default function DashboardPage() {
   const requirements = jobRequirementsCard(useReportData<JobRequirementsCardData>('/job-requirements?status=active&limit=1', store.me.id, '', ['job_requirements']).data)
   const leads = useReportData<LeadSummaryResponse>(`/leads/summary?scope=${isTeam ? 'all' : 'mine'}`, store.me.id, '', ['leads'])
 
-  // Admin and MD see the whole team; staff see their own candidates and tasks.
+  // Admin and MD see the whole team; staff see their own candidates.
   const candidates = useMemo(() => inView(store.candidates, { id: store.me.id, isTeam }), [store.candidates, isTeam, store.me.id])
   // A candidate counts once they have been put through to prescreening or any later stage of an order.
   const afterPrescreening = useMemo(() => candidatesAfterPrescreening(candidates.map(candidate => candidate.id), store.applications), [candidates, store.applications])
-  const { open, overdue } = useMemo(() => {
-    const now = Date.now()
-    const rows = store.visibleTasks.filter(task => !task.completedAt && !task.cancelledAt)
-    return { open: rows.length, overdue: rows.filter(task => task.dueAt && Date.parse(task.dueAt) < now).length }
-  }, [store.visibleTasks])
   const bankStaff = isTeam ? undefined : store.me.id
   const bankPath = bankStaff ? `/data-bank?${new URLSearchParams({ staff: bankStaff })}` : '/data-bank'
   const bankTotal = useReportData<PoolCounts>(poolCountsPath(bankStaff), store.me.id, '', ['candidates', 'users']).data?.all ?? candidates.length
@@ -62,14 +55,15 @@ export default function DashboardPage() {
     { key: 'candidates', label: 'Candidates', value: afterPrescreening, note: 'from prescreening onward', icon: UserCheck, tone: 'violet', to: '/mapped' },
     { key: 'leads', label: 'Lead sheet', value: leadTotal, note: `${noun(leadTotal, 'lead', 'leads')} on the sheet`, icon: Users, tone: 'blue', to: '/leads' },
     { key: 'databank', label: 'Data Bank', value: bankTotal, note: `${noun(bankTotal, 'resume', 'resumes')} stored`, icon: Database, tone: 'blue', to: bankPath },
-    { key: 'tasks', label: 'Tasks', value: open, note: overdue > 0 ? `${count(overdue)} overdue` : 'open, none overdue', danger: overdue > 0, icon: ListChecks, tone: overdue > 0 ? 'red' : 'blue', to: '/tasks' },
+    { key: 'tasks', label: 'Tasks', icon: ListChecks, tone: 'blue', to: '/tasks' },
     { key: 'travelled', label: 'Travelled', value: travelledTotal, note: travelledTotal === null ? 'loading' : `${noun(travelledTotal, 'candidate', 'candidates')} deployed`, icon: Plane, tone: 'green', to: '/travelled' },
   ]
 
-  // Icon, label and number only, like the Travelled totals; the notes ("3 need review", "84 overdue") are the tooltip and the spoken name.
+  // Navigation-only cards use their label for both the tooltip and the spoken name.
   const items: ComponentProps<typeof SummaryCards>['items'] = cards.map(card => {
-    const text = cardSpeech(card.label, count(card.value), card.note, card.detail)
-    return { label: card.label, value: count(card.value), icon: card.icon, tone: card.danger ? 'red' : card.tone, danger: card.danger, href: card.to, onOpen: () => navigate(card.to), title: text, ariaLabel: text }
+    const value = card.value === undefined ? null : count(card.value)
+    const text = value === null ? card.label : cardSpeech(card.label, value, card.note ?? '', card.detail)
+    return { label: card.label, value, icon: card.icon, tone: card.danger ? 'red' : card.tone, danger: card.danger, href: card.to, onOpen: () => navigate(card.to), title: text, ariaLabel: text }
   })
 
   return <div className="dashref dashsimple">
@@ -79,6 +73,6 @@ export default function DashboardPage() {
     </header>
     {leads.error && <div role="alert" className="ds-error">{leads.error}<button type="button" onClick={leads.refresh}>Try again</button></div>}
     <div className="ds-summary"><SummaryCards items={items} /></div>
-    <DashboardGraphs candidates={candidates} anchor={leads.data ? String(leads.data.total) : ''} onOpen={() => navigate(bankPath)} />
+    <DashboardGraphs candidates={candidates} onOpen={() => navigate(bankPath)} />
   </div>
 }

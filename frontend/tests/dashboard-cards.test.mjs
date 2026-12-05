@@ -31,8 +31,10 @@ test('the dashboard shows the nine cards through the same SummaryCards as the Tr
   assert.equal([...dashboard.matchAll(/, to: (?:'\/[a-z-]+'|bankPath) \}/g)].length, 9)
   assert.match(dashboard, /href: card\.to, onOpen: \(\) => navigate\(card\.to\), title: text, ariaLabel: text/)
   assert.doesNotMatch(dashboard, /detail: card\.detail|detail: text/)
-  // overdue work keeps its red ink and tone
-  assert.match(dashboard, /tone: overdue > 0 \? 'red' : 'blue'/)
+  const task = dashboard.split('\n').find(line => line.includes("key: 'tasks'"))
+  assert.match(task, /to: '\/tasks'/)
+  assert.doesNotMatch(task, /value:|note:|danger:/)
+  assert.doesNotMatch(dashboard, /visibleTasks|anchor=/)
   assert.match(dashboard, /tone: card\.danger \? 'red' : card\.tone, danger: card\.danger/)
 })
 
@@ -131,4 +133,11 @@ test('Overview speaks the same language as the tiles: 12 px curve, hairline, one
   assert.match(graph, /<div className="sg-body">/)
   assert.match(graph, /<footer className="sg-foot">/)
   assert.match(graph, /STROKE = 20/, 'a thinner ring')
+})
+
+test('Tasks remains in the rail without loading daily work for a badge', async () => {
+  const shell = await read('app/layout/app-shell.tsx')
+  assert.match(shell, /to: '\/tasks', label: 'Tasks', icon: ListChecks, group: 'Workspace'/)
+  assert.doesNotMatch(shell, /useDailyWork|tasksBadge/)
+  assert.match(shell, /item.signal === 'inbox' \? store.inboxUnread : 0/)
 })

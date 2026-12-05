@@ -42,7 +42,13 @@ test('a figure that is a snapshot of now is labelled "Right now" with a "Waiting
   assert.equal(view.drillWhenHeading('tasksOverdue'), 'Since')
   assert.equal(view.drillWhenHeading('forwarded'), 'When')
   const drawer = await read('features/daily-report/drilldown-drawer.tsx')
-  assert.match(drawer, /isSnapshotMetric\(metric\) \? 'Right now \(not limited to the chosen period\)'/)
+  const query = { from: '2026-11-04', to: '2026-11-12', staff: 's1', client: 'c1' }
+  const today = '2026-12-05'
+  assert.deepEqual(view.drillPeriod('stage:5', query, today), { snapshotDay: today, label: 'Right now (not limited to the chosen period)' })
+  const historical = view.drillPeriod('pending:5', query, today)
+  assert.deepEqual(historical, { snapshotDay: query.to, label: 'Pending as of 2026-11-12 (end of day)' })
+  assert.equal(view.csvFileName('Pending stage 5', query.from, query.to, historical.snapshotDay), 'pending-stage-5-as-of-2026-11-12.csv')
+  assert.match(drawer, /csvFileName\(label, from, to, period.snapshotDay\)/)
   assert.match(drawer, /drillWhenHeading\(metric\)/)
 })
 

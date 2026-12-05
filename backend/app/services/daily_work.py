@@ -243,13 +243,13 @@ def _on_list(start: datetime, end: datetime):
     return and_(_workable(), ~_parked(), or_(~_in_follow_up(), done.is_not(None)))
 
 
-def owner_counts(db, owner_ids, *, now: datetime | None = None, tz=None) -> dict[str, tuple[int, int]]:
+def owner_counts(db, owner_ids, *predicates, now: datetime | None = None, tz=None) -> dict[str, tuple[int, int]]:
     """{owner id: (candidates to work, done today)} for these recruiters (ids, or a select of ids), exact whatever the row cap."""
     now = now or datetime.now(timezone.utc)
     start, end = day_bounds(agency_today(now, tz), tz)
     done = _done_at(start, end)
     rows = db.execute(select(Candidate.owner_id, func.count().filter(done.is_(None)), func.count().filter(done.is_not(None)))
-                      .where(Candidate.owner_id.in_(owner_ids), _on_list(start, end)).group_by(Candidate.owner_id)).all()
+                      .where(*predicates, Candidate.owner_id.in_(owner_ids), _on_list(start, end)).group_by(Candidate.owner_id)).all()
     return {owner: (int(todo), int(finished)) for owner, todo, finished in rows}
 
 
@@ -260,7 +260,7 @@ def summarise(counts: list[tuple[int, int]]) -> dict:
     return {"total": todo + finished, "toWork": todo, "doneToday": finished}
 
 
-def fetch_rows(db, owner_ids, *, now: datetime | None = None, tz=None) -> list:
+def fetch_rows(db, owner_ids, *predicates, now: datetime | None = None, tz=None) -> list:
     """The list's rows (candidate, waiting since, done at, agency, latest stage completion today) for these recruiters, in list order.
     `agency` is the recorded agency, or None when no assignment is known.
 
@@ -268,7 +268,7 @@ def fetch_rows(db, owner_ids, *, now: datetime | None = None, tz=None) -> list:
     now = now or datetime.now(timezone.utc)
     start, end = day_bounds(agency_today(now, tz), tz)
     inner = (select(Candidate.id.label("cid"), _waiting_since().label("waiting_since"), _done_at(start, end).label("done_at"))
-             .where(Candidate.owner_id.in_(owner_ids), _on_list(start, end)).subquery("w"))
+             .where(*predicates, Candidate.owner_id.in_(owner_ids), _on_list(start, end)).subquery("w"))
     # Look across the candidate's placements, including a stage finished on a placement that has since closed.
     moved = (select(func.max(ApplicationStage.completed_at)).join(Application, Application.id == ApplicationStage.application_id)
              .where(Application.candidate_id == Candidate.id, ApplicationStage.completed_at >= start, ApplicationStage.completed_at < end,
@@ -732,16 +732,16 @@ def outcome_kinds(view: str) -> tuple[str, ...]:
     return ("declined", "rejected", "travelled") if view == "all" else (view,) if view in OUTCOME_LABELS else ()
 
 
-def view_counts(db, owner_ids) -> dict[str, int]:
+def view_counts(db, owner_ids, *predicates) -> dict[str, int]:
     """{declined, rejected, travelled}: candidates of these recruiters (ids, or a select of ids) per outcome. One grouped statement."""
     found = _outcome_conditions()
     declined, rejected, travelled = db.execute(
         select(*(func.count().filter(found[kind]) for kind in ("declined", "rejected", "travelled")))
-        .select_from(Candidate).outerjoin(Application, Application.id == _subject_placement()).where(Candidate.owner_id.in_(owner_ids))).one()
+        .select_from(Candidate).outerjoin(Application, Application.id == _subject_placement()).where(*predicates, Candidate.owner_id.in_(owner_ids))).one()
     return {"declined": int(declined), "rejected": int(rejected), "travelled": int(travelled)}
 
 
-def fetch_outcome_rows(db, owner_ids, kinds, *, limit: int | None = None) -> list:
+def fetch_outcome_rows(db, owner_ids, kinds, *predicates, limit: int | None = None) -> list:
     """(candidate, placement, order, company, client, designation, agency) of the candidates with one of these outcomes, newest closure first.
     One statement. A candidate who said no at the initial call and was never placed (Declined) has `None` for the placement, order, company,
     client and designation: the row then falls back on the candidate's own form, like a row of today's list."""
@@ -751,7 +751,7 @@ def fetch_outcome_rows(db, owner_ids, kinds, *, limit: int | None = None) -> lis
         .select_from(Candidate).outerjoin(Application, Application.id == _subject_placement())
         .outerjoin(Order, Order.id == Application.order_id).outerjoin(Company, Company.id == Order.company_id)
         .outerjoin(Client, Client.id == Company.client_id).outerjoin(Designation, Designation.id == Order.designation_id)
-        .where(Candidate.owner_id.in_(owner_ids), or_(*(found[kind] for kind in kinds)))
+        .where(*predicates, Candidate.owner_id.in_(owner_ids), or_(*(found[kind] for kind in kinds)))
         .order_by(case((_no_outcome(), func.coalesce(Candidate.call_recorded_at, Candidate.updated_at)),
                        else_=func.coalesce(Application.closed_at, Application.updated_at, Candidate.call_recorded_at, Candidate.updated_at)).desc().nulls_last(), Application.id, Candidate.id).limit(limit or MAX_OUTCOME_ROWS)).all()
 
@@ -826,15 +826,15 @@ def _follow_up_filter(owner_ids):
             Candidate.status != CandidateStatus.deployed]
 
 
-def follow_up_counts(db, owner_ids) -> dict[str, int]:
+def follow_up_counts(db, owner_ids, *predicates) -> dict[str, int]:
     """{owner id: candidates in follow-up} for these recruiters (ids, or a select of ids)."""
     rows = db.execute(select(Candidate.owner_id, func.count(func.distinct(Candidate.id)))
                       .select_from(Application).join(Candidate, Candidate.id == Application.candidate_id)
-                      .where(*_follow_up_filter(owner_ids)).group_by(Candidate.owner_id)).all()
+                      .where(*predicates, *_follow_up_filter(owner_ids)).group_by(Candidate.owner_id)).all()
     return {owner: int(n) for owner, n in rows}
 
 
-def fetch_follow_up(db, owner_ids) -> list:
+def fetch_follow_up(db, owner_ids, *predicates) -> list:
     """(application, candidate, order, company, client, designation, last update, last stage finished, agency) for these recruiters, stalest first. One statement."""
     stage_at = (select(func.max(ApplicationStage.completed_at)).where(ApplicationStage.application_id == Application.id)
                 .correlate(Application).scalar_subquery())
@@ -851,7 +851,7 @@ def fetch_follow_up(db, owner_ids) -> list:
         .join(Candidate, Candidate.id == Application.candidate_id).join(Order, Order.id == Application.order_id)
         .join(Company, Company.id == Order.company_id).join(Client, Client.id == Company.client_id)
         .join(Designation, Designation.id == Order.designation_id)
-        .where(*_follow_up_filter(owner_ids)).order_by(last.asc(), Application.id).limit(MAX_ROWS)).all()
+        .where(*predicates, *_follow_up_filter(owner_ids)).order_by(last.asc(), Application.id).limit(MAX_ROWS)).all()
 
 
 def follow_up_reads(app_ids, candidate_ids, *, now: datetime, tz=None) -> tuple:

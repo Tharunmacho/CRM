@@ -584,3 +584,29 @@ def test_choosing_not_interested_on_the_application_form_declines_the_candidate_
     # a level other than Not interested never touches a candidate who was not declined
     assert desk.client.put("/api/candidates/u101/application-form", json={"screening": {"interestLevel": "more_interested"}}).status_code == 200
     assert "u101" in ids(view(desk, "asha", "current"))
+
+
+def test_candidate_search_before_cap_composes_with_owner_and_view(desk, monkeypatch):
+    from app.services import daily_work
+
+    owned_candidates(desk, 3, skills=["Arc welding"])
+    owned_candidates(desk, 1, owner="ravi", start=200, skills=["Arc welding"])
+    monkeypatch.setattr(daily_work, "MAX_ROWS", 1)
+    first = ids(view(desk, "admin", "current", "&staff=asha"))
+    assert len(first) == 1
+    target = next(n for n in range(100, 103) if f"u{n}" not in first)
+    body = view(desk, "admin", "current", f"&staff=asha&q=Owned%20{target},ARC%20WELDING")
+    assert ids(body) == [f"u{target}"]
+    assert body["summary"]["total"] == 1
+    assert ids(view(desk, "asha", "all", "&q=Owned%20200")) == []
+    assert desk.client.get("/api/daily-work?staff=ravi&q=Owned").status_code == 403
+    assert ids(view(desk, "admin", "all", "&q=Owned,plumbing")) == []
+    assert ids(view(desk, "admin", "declined", "&q=Owned%20100")) == []
+
+
+def test_candidate_search_includes_follow_up_and_ended_rows(desk):
+    apps, _ = ended_desk(desk)
+    set_application(desk, apps["c4"], stage=3)
+    assert ids(listing(desk, "asha", "/api/follow-up?q=Welder,Qatar")) == ["c4"]
+    assert ids(listing(desk, "ravi", "/api/follow-up?q=Welder,Qatar")) == []
+    assert ids(view(desk, "admin", "declined", "&staff=ravi&q=Candidate%2010")) == ["c10"]

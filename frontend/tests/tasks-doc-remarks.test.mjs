@@ -155,7 +155,7 @@ test('the Export Excel button sits next to Refresh and reuses the shared blob do
   assert.match(screen, /role="alert"/)
   assert.match(screen, /supervisor \? staffFilter : store\.me\.id/, 'supervisors: the current recruiter filter; recruiters: their own list')
   const exporter = await code('../src/features/daily-work/daily-work-export.ts')
-  assert.match(exporter, /downloadApiFile\(exportPath\(staff, view\)/)
+  assert.match(exporter, /downloadApiFile\(exportPath\(staff, view, q\)/)
   const tracker = await code('../src/features/reports/client-tracker-api.ts')
   assert.match(tracker, /downloadApiFile\(trackerPath\(filters, format\)/)
   assert.doesNotMatch(tracker + exporter, /createObjectURL/, 'one download helper, not a copy')

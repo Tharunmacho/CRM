@@ -3,8 +3,8 @@ import { Link } from 'react-router-dom'
 import { AlertCircle, ChevronLeft, ChevronRight, Download, Loader2 } from 'lucide-react'
 import { Button } from '@/shared/ui/primitives'
 import { Sheet } from '@/shared/ui/overlay'
-import { dailyReportApi, saveCsv } from './daily-report-api'
-import { buildCsv, clockTime, csvFileName, dayInZone, drillHref, drillWhenHeading, isSnapshotMetric, numberText, pageCount, pageRange, rangeLabel, shortDay } from './daily-report-view'
+import { allDrillRows, dailyReportApi, saveCsv } from './daily-report-api'
+import { buildCsv, clockTime, csvFileName, dayInZone, drillHref, drillPeriod, drillWhenHeading, numberText, pageCount, pageRange, shortDay } from './daily-report-view'
 import type { DailyQuery, DrillPage, DrillRow } from './daily-report-types'
 
 const PAGE_SIZE = 25
@@ -22,7 +22,7 @@ export const DRILL_REREAD_MS = 10_000
 
 /** The list behind a number: who, when, and what, one page at a time, with the same list as a CSV. */
 /** `version` changes every time the report was read again: the open page is then read again quietly, without a flash. */
-export function DrilldownDrawer({ metric, title, query, today, timeZone, version, onClose }: { metric: string | null; title: string; query: DailyQuery; today: string; timeZone: string; version: number; onClose: () => void }) {
+export function DrilldownDrawer({ metric, title, query, today, timeZone, version, choices, onChoose, onClose }: { choices: { metric: string; label: string; count?: number | null }[]; onChoose: (metric: string) => void; metric: string | null; title: string; query: DailyQuery; today: string; timeZone: string; version: number; onClose: () => void }) {
   const [page, setPage] = useState(0)
   const [data, setData] = useState<DrillPage | null>(null)
   const [loading, setLoading] = useState(false)
@@ -59,45 +59,51 @@ export function DrilldownDrawer({ metric, title, query, today, timeZone, version
   }, [metric, from, to, staff, client, all, page, retry, settled])
 
   const label = data?.label || title
+  const period = drillPeriod(metric, query, today)
   const size = data?.pageSize || PAGE_SIZE
   const pages = data ? pageCount(data.total, size) : 1
   const rows = data?.rows ?? []
 
+  const exportRequest = useRef<AbortController | null>(null)
+  useEffect(() => () => exportRequest.current?.abort(), [])
+
   async function downloadAll() {
     if (!metric || !data) return
     setDownloading(true)
+    const controller = new AbortController()
+    exportRequest.current = controller
     try {
-      let collected: DrillRow[] = rows
-      if (data.total > rows.length) {
-        collected = []
-        for (let index = 0, guard = 0; guard < 60; index += 1, guard += 1) {
-          const part = await dailyReportApi.drilldown(metric, { from, to, staff, client, all }, index, 100)
-          collected.push(...part.rows)
-          if (!part.rows.length || collected.length >= part.total) break
-        }
-      }
-      saveCsv(buildCsv(collected, timeZone, metric), csvFileName(label, from, to, isSnapshotMetric(metric) ? today : undefined))
+      const collected = await allDrillRows(dailyReportApi, metric, query, data, controller.signal)
+      if (controller.signal.aborted) return
+      saveCsv(buildCsv(collected, timeZone, metric), csvFileName(label, from, to, period.snapshotDay))
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'The file could not be created.')
+      if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'The file could not be created.')
     } finally { setDownloading(false) }
   }
 
-  const footer = data && data.total > 0
+  const footer = data && (data.total > 0 || choices.length > 0)
     ? <div className="dr-drill-foot">
       <span className="dr-drill-range" role="status">{pageRange(data.total, data.page ?? page, size)}</span>
-      <div className="dr-drill-pager" role="group" aria-label="Pages">
+      {pages > 1 && <div className="dr-drill-pager" role="group" aria-label="Pages">
         <Button size="sm" icon={<ChevronLeft size={14} />} disabled={loading || page <= 0} onClick={() => setPage(page - 1)} aria-label="Previous page" />
         <span>Page {page + 1} of {pages}</span>
         <Button size="sm" icon={<ChevronRight size={14} />} disabled={loading || page + 1 >= pages} onClick={() => setPage(page + 1)} aria-label="Next page" />
-      </div>
-      <Button size="sm" icon={downloading ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} disabled={downloading} onClick={() => void downloadAll()}>
+      </div>}
+      <Button size="sm" icon={downloading ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} disabled={downloading || loading} onClick={() => void downloadAll()}>
         {downloading ? 'Preparing…' : data.total > rows.length ? `Download all ${data.total.toLocaleString('en-IN')} (CSV)` : 'Download (CSV)'}
       </Button>
     </div>
     : undefined
 
-  return <Sheet open={!!metric} onClose={onClose} title={label || 'Details'} description={`${metric && isSnapshotMetric(metric) ? 'Right now (not limited to the chosen period)' : query.all ? "All time" : rangeLabel(from, to, today)}${data ? ` · ${numberText(data.total)} ${data.total === 1 ? 'entry' : 'entries'}` : ''}`} width="xl" footer={footer}>
+  return <Sheet open={!!metric} onClose={onClose} title={label || 'Details'} description={`${period.label}${data ? ` · ${numberText(data.total)} ${data.total === 1 ? 'entry' : 'entries'}` : ''}`} width="xl" footer={footer}>
     <div className="dr-drill" aria-busy={loading}>
+      {choices.length > 0 && <div className="rp-seg" role="group" aria-label="Stage status">
+        {choices.map(choice => <button key={choice.metric} type="button" aria-pressed={choice.metric === metric}
+          className={choice.metric === metric ? 'is-on' : undefined} onClick={() => onChoose(choice.metric)}>
+          {choice.label} ({(choice.metric === metric ? data?.total ?? choice.count : choice.count)?.toLocaleString('en-IN') ?? '\u2013'})
+        </button>)}
+      </div>}
+      {metric?.startsWith('pending:') && to < today && <p>Incomplete import or transfer history can affect historical stage and recruiter counts.</p>}
       {error && <div className="dr-alert" role="alert"><span><AlertCircle size={15} aria-hidden="true" />{error}</span><button type="button" onClick={() => setRetry(n => n + 1)}>Try again</button></div>}
       {!data && loading && <div className="dr-drill-skel" role="status" aria-label="Loading the list">{[0, 1, 2, 3, 4, 5].map(i => <i key={i} />)}</div>}
       {data && data.total === 0 && !loading && <div className="dr-empty-note is-block" role="status"><strong>Nothing in this list</strong><p>No entries were recorded for this figure in the chosen period and filters.</p></div>}

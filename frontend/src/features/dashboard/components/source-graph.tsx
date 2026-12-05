@@ -97,19 +97,20 @@ function RoundCard({ title, icon: Icon, tone, unit, slices, empty, openLabel, on
  * they stand (New, In process, Deployed). Everything is computed from the candidates already
  * loaded, so the graphs follow the workspace live.
  */
-export function DashboardGraphs({ candidates, anchor, onOpen }: { candidates: Arrival[]; anchor?: string; onOpen: () => void }) {
+export function DashboardGraphs({ candidates, onOpen }: { candidates: Arrival[]; onOpen: () => void }) {
   const [period, setPeriod] = useState<Period>('year')
   const { sources, statuses, all } = useMemo(() => {
     const end = Date.now()
     const pool = inWindow(candidates, periodStart(period, new Date(end), candidates), end)
+    const sourceCounts = Object.fromEntries(SOURCE_KEYS.map(key => [key, 0]))
+    for (const candidate of pool) sourceCounts[sourceKey(candidate.source)]++
     const counts = pipelineCounts(pool)
     return {
       all: pool.length,
-      sources: INTAKE_SOURCES.map(source => ({ key: source.key, label: source.label, color: colourOf(source.key), value: pool.filter(candidate => sourceKey(candidate.source) === source.key).length })),
+      sources: INTAKE_SOURCES.map(source => ({ key: source.key, label: source.label, color: colourOf(source.key), value: sourceCounts[source.key] })),
       statuses: STATUSES.map(status => ({ ...status, value: counts[status.key] })),
     }
-    // The anchor moves whenever the page reloads, so the window always ends at "now".
-  }, [candidates, period, anchor])
+  }, [candidates, period])
   const range = (PERIODS.find(option => option.value === period)?.label ?? '').toLowerCase()
   const subtitle = `${plural(all, 'candidate')} · ${range}`
   const pipelineTotal = statuses.reduce((sum, status) => sum + status.value, 0)

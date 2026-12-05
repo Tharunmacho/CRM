@@ -144,6 +144,11 @@ export interface TaskInsight {
   stuckPerStaff: Record<string, number>
   longest: LongestWaiting[]
   /** Additive: recruiter by stage, what was completed in the period (older servers send none). */
+  pendingAtEnd?: {
+    perStaff: { id: string; counts: Record<string, number>; total: number }[]
+    totals: { counts: Record<string, number>; total: number }
+    notes: string[]
+  }
   workDone?: WorkDone
   completed: Compared
   stopped: Compared

@@ -22,6 +22,18 @@ export function createDailyReportApi(http: Http) {
   }
 }
 
+/** Export the selected metric with the same filters across every page. */
+export async function allDrillRows(api: ReturnType<typeof createDailyReportApi>, metric: string, query: DailyQuery, current: DrillPage, signal: AbortSignal) {
+  if (current.total === current.rows.length) return current.rows
+  const rows: DrillPage['rows'] = []
+  for (let page = 0; ; page += 1) {
+    const part = await api.drilldown(metric, query, page, 100, signal)
+    rows.push(...part.rows)
+    if (rows.length >= part.total) return rows
+    if (!part.rows.length) throw new Error('The list changed during download. Please retry.')
+  }
+}
+
 export const dailyReportApi = createDailyReportApi(api)
 
 /** Save a blob as a file the person can open (the browser's own download). */

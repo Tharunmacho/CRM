@@ -283,7 +283,7 @@ def test_the_counted_outcomes_are_the_ones_the_stage_rules_write():
     samples = {
         1: [{"result": "passed"}, {"result": "failed"}],
         2: [{"forwarded": "yes"}, {}, {"forwarded": "no", "reason": "not_interested"}],
-        3: [{"scheduled": "yes"}, {}, {"stop": "not_possible"}],
+        3: [{"scheduled": "yes", "date": "2026-11-05"}, {}, {"stop": "not_possible"}],
         4: [{"result": "selected"}, {"result": "rejected"}],
         5: [{"result": "agreed"}, {"result": "declined"}, {"result": "not_received"}],
         10: [{"arrived": "yes"}, {}, {"stop": "visa_rejected"}],
@@ -1425,7 +1425,7 @@ def test_the_task_and_lead_exports_are_the_tabs_as_shown_and_cannot_run_a_formul
     assert task.headers["content-type"].startswith("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     assert 'filename="task-report_2026-11-02_2026-11-05.xlsx"' in task.headers["content-disposition"] and task.headers["cache-control"] == "private, no-store"
     sheets, raw = lead_sheets_of(task.content)
-    assert list(sheets) == ["Work done", "Waiting now", "Stage by stage", "Where candidates are lost", "Longest waiting", "Summary"]
+    assert list(sheets) == ["Work done", "Pending at end", "Waiting now", "Stage by stage", "Where candidates are lost", "Longest waiting", "Summary"]
     matrix = sheets["Waiting now"]
     assert matrix[0][0] == "Recruiter" and matrix[0][-1] == "Stuck (> 7 days)" and matrix[0][1] == "No job" and matrix[0][2] == "1. Prescreening"
     names = [row[0] for row in matrix[1:]]
@@ -1555,3 +1555,66 @@ def test_the_task_export_starts_with_the_work_done_sheet_that_matches_the_cards(
     insight = report(env, **PERIODS[0][1])["taskInsight"]
     assert totals[-2] == insight["completed"]["value"] and totals[-1] == insight["stopped"]["value"]
     assert [row[0] for row in sheets["Waiting now"][1:-1]] == [row[0] for row in done[1:len(sheets["Waiting now"]) - 1]]   # the same people, the same order
+
+
+def test_historical_pending_matrix_drilldown_and_filtered_export(env):
+    from app.db.models import TaskEvent
+
+    start, end = ist(WED), ist(THU)
+    with env.world.sessions() as db:
+        db.add(Candidate(id="cutoff-c", ref="CUT-1", name="Cutoff candidate", phone="9876500411",
+                         source=Source.walk_in, owner_id="ravi", created_at=start))
+        db.flush()
+        db.add(Application(id="cutoff-a", candidate_id="cutoff-c", order_id="order2", owner_id="ravi",
+                           current_stage=3, created_at=start, updated_at=end))
+        db.flush()
+        db.add(Task(id="cutoff-t", candidate_id="cutoff-c", application_id="cutoff-a", owner_id="ravi",
+                    kind=TaskKind.stage, stage=2, title="Forward", created_at=start, completed_at=end))
+        db.flush()
+        db.add(TaskEvent(task_id="cutoff-t", candidate_id="cutoff-c", kind="assignment", owner_id="ravi",
+                         occurred_at=end, event_key="test-cutoff-transfer", meta={"fromOwnerId": "asha", "toOwnerId": "ravi"}))
+        db.commit()
+    try:
+        filters = {"from": WED.isoformat(), "to": WED.isoformat(), "staff": "asha", "client": "company2"}
+        pending = report(env, **filters)["taskInsight"]["pendingAtEnd"]
+        assert pending["totals"]["total"] == pending["totals"]["counts"]["2"] == 1
+        assert pending["perStaff"][0]["counts"] == pending["totals"]["counts"]
+        for metric in ["pending:2", "pending:all"]:
+            detail = get(env, "asha", "/drilldown", metric=metric, **filters).json()
+            assert detail["total"] == 1 and detail["rows"][0]["candidateId"] == "cutoff-c"
+        assert get(env, "asha", "/drilldown", metric="pending:2", **dict(filters, client="company")).json()["total"] == 0
+        get(env, "ravi", "/drilldown", expect=403, metric="pending:all", **filters)
+        sheet = lead_sheets_of(get(env, "admin", "/export/task", **filters).content)[0]["Pending at end"]
+        assert sheet[1][0] == "Asha" and sheet[1][2] == sheet[1][-1] == 1
+        assert sheet[2][0] == "Total" and sheet[2][2] == sheet[2][-1] == 1
+    finally:
+        with env.world.sessions() as db:
+            db.execute(text("DELETE FROM crm_candidates WHERE id = 'cutoff-c'"))
+            db.commit()
+
+
+def test_pending_replays_closure_and_reopening_without_a_task(world):
+    from app.services import report_pending
+
+    with world.sessions() as db:
+        db.add(Candidate(id="replay-c", ref="REPLAY-1", name="Replay candidate", phone="9876500412",
+                         source=Source.walk_in, owner_id="asha"))
+        db.flush()
+        db.add(Application(id="replay-a", candidate_id="replay-c", order_id="order", owner_id="asha",
+                           current_stage=1, created_at=ist(MON), updated_at=ist(THU)))
+        db.flush()
+        db.add(ApplicationStage(application_id="replay-a", stage=1, outcome="Failed", attempt=1,
+                                completed_by="asha", owner_id="asha", completed_at=ist(WED),
+                                reopened_reason="review"))
+        db.add(AuditEntry(actor_id="admin", action="Reopened application", entity_id="replay-a",
+                          entity_type="application", meta={"stage": 1}, at=ist(THU)))
+        db.flush()
+
+        def replay(end):
+            pending = report_pending.placements(end, "asha", "company", service.STOPPED_OUTCOMES)
+            return db.scalars(select(pending.c.stage).where(pending.c.cid == "replay-c")).all()
+
+        assert replay(ist(MON)) == []
+        assert replay(ist(WED)) == [1]
+        assert replay(ist(THU)) == []
+        assert replay(ist(THU, 1)) == [1]

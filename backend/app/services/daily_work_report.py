@@ -87,7 +87,7 @@ from app.core.roles import ADMIN_LEVEL_VALUES, ROLE_LABELS
 from app.db import models as m
 from app.db.models import LEAD_STATUSES
 from app.domain.stages import MEDICAL_STAGE, STAGES, STOP_EXITS, STOP_OUTCOMES, TICKET_STAGE, TOTAL_STAGES, VISA_STAGE
-from app.services import change_feed
+from app.services import change_feed, report_pending
 from app.services.daily_work import WORKABLE, _parked, agency_today, day_bounds
 from app.services.parallel_reads import parallel_reads
 
@@ -584,8 +584,12 @@ def stage_now_union(staff_id: str | None, now: datetime):
     return union_all(placed, unmapped, select(*longest.c))
 
 
-def read_stage_now(session, staff_id: str | None, now: datetime) -> list:
-    return session.execute(stage_now_union(staff_id, now)).all()
+def read_stage_now(session, staff_id, now, end, client):
+    live = stage_now_union(staff_id, now)
+    pending = report_pending.placements(min(now + timedelta(microseconds=1), end), staff_id, client, STOPPED_OUTCOMES).c
+    grouped = select(literal("pending"), pending.owner, pending.stage, func.count(), literal(0), literal(0.0),
+                     cast(None, String), cast(None, String), cast(None, DateTime(timezone=True))).group_by(pending.owner, pending.stage)
+    return session.execute(union_all(select(*live.subquery().c), grouped)).all()
 
 
 def read_users(session) -> list:
@@ -692,7 +696,7 @@ def _build(db, viewer, from_date, to_date, staff, client, zone, now, force_self,
     if not force_self:
         reads["clients"] = lambda s: read_clients(s, p, staff_id)
         reads["tasks"] = lambda s: read_tasks(s, p, staff_id, now)
-        reads["stage_now"] = lambda s: read_stage_now(s, staff_id, now)
+        reads["stage_now"] = lambda s: read_stage_now(s, staff_id, now, p.end, client)
     if not force_self:   # the day-close submit path asks for the person's own figures only: no stage-by-stage read for it
         reads["stage_flow"] = lambda s: read_stage_flow(s, p, staff_id, client)
     if single:
@@ -781,9 +785,12 @@ def _build(db, viewer, from_date, to_date, staff, client, zone, now, force_self,
     task_rows = {uid: (int(done), int(pending), int(overdue)) for uid, done, pending, overdue in raw.get("tasks", [])}
     stage_counts: dict[str, dict[int, int]] = defaultdict(lambda: defaultdict(int))
     waiting_rows: dict[tuple, tuple[int, int, float]] = {}
+    pending_groups = []
     longest_rows: list[tuple] = []
     for kind, uid, stage_no, n, stuck, days, cid, cname, since in raw.get("stage_now", []):
-        if kind == "top":
+        if kind == "pending":
+            pending_groups.append((uid, int(stage_no), int(n)))
+        elif kind == "top":
             longest_rows.append((uid, int(stage_no), cid, cname, since, float(days or 0)))
         elif uid is not None:
             stage_counts[uid][int(stage_no)] += int(n)
@@ -799,6 +806,8 @@ def _build(db, viewer, from_date, to_date, staff, client, zone, now, force_self,
         people = []
         # Anybody who did something, or still holds leads, open tasks or candidates, is listed (so the totals add up).
         holders = set(cur) | set(feedback) | set(owned) | {u for u, (done, pending, _o) in task_rows.items() if done or pending} | set(stage_counts)
+        holders.update(uid for uid, _, _ in pending_groups)
+        holders.update(who for _, who, _, in_period, _ in raw.get("stage_flow", []) if in_period and who)
         for u in raw["users"]:
             busy = u.id in holders
             if staff and u.id != staff:
@@ -988,6 +997,7 @@ def _build(db, viewer, from_date, to_date, staff, client, zone, now, force_self,
                          "stage": no, "stageLabel": STAGE_NOW_KEYS[no][1], "since": since.isoformat() if since else None, "days": int(days)}
                         for uid, no, cid, cname, since, days in longest_rows],
             "workDone": _work_done(flow_staff, shown),
+            "pendingAtEnd": report_pending.matrix(pending_groups, shown),
             "completed": {"value": completed, "previous": None if p.all_time else sum(flow_prev["done"].get(uid, 0) for uid in shown)},
             "stopped": {"value": stopped, "previous": None if p.all_time else sum(flow_prev["ended"].get(uid, 0) for uid in shown)},
             "exitReasons": reasons[:REASONS_MAX], "exitOther": sum(x["count"] for x in reasons[REASONS_MAX:]),
@@ -1215,6 +1225,9 @@ def metric_label(metric: str) -> str | None:
     found = re.fullmatch(r"stage:(\d{1,2})", metric)
     if found and int(found.group(1)) in STAGE_NOW_KEYS:
         return STAGE_NOW_KEYS[int(found.group(1))][1]
+    pending = re.fullmatch(r"pending:(all|\d{1,2})", metric)
+    if pending and (pending[1] == "all" or 1 <= int(pending[1]) <= TOTAL_STAGES):
+        return "Pending at period end" if pending[1] == "all" else f"Pending at period end: stage {pending[1]}"
     done = re.fullmatch(r"(done|lost):(all|\d{1,2})", metric)
     if done and (done.group(2) == "all" or 1 <= int(done.group(2)) <= TOTAL_STAGES):
         what = "Stages completed" if done.group(1) == "done" else "Stopped or lost"
@@ -1426,6 +1439,9 @@ def drilldown(db, viewer, metric: str, from_date, to_date, staff, client, page: 
             return _lead_list_rows(db, metric, p, staff, offset, limit, now)
         if metric in ("tasksDone", "tasksPending", "tasksOverdue"):
             return _task_rows(db, metric, p, staff, now, offset, limit)
+        if metric.startswith("pending:"):
+            pending = report_pending.placements(min(now + timedelta(microseconds=1), p.end), staff, client, STOPPED_OUTCOMES)
+            return report_pending.detail(db, pending, metric[8:], offset, limit)
         if metric.startswith(("done:", "lost:")):
             return _flow_rows(db, metric[:4], metric[5:], p, staff, client, offset, limit)
         if metric.startswith("stage:"):
@@ -1606,7 +1622,15 @@ def task_report_workbook(report: dict) -> bytes:
         done_sheet.append([r["name"]] + line)
     done_sheet.append(["Total"] + done_sums)
     done_sheet += [[], ["Work done in the period: stage records completed, and of those the ones that ended the placement"]] + _period_lines(report)
-    return lead_xlsx.build_workbook([_sheet("Work done", done_sheet), _sheet("Waiting now", matrix), _sheet("Stage by stage", stages),
+    pending = insight.get("pendingAtEnd") or {"perStaff": [], "totals": {"counts": {}, "total": 0}, "notes": []}
+    pending_rows = {row["id"]: row for row in pending["perStaff"]}
+    pending_sheet = [["Recruiter", *[f"{s.no}. {s.title}" for s in STAGES], "Total pending"]]
+    entries = [(r["name"], pending_rows[r["id"]]) for r in people if r["id"] in pending_rows]
+    entries.append(("Total", pending["totals"]))
+    for name, row in entries:
+        pending_sheet.append([name, *[row["counts"].get(str(s.no), 0) for s in STAGES], row["total"]])
+    pending_sheet += _period_lines(report) + [[note] for note in pending["notes"]]
+    return lead_xlsx.build_workbook([_sheet("Work done", done_sheet), _sheet("Pending at end", pending_sheet), _sheet("Waiting now", matrix), _sheet("Stage by stage", stages),
                                      _sheet("Where candidates are lost", reasons), _sheet("Longest waiting", longest), _sheet("Summary", summary)])
 
 

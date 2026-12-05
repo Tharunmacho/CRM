@@ -15,7 +15,7 @@ import { TaskReportView } from './report-task'
 import { useAgencyToday } from './use-agency-today'
 import { useDailyReport } from './use-daily-report'
 import {
-  AGENCY_TIMEZONE, apiQuery, asksAllTime, choiceFromParams, DEFAULT_CHOICE, drillTitle, isOutdatedServer, parseChoice, reportPeople, resolveRange, serialiseChoice, showsReport, type RangeChoice,
+  AGENCY_TIMEZONE, apiQuery, asksAllTime, choiceFromParams, DEFAULT_CHOICE, drillTitle, isOutdatedServer, parseChoice, reportPeople, resolveRange, serialiseChoice, stageDrillChoices, showsReport, type RangeChoice,
 } from './daily-report-view'
 import type { DailyReport, StaffRow } from './daily-report-types'
 import '@/styles/tasks-page.css'
@@ -54,7 +54,8 @@ export default function DailyReportPage({ view, tabs }: { view: ReportView; tabs
   // An older link ("View staff report", /staff-report) names a person and dates in the address.
   const [choice, setChoice] = useState<RangeChoice>(() => choiceFromParams(params.get('from'), params.get('to'), today) ?? readChoice())
   const [staff, setStaff] = useState(() => (supervisor ? params.get('staff') || 'all' : 'all'))
-  const [drill, setDrill] = useState<{ metric: string; staff: string | null; client: string | null } | null>(null)
+  const [client, setClient] = useState(() => params.get('client') || 'all')
+  const [drill, setDrill] = useState<{ metric: string; staff: string | null; client: string | null; liveStage?: boolean } | null>(null)
   const [submissionOf, setSubmissionOf] = useState<string | null>(null)
   const [history, setHistory] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -65,8 +66,8 @@ export default function DailyReportPage({ view, tabs }: { view: ReportView; tabs
   const range = useMemo(() => resolveRange(choice, today, allOk), [choice, today, allOk])
   const allTime = asksAllTime(choice, allOk)
   // Both reports follow the period: the Task report counts what waits now, and what was completed and lost in the period; the Lead sheet report counts the period's leads.
-  // A lead has no client, and the stage figures are read for the whole agency: the report takes no client filter.
-  const query = { from: range.from, to: range.to, staff: supervisor ? staff : 'all', client: 'all', all: allTime }
+  // Client filters apply to placement activity. The lead sheet counts leads across clients.
+  const query = { from: range.from, to: range.to, staff: supervisor ? staff : 'all', client: view === 'daily' ? client : 'all', all: allTime }
   const state = useDailyReport(query, store.me.id)
   const { data, error } = state
   const scope: DailyReport['scope'] = data?.scope ?? (supervisor ? 'team' : 'self')
@@ -102,8 +103,19 @@ export default function DailyReportPage({ view, tabs }: { view: ReportView; tabs
   const outdated = !answers && !!error && isOutdatedServer(error.status)
   const blocking = !answers && !!error && !outdated
   const scopeKey = `${view}|${apiQuery(query)}`
-  const common = answers && data ? { report: data, allTime, roster, today, timeZone, scope: scopeKey, staff: staff === 'all' ? '' : staff, onPickStaff: (id: string) => setStaff(id || 'all'), clientFilter: 'all', onDrill: (metric: string, id: string | null) => setDrill({ metric, staff: id, client: null }),
+  const common = answers && data ? { report: data, allTime, roster, today, timeZone, scope: scopeKey, staff: staff === 'all' ? '' : staff, onPickStaff: (id: string) => setStaff(id || 'all'), clientFilter: query.client, onDrill: (metric: string, id: string | null) => setDrill({ metric, staff: id, client: null, liveStage: metric.startsWith('stage:') }),
     onDrillClient: (metric: string, id: string) => setDrill({ metric, staff: null, client: id }), onSubmission: (id: string) => setSubmissionOf(id), onHistory: () => setHistory(true) } : null
+
+  const drillStaff = drill?.staff ?? query.staff
+  const companies = useMemo(() => {
+    const names = new Map(store.companies.map(company => [company.id, company.name]))
+    for (const company of data?.clients ?? []) names.set(company.id, company.name)
+    if (client !== 'all' && !names.has(client)) names.set(client, 'Selected client')
+    return Array.from(names, ([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))
+  }, [store.companies, data?.clients, client])
+  const choices = useMemo(() => drill && data && answers
+    ? stageDrillChoices(drill.metric, data, drillStaff === 'all' ? '' : drillStaff, drill.liveStage)
+    : [], [drill, data, answers, drillStaff])
 
   return <div className="tk dw dwb dwr">
     <ReportsHeader actions={<>
@@ -113,6 +125,7 @@ export default function DailyReportPage({ view, tabs }: { view: ReportView; tabs
     </>} />
     {tabs}
     <ReportToolbar choice={choice} onChoice={setChoice} range={range} today={today}      people={people} staff={staff === 'all' ? '' : staff} onPickStaff={id => setStaff(id || 'all')} team={scope === 'team'}
+      clients={view === 'daily' ? companies : undefined} client={client} onPickClient={setClient}
       live={<LiveBadge updatedAt={state.updatedAt} busy={state.loading && !!data} />} />
 
     <div className="dw-alerts">
@@ -128,7 +141,8 @@ export default function DailyReportPage({ view, tabs }: { view: ReportView; tabs
       {view === 'daily' && data.scope === 'self' && <MyDayCard today={today} timeZone={timeZone} refreshKey={state.version} onSubmitted={state.refresh} focus={params.get('focus') === 'myday'} />}
     </div>}
 
-    <DrilldownDrawer metric={drill?.metric ?? null} title={drill ? drillTitle(drill.metric, data) : ''} query={{ ...query, staff: drill?.staff ?? query.staff, client: drill?.client ?? query.client }} today={today} timeZone={timeZone} version={state.version} onClose={() => setDrill(null)} />
+    <DrilldownDrawer key={JSON.stringify([scopeKey, drill])} choices={choices}
+      onChoose={metric => setDrill(current => current && { ...current, metric })} metric={drill?.metric ?? null} title={drill ? drillTitle(drill.metric, data) : ''} query={{ ...query, staff: drill?.staff ?? query.staff, client: drill?.client ?? query.client }} today={today} timeZone={timeZone} version={state.version} onClose={() => setDrill(null)} />
     <SubmissionPanel row={data?.staff.find(row => row.id === submissionOf) ?? null} day={range.from} today={today} timeZone={timeZone} onClose={() => setSubmissionOf(null)} />
     <HistoryDrawer open={history} query={query} today={today} timeZone={timeZone} version={state.version} onClose={() => setHistory(false)} />
   </div>

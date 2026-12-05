@@ -502,6 +502,23 @@ export function buildWorkDoneMatrix(report: Pick<DailyReport, 'staff' | 'stages'
   return { stages, rows, total: { cells, total: rows.reduce((all, row) => all + row.total, 0), lost: rows.reduce((all, row) => all + row.lost, 0) } }
 }
 
+export function stageDrillChoices(metric: string, report: DailyReport, staff: string, liveStage = false) {
+  const match = /^(done|pending|stage):(all|[1-9]|1[0-3])$/.exec(metric)
+  if (!match) return []
+  const stage = match[2]
+  const work = report.taskInsight?.workDone
+  const completed = staff ? work?.perStaff.find(row => row.id === staff) : work?.totals
+  const snapshot = report.taskInsight?.pendingAtEnd
+  if (!snapshot) return []
+  const waiting = liveStage ? buildStageMatrix(report, staff) : null
+  const pending = staff ? snapshot.perStaff.find(row => row.id === staff) : snapshot.totals
+  return [
+    { metric: `done:${stage}`, label: 'Completed', count: (stage === 'all' ? completed?.total : completed?.completed[stage]) ?? 0 },
+    { metric: `pending:${stage}`, label: 'Pending', count: (stage === 'all' ? pending?.total : pending?.counts[stage]) ?? 0 },
+    ...(waiting ? [{ metric: `stage:${stage}`, label: 'Waiting now (all clients)', count: waiting.total[stage] }] : []),
+  ]
+}
+
 export interface StageTableRow { no: number; name: string; waiting: number | null; share: number; drill?: string }
 export interface StageTable { rows: StageTableRow[]; total: { waiting: number | null } }
 /**
@@ -551,14 +568,24 @@ export function attendanceDay(period: Pick<DailyPeriod, 'from' | 'to'>, allTime:
 export function isSnapshotMetric(metric: string): boolean {
   return /^(stage:\d{1,2}|stuck(:\d{1,2})?)$/.test(metric) || ['tasksPending', 'tasksOverdue', 'leadsAssigned', 'leadsStale', 'leadsFollowUp', 'leadsBacklog'].includes(metric)
 }
+export function drillPeriod(metric: string | null, query: DailyQuery, today: string) {
+  if (metric?.startsWith('pending:')) {
+    return { snapshotDay: query.to, label: `Pending as of ${query.to} (${query.to === today ? 'latest available' : 'end of day'})` }
+  }
+  if (metric && isSnapshotMetric(metric)) return { snapshotDay: today, label: 'Right now (not limited to the chosen period)' }
+  return { snapshotDay: undefined, label: query.all ? 'All time' : rangeLabel(query.from, query.to, today) }
+}
+
 /** The heading of the date column of a drill-down list. */
 export function drillWhenHeading(metric: string): string {
+  if (metric.startsWith('pending:')) return 'Pending since'
   if (/^(stage:\d{1,2}|stuck(:\d{1,2})?)$/.test(metric)) return 'Waiting since'
   return isSnapshotMetric(metric) ? 'Since' : 'When'
 }
 
 /** The title of a drill-down list when the server has not named it yet. */
 export function drillTitle(metric: string, report?: DailyReport | null): string {
+  if (metric.startsWith('pending:')) return metric === 'pending:all' ? 'Pending at period end' : `Pending at period end: stage ${metric.slice(8)}`
   if (metric.startsWith('stage:')) {
     const no = Number(metric.slice(6))
     const found = report?.stages?.totals.find(item => item.no === no)
@@ -655,6 +682,7 @@ export function csvCell(value: unknown): string {
 export const CSV_HEAD = ['Date', 'Time', 'Recruiter', 'Name', 'Type', 'Client', 'Job', 'Detail'] as const
 /** The CSV heading row: for a snapshot figure (where candidates wait now) the date columns say "Waiting since", not a plain "Date" / "Time" that would read as the period. */
 export function csvHead(metric?: string): string[] {
+  if (metric?.startsWith('pending:')) return ['Pending since (date)', 'Pending since (time)', ...CSV_HEAD.slice(2)]
   if (!metric || !isSnapshotMetric(metric)) return [...CSV_HEAD]
   const when = drillWhenHeading(metric)
   return [`${when} (date)`, `${when} (time)`, ...CSV_HEAD.slice(2)]

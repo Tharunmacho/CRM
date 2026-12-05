@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState } from 'react'
+import { normalizeSearch } from '@/features/candidates/data-bank-search'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { FileSpreadsheet, ListChecks, Loader2, RefreshCw, TriangleAlert, Users } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
-import { Button, Select } from '@/shared/ui/primitives'
+import { Button, SearchInput, Select } from '@/shared/ui/primitives'
 import { EmptyState, PageHeader } from '@/shared/ui/display'
 import { ReminderBanner } from '@/features/daily-report/reminder-banner'
 import { StageModal } from '@/features/workflow/components/stage-modal'
@@ -35,22 +36,30 @@ export function DailyWork({ onOpenAll }: { onOpenAll: () => void }) {
   const staffFilter = supervisor ? params.get('staff') || 'all' : undefined
   // The view (?view=): Current process (the default), Declined, Rejected, Travelled or All. One request per view; a view already read is shown at once.
   const view = parseView(params.get('view'))
-  const daily = useDailyWork({ staff: staffFilter, view })
-  const follow = useFollowUp({ staff: staffFilter })
+  const [query, setQuery] = useState('')
+  const [q, setSearch] = useState('')
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearch(normalizeSearch(query)), 250)
+    return () => window.clearTimeout(timer)
+  }, [query])
+  const daily = useDailyWork({ staff: staffFilter, view, q })
+  const follow = useFollowUp({ staff: staffFilter, q })
   // The cards and the strip always cover everyone's CURRENT process, whichever recruiter or view the list below is on.
   const filtered = supervisor && staffFilter !== 'all'
-  const separateBoard = filtered || view !== 'current'
+  const separateFollow = filtered || !!q
+  const separateBoard = separateFollow || view !== 'current'
   const everyoneDaily = useDailyWork({ staff: filtered ? 'all' : staffFilter, enabled: separateBoard })
-  const everyoneFollow = useFollowUp({ staff: 'all', enabled: filtered })
+  const everyoneFollow = useFollowUp({ staff: 'all', enabled: separateFollow })
   // While the next view loads, the rows on screen stay (dimmed); the pair remembers which view they belong to.
   const kept = useRef<{ view: DailyView; data: DailyWorkResponse } | null>(null)
   if (daily.data) kept.current = { view, data: daily.data }
   const shown = daily.data ? { view, data: daily.data } : kept.current
-  const waiting = !daily.data && daily.loading
+  const needsFollow = view === 'current' || view === 'all'
+  const waiting = (!daily.data && daily.loading) || (needsFollow && follow.loading)
   const keptBoard = useRef<DailyWorkResponse | null>(null)
   const boardNow = separateBoard ? everyoneDaily.data : daily.data
   if (boardNow) keptBoard.current = boardNow
-  const currentSeen = useRef<number | null>(null)
+  const currentSeen = useRef<{ staff?: string; q: string; count: number } | null>(null)
   const [idleOnly, setIdleOnly] = useState(false)
   const [openApp, setOpenApp] = useState<{ id: string; stage?: number } | null>(null)
   const zone = store.agencyTimezone || 'Asia/Kolkata'
@@ -71,14 +80,14 @@ export function DailyWork({ onOpenAll }: { onOpenAll: () => void }) {
     if (value !== 'current') next.set('view', value); else next.delete('view')
     return next
   })
-  const refreshAll = async () => { await Promise.all([daily.refresh(), follow.refresh(), ...(separateBoard ? [everyoneDaily.refresh()] : []), ...(filtered ? [everyoneFollow.refresh()] : [])]) }
+  const refreshAll = async () => { await Promise.all([daily.refresh(), follow.refresh(), ...(separateBoard ? [everyoneDaily.refresh()] : []), ...(separateFollow ? [everyoneFollow.refresh()] : [])]) }
 
   const today = shown?.data.agencyDate ?? ''
   // Follow-up placements are part of the current process (Current process and All); the closed views list only what ended.
   const withFollowUp = shown?.view === 'current' || shown?.view === 'all'
   const rows = useMemo(() => taskRows(hide(shown?.data.items ?? []), withFollowUp ? hide(follow.data?.items ?? []) : [], today, zone), [shown?.data, withFollowUp, follow.data, today, zone, hiddenNotes]) // eslint-disable-line react-hooks/exhaustive-deps
   const boardDaily = keptBoard.current
-  const boardFollow = filtered ? everyoneFollow.data : follow.data
+  const boardFollow = separateFollow ? everyoneFollow.data : follow.data
   const everyoneRows = useMemo(() => taskRows(hide(boardDaily?.items ?? []), hide(boardFollow?.items ?? []), today, zone), [boardDaily, boardFollow, today, zone, hiddenNotes]) // eslint-disable-line react-hooks/exhaustive-deps
   const work = useMemo(() => recruiterWork(everyoneRows), [everyoneRows])
 
@@ -98,7 +107,7 @@ export function DailyWork({ onOpenAll }: { onOpenAll: () => void }) {
   const exportList = async (person: string) => {
     if (exporting) return
     setExporting(true); setExportError('')
-    try { await downloadDailyWork(supervisor ? staffFilter : store.me.id, agencyDay(new Date(), zone), person, view) }
+    try { await downloadDailyWork(supervisor ? staffFilter : store.me.id, agencyDay(new Date(), zone), person, view, q) }
     catch (failure) { setExportError(failure instanceof Error ? failure.message : 'The Excel file could not be created. Please try again.') }
     finally { setExporting(false) }
   }
@@ -113,17 +122,19 @@ export function DailyWork({ onOpenAll }: { onOpenAll: () => void }) {
 
   const data = shown.data
   const mine = !supervisor
-  const roster = (data.staff ?? []).map((s) => ({ userId: s.userId, name: s.name, active: s.active }))
+  const roster = (boardDaily?.staff ?? data.staff ?? []).map((s) => ({ userId: s.userId, name: s.name, active: s.active }))
   // A recruiter's own card: the same figures, for themselves only.
   if (!supervisor && !roster.some((r) => r.userId === store.me.id)) roster.push({ userId: store.me.id, name: store.me.name, active: true })
-  for (const s of follow.data?.staff ?? []) if (!roster.some((r) => r.userId === s.userId)) roster.push({ userId: s.userId, name: s.name, active: s.active })
+  for (const s of boardFollow?.staff ?? []) if (!roster.some((r) => r.userId === s.userId)) roster.push({ userId: s.userId, name: s.name, active: s.active })
   const person = supervisor && staffFilter && staffFilter !== 'all' ? roster.find((s) => s.userId === staffFilter)?.name ?? store.user(staffFilter)?.name ?? 'Recruiter' : ''
   const title = mine ? 'My candidates' : listTitle(person)
 
   const summary = waiting ? 'Loading…' : viewSummary(shown.view, rows.length, supervisor && !person ? data.staffCount : undefined)
-  if (withFollowUp) currentSeen.current = rows.filter((row) => !isClosed(row)).length
-  const tabs = viewTabs(data.viewCounts, currentSeen.current)
-  const failed = !daily.data && !!daily.error
+  if (daily.data && follow.data && withFollowUp) currentSeen.current = { staff: staffFilter, q, count: rows.filter((row) => !isClosed(row)).length }
+  const seen = currentSeen.current
+  const tabs = viewTabs(data.viewCounts, seen && seen.staff === staffFilter && seen.q === q ? seen.count : undefined)
+  const error = daily.error || (needsFollow ? follow.error : '')
+  const failed = (!daily.data && !!daily.error) || (needsFollow && !follow.data && !!follow.error)
   const noteRow = openApp && rows.find(row => row.applicationId === openApp.id)
   const canWorkRow = (row: TaskRow) => (!!row.taskId || (isClosed(row) && !!row.applicationId)) && (store.can('work_any_candidate') || row.ownerId === store.me.id)
   const addNote = async (row: TaskRow, text: string) => {
@@ -163,6 +174,7 @@ export function DailyWork({ onOpenAll }: { onOpenAll: () => void }) {
         <div className="dw-panel-head">
           <div><h2>{supervisor && <Users size={16} aria-hidden="true" />} {title}</h2>
             <p className="dw-summary" aria-live="polite">{summary}</p></div>
+          <SearchInput value={query} onChange={setQuery} placeholder="Search candidates (separate terms with commas)" />
           {supervisor && <Select value={staffFilter ?? 'all'} onChange={(e) => setStaff(e.target.value)} className="tk-select" aria-label="Filter by recruiter">
             <option value="all">All recruiters</option>
             {roster.map((s) => <option key={s.userId} value={s.userId}>{s.name}{!s.active ? ' (inactive)' : ''}</option>)}
@@ -173,11 +185,11 @@ export function DailyWork({ onOpenAll }: { onOpenAll: () => void }) {
 
         {failed ? (
           <div className="dw-state" role="group" aria-label="The list could not be loaded"><TriangleAlert size={22} aria-hidden="true" />
-            <p role="alert" className="dw-state-title">{daily.error}</p>
+            <p role="alert" className="dw-state-title">{error}</p>
             <Button variant="primary" onClick={() => void refreshAll()}>Try again</Button></div>
         ) : rows.length === 0 && !waiting ? (
-          <EmptyState title={view !== 'current' ? viewEmptyTitle(view) : mine ? 'No candidates assigned' : person ? `${person} has no candidates` : 'No candidates assigned'}
-            description={view !== 'current' ? (person ? 'Pick another recruiter, or show everyone.' : 'They appear here as soon as a placement ends this way.')
+          <EmptyState title={q ? 'No matching candidates' : view !== 'current' ? viewEmptyTitle(view) : mine ? 'No candidates assigned' : person ? `${person} has no candidates` : 'No candidates assigned'}
+            description={q ? 'Try another search or change the filters.' : view !== 'current' ? (person ? 'Pick another recruiter, or show everyone.' : 'They appear here as soon as a placement ends this way.')
               : mine ? 'Candidates assigned to you appear here.' : person ? 'Pick another recruiter, or show everyone.' : 'Candidates appear here once they are assigned to a recruiter.'}
             action={person ? <Button onClick={() => setStaff('all')}>Show all recruiters</Button> : undefined} />
         ) : (

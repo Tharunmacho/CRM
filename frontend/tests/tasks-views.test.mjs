@@ -209,7 +209,7 @@ test('one request per view change: each view is its own shared feed, read once; 
   offDeclined(); offCurrent()
   assert.deepEqual(current.getState().data, { request: '/daily-work?staff=all' }, 'the answer is kept for when the person comes back')
   const hook = await code('../src/features/daily-work/use-daily-work.ts')
-  assert.match(hook, /listRequest\(path, staff, view\)/)
+  assert.match(hook, /listRequest\(path, staff, view, q\)/)
   assert.match(hook, /feedFor<T>\(sessionId, request\)/, 'one feed per person and request, so views never mix')
   assert.match(hook, /view\?: DailyView/)
 })
@@ -220,8 +220,8 @@ test('the screen keeps the view in ?view=, defaults to current, keeps the old ro
   const screen = await code('../src/screens/tasks/daily-work.tsx')
   assert.match(screen, /parseView\(params\.get\('view'\)\)/)
   assert.match(screen, /if \(value !== 'current'\) next\.set\('view', value\); else next\.delete\('view'\)/)
-  assert.match(screen, /useDailyWork\(\{ staff: staffFilter, view \}\)/)
-  assert.match(screen, /downloadDailyWork\(supervisor \? staffFilter : store\.me\.id, agencyDay\(new Date\(\), zone\), person, view\)/)
+  assert.match(screen, /useDailyWork\(\{ staff: staffFilter, view, q \}\)/)
+  assert.match(screen, /downloadDailyWork\(supervisor \? staffFilter : store\.me\.id, agencyDay\(new Date\(\), zone\), person, view, q\)/)
   assert.match(screen, /<ViewTabs tabs=\{tabs\} active=\{view\} onChange=\{setView\} \/>/)
   assert.match(screen, /viewSummary\(shown\.view, rows\.length/)
   assert.match(screen, /viewEmptyTitle\(view\)/)
@@ -395,4 +395,12 @@ test('rejecting or declining in the stage window re-reads the Tasks lists at onc
   assert.doesNotMatch(tail, /onStageChanged\?\.\(\)/, 'never the prop the candidate form uses to close its stage panel and reload')
   const screen = await code('../src/screens/tasks/daily-work.tsx')
   assert.match(screen, /<StageModal [\s\S]*?onStageRecorded=\{\(\) => void refreshAll\(\)/)
+})
+
+test('candidate search composes with recruiter, view and workbook selection', () => {
+  const q = 'Ahmed,Steel & pipe'
+  const encoded = encodeURIComponent(q)
+  assert.equal(m.listRequest('/daily-work', 'asha', 'declined', q), `/daily-work?staff=asha&view=declined&q=${encoded}`)
+  assert.equal(m.listRequest('/follow-up', undefined, 'current', q), `/follow-up?q=${encoded}`)
+  assert.equal(m.exportPath('asha', 'all', q), `/daily-work/export?format=xlsx&staff=asha&view=all&q=${encoded}`)
 })

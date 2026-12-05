@@ -26,6 +26,7 @@ const report = (extra = {}) => ({
   stages: { totals: [{ no: 6, key: 'advance', label: 'Advance payment', count: 12 }], perStaff: [{ id: 'y', counts: { 6: 12 }, total: 12 }] },
   stageFlow: [],
   taskInsight: {
+    pendingAtEnd: { totals: { counts: { 6: 4 }, total: 4 }, perStaff: [{ id: 'y', counts: { 6: 4 }, total: 4 }] },
     workDone: { perStaff: [person('g', { 1: 2, 2: 1 }, { 1: 1 }), person('y', { 4: 1 })], totals: {} },
     completed: { value: 4 }, stopped: { value: 1 },
   },
@@ -106,4 +107,27 @@ test('changing the period swaps the Work done figures: it is built from the repo
   assert.equal(thursday.total.total, 4)
   assert.equal(wednesday.total.total, 1)
   assert.notDeepEqual(thursday.total.cells, wednesday.total.cells)
+})
+
+test('either stage entry shows both counts for the selected recruiter', () => {
+  const expected = [
+    { metric: 'done:6', label: 'Completed', count: 0 },
+    { metric: 'pending:6', label: 'Pending', count: 4 },
+  ]
+  for (const metric of ['done:6', 'pending:6']) {
+    assert.deepEqual(view.stageDrillChoices(metric, report(), 'y'), expected)
+    assert.equal(view.stageDrillChoices(metric, report(), 'g')[1].count, 0)
+  }
+  const choices = view.stageDrillChoices('stage:6', report(), 'y', true)
+  assert.deepEqual(choices.map(choice => choice.count), [0, 4, 12])
+  assert.equal(view.drillWhenHeading('pending:6'), 'Pending since')
+  assert.equal(view.csvHead('pending:6')[0], 'Pending since (date)')
+  assert.deepEqual(view.stageDrillChoices('stage:0', report(), ''), [])
+})
+
+test('a zero Completed figure opens the same stage drawer when the report provides pending counts', async () => {
+  const source = await read('features/daily-report/report-task.tsx')
+  assert.match(source, /kind === 'done' && !!insight\?\.pendingAtEnd/)
+  assert.match(source, /value <= 0 && !onOpen/)
+  assert.match(source, /<button[^>]*onClick=\{onOpen\}/)
 })

@@ -357,6 +357,19 @@ test('the client asks the contract URLs and returns /mine and /submit as one sha
   assert.deepEqual(calls[3][2], { date: '2026-11-16', note: 'Left early' })
   assert.equal(mine.figures.interviewsOnline, 2)
   assert.equal(sent.submitted, true)
+
+  const signal = new AbortController().signal
+  const pages = []
+  const csvApi = { drilldown: async (metric, filters, page, size, abort) => {
+    assert.deepEqual([metric, filters, size, abort], ['done:3', query, 100, signal])
+    pages.push(page)
+    return { total: 6001, rows: Array(page === 60 ? 1 : 100).fill(page) }
+  } }
+  const entries = await mod.allDrillRows(csvApi, 'done:3', query, { total: 6001, rows: [] }, signal)
+  assert.equal(entries.length, 6001)
+  assert.equal(pages.length, 61)
+  assert.deepEqual(await mod.allDrillRows(csvApi, 'done:3', query, { total: 1, rows: ['cached'] }, signal), ['cached'])
+  assert.equal(pages.length, 61)
 })
 
 // ------------------------------------------------------------------------------ by client, day-close accountability, reminder

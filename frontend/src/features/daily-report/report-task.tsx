@@ -11,7 +11,7 @@ import type { ViewProps } from './report-views'
 
 /** A figure: a button when there is a list behind it, plain when not, a dash for zero or not counted. */
 function Figure({ value, label, onOpen, tone }: { value: number | null | undefined; label: string; onOpen?: () => void; tone?: 'stuck' }) {
-  if (value == null || value <= 0) return <span className="dw-none" aria-label={value === 0 ? '0' : 'not counted'}>{'–'}</span>
+  if (value == null || (value <= 0 && !onOpen)) return <span className="dw-none" aria-label={value === 0 ? '0' : 'not counted'}>{'–'}</span>
   return onOpen
     ? <button type="button" className={cn('dwr-link', tone && `is-${tone}`)} onClick={onOpen} aria-label={`${numberText(value)} ${label}. Show the list`}>{numberText(value)}</button>
     : <span className={cn('dwr-plain', tone && `is-${tone}`)}>{numberText(value)}</span>
@@ -35,7 +35,7 @@ function Person({ name }: { name: string }) {
  * The Task report, read as a manager: two cards at the top (stages completed, stopped or lost in the period), the 13 stages recruiter by recruiter with a Stuck column, stage by stage with its waits, where candidates are lost and who has waited longest.
  * Waiting is what is true now; completed and lost follow the period; the recruiter filter narrows all of it to one person.
  */
-export function TaskReportView({ report, roster, staff, today, onDrill }: ViewProps) {
+export function TaskReportView({ report, roster, staff, today, clientFilter, onDrill }: ViewProps) {
   const team = report.scope === 'team'
   const picked = team ? staff : ''
   const matrix = buildStageMatrix(report, picked)
@@ -49,11 +49,11 @@ export function TaskReportView({ report, roster, staff, today, onDrill }: ViewPr
   const flow = flowByStage(report, shown)
   const overdue = shownOverdue(report)
   const line = insight?.stuckDays ?? 7
-  const drill = (no: number, id: string | null) => ((matrix.total[String(no)] ?? 0) > 0 ? () => onDrill(`stage:${no}`, id && id !== 'other' ? id : null) : undefined)
+  const drill = (no: number, id: string | null) => (id !== 'other' && (no > 0 || (matrix.total[String(no)] ?? 0) > 0) ? () => onDrill(`stage:${no}`, id) : undefined)
   const one = picked ? people.find(row => row.id === picked)?.name : undefined
   /** A figure of the Work done table: a list of exactly those stage records behind it (done: every record, lost: the ones that ended the placement). */
   const doneDrill = (kind: 'done' | 'lost', which: string, id: string | null, value: number | null | undefined) =>
-    (value ?? 0) > 0 ? () => onDrill(`${kind}:${which}`, id && id !== 'other' ? id : null) : undefined
+    id !== 'other' && ((kind === 'done' && !!insight?.pendingAtEnd) || (value ?? 0) > 0) ? () => onDrill(`${kind}:${which}`, id) : undefined
 
   const cards = summary ? [
     { label: 'Stages completed', value: numberText(summary.completed), icon: CheckCircle2, tone: 'green' as const },
@@ -118,7 +118,7 @@ export function TaskReportView({ report, roster, staff, today, onDrill }: ViewPr
 
     <section className="dw-panel dwm-panel rp-panel" aria-label="Waiting now, recruiter by recruiter">
       <div className="dw-panel-head">
-        <div><h2>{one ? `${one}: waiting now` : 'Waiting now'}<span className="rp-sub"> {'\u2014'} where candidates are at this moment (not limited to the chosen period)</span></h2></div>
+        <div><h2>{one ? `${one}: waiting now` : 'Waiting now'}<span className="rp-sub"> {'\u2014'} where candidates are at this moment (not limited to the chosen period){clientFilter !== 'all' && ' (all clients)'}</span></h2></div>
         {overdue != null && overdue > 0 && <button type="button" className="rp-link" onClick={() => onDrill('tasksOverdue', null)}>{numberText(overdue)} overdue {overdue === 1 ? 'task' : 'tasks'}</button>}
       </div>
       {matrix.rows.length === 0
@@ -165,7 +165,7 @@ export function TaskReportView({ report, roster, staff, today, onDrill }: ViewPr
             <td className="is-num"><Figure value={waiting} label={`waiting at ${stage.name}`} onOpen={waiting > 0 ? () => onDrill(`stage:${stage.no}`, picked || null) : undefined} /></td>
             <td className="is-num">{wait?.avgDays != null ? <span className="dwr-plain">{daysText(wait.avgDays)}</span> : <span className="dw-none" aria-label="nobody waiting">{'–'}</span>}</td>
             <td className="is-num"><Figure value={wait?.stuck} tone="stuck" label={`stuck at ${stage.name}`} onOpen={(wait?.stuck ?? 0) > 0 ? () => onDrill(`stuck:${stage.no}`, picked || null) : undefined} /></td>
-            <td className="is-num"><Figure value={done?.completed ?? (flow ? 0 : null)} label={`completed at ${stage.name}`} /></td>
+            <td className="is-num"><Figure value={done?.completed ?? (flow ? 0 : null)} label={`completed at ${stage.name}`} onOpen={doneDrill('done', String(stage.no), picked || null, done?.completed)} /></td>
             <td className="is-num"><Figure value={done?.stopped ?? (flow ? 0 : null)} label={`stopped at ${stage.name}`} /></td>
           </tr>)}</tbody>
           <tfoot><tr className="dwr-total dwm-row">

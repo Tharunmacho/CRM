@@ -19,7 +19,7 @@ test('the Task report has no Completed view switch: two period cards, the matrix
   assert.deepEqual(heads, ['Stage', 'Waiting now', 'Average wait', 'Stuck &gt;{line}d', 'Completed', 'Stopped'])
 })
 
-test('both reports share one toolbar: the period (with a custom range), the recruiter, Submitted reports and the Live label; no client filter, no explanation lines', async () => {
+test('both reports share one toolbar: the period (with a custom range), recruiter and client filters and the Live label', async () => {
   const page = await read('daily-report-page.tsx')
   assert.ok(!/periodMatters|PeriodRow|clientOptions/.test(page))
   assert.match(page, /client: 'all'/)
@@ -27,7 +27,10 @@ test('both reports share one toolbar: the period (with a custom range), the recr
   assert.match(bar, /Custom range/)
   assert.match(bar, /<DatePicker/)
   assert.ok(bar.includes('{props.live}'), 'the Live label stays on every tab')
-  assert.ok(bar.includes('Submitted reports'))
+  assert.match(bar, /Filter stage activity by client/)
+  assert.match(page, /client: view === 'daily' \? client : 'all'/)
+  assert.match(bar, /aria-label="From"/)
+  assert.match(bar, /aria-label="To"/)
   assert.ok(!/rp-toolbar-note|Compared with/.test(bar), 'no explanation line under the toolbar')
   const header = await read('reports-header.tsx')
   assert.ok(!/<p/.test(header) && header.includes('title="Reports"'), 'the header is the title only')
