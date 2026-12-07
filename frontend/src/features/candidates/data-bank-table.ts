@@ -66,9 +66,9 @@ export function sourceProvenance(source: string, detail?: string | null): string
   return ''
 }
 
-/** "05 Jan 1990": the muted line under the name (the date of birth; there is no candidate ID to put before it). */
-export function candidateSubline(dobLabel?: string | null): string {
-  return (dobLabel ?? '').trim()
+/** The optional second line of the candidate identity cell. */
+export function candidateSubline(candidate: { passportNo?: string | null }): string {
+  return candidate.passportNo?.trim() ?? ''
 }
 
 /* ---------------------------------------------------------------- job groups */

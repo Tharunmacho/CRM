@@ -7,7 +7,7 @@ import { homeDigits } from '@/shared/lib/agency'
 import { formatPhone, samePhone } from '@/shared/lib/phone'
 import { useHomeDigits } from '@/shared/state/use-agency'
 import { labelFor, type FormOptions } from '@/features/form-options/form-options-model'
-import { countryTone, dobParts, splitCountries, whatsappHref } from '@/features/candidates/data-bank-view'
+import { countryTone, splitCountries, whatsappHref } from '@/features/candidates/data-bank-view'
 import { stageByNo } from '@/shared/workflow/stages'
 import type { Candidate } from '@/shared/model/types'
 import { canUnassignCandidate, ownerLabel } from '@/features/candidates/data-bank-pools'
@@ -209,21 +209,20 @@ interface CellProps {
 const plain = (text: string): ReactNode => text
 
 /**
- * Name in bold over the date of birth in muted text. There is no candidate ID (no Data Bank ID, no CRM reference).
+ * Name in bold over the saved passport number. There is no candidate ID (no Data Bank ID, no CRM reference).
  * A name the intake could not read shows muted and italic with a "Needs review" pill.
  */
 export function CandidateCell({ candidate, mark = plain }: CellProps) {
-  const dob = dobParts(candidate.dob)
-  const rest = candidateSubline(dob?.label)
+  const passport = candidateSubline(candidate)
   const unread = isPlaceholderName(candidate.name)
   return (
-    <span className="dbt-stack" title={`${unread ? PLACEHOLDER_NAME : candidate.name}${dob ? ` · born ${dob.label} (${dob.age} years)` : ''}`}>
+    <span className="dbt-stack" title={[unread ? PLACEHOLDER_NAME : candidate.name, passport].filter(Boolean).join(" / ")}>
       <span className="dbt-line">
         {unread
           ? <em className="dbt-main is-unread">Name missing or unreadable</em>
           : <strong className="dbt-main">{mark(candidate.name)}</strong>}
       </span>
-      {rest && <small className="dbt-sub">{rest}</small>}
+      {passport && <small className="dbt-sub ident">{mark(passport)}</small>}
     </span>
   )
 }

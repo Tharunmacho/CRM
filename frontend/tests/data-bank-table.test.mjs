@@ -72,10 +72,15 @@ test('the unread-name placeholder and blank names are flagged, real names are no
   assert.equal(table.isPlaceholderName('Test Candidate'), false)
 })
 
-test('the muted line under the name is the date of birth and nothing else (no candidate ID)', () => {
-  assert.equal(table.candidateSubline('05 Jan 1990'), '05 Jan 1990')
-  assert.equal(table.candidateSubline(null), '')
-  assert.equal(table.candidateSubline(undefined), '')
+test('candidate subline follows the saved passport, including corrections and removal', () => {
+  const candidate = { dob: '1990-01-05' }
+  assert.equal(table.candidateSubline(candidate), '')
+  candidate.passportNo = ' A0123456 '
+  assert.equal(table.candidateSubline(candidate), 'A0123456')
+  candidate.passportNo = 'B0123456'
+  assert.equal(table.candidateSubline(candidate), 'B0123456')
+  candidate.passportNo = null
+  assert.equal(table.candidateSubline(candidate), '')
 })
 
 test('job groups read job title bold and client muted; the group with no job says so', () => {
