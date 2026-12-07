@@ -1568,6 +1568,8 @@ def test_historical_pending_matrix_drilldown_and_filtered_export(env):
         db.add(Application(id="cutoff-a", candidate_id="cutoff-c", order_id="order2", owner_id="ravi",
                            current_stage=3, created_at=start, updated_at=end))
         db.flush()
+        db.add(ApplicationStage(application_id="cutoff-a", stage=1, outcome="Passed", completed_at=start))
+        db.add(ApplicationStage(application_id="cutoff-a", stage=2, outcome="Forwarded", completed_at=end))
         db.add(Task(id="cutoff-t", candidate_id="cutoff-c", application_id="cutoff-a", owner_id="ravi",
                     kind=TaskKind.stage, stage=2, title="Forward", created_at=start, completed_at=end))
         db.flush()
@@ -1590,6 +1592,46 @@ def test_historical_pending_matrix_drilldown_and_filtered_export(env):
     finally:
         with env.world.sessions() as db:
             db.execute(text("DELETE FROM crm_candidates WHERE id = 'cutoff-c'"))
+            db.commit()
+
+
+def test_pending_each_stage_matches_placement_ids_and_export(env):
+    start, end = ist(WED), ist(THU)
+    filters = {"from": WED.isoformat(), "to": WED.isoformat(), "staff": "zed", "client": "company2"}
+    ids = [f"stage-cutoff-{stage}" for stage in range(1, 16)]
+    with env.world.sessions() as db:
+        for stage, cid in enumerate(ids, 1):
+            db.add(Candidate(id=cid, ref=cid, name=cid, phone=f"98765900{stage:02}",
+                             source=Source.walk_in, owner_id="zed"))
+            db.flush()
+            db.add(Application(id=cid, candidate_id=cid, order_id="order2", owner_id="zed",
+                               current_stage=1, created_at=start - timedelta(days=3), updated_at=start))
+            db.flush()
+            if stage == 15:
+                # A task with no preceding completion cannot put this placement in stage 6.
+                db.add(Task(candidate_id=cid, application_id=cid, owner_id="zed", kind=TaskKind.stage,
+                            stage=6, title="Advance", created_at=start))
+            elif stage > 1:
+                db.add(ApplicationStage(application_id=cid, stage=stage - 1, outcome="Completed manually",
+                                        completed_at=start - timedelta(days=1)))
+            if stage <= 13:
+                db.add(ApplicationStage(application_id=cid, stage=stage, outcome="Completed manually",
+                                        completed_at=end))
+        db.commit()
+    try:
+        pending = report(env, **filters)["taskInsight"]["pendingAtEnd"]
+        expected = {str(stage): 1 for stage in range(1, 14)}
+        assert pending["totals"] == {"counts": expected, "total": 13}
+        assert pending["perStaff"] == [{"id": "zed", **pending["totals"]}]
+        for stage, cid in enumerate(ids[:13], 1):
+            detail = get(env, "admin", "/drilldown", metric=f"pending:{stage}", **filters).json()
+            assert detail["total"] == 1
+            assert [row["candidateId"] for row in detail["rows"]] == [cid]
+        sheet = lead_sheets_of(get(env, "admin", "/export/task", **filters).content)[0]["Pending at end"]
+        assert sheet[1:3] == [[name, *([1] * 13), 13] for name in ("Zed", "Total")]
+    finally:
+        with env.world.sessions() as db:
+            db.query(Candidate).filter(Candidate.id.in_(ids)).delete(synchronize_session=False)
             db.commit()
 
 

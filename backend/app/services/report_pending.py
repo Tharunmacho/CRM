@@ -10,8 +10,8 @@ from app.domain.stages import TOTAL_STAGES
 
 NOTES = [
     "Pending covers numbered placement stages. Unmapped candidates have no placement stage.",
-    "Stage tasks, completions, closures and dated reopenings reconstruct past workload. "
-    "Imports with incomplete history can only be estimated from mapping dates and retained stage records.",
+    "Mapping opens stage 1. Later stages use recorded completions and dated reopenings. "
+    "Missing stage history can leave imported placements uncounted.",
     "Ownership uses recorded transfers when available. Missing assignment history can affect recruiter attribution.",
     "For an unfinished or future day the snapshot uses the latest available records.",
 ]
@@ -38,7 +38,7 @@ def placements(end, staff, client, stopped_outcomes):
     closed = transition(A.id, A.closed_at, literal(0), 2)
     events = union_all(mapped, recorded, closed, ended, reopened).subquery()
     last = (select(events).distinct(events.c.app)
-            .order_by(events.c.app, events.c.at.desc(), events.c.priority.desc(), events.c.stage.desc()).subquery())
+            .order_by(events.c.app, (events.c.priority > 0).desc(), events.c.at.desc(), events.c.priority.desc(), events.c.stage.desc()).subquery())
     tasks = (select(T.application_id.label("app"), T.id, T.created_at, T.owner_id, T.stage)
              .where(T.stage.is_not(None), T.created_at < end,
                     or_(T.completed_at.is_(None), T.completed_at >= end),
@@ -52,16 +52,36 @@ def placements(end, staff, client, stopped_outcomes):
                               or_(H.meta["fromUserId"].astext.is_not(None), H.meta["fromOwnerId"].astext.is_not(None)))
                        .order_by(H.at, H.id).limit(1).correlate(C).scalar_subquery())
     who = func.coalesce(old_owner, tasks.c.owner_id, candidate_owner, C.owner_id, A.owner_id)
-    # A retained snapshot predating the cutoff also covers imported/renumbered stages.
-    snapshot_is_latest = and_(A.updated_at < end, A.updated_at >= last.c.at,
-                              or_(tasks.c.created_at.is_(None), A.updated_at >= tasks.c.created_at))
-    stage = case((snapshot_is_latest, case((A.status == m.ApplicationStatus.active, A.current_stage), else_=0)),
-                 (tasks.c.created_at >= last.c.at, tasks.c.stage), else_=last.c.stage)
+    # Mapping starts stage 1. A task or an imported current-stage pointer alone
+    # cannot establish that the preceding stage was completed.
+    mapped_only = last.c.priority == 0
+    unsupported = and_(mapped_only, or_(tasks.c.stage > 1,
+                                        and_(A.updated_at < end, A.current_stage > 1)))
+    # Stage renumbering can leave later stages already completed when an earlier
+    # one is finished. Mirror workflow advancement past those retained attempts.
+    numbers = select(func.generate_series(1, TOTAL_STAGES).label("n")).subquery()
+    # A later reopen clears attempts at and beyond its target. Use the dated
+    # event because reopened_reason may have been written after this cutoff.
+    superseded = select(H.id).where(
+        H.entity_type == "application", H.entity_id == S.application_id,
+        or_(H.action.like("Reopened stage %"), H.action == "Reopened application"),
+        H.at >= S.completed_at, H.at < end, cast(H.meta["stage"].astext, Integer) <= S.stage,
+    ).correlate(S).exists()
+    completed = select(S.id).where(
+        S.application_id == A.id, S.stage == numbers.c.n, S.completed_at < end,
+        ~superseded,
+        S.outcome.is_distinct_from("Unfit: reapplying"),
+    ).correlate(A, numbers).exists()
+    outstanding = (select(func.min(numbers.c.n)).where(numbers.c.n >= last.c.stage, ~completed)
+                   .correlate(A, last).scalar_subquery())
+    stage = case((last.c.priority == 1, outstanding), else_=last.c.stage)
     q = (select(A.id.label("app"), C.id.label("cid"), who.label("owner"), stage.label("stage"),
-                func.coalesce(tasks.c.created_at, last.c.at).label("at"), A.order_id)
+                last.c.at.label("at"), A.order_id)
          .select_from(A).join(C, C.id == A.candidate_id).join(last, last.c.app == A.id).outerjoin(tasks, tasks.c.app == A.id)
-         .join(m.User, m.User.id == who).where(A.created_at < end, stage.between(1, TOTAL_STAGES),
-                                               m.User.role.not_in(sorted(ADMIN_LEVEL_VALUES))))
+         .join(m.User, m.User.id == who).where(A.created_at < end, last.c.stage.between(1, TOTAL_STAGES), stage.is_not(None),
+             ~func.coalesce(unsupported, False),
+             ~and_(A.updated_at < end, A.status != m.ApplicationStatus.active, A.updated_at >= last.c.at),
+             m.User.role.not_in(sorted(ADMIN_LEVEL_VALUES))))
     if staff:
         q = q.where(m.User.id == staff)
     if client:

@@ -1,3 +1,4 @@
+import { lazy } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useStore } from '@/shared/state/crm-store'
 import { Tabs } from '@/shared/ui/overlay'
@@ -8,10 +9,11 @@ import { pageTabFromParams, pageTabs, paramsForPageTab, withStatementTab, type P
 import { isAdminLevel } from '@/shared/model/role-labels'
 import { ClientTrackerReport } from '@/features/reports/client-tracker'
 import { MonthlyStatementReport } from '@/features/reports/monthly-statement'
-import OtherReports from './other-reports'
 import '@/styles/tasks-page.css'
 import '@/styles/daily-work.css'
 import '@/styles/daily-report.css'
+
+const OtherReports = lazy(() => import('./other-reports'))
 
 /**
  * Reports: Task report (the 13 stages, recruiter by recruiter), Lead sheet report, Attendance and the Client tracker (the running sheet of

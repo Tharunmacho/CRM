@@ -694,7 +694,8 @@ def _build(db, viewer, from_date, to_date, staff, client, zone, now, force_self,
     if not self_only:
         reads["users"] = read_users
     if not force_self:
-        reads["clients"] = lambda s: read_clients(s, p, staff_id)
+        if client:
+            reads["clients"] = lambda s: read_clients(s, p, staff_id)
         reads["tasks"] = lambda s: read_tasks(s, p, staff_id, now)
         reads["stage_now"] = lambda s: read_stage_now(s, staff_id, now, p.end, client)
     if not force_self:   # the day-close submit path asks for the person's own figures only: no stage-by-stage read for it
@@ -892,7 +893,12 @@ def _build(db, viewer, from_date, to_date, staff, client, zone, now, force_self,
         compliance = {"expected": len(expected), "submitted": sum(1 for r in expected if r["submitted"]),
                       "missing": [{"id": r["id"], "name": r["name"]} for r in expected if not r["submitted"]]}
 
-    clients = [{"id": cid, "name": name} for cid, name in raw.get("clients", [])]
+    # An unfiltered stage aggregate already includes every matching company, before the display cap.
+    client_rows = raw.get("clients", [])
+    if not client and not force_self:
+        client_rows = sorted(((cid, entry["name"]) for cid, entry in by_company.items()),
+                             key=lambda row: (row[1].lower(), row[0]))
+    clients = [{"id": cid, "name": name} for cid, name in client_rows]
     by_client = []
     for cid, entry in by_company.items():
         figures_ = {key: int(entry["metrics"].get(key, 0)) for key in METRIC_KEYS if key != "leadsContacted"}

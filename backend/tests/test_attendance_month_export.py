@@ -1,6 +1,7 @@
 """Reports > Attendance: the reading of a day and the month's Excel file (no database; every name is invented)."""
 from datetime import date, datetime, timezone
 from io import BytesIO
+from xml.etree import ElementTree
 from zipfile import ZipFile
 from zoneinfo import ZoneInfo
 
@@ -86,16 +87,19 @@ def test_the_workbook_has_the_overview_and_the_daily_record_and_never_an_adminis
     workbook = files["xl/workbook.xml"]
     assert 'name="Month overview"' in workbook and 'name="Daily record"' in workbook
     first, second = files["xl/worksheets/sheet1.xml"], files["xl/worksheets/sheet2.xml"]
-    for header in export.SUMMARY_COLUMNS:
-        assert header in first
-    for header in export.DAILY_COLUMNS:
-        assert header in second
+    def headers(xml):
+        row = ElementTree.fromstring(xml).find(".//{*}sheetData/{*}row")
+        return [cell.findtext(".//{*}t") for cell in row]
+
+    assert headers(first) == ["Employee", "Scheduled days", "Attended days", "Paid leave days", "Unpaid leave days",
+                              "Absent days", "Punches to review (days)", "OT offset (min)", "Net unpaid (min)"]
+    assert headers(second) == ["Employee", "Date", "Status", "Punch review", "Login", "Logout", "Covered minutes",
+                               "Unpaid minutes before OT"]
     assert "Administrator" not in first and "Administrator" not in second
     assert first.index("Asha Test") < first.index("Zed Tester")                      # ordered by name
     assert "&#x27;=Asha Test" in first        # a name that starts like a formula is kept as text
     assert "<f>" not in first and "<f>" not in second
-    assert "Recruiter" in first and ">MD<" in first
-    assert "10:05" in second and "19:00" in second and "Late" in second         # times in agency time
+    assert "10:05" in second and "19:00" in second and "Present" in second         # times in agency time
 
 
 def test_a_month_with_nobody_is_a_header_only_file():

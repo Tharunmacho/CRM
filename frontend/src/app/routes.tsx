@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useStore, type Capability } from '@/shared/state/crm-store'
 import { EmptyState } from '@/shared/ui/display'
@@ -21,6 +21,7 @@ const loaders = {
   'candidates/data-bank': () => import('@/screens/candidates/data-bank'),
   'leads/leads': () => import('@/screens/leads/leads'),
   'candidates/candidate-profile': () => import('@/screens/candidates/candidate-profile'),
+  'reports/reports': () => import('@/screens/reports/reports'),
   'tasks/tasks': () => import('@/screens/tasks/tasks'),
   'dashboard/dashboard': () => import('@/screens/dashboard/dashboard'),
   'travelled/travelled': () => import('@/screens/travelled/travelled'),
@@ -41,6 +42,7 @@ const FIRST_SCREEN: [RegExp, keyof typeof loaders][] = [
   [/^\/data-bank\/?$/, 'candidates/data-bank'],
   [/^\/leads(\/import)?\/?$/, 'leads/leads'],
   [/^\/candidates\/[^/]+\/?$/, 'candidates/candidate-profile'],
+  [/^\/reports\/?$/, 'reports/reports'],
   [/^\/tasks\/?$/, 'tasks/tasks'],
   [/^\/travelled\/?$/, 'travelled/travelled'],
 ]
@@ -52,30 +54,6 @@ if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
   void loadShell().catch(() => {})
   const first = FIRST_SCREEN.find(([pattern]) => pattern.test(window.location.pathname))
   if (first) void loaders[first[1]]().catch(() => {})
-}
-
-/**
- * Download the remaining screens once the shell is idle, one at a time and only when the browser has
- * nothing better to do, so they never compete with the data the user is waiting for.
- */
-function preloadScreens() {
-  const saveData = Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData)
-  if (saveData) return () => {}
-  let stopped = false
-  let timer = 0
-  const queue = Object.values(loaders)
-  const idle = (work: () => void) => {
-    const request = (window as Window & { requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number }).requestIdleCallback
-    if (request) request.call(window, work, { timeout: 3_000 })
-    else window.setTimeout(work, 0)
-  }
-  const next = () => {
-    const load = queue.shift()
-    if (stopped || !load) return
-    load().catch(() => {}).finally(() => { if (!stopped) timer = window.setTimeout(() => idle(next), 100) })
-  }
-  timer = window.setTimeout(() => idle(next), 2_500)
-  return () => { stopped = true; window.clearTimeout(timer) }
 }
 
 const AppShell = lazy(loadShell)
@@ -97,7 +75,7 @@ const ApplicationFormPage = lazy(() => import('@/screens/candidates/application-
 const TasksPage = lazy(loaders['tasks/tasks'])
 const AttendancePage = lazy(() => import('@/screens/attendance/attendance'))
 const TodoPage = lazy(() => import('@/screens/todos/todo'))
-const ReportsPage = lazy(() => import('@/screens/reports/reports'))
+const ReportsPage = lazy(loaders['reports/reports'])
 const TravelledPage = lazy(loaders['travelled/travelled'])
 const UsersPage = lazy(() => import('@/screens/users/users'))
 const StaffDirectoryPage = lazy(() => import('@/screens/staff/staff-directory'))
@@ -125,11 +103,6 @@ function RequireAuth() {
   }
   if (!ready) return <PageLoading fullScreen onRetry={() => void retryStartup()} />
   if (!authenticated) return <Navigate to="/login" replace />
-  return <PreloadedShell />
-}
-
-function PreloadedShell() {
-  useEffect(preloadScreens, [])
   return <AppShell />
 }
 

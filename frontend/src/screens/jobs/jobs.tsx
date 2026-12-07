@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowRight, BriefcaseBusiness, LayoutGrid, Pencil, Plus, Search, Table2, Trash2, X } from 'lucide-react'
+import { ArrowRight, BriefcaseBusiness, Download, LayoutGrid, Pencil, Plus, Search, Table2, Trash2, X } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
 import type { Order } from '@/shared/model/types'
+import { downloadApiFile } from '@/shared/api/download'
 import { money } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/primitives'
 import { Panel } from '@/shared/ui/display'
@@ -158,6 +159,7 @@ export default function JobsPage() {
   const filtered = hasJobFilters(filters)
   const [text, setText] = useState(query)
   const [layout, setLayoutState] = useState<Layout>(readLayout)
+  const [exporting, setExporting] = useState(false)
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<Order | null>(null)
   const [deleting, setDeleting] = useState<Order | null>(null)
@@ -255,6 +257,17 @@ export default function JobsPage() {
   const saved = (id: string) => { setText(''); setNewId(id); patch({ q: null, all: '1', status: null, client: null }) }
   const open = (order: Order) => navigate(`/orders/${order.id}`)
 
+  const exportJobs = async () => {
+    setExporting(true)
+    try {
+      await downloadApiFile('/orders/export', 'Jobs.xlsx', undefined, matched.map(row => row.order.id))
+    } catch (error) {
+      store.notify(error instanceof Error ? error.message : 'Could not export jobs.', 'warn')
+    } finally {
+      setExporting(false)
+    }
+  }
+
   const body = () => {
     if (loadError) {
       return <div role="alert" className="cs-state">
@@ -295,9 +308,11 @@ export default function JobsPage() {
     <div className="clients-simple jobs-simple cs-page">
       <header className="cs-head">
         <h1>Jobs</h1>
-        {canEdit && <div className="cs-actions">
-          <button type="button" className="cs-btn-primary" onClick={() => setAdding(true)}><Plus size={16} />New job</button>
-        </div>}
+        <div className="cs-actions">
+          <button type="button" className="cs-pillbtn" disabled={!snapshot.ready || !count || exporting || text.trim() !== query.trim()} onClick={exportJobs}><Download size={16} />{exporting ? 'Exporting...' : 'Excel'}</button>
+          {canEdit &&
+          <button type="button" className="cs-btn-primary" onClick={() => setAdding(true)}><Plus size={16} />New job</button>}
+        </div>
       </header>
 
       <div className="cs-panel">

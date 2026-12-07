@@ -12,6 +12,7 @@ const SCREENS: Record<string, string> = {
   '/data-bank': 'src/screens/candidates/data-bank.tsx',
   '/leads': 'src/screens/leads/leads.tsx',
   '/leads/import': 'src/screens/leads/leads.tsx',
+  '/reports': 'src/screens/reports/reports.tsx',
   '/tasks': 'src/screens/tasks/tasks.tsx',
 }
 const SHELL = 'src/app/layout/app-shell.tsx'
@@ -50,7 +51,9 @@ function earlyChunks(apiBase = ''): Plugin {
         }
         const entry = chunks.find((chunk) => chunk.isEntry)
         const inEntry = entry ? closure(entry.fileName) : new Set<string>()
-        const find = (source: string) => chunks.find((chunk) => chunk.facadeModuleId?.replace(/\\/g, '/').endsWith(source))
+        // Rollup can combine a screen with another module and omit its facade ID.
+        const find = (source: string) => chunks.find((chunk) =>
+          chunk.moduleIds.some((id) => id.replace(/\\/g, '/').endsWith('/' + source)))
         const files = (...sources: string[]) => {
           const names = new Set<string>()
           for (const source of sources) {

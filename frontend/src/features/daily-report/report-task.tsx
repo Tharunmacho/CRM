@@ -55,6 +55,17 @@ export function TaskReportView({ report, roster, staff, today, clientFilter, onD
   const doneDrill = (kind: 'done' | 'lost', which: string, id: string | null, value: number | null | undefined) =>
     id !== 'other' && ((kind === 'done' && !!insight?.pendingAtEnd) || (value ?? 0) > 0) ? () => onDrill(`${kind}:${which}`, id) : undefined
 
+  const pending = insight?.pendingAtEnd
+  const pendingRows = new Map(pending?.perStaff.map(row => [row.id, row]))
+  const pendingFigure = (stage: string, id: string | null) => {
+    const owner = id ?? picked
+    const row = owner ? pendingRows.get(owner) : pending?.totals
+    const count = stage === 'all' ? row?.total : row?.counts[stage]
+    if (!count) return null
+    return <div><button type="button" className="dwr-link" onClick={() => onDrill(`pending:${stage}`, id)}
+      aria-label={`${count} pending at period end, ${stage === 'all' ? 'all stages' : `stage ${stage}`}`}>{numberText(count)} pending</button></div>
+  }
+
   const cards = summary ? [
     { label: 'Stages completed', value: numberText(summary.completed), icon: CheckCircle2, tone: 'green' as const },
     { label: 'Stopped or lost', value: numberText(summary.stopped), icon: UserX, tone: 'amber' as const },
@@ -62,8 +73,8 @@ export function TaskReportView({ report, roster, staff, today, clientFilter, onD
 
   const workRow = (item: WorkDoneRow) => <tr key={item.id} className="dwm-row">
     <th scope="row" className="dwr-name"><Person name={item.name} /></th>
-    {work!.stages.map(stage => <td key={stage.no} className="is-num"><Figure value={item.cells[String(stage.no)]} label={`completed at ${stage.name}`} onOpen={doneDrill('done', String(stage.no), item.id, item.cells[String(stage.no)])} /></td>)}
-    <td className="is-num is-strong"><Figure value={item.total} label="stages completed in total" onOpen={doneDrill('done', 'all', item.id, item.total)} /></td>
+    {work!.stages.map(stage => <td key={stage.no} className="is-num"><Figure value={item.cells[String(stage.no)]} label={`completed at ${stage.name}`} onOpen={doneDrill('done', String(stage.no), item.id, item.cells[String(stage.no)])} />{pendingFigure(String(stage.no), item.id)}</td>)}
+    <td className="is-num is-strong"><Figure value={item.total} label="stages completed in total" onOpen={doneDrill('done', 'all', item.id, item.total)} />{pendingFigure('all', item.id)}</td>
     <td className="is-num"><Figure value={item.lost} tone="stuck" label="stopped or lost" onOpen={doneDrill('lost', 'all', item.id, item.lost)} /></td>
   </tr>
 
@@ -108,8 +119,8 @@ export function TaskReportView({ report, roster, staff, today, clientFilter, onD
             <tbody>{work.rows.map(workRow)}</tbody>
             <tfoot><tr className="dwr-total dwm-row">
               <th scope="row" className="dwr-name">Total</th>
-              {work.stages.map(stage => <td key={stage.no} className="is-num"><Figure value={work.total.cells[String(stage.no)]} label={`completed at ${stage.name}`} onOpen={doneDrill('done', String(stage.no), null, work.total.cells[String(stage.no)])} /></td>)}
-              <td className="is-num is-strong"><Figure value={work.total.total} label="stages completed in total" onOpen={doneDrill('done', 'all', null, work.total.total)} /></td>
+              {work.stages.map(stage => <td key={stage.no} className="is-num"><Figure value={work.total.cells[String(stage.no)]} label={`completed at ${stage.name}`} onOpen={doneDrill('done', String(stage.no), null, work.total.cells[String(stage.no)])} />{pendingFigure(String(stage.no), null)}</td>)}
+              <td className="is-num is-strong"><Figure value={work.total.total} label="stages completed in total" onOpen={doneDrill('done', 'all', null, work.total.total)} />{pendingFigure('all', null)}</td>
               <td className="is-num"><Figure value={work.total.lost} tone="stuck" label="stopped or lost" onOpen={doneDrill('lost', 'all', null, work.total.lost)} /></td>
             </tr></tfoot>
           </table>

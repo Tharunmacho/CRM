@@ -131,3 +131,12 @@ test('a zero Completed figure opens the same stage drawer when the report provid
   assert.match(source, /value <= 0 && !onOpen/)
   assert.match(source, /<button[^>]*onClick=\{onOpen\}/)
 })
+
+test('pending grid figures open the selected stage and recruiter, including totals', async () => {
+  const source = await read('features/daily-report/report-task.tsx')
+  for (const owner of ['item.id', 'null']) {
+    assert.ok(source.includes(`pendingFigure(String(stage.no), ${owner})`))
+    assert.ok(source.includes(`pendingFigure('all', ${owner})`))
+  }
+  assert.ok(source.includes('onDrill(`pending:${stage}`, id)'))
+})
