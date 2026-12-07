@@ -10,12 +10,12 @@
 
 /* ---------------------------------------------------------------- the toolbar row */
 .rp-toolbar { min-width: 0; margin: 0 0 16px; border: var(--table-frame-width, 1px) solid var(--table-line-strong); border-radius: var(--radius-xl, 10px); background: var(--bg-card); overflow: hidden; }
-.rp-toolbar-row { display: grid; gap: 12px; padding: 14px 16px; }
+.rp-toolbar-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px 16px; }
 .rp-toolbar-main, .rp-toolbar-end { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; min-width: 0; }
 .rp-toolbar-end { border-top: 1px solid var(--border-main); padding-top: 12px; }
 .rp-toolbar-end .rt-live { margin-inline-start: auto; }
 @media (max-width: 680px) {
-  .rp-toolbar-main .rp-seg { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; }
+  .rp-toolbar-main .rp-seg { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(6.5rem, 100%), 1fr)); width: 100%; }
   .rp-toolbar-main .rp-dates, .rp-toolbar-end { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
   .rp-toolbar .rp-filter { display: grid; gap: 4px; }
   .rp-toolbar .rp-filter select, .rp-toolbar .rp-filter .ui-select { min-width: 0; width: 100%; }
@@ -39,9 +39,6 @@ html:root .rp-cards .workspace-summary { grid-template-columns: repeat(var(--sum
 html:root .rp-cards .summary-card-top { gap: 10px; }
 html:root .rp-cards .summary-card-top > span:first-child { font-size: 13.5px; }
 html:root .rp-cards .summary-value { font-size: 30px; }
-@media (min-width: 1100px) {
-  html:root .rp-cards .workspace-summary { grid-template-columns: repeat(var(--summary-columns, 4), minmax(0, 280px)); }
-}
 @media (max-width: 1099px) {
   html:root .rp-cards .workspace-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   html:root .rp-cards .workspace-summary > .summary-card { grid-column: auto; }

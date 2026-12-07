@@ -10,8 +10,8 @@ import { ReportToolbar } from './daily-report-toolbar'
 import { ReportsHeader } from './reports-header'
 import { HistoryDrawer, SubmissionPanel } from './submission-panels'
 import { LiveBadge } from './report-parts'
-import { LeadReportView } from './report-lead'
-import { TaskReportView } from './report-task'
+import { LeadReportCards, LeadReportView } from './report-lead'
+import { TaskReportCards, TaskReportView } from './report-task'
 import { useAgencyToday } from './use-agency-today'
 import { useDailyReport } from './use-daily-report'
 import {
@@ -124,6 +124,7 @@ export default function DailyReportPage({ view, tabs }: { view: ReportView; tabs
       <Button onClick={state.refresh} disabled={state.loading && !!data}><RefreshCw size={15} className={state.loading && data ? 'animate-spin' : undefined} aria-hidden="true" />Refresh</Button>
     </>} />
     {tabs}
+    {common && (view === 'daily' ? <TaskReportCards report={common.report} /> : <LeadReportCards {...common} />)}
     <ReportToolbar choice={choice} onChoice={setChoice} range={range} today={today}      people={people} staff={staff === 'all' ? '' : staff} onPickStaff={id => setStaff(id || 'all')} team={scope === 'team'}
       clients={view === 'daily' ? companies : undefined} client={client} onPickClient={setClient}
       live={<LiveBadge updatedAt={state.updatedAt} busy={state.loading && !!data} />} />

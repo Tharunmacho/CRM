@@ -4,7 +4,7 @@ import { AlertCircle, ChevronLeft, ChevronRight, Download, Loader2 } from 'lucid
 import { Button } from '@/shared/ui/primitives'
 import { Sheet } from '@/shared/ui/overlay'
 import { allDrillRows, dailyReportApi, saveCsv } from './daily-report-api'
-import { buildCsv, clockTime, cohortLinks, csvFileName, dayInZone, drillHref, drillPeriod, drillWhenHeading, numberText, pageCount, pageRange, shortDay } from './daily-report-view'
+import { buildCsv, clockTime, cohortLinks, csvFileName, dayInZone, drillHref, drillPeriod, drillWhenHeading, groupDrillChoices, numberText, pageCount, pageRange, shortDay } from './daily-report-view'
 import type { DailyQuery, DrillPage, DrillRow } from './daily-report-types'
 
 const PAGE_SIZE = 25
@@ -58,7 +58,8 @@ export function DrilldownDrawer({ metric, title, query, today, timeZone, version
     return () => controller.abort()
   }, [metric, from, to, staff, client, all, page, retry, settled])
 
-  const label = data?.label || title
+  const grouped = metric?.startsWith('group:') ?? false
+  const drawerTitle = grouped ? title : data?.label || title
   const period = drillPeriod(metric, query, today)
   const size = data?.pageSize || PAGE_SIZE
   const pages = data ? pageCount(data.total, size) : 1
@@ -77,13 +78,14 @@ export function DrilldownDrawer({ metric, title, query, today, timeZone, version
     try {
       const collected = await allDrillRows(dailyReportApi, metric, query, data, controller.signal)
       if (controller.signal.aborted) return
+      const label = grouped ? `${drawerTitle} ${metric.split(':')[2] || 'All'}` : drawerTitle
       saveCsv(buildCsv(collected, timeZone, metric), csvFileName(label, from, to, period.snapshotDay))
     } catch (failure) {
       if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'The file could not be created.')
     } finally { setDownloading(false) }
   }
 
-  const footer = data && (data.total > 0 || choices.length > 0)
+  const footer = data && (grouped || data.total > 0 || choices.length > 0)
     ? <div className="dr-drill-foot">
       <span className="dr-drill-range" role="status">{pageRange(data.total, data.page ?? page, size)}</span>
       {pages > 1 && <div className="dr-drill-pager" role="group" aria-label="Pages">
@@ -97,17 +99,22 @@ export function DrilldownDrawer({ metric, title, query, today, timeZone, version
     </div>
     : undefined
 
-  return <Sheet open={!!metric} onClose={onClose} title={label || 'Details'} description={`${period.label}${data ? ` · ${numberText(data.total)} ${data.total === 1 ? 'entry' : 'entries'}` : ''}`} width="xl" footer={footer}>
+  return <Sheet open={!!metric} onClose={onClose} title={drawerTitle || 'Details'} description={grouped ? undefined : `${period.label}${data ? ` · ${numberText(data.total)} ${data.total === 1 ? 'entry' : 'entries'}` : ''}`} width="xl" footer={footer}>
     <div className="dr-drill" aria-busy={loading}>
-      {choices.length > 0 && <div className="rp-seg" role="group" aria-label="Stage status">
+      {grouped && metric && data && <div className="dw-views dr-group-pills" role="group" aria-label="Stage status">
+        {groupDrillChoices(metric, data.outcomes ?? {}).map(choice => <button key={choice.metric} type="button"
+          className={choice.metric === metric ? 'dw-view is-active' : 'dw-view'} aria-pressed={choice.metric === metric}
+          onClick={() => onChoose(choice.metric)}>
+          <span className="dw-view-name">{choice.label}</span><b className="dw-view-count tnum">{numberText(choice.count)}</b>
+        </button>)}
+      </div>}
+      {!grouped && choices.length > 0 && <div className="rp-seg" role="group" aria-label="Stage status">
         {choices.map(choice => <button key={choice.metric} type="button" aria-pressed={choice.metric === metric}
           className={choice.metric === metric ? 'is-on' : undefined} onClick={() => onChoose(choice.metric)}>
           {choice.label} ({(choice.metric === metric ? data?.total ?? choice.count : choice.count)?.toLocaleString('en-IN') ?? '\u2013'})
         </button>)}
       </div>}
-      {metric && data?.outcomes && <section aria-label="Outcome breakdown">
-        <h3>{metric.startsWith('done:') ? `Stage ${metric.split(':')[1]} completed by outcome` : 'Outcomes for this cohort'}</h3>
-        {metric.startsWith('done:2') && <p>Completed includes every recorded stage 2 outcome. Only the Forwarded outcome confirms forwarding.</p>}
+      {!grouped && metric && data?.outcomes && <section aria-label="Outcome breakdown">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by outcome">
           {outcomeChoices.map(([name, count]) => {
             const base = metric.split(':').slice(0, 2).join(':')
@@ -117,25 +124,25 @@ export function DrilldownDrawer({ metric, title, query, today, timeZone, version
           })}
         </div>
       </section>}
-      {cohortLinks(metric).map(link => <Button key={link.metric} size="sm" onClick={() => onChoose(link.metric)}>{link.label}</Button>)}
+      {!grouped && cohortLinks(metric).map(link => <Button key={link.metric} size="sm" onClick={() => onChoose(link.metric)}>{link.label}</Button>)}
       {metric?.startsWith('cohort:') && <div>
-        <p>These records were completed in the selected period. Each outcome follows the same placement through the cutoff, including work by another recruiter.</p>
         <Button size="sm" onClick={() => onChoose(returnMetric ?? `done:${metric.split(':')[1]}`)}>Back to original list</Button>
       </div>}
       {metric?.startsWith('pending:') && to < today && <p>Incomplete import or transfer history can affect historical stage and recruiter counts.</p>}
       {error && <div className="dr-alert" role="alert"><span><AlertCircle size={15} aria-hidden="true" />{error}</span><button type="button" onClick={() => setRetry(n => n + 1)}>Try again</button></div>}
       {!data && loading && <div className="dr-drill-skel" role="status" aria-label="Loading the list">{[0, 1, 2, 3, 4, 5].map(i => <i key={i} />)}</div>}
-      {data && data.total === 0 && !loading && <div className="dr-empty-note is-block" role="status"><strong>Nothing in this list</strong><p>No entries were recorded for this figure in the chosen period and filters.</p></div>}
+      {data && data.total === 0 && !loading && <div className="dr-empty-note is-block" role="status"><strong>Nothing in this list</strong></div>}
       {data && rows.length > 0 && <div className={loading ? 'dr-drill-scroll is-stale' : 'dr-drill-scroll'}>
         <table className="dr-drill-table">
-          <caption className="dr-sr">{label}</caption>
-          <thead><tr><th scope="col">{metric ? drillWhenHeading(metric) : 'When'}</th><th scope="col">Name</th><th scope="col">Recruiter</th><th scope="col">Client</th><th scope="col">Job</th><th scope="col">Detail</th></tr></thead>
+          <caption className="dr-sr">{drawerTitle}</caption>
+          <thead><tr><th scope="col">{metric ? drillWhenHeading(metric) : 'When'}</th><th scope="col">Name</th><th scope="col">Recruiter</th><th scope="col">Client</th><th scope="col">Job</th>{grouped && <th scope="col">Status</th>}<th scope="col">Detail</th></tr></thead>
           <tbody>{rows.map((row, index) => <tr key={`${row.at}-${row.candidateId ?? row.leadId ?? index}-${index}`}>
             <td data-label={metric ? drillWhenHeading(metric) : "When"} className="dr-when"><b>{clockTime(row.at, timeZone)}</b><small>{shortDay(dayInZone(row.at, timeZone))}</small></td>
             <td data-label="Name" className="dr-who"><Who row={row} /></td>
             <td data-label="Recruiter">{row.staffName}</td>
             <td data-label="Client">{row.client || '–'}</td>
             <td data-label="Job">{row.job || '–'}</td>
+            {grouped && <td data-label="Status">{row.group}</td>}
             <td data-label="Detail" className="dr-detail">{row.detail || '–'}</td>
           </tr>)}</tbody>
         </table>

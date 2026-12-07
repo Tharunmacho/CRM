@@ -88,7 +88,7 @@ from app.db import models as m
 from app.db.models import LEAD_STATUSES
 from app.domain.stages import MEDICAL_STAGE, STAGES, STOP_EXITS, STOP_OUTCOMES, TICKET_STAGE, TOTAL_STAGES, VISA_STAGE
 from app.services import change_feed, report_pending
-from app.services.daily_work import WORKABLE, _parked, agency_today, day_bounds
+from app.services.daily_work import DECLINE_CLOSURES, WORKABLE, _parked, agency_today, day_bounds
 from app.services.parallel_reads import parallel_reads
 
 MAX_DAYS = 366
@@ -125,6 +125,32 @@ STOPPED_OUTCOMES: dict[int, set[str]] = {
     no: set(outcomes) | {1: {"Failed"}, 2: {"Not forwarded"}, 4: {"Rejected"}, 5: {"Declined", "Not received"}, MEDICAL_STAGE: {"Unfit"}}.get(no, set())
     for no, outcomes in STOP_OUTCOMES.items()
 }
+
+COHORT_GROUPS = ("Completed", "Pending", "Declined", "Rejected", "Other")
+# Only known advancing results count as completed. Advance/PCC pending are recorded
+# completions that move the workflow on, unlike a placement still awaiting the stage.
+ADVANCING_RESULTS = {
+    1: ("Passed", "Completed manually"), 2: ("Forwarded", "Completed manually"),
+    3: ("Scheduled", "Completed manually"), 4: ("Selected",), 5: ("Agreed",),
+    6: ("Collected", "Advance pending", "Completed manually"), 7: ("Collected", "Completed manually"),
+    8: ("Fit",), 9: ("Received", "PCC pending", "Completed manually"), 10: ("Arrived", "Completed manually"),
+    11: ("Obtained", "Completed manually"), 12: ("Stamped", "Completed manually"), 13: ("Booked",),
+}
+DECLINED_REASONS = {reason.value for reason in DECLINE_CLOSURES}
+REJECTED_REASONS = ({reason for exits in STOP_EXITS.values() for reason, _, _ in exits.values()}
+                    | {"resume_not_received", "offer_not_received", "medical_unfit"}) - DECLINED_REASONS
+
+
+def _record_group(number, outcome, reason):
+    exits = {label: closure for closure, _, label in STOP_EXITS[number].values()}
+    declined = {"Declined"} | {label for label, closure in exits.items() if closure in DECLINED_REASONS}
+    rejected = {"Rejected"} | (STOPPED_OUTCOMES[number] - declined - {"Not forwarded"})
+    return case(
+        (outcome.in_(sorted(declined)), "Declined"), (outcome.in_(sorted(rejected)), "Rejected"),
+        (and_(outcome == "Not forwarded", reason == "not_interested"), "Declined"),
+        (and_(outcome == "Not forwarded", reason == "resume_not_received"), "Rejected"),
+        (outcome.in_(ADVANCING_RESULTS[number]), "Completed"), else_="Other")
+
 
 # Business order of the screen (leads first, as the client asked); the funnel runs in STAGE order instead.
 METRICS: tuple[tuple[str, str, str], ...] = (
@@ -1231,6 +1257,9 @@ def metric_label(metric: str) -> str | None:
     found = re.fullmatch(r"stage:(\d{1,2})", metric)
     if found and int(found.group(1)) in STAGE_NOW_KEYS:
         return STAGE_NOW_KEYS[int(found.group(1))][1]
+    group = re.fullmatch(r"group:([1-9]|1[0-3])(?::([A-Za-z]+))?", metric)
+    if group and (group[2] is None or group[2] in COHORT_GROUPS):
+        return f"Stage {group[1]} cohort by status"
     cohort = re.fullmatch(r"cohort:([1-9]|1[0-2])(?::([^\n]{1,160}))?", metric)
     if cohort:
         return f"Outcomes after stage {cohort[1]}"
@@ -1386,7 +1415,7 @@ def _flow_source(kind: str, which: str, p: Period, staff_id, client_id):
         conditions.append(AS.application_id.in_(select(A.id).join(O, O.id == A.order_id).where(O.company_id == client_id)))
     stage_part = (select(AS.completed_at.label("at"), m.User.name.label("who"), C.id.label("cid"), C.name.label("cname"),
                          m.Company.name.label("client"), m.Designation.title.label("job"), AS.stage.label("stage"), AS.outcome.label("outcome"),
-                         cast(AS.id, String).label("rid"), AS.application_id.label("app"))
+                         cast(AS.id, String).label("rid"), AS.application_id.label("app"), AS.data["reason"].astext.label("reason"))
                   .select_from(AS).outerjoin(A, A.id == AS.application_id).outerjoin(C, C.id == A.candidate_id).outerjoin(O, O.id == A.order_id)
                   .outerjoin(m.Company, m.Company.id == O.company_id).outerjoin(m.Designation, m.Designation.id == O.designation_id)
                   .outerjoin(m.User, m.User.id == who).where(*conditions))
@@ -1396,7 +1425,7 @@ def _flow_source(kind: str, which: str, p: Period, staff_id, client_id):
         latest = (select(AE.at.label("at"), AE.actor_id.label("actor"), AE.entity_id.label("entity"), label.label("outcome"), cast(AE.id, String).label("rid"))
                   .where(*_call_stop_conditions(p, p.start, staff_id), AE.actor_id.not_in(hidden))
                   .distinct(AE.actor_id, AE.entity_id, label).order_by(AE.actor_id, AE.entity_id, label, AE.at.desc(), AE.id).subquery("call_stops"))
-        parts.append(select(latest.c.at, m.User.name, C.id, C.name, cast(None, String), cast(None, String), literal(1), latest.c.outcome, latest.c.rid, cast(None, String))
+        parts.append(select(latest.c.at, m.User.name, C.id, C.name, cast(None, String), cast(None, String), literal(1), latest.c.outcome, latest.c.rid, cast(None, String), cast(None, String))
                      .select_from(latest).outerjoin(C, C.id == latest.c.entity).outerjoin(m.User, m.User.id == latest.c.actor))
     return union_all(*parts).subquery("flow")
 
@@ -1414,6 +1443,10 @@ def _cohort_page(db, metric, number, selected, p, staff, client, cutoff, page, s
     # Start from exactly the clicked cell, including its deduplicated initial-call stops.
     source = select(_flow_source("done", str(number), p, staff, client)).cte("source_records")
     c = source.c
+    grouped = metric.startswith("group:")
+    if number == TOTAL_STAGES:
+        records = select(*c, c.outcome.label("result"), _record_group(number, c.outcome, c.reason).label("status")).cte()
+        return _outcome_page(db, records, metric, metric_label(metric), selected, page, size, grouped=True)
     S, A = m.ApplicationStage, m.Application
     # Follow the placement across recruiter handoffs. An unrelated forwarding by the
     # selected recruiter must never supply the next outcome for this record.
@@ -1424,50 +1457,69 @@ def _cohort_page(db, metric, number, selected, p, staff, client, cutoff, page, s
         cast(H.meta["stage"].astext, Integer) <= S.stage,
         H.at >= S.completed_at,
     ).correlate(S)
-    following = (select(S.outcome).where(S.application_id == c.app, S.stage == number + 1,
+    following = (select(S.outcome, S.data["reason"].astext.label("reason")).where(S.application_id == c.app, S.stage == number + 1,
                  S.completed_at >= c.at, S.completed_at < cutoff,
                  ~reopen.where(H.at < cutoff).exists(),
                  or_(_clean(S), reopen.where(H.at >= cutoff).exists()),
                  S.outcome.is_not(None), S.outcome != "Unfit: reapplying")
-                 .order_by(S.completed_at, S.attempt, S.id).limit(1).correlate(source).scalar_subquery())
+                 .order_by(S.completed_at, S.attempt, S.id).limit(1).correlate(source).lateral())
     pending = report_pending.placements(cutoff, None, None, STOPPED_OUTCOMES, cohort_apps=select(c.app))
     closed_at = func.coalesce(A.closed_at, A.updated_at)
-    cohort = (select(*c, following.label("following"), pending.c.stage.label("pending"),
+    cohort = (select(*c, following.c.outcome.label("following"), following.c.reason.label("next_reason"), pending.c.stage.label("pending"),
                      case((and_(A.status != m.ApplicationStatus.active, closed_at >= c.at, closed_at < cutoff),
                            func.coalesce(cast(A.closure_reason, String), cast(A.status, String)))).label("closure"))
-              .select_from(source).outerjoin(A, A.id == c.app).outerjoin(pending, pending.c.app == c.app).subquery())
+              .select_from(source).outerjoin(A, A.id == c.app).outerjoin(pending, pending.c.app == c.app)
+              .outerjoin(following, literal(True)).subquery())
     r = cohort.c
+    waiting = r.pending == number + 1
+    if grouped:
+        waiting = and_(waiting, r.outcome.in_(ADVANCING_RESULTS[number]))
+    source_stop = r.outcome.in_(sorted(STOPPED_OUTCOMES[number]))
     outcome = case(
         (r.app.is_(None), r.outcome),
-        (r.outcome.in_(sorted(STOPPED_OUTCOMES[number])), literal(f"Stage {number}: ") + r.outcome),
+        (source_stop, literal(f"Stage {number}: ") + r.outcome),
         (r.following.is_not(None), literal(f"Stage {number + 1}: ") + r.following),
         (r.closure.is_not(None), literal("Closed: ") + func.replace(r.closure, "_", " ")),
-        (r.pending == number + 1, literal(f"Pending at stage {number + 1}")),
+        (waiting, literal(f"Pending at stage {number + 1}")),
         else_=literal("Next stage unconfirmed"))
-    classified = select(*r, outcome.label("result")).cte("classified")
-    return _outcome_page(db, classified, metric, f"Outcomes after stage {number}: {STAGE_NOW_KEYS[number][1]}",
-                         selected, page, size)
+    records = select(*r, outcome.label("result"))
+    if grouped:
+        status = case(
+            (r.app.is_(None), case((r.outcome == CALL_STOP_LABELS["no"], "Declined"),
+                                   (r.outcome == CALL_STOP_LABELS["rejected"], "Rejected"), else_="Other")),
+            (source_stop, _record_group(number, r.outcome, r.reason)),
+            (r.following.is_not(None), _record_group(number + 1, r.following, r.next_reason)),
+            (r.closure.in_(sorted(DECLINED_REASONS)), "Declined"),
+            (r.closure.in_(sorted(REJECTED_REASONS)), "Rejected"),
+            (and_(r.closure.is_(None), waiting), "Pending"),
+            else_="Other")
+        records = records.add_columns(status.label("status"))
+    return _outcome_page(db, records.cte("classified"), metric, metric_label(metric) if grouped else
+                         f"Outcomes after stage {number}: {STAGE_NOW_KEYS[number][1]}", selected, page, size, grouped=grouped)
 
 
-def _outcome_page(db, classified, metric, label, selected, page, size, detail_prefix=""):
+def _outcome_page(db, classified, metric, label, selected, page, size, detail_prefix="", *, grouped=False):
     q = classified.c
-    groups = select(q.result, func.count().label("n")).group_by(q.result).subquery()
-    summary = select(func.jsonb_object_agg(groups.c.result, groups.c.n).label("counts")).subquery()
+    key = q.status if grouped else q.result
+    groups = select(key.label("key"), func.count().label("n")).group_by(key).subquery()
+    summary = select(func.jsonb_object_agg(groups.c.key, groups.c.n).label("counts")).subquery()
     detail = select(classified)
     if selected:
-        detail = detail.where(q.result == selected)
+        detail = detail.where(key == selected)
     detail = detail.order_by(q.at.desc(), q.rid).offset(page * size).limit(size).subquery()
     # One database snapshot for both the full partition and the requested page,
     # including an empty page beyond the end.
     rows = db.execute(select(detail, summary.c.counts).select_from(summary)
                       .outerjoin(detail, literal(True)).order_by(detail.c.at.desc(), detail.c.rid)).mappings().all()
     counts = rows[0]["counts"] or {}
+    if grouped:
+        counts = {group: counts.get(group, 0) for group in COHORT_GROUPS}
     return {"metric": metric, "label": label,
             "total": counts.get(selected, 0) if selected else sum(counts.values()), "page": page, "pageSize": size,
             "outcomes": counts, "rows": [
                 {"at": row["at"].isoformat(), "staffName": row["who"], "kind": "candidate", "candidateId": row["cid"],
                  "leadId": None, "name": row["cname"] or "No name", "client": row["client"], "job": row["job"],
-                 "detail": detail_prefix + row["result"]} for row in rows if row["rid"] is not None]}
+                 "detail": detail_prefix + row["result"], **({"group": row["status"]} if grouped else {})} for row in rows if row["rid"] is not None]}
 
 
 def _stuck_rows(session, number, staff_id, now, offset, limit):
@@ -1514,7 +1566,7 @@ def drilldown(db, viewer, metric: str, from_date, to_date, staff, client, page: 
         records = select(source, outcome.label("result")).cte("completed_records")
         return _outcome_page(db, records, metric, label, selected[0] if selected else None, page, page_size, prefix)
 
-    if metric.startswith("cohort:"):
+    if metric.startswith(("cohort:", "group:")):
         _, stage, *selected = metric.split(":", 2)
         return _cohort_page(db, metric, int(stage), selected[0] if selected else None, p, staff, client,
                             min(now + timedelta(microseconds=1), p.end), page, page_size)

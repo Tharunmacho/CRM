@@ -164,6 +164,7 @@ export interface LeadInsight {
 }
 
 export interface DrillRow {
+  group?: 'Completed' | 'Pending' | 'Declined' | 'Rejected' | 'Other'
   at: string
   staffName: string
   kind: 'candidate' | 'lead'

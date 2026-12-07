@@ -1,7 +1,7 @@
 /* Reports > Lead sheet report (features/daily-report/report-lead.tsx). The table itself is the Task report's (.dwm-table in report-tables.css); only the extras are here. */
 
-/* a status heading is one or two lines, broken between words only; each line never wraps */
-html:root:root:root .dwr .dwl-table .dwl-h { display: block; font-size: 11px; font-weight: 700; letter-spacing: .03em; line-height: 1.25; white-space: nowrap; }
+/* Custom status names can exceed their column width on a narrow matrix. */
+html:root:root:root .dwr .dwl-table .dwl-h { display: block; font-size: 11px; font-weight: 700; letter-spacing: .03em; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; }
 
 /* the Contacted % figure: the meter beside its number, centred like every other figure */
 html:root:root:root .dwr .dwl-table td.is-num .dwr-pct { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; }

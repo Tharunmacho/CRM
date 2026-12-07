@@ -599,7 +599,23 @@ export function drillWhenHeading(metric: string): string {
 }
 
 /** The title of a drill-down list when the server has not named it yet. */
+const GROUP_STATUSES = ['Completed', 'Pending', 'Declined', 'Rejected', 'Other'] as const
+
+export function groupDrillChoices(metric: string, counts: Record<string, number>) {
+  const base = metric.split(':', 2).join(':')
+  const statuses = GROUP_STATUSES.filter(status => status !== 'Other' || counts.Other > 0)
+  return [
+    ...statuses.map(label => ({ label, metric: `${base}:${label}`, count: counts[label] ?? 0 })),
+    { label: 'All', metric: base, count: Object.values(counts).reduce((sum, count) => sum + count, 0) },
+  ]
+}
+
 export function drillTitle(metric: string, report?: DailyReport | null): string {
+  if (metric.startsWith('group:')) {
+    const source = Number(metric.split(':')[1])
+    const stage = (no: number) => `Stage ${no} · ${report?.stages?.totals.find(item => item.no === no)?.label ?? STAGE_NAMES[no - 1]}`
+    return source === 13 ? stage(source) : `${stage(source)} → ${stage(source + 1)}`
+  }
   if (metric.startsWith('pending:')) return metric === 'pending:all' ? 'Pending at period end' : `Pending at period end: stage ${metric.slice(8)}`
   if (metric.startsWith('stage:')) {
     const no = Number(metric.slice(6))
@@ -697,6 +713,7 @@ export function csvCell(value: unknown): string {
 export const CSV_HEAD = ['Date', 'Time', 'Recruiter', 'Name', 'Type', 'Client', 'Job', 'Detail'] as const
 /** The CSV heading row: for a snapshot figure (where candidates wait now) the date columns say "Waiting since", not a plain "Date" / "Time" that would read as the period. */
 export function csvHead(metric?: string): string[] {
+  if (metric?.startsWith('group:')) return [...CSV_HEAD.slice(0, -1), 'Status', 'Detail']
   if (metric?.startsWith('pending:')) return ['Pending since (date)', 'Pending since (time)', ...CSV_HEAD.slice(2)]
   if (!metric || !isSnapshotMetric(metric)) return [...CSV_HEAD]
   const when = drillWhenHeading(metric)
@@ -709,7 +726,7 @@ export function buildCsv(rows: DrillRow[], timeZone: string = AGENCY_TIMEZONE, m
     const valid = !Number.isNaN(date.getTime())
     lines.push([
       valid ? dayInZone(date, timeZone) : '', valid ? clockTime(date, timeZone) : '', row.staffName, row.name,
-      row.kind === 'lead' ? 'Lead' : 'Candidate', row.client ?? '', row.job ?? '', row.detail,
+      row.kind === 'lead' ? 'Lead' : 'Candidate', row.client ?? '', row.job ?? '', ...(metric?.startsWith('group:') ? [row.group ?? ''] : []), row.detail,
     ].map(csvCell).join(','))
   }
   return lines.join('\r\n')

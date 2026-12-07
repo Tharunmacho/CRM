@@ -38,6 +38,20 @@ function Heading({ label, title, className }: { label: string; title: string; cl
   return <th scope="col" className={cn('is-num', className)} title={title}>{headLines(label).map((line, i) => <span key={i} className="dwl-h">{line}</span>)}</th>
 }
 
+export function LeadReportCards({ report, staff, onDrill }: Pick<ViewProps, 'report' | 'staff' | 'onDrill'>) {
+  const summary = leadSummary(report)
+  const picked = report.scope === 'team' ? staff : ''
+  const cards = summary ? [
+    { label: 'New leads', value: numberText(summary.newLeads), icon: PlusCircle, tone: 'blue' as const,
+      ...(summary.newLeads > 0 ? { onSelect: () => onDrill('leadsNewInPeriod', picked || null) } : {}) },
+    { label: 'Interested', value: numberText(summary.interested), icon: ThumbsUp, tone: 'green' as const },
+    { label: 'Not interested', value: numberText(summary.notInterested), icon: ThumbsDown, tone: 'blue' as const },
+    { label: 'Needs follow-up', value: numberText(summary.followUp), icon: CalendarClock, tone: 'amber' as const,
+      ...(summary.followUp > 0 ? { onSelect: () => onDrill('leadsFollowUp', picked || null) } : {}) },
+  ] : []
+  return cards.length ? <div className="rp-cards" data-count={cards.length}><SummaryCards items={cards} /></div> : null
+}
+
 /**
  * The Lead sheet report, read as a manager: four cards (new, interested, not interested, follow-up),
  * the recruiter by status matrix with conversion and aging columns and a Total row, the status now, and the aging leads.
@@ -56,15 +70,6 @@ export function LeadReportView({ report, roster, staff, onDrill }: ViewProps) {
   const drillContacted = (row: MatrixRow) => (!row.unassigned && (row.contacted ?? 0) > 0 ? () => onDrill('leadsContacted', row.id === 'total' ? picked || null : row.id) : undefined)
   const drillStale = (row: MatrixRow) => ((row.stale ?? 0) > 0 && !row.unassigned ? () => onDrill('leadsStale', row.id === 'total' ? picked || null : row.id) : undefined)
 
-  const cards = summary ? [
-    { label: 'New leads', value: numberText(summary.newLeads), icon: PlusCircle, tone: 'blue' as const,
-      ...(summary.newLeads > 0 ? { onSelect: () => onDrill('leadsNewInPeriod', picked || null) } : {}) },
-    { label: 'Interested', value: numberText(summary.interested), icon: ThumbsUp, tone: 'green' as const },
-    { label: 'Not interested', value: numberText(summary.notInterested), icon: ThumbsDown, tone: 'blue' as const },
-    { label: 'Needs follow-up', value: numberText(summary.followUp), icon: CalendarClock, tone: 'amber' as const,
-      ...(summary.followUp > 0 ? { onSelect: () => onDrill('leadsFollowUp', picked || null) } : {}) },
-  ] : []
-
   const cells = (row: MatrixRow): ReactNode => <>
     <td className="is-num"><Figure value={row.assigned} label="assigned" /></td>
     {matrix.columns.map(c => <td key={c.key} className="is-num"><Figure value={row.counts[c.key]} label={c.label} /></td>)}
@@ -73,7 +78,6 @@ export function LeadReportView({ report, roster, staff, onDrill }: ViewProps) {
     <td className="is-num"><Figure value={row.stale} tone="stuck" label={`not contacted for ${line} days`} onOpen={drillStale(row)} /></td>
   </>
   return <>
-    {cards.length > 0 && <div className="rp-cards" data-count={cards.length}><SummaryCards items={cards} /></div>}
 
     <section className="dw-panel dwm-panel dwl-panel rp-panel" aria-label="Leads by status, recruiter by recruiter">
       <div className="dw-panel-head">

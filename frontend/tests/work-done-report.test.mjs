@@ -89,7 +89,6 @@ test('the Task report shows Work done first and Waiting now second, with distinc
   assert.match(work, /'Work done'/)
   assert.match(work, /\(\{periodText\}\)/)
   assert.match(body.slice(waitStart), /'Waiting now'/)
-  assert.match(body.slice(waitStart), /where candidates are at this moment \(not limited to the chosen period\)/)
   assert.ok(!body.includes('Candidates waiting at each stage</h2>') && !body.includes("'Candidates waiting at each stage'"), 'the old title is gone')
   // each cell of Work done opens exactly its records
   assert.match(body, /doneDrill\('done', String\(stage\.no\), item\.id/)
@@ -125,22 +124,11 @@ test('either stage entry shows both counts for the selected recruiter', () => {
   assert.deepEqual(view.stageDrillChoices('stage:0', report(), ''), [])
 })
 
-test('a zero Completed figure opens the same stage drawer when the report provides pending counts', async () => {
+test('each numbered work figure opens its own group and the grid omits pending badges', async () => {
   const source = await read('features/daily-report/report-task.tsx')
-  assert.match(source, /kind === 'done' && !!insight\?\.pendingAtEnd/)
-  assert.match(source, /value <= 0 && !onOpen/)
-  assert.match(source, /<button[^>]*onClick=\{onOpen\}/)
+  assert.match(source, /kind === 'done' && which !== 'all' \? `group:\$\{which\}`/)
+  assert.doesNotMatch(source, /pendingFigure|pending at period end/)
 })
-
-test('pending grid figures open the selected stage and recruiter, including totals', async () => {
-  const source = await read('features/daily-report/report-task.tsx')
-  for (const owner of ['item.id', 'null']) {
-    assert.ok(source.includes(`pendingFigure(String(stage.no), ${owner})`))
-    assert.ok(source.includes(`pendingFigure('all', ${owner})`))
-  }
-  assert.ok(source.includes('onDrill(`pending:${stage}`, id)'))
-})
-
 
 test('forwarding opens the preceding prescreen cohort from both stage and activity drilldowns', () => {
   for (const metric of ['done:2', 'done:2:Declined', 'forwarded', 'pending:2', 'stage:2']) {

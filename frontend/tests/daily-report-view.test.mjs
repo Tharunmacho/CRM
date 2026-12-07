@@ -370,6 +370,19 @@ test('the client asks the contract URLs and returns /mine and /submit as one sha
   assert.equal(pages.length, 61)
   assert.deepEqual(await mod.allDrillRows(csvApi, 'done:3', query, { total: 1, rows: ['cached'] }, signal), ['cached'])
   assert.equal(pages.length, 61)
+
+  const selected = 'group:1:Pending'
+  const row = { at: '2026-11-17T09:00:00Z', name: 'Example', staffName: 'Recruiter', kind: 'candidate', group: 'Pending', detail: 'Pending at stage 2' }
+  const groupedPages = []
+  const collected = await mod.allDrillRows({ drilldown: async (metric, filters, page, size) => {
+    groupedPages.push([metric, filters, page, size])
+    return { total: 101, rows: Array(page ? 1 : 100).fill(row) }
+  } }, selected, query, { total: 101, rows: [row] }, signal)
+  assert.deepEqual(groupedPages, [0, 1].map(page => [selected, query, page, 100]))
+  const csv = v.buildCsv(collected, 'UTC', selected).split('\r\n')
+  assert.equal(csv.length, 102)
+  assert.match(csv[0], /,Status,Detail$/)
+  assert.match(csv[101], /,Pending,Pending at stage 2$/)
 })
 
 // ------------------------------------------------------------------------------ by client, day-close accountability, reminder
@@ -605,4 +618,14 @@ test('Task report: owners are excluded, and every total adds up from the rows sh
   assert.equal(v.shownOverdue(peopleReport), 1 + 1) // the tile adds up the rows shown, not the server's 10
   assert.equal(v.shownOverdue({ staff: [], tasks: peopleReport.tasks }), 10)
   assert.equal(v.shownOverdue({ staff: [] }), null)
+})
+
+test('grouped choices use the whole partition for counts and the stage pair for the title', () => {
+  const counts = { Other: 2, Completed: 7, Declined: 1 }
+  assert.deepEqual(v.groupDrillChoices('group:1:Declined', counts), [
+    ['Completed', 7], ['Pending', 0], ['Declined', 1], ['Rejected', 0], ['Other', 2], ['All', 10],
+  ].map(([label, count]) => ({ label, count, metric: label === 'All' ? 'group:1' : 'group:1:' + label })))
+  assert.deepEqual(v.groupDrillChoices('group:13', {}).map(x => x.label), ['Completed', 'Pending', 'Declined', 'Rejected', 'All'])
+  assert.equal(v.drillTitle('group:1:Rejected'), 'Stage 1 \u00b7 Prescreening \u2192 Stage 2 \u00b7 Forwarded')
+  assert.equal(v.drillTitle('group:13'), 'Stage 13 \u00b7 Air ticket')
 })

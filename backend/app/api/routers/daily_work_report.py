@@ -62,6 +62,12 @@ previousUntil are null, period.partial false, period.allTime true), series by we
     records. A later completion by a different recruiter stays with its placement. The response includes outcomes {label: count}
     for the entire cohort. cohort:<stage>:<label> pages through just that outcome and retains the full breakdown.
 
+    group:<stage> uses the same source records as done:<stage>. Stages 1-12 follow the placement to the next stage
+    through the report cutoff. Stage 13 groups its own terminal result. outcomes always contains Completed, Pending,
+    Declined, Rejected and Other, including zeros. The unfiltered total is All. Append :<group> to filter rows and total;
+    every page retains the full breakdown. Each row includes group and its recorded detail. Completed includes manual
+    advancement; Pending requires evidence that the next stage was open. Other includes unknown history and unmapped stops.
+
     taskInsight.pendingAtEnd = {perStaff: [{id, counts, total}], totals: {counts, total}, notes: [string]}.
     Numbered stages use string keys. metric=pending:<stage|all> lists the placements behind those counts at the
     end of the agency day (through now for an unfinished day). /export/task accepts the same client and staff filters.

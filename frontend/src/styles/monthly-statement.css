@@ -28,3 +28,52 @@
 @media (max-width: 640px) {
   .ms-foot { padding: 12px; }
 }
+
+/* Work done has twelve figures. Give the employee a bounded column and let the
+   fixed table distribute the remaining space evenly across the figures. */
+:root:root:root .ms-work-table col:first-child { width: 9rem; }
+:root:root:root .ms-work-table thead th {
+  padding-inline: 4px;
+  letter-spacing: normal;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+@media screen and (min-width: 900px) {
+  :root:root:root .ms-work-table { min-width: 62rem; }
+}
+@media screen and (max-width: 899px) {
+  :root:root:root .ms-work-table.is-cards tbody tr > td,
+  :root:root:root .ms-work-table.is-cards tbody tr:hover > td {
+    grid-template-columns: minmax(0, 1fr) auto;
+    text-align: right;
+  }
+  :root:root:root .ms-work-table.is-cards tbody td::before { text-align: left; }
+}
+
+/* The shared cards breakpoint also matches portrait paper. Restore native
+   table groups so the browser repeats column headings across printed pages. */
+@media print {
+  .ms:has(.ms-work-table) :is(.rm-panel, .rm-scroll) { overflow: visible; }
+  :root:root:root .ms .ms-work-table.is-cards { display: table; width: 100%; }
+  :root:root:root .ms .ms-work-table col:first-child { width: 13%; }
+  :root:root:root .ms .ms-work-table colgroup { display: table-column-group; }
+  :root:root:root .ms .ms-work-table thead { display: table-header-group; }
+  :root:root:root .ms .ms-work-table tbody { display: table-row-group; }
+  :root:root:root .ms .ms-work-table tbody tr,
+  :root:root:root .ms .ms-work-table thead tr { display: table-row; break-inside: avoid; }
+  :root:root:root .ms .ms-work-table.is-cards tr > :is(th, td),
+  :root:root:root .ms .ms-work-table.is-cards tbody tr:hover > :is(th, td) {
+    display: table-cell;
+    width: auto;
+    height: auto;
+    padding: 4pt 2pt;
+    border: 0.5pt solid #aaa;
+    background: white;
+    color: black;
+    font-size: 8pt;
+    text-align: center;
+  }
+  :root:root:root .ms .ms-work-table.is-cards tr > th.is-left { text-align: left; }
+  .ms .ms-work-table .rm-who { font-size: inherit; }
+  :root:root:root .ms .ms-work-table.is-cards tbody td::before { content: none; }
+}

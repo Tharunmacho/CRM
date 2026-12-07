@@ -1709,6 +1709,15 @@ def test_cohort_reconciles_73_prescreens_and_71_forwardings(env):
             part = drill("cohort:1:" + outcome, page_size=100)
             assert part["total"] == len(part["rows"]) == count
             assert all(r["detail"] == outcome and r["staffName"] == "Asha" for r in part["rows"])
+        group = drill("group:1", page_size=100)
+        assert group["total"] == 73 and group["outcomes"] == {
+            "Completed": 70, "Pending": 1, "Declined": 1, "Rejected": 1, "Other": 0}
+        assert {r["candidateId"] for r in group["rows"]} == {f"cohort-{i}" for i in range(73)}
+        assert drill("group:1:Pending")["rows"][0]["candidateId"] == "cohort-70"
+        assert drill("group:1:Declined")["rows"][0]["detail"] == "Not interested at the initial call"
+        assert drill("group:1:Completed", page=100)["total"] == 70
+        assert drill("group:1", client="company2")["outcomes"]["Declined"] == 0
+        get(env, "ravi", "/drilldown", expect=403, metric="group:1:Completed", **filters)
         advanced = drill("cohort:1:Stage 2: Forwarded", page_size=100)
         assert {r["candidateId"] for r in advanced["rows"]} == {f"cohort-{i}" for i in range(70)}
         assert drill("cohort:1:Pending at stage 2")["rows"][0]["candidateId"] == "cohort-70"
@@ -1724,6 +1733,7 @@ def test_cohort_reconciles_73_prescreens_and_71_forwardings(env):
                               at=start + timedelta(days=1), meta={"stage": 2}))
             db.commit()
         assert drill("cohort:1:Stage 2: Forwarded")["total"] == 70
+        assert drill("group:1:Completed")["total"] == 70
     finally:
         with env.world.sessions() as db:
             db.execute(text("DELETE FROM system_audit_log WHERE entity_id LIKE 'cohort-%'"))
@@ -1738,13 +1748,16 @@ def test_stage_two_completed_breakdown_includes_manual_and_stops_before_paging(e
     filters = {"from": day.isoformat(), "to": day.isoformat(), "staff": "asha", "client": "company2"}
     with env.world.sessions() as db:
         recorded = [label for label, count in outcomes.items() for _ in range(count)]
-        for i, outcome in enumerate(recorded):
+        for i, outcome in enumerate([*recorded, None, None]):
             cid = f"done-breakdown-{i}"
             db.add(Candidate(id=cid, ref=f"BD-{i}", name=cid, phone=f"900071{i:04d}",
                              source=Source.walk_in, owner_id="asha", created_at=at))
             db.flush()
             db.add(Application(id=cid, candidate_id=cid, order_id="order2", owner_id="asha", created_at=at))
             db.flush()
+            db.add(ApplicationStage(application_id=cid, stage=1, outcome="Passed", completed_by="asha", completed_at=at))
+            if outcome is None:
+                continue
             db.add(ApplicationStage(application_id=cid, stage=2, outcome=outcome, completed_by="asha", completed_at=at))
         db.commit()
     try:
@@ -1759,6 +1772,15 @@ def test_stage_two_completed_breakdown_includes_manual_and_stops_before_paging(e
             assert part["total"] == len(part["rows"]) == count
             assert part["outcomes"] == outcomes
             assert all(row["detail"].endswith(outcome) for row in part["rows"])
+        group = drill("group:1", page_size=1)
+        assert group["total"] == 73 and len(group["rows"]) == 1
+        assert group["outcomes"] == {"Completed": 62, "Pending": 2, "Declined": 8, "Rejected": 1, "Other": 0}
+        for status, count in group["outcomes"].items():
+            part = drill("group:1:" + status, page_size=100)
+            assert part["outcomes"] == group["outcomes"]
+            assert part["total"] == len(part["rows"]) == count
+            assert all(row["group"] == status for row in part["rows"])
+        assert drill("group:1", staff="ravi")["outcomes"] == dict.fromkeys(group["outcomes"], 0)
         assert drill("lost:2")["total"] == 9
         assert drill("done:2", page=90)["outcomes"] == outcomes
         assert drill("done:2", staff="ravi")["outcomes"] == {}
@@ -1768,4 +1790,53 @@ def test_stage_two_completed_breakdown_includes_manual_and_stops_before_paging(e
     finally:
         with env.world.sessions() as db:
             db.execute(text("DELETE FROM crm_candidates WHERE id LIKE 'done-breakdown-%'"))
+            db.commit()
+
+def test_group_supports_all_stages_and_terminal_own_outcomes(env):
+    filters = PERIODS[0][1]
+    for n in range(1, 14):
+        source = get(env, "admin", "/drilldown", metric=f"done:{n}", page_size=100, **filters).json()
+        grouped = get(env, "admin", "/drilldown", metric=f"group:{n}", page_size=100, **filters).json()
+        assert grouped["total"] == sum(grouped["outcomes"].values()) == source["total"]
+        assert sorted(r["candidateId"] for r in grouped["rows"]) == sorted(r["candidateId"] for r in source["rows"])
+    assert grouped["outcomes"] == {"Completed": 1, "Pending": 0, "Declined": 1, "Rejected": 0, "Other": 0}
+    assert {(r["detail"], r["group"]) for r in grouped["rows"]} == {("Booked", "Completed"), ("Not travelling", "Declined")}
+    for bad in ("group:0", "group:14", "group:1:Unknown", "group:1:", "group:1:All"):
+        get(env, "admin", "/drilldown", metric=bad, expect=422, **filters)
+
+
+def test_group_preserves_unknowns_and_explicit_stop_reasons(env):
+    day = date(2026, 9, 3)
+    at = ist(day, 9)
+    cases = [
+        (2, "Not forwarded", {"reason": "not_interested"}, "Declined"),
+        (2, "Not forwarded", {"reason": "resume_not_received"}, "Rejected"),
+        (2, "Not forwarded", {}, "Other"),
+        (2, "Unknown imported result", {}, "Other"),
+        (2, "Failed", {}, "Other"),  # not a stage 2 outcome
+        (13, "Declined", {}, "Declined"), (13, "Rejected", {}, "Rejected"), (13, "Legacy ticket", {}, "Other"),
+    ]
+    with env.world.sessions() as db:
+        for i, (stage, outcome, data, _) in enumerate(cases):
+            cid = f"group-case-{i}"
+            db.add(Candidate(id=cid, ref=f"GC-{i}", name=cid, phone=f"900072{i:04d}", source=Source.walk_in, owner_id="asha"))
+            db.flush()
+            db.add(Application(id=cid, candidate_id=cid, order_id="order2", owner_id="asha", created_at=at))
+            db.flush()
+            if stage == 2:
+                db.add(ApplicationStage(application_id=cid, stage=1, outcome="Passed", completed_by="asha", completed_at=at))
+            db.add(ApplicationStage(application_id=cid, stage=stage, outcome=outcome, data=data, completed_by="ravi", completed_at=at))
+        db.commit()
+    try:
+        for stage in (1, 2, 13):
+            part = get(env, "admin", "/drilldown", metric=f"group:{stage}", **{"from": day, "to": day}).json()
+            source_stage = 13 if stage == 13 else 2
+            expected = {f"group-case-{i}": status for i, (no, _, _, status) in enumerate(cases) if no == source_stage}
+            assert {r["candidateId"]: r["group"] for r in part["rows"]} == expected
+            if stage == 2:
+                assert all(r["detail"] == "Next stage unconfirmed" for r in part["rows"]
+                           if r["candidateId"] in {"group-case-3", "group-case-4"})
+    finally:
+        with env.world.sessions() as db:
+            db.execute(text("DELETE FROM crm_candidates WHERE id LIKE 'group-case-%'"))
             db.commit()
