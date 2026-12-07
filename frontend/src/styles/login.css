@@ -186,3 +186,13 @@ html:has(.lg-page), body:has(.lg-page) { height: 100dvh; overflow: hidden; backg
   .lg-submit, .lg-theme, .lg-reveal, .lg-field { transition: none; }
   .lg-submit:hover:not(:disabled) { transform: none; }
 }
+@media (max-width: 600px) {
+  .lg-page {
+    grid-template-areas: 'top' 'form' 'foot' 'story';
+    align-content: start;
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+  .lg-access { padding-top: 4px; }
+  .lg-options { flex-wrap: wrap; gap: 0 12px; }
+  .lg-story { width: 100%; max-width: 480px; justify-self: center; }
+}

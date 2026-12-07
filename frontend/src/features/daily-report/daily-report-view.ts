@@ -502,6 +502,21 @@ export function buildWorkDoneMatrix(report: Pick<DailyReport, 'staff' | 'stages'
   return { stages, rows, total: { cells, total: rows.reduce((all, row) => all + row.total, 0), lost: rows.reduce((all, row) => all + row.lost, 0) } }
 }
 
+const metricStage: Record<string, number> = {
+  prescreened: 1, forwarded: 2, shortlisted: 3, interviews: 4, interviewsOnline: 4, offers: 5, visas: 10, travelled: 13,
+}
+
+export function cohortLinks(metric: string | null) {
+  if (!metric) return []
+  const match = /^(done|pending|stage|lost):([1-9]|1[0-3])$/.exec(metric.split(':', 2).join(':'))
+  const stage = match ? Number(match[2]) : metricStage[metric]
+  if (!stage) return []
+  return [
+    ...(stage > 1 ? [{ metric: `cohort:${stage - 1}`, label: `From stage ${stage - 1}: outcomes` }] : []),
+    ...(stage < 13 ? [{ metric: `cohort:${stage}`, label: `From stage ${stage}: outcomes` }] : []),
+  ]
+}
+
 export function stageDrillChoices(metric: string, report: DailyReport, staff: string, liveStage = false) {
   const match = /^(done|pending|stage):(all|[1-9]|1[0-3])$/.exec(metric)
   if (!match) return []
@@ -513,7 +528,7 @@ export function stageDrillChoices(metric: string, report: DailyReport, staff: st
   const waiting = liveStage ? buildStageMatrix(report, staff) : null
   const pending = staff ? snapshot.perStaff.find(row => row.id === staff) : snapshot.totals
   return [
-    { metric: `done:${stage}`, label: 'Completed', count: (stage === 'all' ? completed?.total : completed?.completed[stage]) ?? 0 },
+    { metric: `done:${stage}`, label: 'Stage completed', count: (stage === 'all' ? completed?.total : completed?.completed[stage]) ?? 0 },
     { metric: `pending:${stage}`, label: 'Pending', count: (stage === 'all' ? pending?.total : pending?.counts[stage]) ?? 0 },
     ...(waiting ? [{ metric: `stage:${stage}`, label: 'Waiting now (all clients)', count: waiting.total[stage] }] : []),
   ]

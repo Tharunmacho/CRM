@@ -308,3 +308,9 @@ a.uv-phone:focus-visible { outline: 2px solid var(--primary); outline-offset: 2p
 @media (min-width: 1280px) {
   :root:root:root .ops-fit.ops-users .ui-data-table.ui-table-stack-1280 tbody td { height: 73px; }
 }
+
+@media screen and (max-width: 640px) {
+  .uv-sources li > span:last-child, .uv-tl-head p { overflow-wrap: anywhere; }
+  :root:root .ops-fit.ops-users .uv-flags label { white-space: normal; min-height: 44px; }
+  :root:root .ops-fit.ops-users .uv-flags { margin-inline: 0; }
+}

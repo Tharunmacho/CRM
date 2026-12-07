@@ -348,3 +348,13 @@
 .ix-preview-none { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 40px 16px; text-align: center; }
 .ix-preview-none p { margin-top: 8px; font-size: 14.5px; font-weight: 600; color: var(--text-main); }
 .ix-preview-none span { font-size: 13.5px; color: var(--text-muted); }
+@container (max-width: 420px) {
+  .mb-page .mb-list-row { flex-wrap: wrap; }
+  .mb-page .mb-list-row > .custom-select { flex-basis: 100%; }
+  .mb-page .mb-reader-bar { flex-wrap: wrap; }
+  .mb-page .mb-attachment {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .mb-page .mb-attachment-actions { grid-column: 1 / -1; justify-content: flex-end; }
+}

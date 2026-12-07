@@ -84,3 +84,12 @@
   .dbt-subtools { flex-wrap: wrap; }
   .dbt-subbar .db-seg { max-width: 100%; }
 }
+
+@media (max-width: 480px) {
+  .dbt-scope .db-seg-btn {
+    height: auto;
+    min-height: 44px;
+    white-space: normal;
+    line-height: 1.25;
+  }
+}

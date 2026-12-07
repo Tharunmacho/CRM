@@ -274,3 +274,9 @@
   :root:root:root .dw-panel-head .custom-select-trigger { min-height: 44px !important; height: auto; }
   :root:root .dwb-head .tk-chip { min-height: 44px; }
 }
+
+@media screen and (max-width: 480px) {
+  .tk-row > td { min-width: 0; overflow-wrap: anywhere; }
+  .tk-cell-actions .tk-acts { flex-wrap: wrap; }
+  .tk-cell-actions .tk-act { flex: 1 1 7rem; }
+}

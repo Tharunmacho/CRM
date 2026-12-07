@@ -135,3 +135,15 @@
 .ld .ld-card .db-mini-meta dd :is(.db-ellip, .ld-camp-name, .ld-camp-text small, .ld-poscountry small) { display: block; overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: break-word; }
 .ld .ld-card .ld-camp { justify-content: flex-start; }
 .ld .ld-card .ld-camp-text { align-items: flex-start; text-align: left; }
+
+@media (max-width: 480px) {
+  .ld .ld-card .ld-identity-phone {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .ld .ld-card .ld-identity-phone > .ident {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

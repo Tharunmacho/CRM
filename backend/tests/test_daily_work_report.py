@@ -1660,3 +1660,112 @@ def test_pending_replays_closure_and_reopening_without_a_task(world):
         assert replay(ist(WED)) == [1]
         assert replay(ist(THU)) == []
         assert replay(ist(THU, 1)) == [1]
+
+
+def test_cohort_reconciles_73_prescreens_and_71_forwardings(env):
+    from app.db.models import AuditEntry
+
+    day = date(2026, 9, 1)
+    start = ist(day)
+    filters = {"from": day.isoformat(), "to": day.isoformat(), "staff": "asha"}
+    with env.world.sessions() as db:
+        for i in range(74):
+            cid = f"cohort-{i}"
+            db.add(Candidate(id=cid, ref=f"COH-{i}", name=cid, phone=f"900070{i:04d}",
+                             source=Source.walk_in, owner_id="admin" if i == 70 else "asha", created_at=start))
+            db.flush()
+            if i == 72:
+                for minute in (1, 2):
+                    db.add(AuditEntry(actor_id="asha", action="Recorded initial call", entity_type="candidate",
+                                      entity_id=cid, at=start + timedelta(minutes=minute),
+                                      meta={"called": "true", "on_order": "false", "interested": "no"}))
+                continue
+            db.add(Application(id=cid, candidate_id=cid, order_id="order2", owner_id="asha",
+                               created_at=start - timedelta(days=2), updated_at=start, current_stage=2))
+            db.flush()
+            db.add(ApplicationStage(application_id=cid, stage=1, outcome="Passed", completed_by="asha",
+                                    completed_at=start if i < 73 else start - timedelta(days=1)))
+            if i < 70 or i == 73:
+                db.add(ApplicationStage(application_id=cid, stage=2, outcome="Forwarded",
+                                        completed_by="ravi" if i == 0 else "asha", completed_at=start + timedelta(hours=1)))
+            elif i == 70:
+                db.add(ApplicationStage(application_id=cid, stage=2, outcome="Forwarded", completed_by="asha",
+                                        completed_at=start + timedelta(days=1)))
+            else:
+                db.add(ApplicationStage(application_id=cid, stage=2, outcome="Rejected", completed_by="asha",
+                                        completed_at=start + timedelta(hours=1)))
+        db.commit()
+    try:
+        def drill(key, **kwargs):
+            return get(env, "admin", "/drilldown", metric=key, **dict(filters, **kwargs)).json()
+
+        assert drill("done:1")["total"] == 73
+        assert drill("forwarded", staff="all")["total"] == 71
+        page = drill("cohort:1", page_size=1)
+        assert page["outcomes"] == {"Stage 2: Forwarded": 70, "Pending at stage 2": 1,
+                                    "Stage 2: Rejected": 1, "Not interested at the initial call": 1}
+        assert page["total"] == 73 and len(page["rows"]) == 1
+        for outcome, count in page["outcomes"].items():
+            part = drill("cohort:1:" + outcome, page_size=100)
+            assert part["total"] == len(part["rows"]) == count
+            assert all(r["detail"] == outcome and r["staffName"] == "Asha" for r in part["rows"])
+        advanced = drill("cohort:1:Stage 2: Forwarded", page_size=100)
+        assert {r["candidateId"] for r in advanced["rows"]} == {f"cohort-{i}" for i in range(70)}
+        assert drill("cohort:1:Pending at stage 2")["rows"][0]["candidateId"] == "cohort-70"
+        assert drill("cohort:1", client="company2")["total"] == 72
+        assert drill("cohort:1", client="company")["total"] == 0
+        assert drill("cohort:1", page=100)["total"] == 73
+        get(env, "ravi", "/drilldown", expect=403, metric="cohort:1", **filters)
+        with env.world.sessions() as db:
+            # The handoff is reopened tomorrow. Its original outcome was valid at today's cutoff.
+            handoff = db.query(ApplicationStage).filter_by(application_id="cohort-0", stage=2).one()
+            handoff.reopened_reason = "redo"
+            db.add(AuditEntry(actor_id="ravi", action="Reopened stage 2", entity_type="application", entity_id="cohort-0",
+                              at=start + timedelta(days=1), meta={"stage": 2}))
+            db.commit()
+        assert drill("cohort:1:Stage 2: Forwarded")["total"] == 70
+    finally:
+        with env.world.sessions() as db:
+            db.execute(text("DELETE FROM system_audit_log WHERE entity_id LIKE 'cohort-%'"))
+            db.execute(text("DELETE FROM crm_candidates WHERE id LIKE 'cohort-%'"))
+            db.commit()
+
+
+def test_stage_two_completed_breakdown_includes_manual_and_stops_before_paging(env):
+    day = date(2026, 9, 2)
+    at = ist(day, 9)
+    outcomes = {"Forwarded": 42, "Completed manually": 20, "Declined": 8, "Rejected": 1}
+    filters = {"from": day.isoformat(), "to": day.isoformat(), "staff": "asha", "client": "company2"}
+    with env.world.sessions() as db:
+        recorded = [label for label, count in outcomes.items() for _ in range(count)]
+        for i, outcome in enumerate(recorded):
+            cid = f"done-breakdown-{i}"
+            db.add(Candidate(id=cid, ref=f"BD-{i}", name=cid, phone=f"900071{i:04d}",
+                             source=Source.walk_in, owner_id="asha", created_at=at))
+            db.flush()
+            db.add(Application(id=cid, candidate_id=cid, order_id="order2", owner_id="asha", created_at=at))
+            db.flush()
+            db.add(ApplicationStage(application_id=cid, stage=2, outcome=outcome, completed_by="asha", completed_at=at))
+        db.commit()
+    try:
+        def drill(metric, **changes):
+            return get(env, "admin", "/drilldown", metric=metric, **dict(filters, **changes)).json()
+
+        page = drill("done:2", page_size=1)
+        assert page["total"] == sum(page["outcomes"].values()) == 71
+        assert page["outcomes"] == outcomes and len(page["rows"]) == 1
+        for outcome, count in outcomes.items():
+            part = drill(f"done:2:{outcome}", page_size=100)
+            assert part["total"] == len(part["rows"]) == count
+            assert part["outcomes"] == outcomes
+            assert all(row["detail"].endswith(outcome) for row in part["rows"])
+        assert drill("lost:2")["total"] == 9
+        assert drill("done:2", page=90)["outcomes"] == outcomes
+        assert drill("done:2", staff="ravi")["outcomes"] == {}
+        assert drill("done:2", client="company")["outcomes"] == {}
+        assert drill("done:2", **{"from": "2026-09-03", "to": "2026-09-03"})["outcomes"] == {}
+        get(env, "ravi", "/drilldown", expect=403, metric="done:2:Forwarded", **filters)
+    finally:
+        with env.world.sessions() as db:
+            db.execute(text("DELETE FROM crm_candidates WHERE id LIKE 'done-breakdown-%'"))
+            db.commit()

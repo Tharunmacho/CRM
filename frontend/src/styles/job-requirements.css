@@ -340,3 +340,12 @@ html:root:root .jr .jr-table tbody td.is-left { padding-left: 10px; }
 .jr-change ins { color: var(--success-ink); text-decoration: none; font-weight: 600; }
 .jr-change-tag { padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--success-ink) 14%, transparent); color: var(--success-ink); font-size: 10.5px; font-weight: 700; text-transform: none; letter-spacing: .03em; }
 .jr-change-tag.is-removed { background: color-mix(in srgb, var(--error-ink) 12%, transparent); color: var(--error-ink); }
+
+@media (max-width: 480px) {
+  .jr .jr-table tbody .jr-row > td[data-label] {
+    grid-template-columns: minmax(0, 32%) minmax(0, 1fr);
+  }
+  .jr .jr-table tbody td[data-label]::before {
+    overflow-wrap: anywhere;
+  }
+}

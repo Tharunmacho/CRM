@@ -17,7 +17,7 @@ NOTES = [
 ]
 
 
-def placements(end, staff, client, stopped_outcomes):
+def placements(end, staff, client, stopped_outcomes, *, cohort_apps=None):
     A, S, T, E, H = m.Application, m.ApplicationStage, m.Task, m.TaskEvent, m.AuditEntry
     C, O = m.Candidate, m.Order
     # Each dated transition records the stage that became pending (0 means closed).
@@ -78,10 +78,14 @@ def placements(end, staff, client, stopped_outcomes):
     q = (select(A.id.label("app"), C.id.label("cid"), who.label("owner"), stage.label("stage"),
                 last.c.at.label("at"), A.order_id)
          .select_from(A).join(C, C.id == A.candidate_id).join(last, last.c.app == A.id).outerjoin(tasks, tasks.c.app == A.id)
-         .join(m.User, m.User.id == who).where(A.created_at < end, last.c.stage.between(1, TOTAL_STAGES), stage.is_not(None),
+         .where(A.created_at < end, last.c.stage.between(1, TOTAL_STAGES), stage.is_not(None),
              ~func.coalesce(unsupported, False),
-             ~and_(A.updated_at < end, A.status != m.ApplicationStatus.active, A.updated_at >= last.c.at),
-             m.User.role.not_in(sorted(ADMIN_LEVEL_VALUES))))
+             ~and_(A.updated_at < end, A.status != m.ApplicationStatus.active, A.updated_at >= last.c.at)))
+    if cohort_apps is not None:
+        # The previous completion already established scope. An unassigned placement
+        # or a transfer to an administrator still has an outcome for that recruiter.
+        return q.where(A.id.in_(cohort_apps)).subquery()
+    q = q.join(m.User, m.User.id == who).where(m.User.role.not_in(sorted(ADMIN_LEVEL_VALUES)))
     if staff:
         q = q.where(m.User.id == staff)
     if client:

@@ -109,3 +109,9 @@ button.rm-who:focus-visible { outline: 2px solid var(--primary); outline-offset:
   .rm-tabs { width: 100%; }
   .rm-tab { flex: 1 1 0; justify-content: center; min-height: 40px; }
 }
+
+@media screen and (max-width: 600px) {
+  .rm-tabs { flex-wrap: wrap; }
+  .rm-tab { flex: 1 1 8rem; min-height: 44px; }
+  :root:root:root .rm-table.is-cards tbody td { grid-template-columns: minmax(0, 36%) minmax(0, 1fr); overflow-wrap: anywhere; }
+}

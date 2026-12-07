@@ -55,7 +55,7 @@ export default function DailyReportPage({ view, tabs }: { view: ReportView; tabs
   const [choice, setChoice] = useState<RangeChoice>(() => choiceFromParams(params.get('from'), params.get('to'), today) ?? readChoice())
   const [staff, setStaff] = useState(() => (supervisor ? params.get('staff') || 'all' : 'all'))
   const [client, setClient] = useState(() => params.get('client') || 'all')
-  const [drill, setDrill] = useState<{ metric: string; staff: string | null; client: string | null; liveStage?: boolean } | null>(null)
+  const [drill, setDrill] = useState<{ metric: string; staff: string | null; client: string | null; liveStage?: boolean; returnMetric?: string } | null>(null)
   const [submissionOf, setSubmissionOf] = useState<string | null>(null)
   const [history, setHistory] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -142,7 +142,9 @@ export default function DailyReportPage({ view, tabs }: { view: ReportView; tabs
     </div>}
 
     <DrilldownDrawer key={JSON.stringify([scopeKey, drill])} choices={choices}
-      onChoose={metric => setDrill(current => current && { ...current, metric })} metric={drill?.metric ?? null} title={drill ? drillTitle(drill.metric, data) : ''} query={{ ...query, staff: drill?.staff ?? query.staff, client: drill?.client ?? query.client }} today={today} timeZone={timeZone} version={state.version} onClose={() => setDrill(null)} />
+      returnMetric={drill?.returnMetric} onChoose={metric => setDrill(current => current && {
+        ...current, metric, returnMetric: metric.startsWith('cohort:') ? current.returnMetric ?? current.metric : undefined,
+      })} metric={drill?.metric ?? null} title={drill ? drillTitle(drill.metric, data) : ''} query={{ ...query, staff: drill?.staff ?? query.staff, client: drill?.client ?? query.client }} today={today} timeZone={timeZone} version={state.version} onClose={() => setDrill(null)} />
     <SubmissionPanel row={data?.staff.find(row => row.id === submissionOf) ?? null} day={range.from} today={today} timeZone={timeZone} onClose={() => setSubmissionOf(null)} />
     <HistoryDrawer open={history} query={query} today={today} timeZone={timeZone} version={state.version} onClose={() => setHistory(false)} />
   </div>

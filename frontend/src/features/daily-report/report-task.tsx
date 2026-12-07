@@ -104,6 +104,7 @@ export function TaskReportView({ report, roster, staff, today, clientFilter, onD
       <div className="dw-panel-head">
         <div><h2>{one ? `${one}: work done` : 'Work done'}<span className="rp-sub"> ({periodText})</span></h2></div>
       </div>
+      <p>Each column counts completions in the period. A later column can include placements from an earlier period or another recruiter. Open a count to follow the previous stage?s records.</p>
       {work.rows.length === 0
         ? <p className="dwb-none">Nobody in this selection.</p>
         : <ScrollEdges label="Work done in the chosen period, by recruiter and stage. Scroll sideways for more stages">
@@ -112,7 +113,7 @@ export function TaskReportView({ report, roster, staff, today, clientFilter, onD
             <colgroup><col style={{ width: NAME_WIDTH }} />{Array.from({ length: 13 }, (_, i) => <col key={i} />)}<col style={{ width: TOTAL_WIDTH }} /><col style={{ width: STUCK_WIDTH }} /></colgroup>
             <thead><tr>
               <th scope="col" className="dwr-name-head">Recruiter</th>
-              {work.stages.map(stage => <th key={stage.no} scope="col" className="is-num" title={`Stage ${stage.no}: ${stage.name}`}><span className="dwm-h-no">{stage.no}</span><span className="dwm-h-name">{stage.short}</span></th>)}
+              {work.stages.map(stage => <th key={stage.no} scope="col" className="is-num" title={`Stage ${stage.no}: ${stage.name} (all completed outcomes)`}><span className="dwm-h-no">{stage.no}</span><span className="dwm-h-name">{stage.no === 2 ? 'Forwarding' : stage.short}</span></th>)}
               <th scope="col" className="is-num" title="Stage records completed in the period"><span className="dwm-h-no">&Sigma;</span><span className="dwm-h-name">Total</span></th>
               <th scope="col" className="is-num is-stuck" title="Of those, the ones that ended the placement (stopped or lost)"><span className="dwm-h-no">&times;</span><span className="dwm-h-name">Lost</span></th>
             </tr></thead>

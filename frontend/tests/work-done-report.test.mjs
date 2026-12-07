@@ -111,7 +111,7 @@ test('changing the period swaps the Work done figures: it is built from the repo
 
 test('either stage entry shows both counts for the selected recruiter', () => {
   const expected = [
-    { metric: 'done:6', label: 'Completed', count: 0 },
+    { metric: 'done:6', label: 'Stage completed', count: 0 },
     { metric: 'pending:6', label: 'Pending', count: 4 },
   ]
   for (const metric of ['done:6', 'pending:6']) {
@@ -139,4 +139,15 @@ test('pending grid figures open the selected stage and recruiter, including tota
     assert.ok(source.includes(`pendingFigure('all', ${owner})`))
   }
   assert.ok(source.includes('onDrill(`pending:${stage}`, id)'))
+})
+
+
+test('forwarding opens the preceding prescreen cohort from both stage and activity drilldowns', () => {
+  for (const metric of ['done:2', 'done:2:Declined', 'forwarded', 'pending:2', 'stage:2']) {
+    assert.deepEqual(view.cohortLinks(metric)[0], { metric: 'cohort:1', label: 'From stage 1: outcomes' })
+  }
+  assert.deepEqual(view.cohortLinks('done:1').map(x => x.metric), ['cohort:1'])
+  assert.deepEqual(view.cohortLinks('done:13').map(x => x.metric), ['cohort:12'])
+  assert.deepEqual(view.cohortLinks('done:all'), [])
+  assert.deepEqual(view.cohortLinks('cohort:1:Stage 2: Forwarded'), [])
 })

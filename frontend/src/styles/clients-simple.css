@@ -294,3 +294,18 @@
 :root:root:root:root:root .ops-clients .ui-data-table td:nth-child(1) .record-identity { display: flex; align-items: center; justify-content: flex-start; gap: 12px; }
 :root:root:root:root:root .ops-clients .ui-data-table td:nth-child(1) .record-avatar { flex: none; }
 :root:root:root:root:root .ops-clients .ui-data-table td:nth-child(1) :is(.record-name, .record-identity > div) { text-align: left; }
+
+@media (max-width: 480px) {
+  .clients-simple .cs-facts > div,
+  .jobs-simple .cs-facts.js-facts > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}
+
+@media screen and (max-width: 767px) {
+  :root:root .clients-simple .ui-data-table.is-grid .ui-th-inner > button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

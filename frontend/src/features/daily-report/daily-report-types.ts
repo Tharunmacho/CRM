@@ -175,7 +175,7 @@ export interface DrillRow {
   detail: string
 }
 
-export interface DrillPage { metric: string; label: string; total: number; page: number; pageSize: number; rows: DrillRow[] }
+export interface DrillPage { outcomes?: Record<string, number>; metric: string; label: string; total: number; page: number; pageSize: number; rows: DrillRow[] }
 
 export type Figures = Partial<Record<MetricKey | 'interviewsOnline', number>>
 

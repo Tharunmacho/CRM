@@ -267,3 +267,10 @@ body.tv-sheet-open { overflow: hidden; }
   :root:root .tv-table td { padding: 4px 0; }
   .tv-table tr { border: var(--table-line-width) solid var(--table-line); border-radius: var(--table-frame-radius, 6px); margin: 0 0 12px; }
 }
+
+@media screen and (max-width: 480px) {
+  .tv .workspace-header-actions { grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); }
+  .tv-table .tv-doc-details ul { min-width: 0; overflow-wrap: anywhere; }
+  .tv-table .tv-doc-details summary, .tv-table a { min-height: 44px; }
+  .tv-table .tv-doc-details summary { align-content: center; }
+}

@@ -179,3 +179,10 @@ a.staff-perf-stat:hover { background: var(--tint-1); }
   .staff-directory-workspace :is(input, select) { font-size: 16px; }
 }
 @media (pointer: coarse) and (min-width: 768px) and (max-width: 1279px) { .staff-back-link, .staff-profile-contact a, .staff-directory-workspace .summary-value a { min-height: 40px; } }
+
+@media screen and (max-width: 480px) {
+  .staff-period { grid-template-columns: minmax(0, 1fr); }
+  .staff-period input { width: 100%; min-width: 0; }
+  .staff-head-actions .staff-view-toggle { max-width: 100%; }
+  .staff-view-toggle > button, .staff-profile-contact a { min-height: 44px; }
+}

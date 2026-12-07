@@ -76,3 +76,16 @@
 :root .jro-avatars {
   display: none !important;
 }
+
+@media screen and (max-width: 639px) {
+  .workspace-header-actions { width: 100%; }
+  .workspace-header-actions > .ui-button { flex: 1 1 auto; }
+  .document-record-row > .min-w-0 { flex-basis: calc(100% - 2rem); }
+  .document-record-row .truncate { white-space: normal; overflow-wrap: anywhere; }
+  .document-record-row > :is(button, a), .ui-file-row-actions > :is(button, a) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .ui-file-row-actions { flex-wrap: wrap; justify-content: flex-start; }
+}

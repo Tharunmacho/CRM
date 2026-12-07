@@ -159,3 +159,7 @@ html:root:root:root .dashsimple .ds-summary .summary-card.is-link:focus-visible 
   .sg-open { height: 44px; }
   .ds-error button { min-height: 44px; padding: 0 16px; font-size: 14px; }
 }
+@container dash (max-width: 360px) {
+  .sg-bar-top .sg-seg { flex-wrap: wrap; overflow: visible; }
+  .sg-seg button { flex: 1 0 76px; }
+}

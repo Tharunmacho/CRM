@@ -56,6 +56,12 @@ previousUntil are null, period.partial false, period.allTime true), series by we
     {"metric","label","total","page","pageSize","rows": [{"at": ISO, "staffName", "kind": "candidate"|"lead", "candidateId"|null,
       "leadId"|null, "name", "client"|null, "job"|null, "detail"}]}   newest first; never a phone/passport/ID number.
 
+    done:<stage> includes outcomes {recorded outcome: count} across the whole selection, including stops and manual completions.
+    done:<stage>:<outcome> selects the rows with that outcome. Both return the same full breakdown on every page.
+    cohort:<1-12> follows exactly the records in done:<stage> to the next stage at the cutoff. Staff and client select the source
+    records. A later completion by a different recruiter stays with its placement. The response includes outcomes {label: count}
+    for the entire cohort. cohort:<stage>:<label> pages through just that outcome and retains the full breakdown.
+
     taskInsight.pendingAtEnd = {perStaff: [{id, counts, total}], totals: {counts, total}, notes: [string]}.
     Numbered stages use string keys. metric=pending:<stage|all> lists the placements behind those counts at the
     end of the agency day (through now for an unfinished day). /export/task accepts the same client and staff filters.

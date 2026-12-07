@@ -4,7 +4,7 @@ import { AlertCircle, ChevronLeft, ChevronRight, Download, Loader2 } from 'lucid
 import { Button } from '@/shared/ui/primitives'
 import { Sheet } from '@/shared/ui/overlay'
 import { allDrillRows, dailyReportApi, saveCsv } from './daily-report-api'
-import { buildCsv, clockTime, csvFileName, dayInZone, drillHref, drillPeriod, drillWhenHeading, numberText, pageCount, pageRange, shortDay } from './daily-report-view'
+import { buildCsv, clockTime, cohortLinks, csvFileName, dayInZone, drillHref, drillPeriod, drillWhenHeading, numberText, pageCount, pageRange, shortDay } from './daily-report-view'
 import type { DailyQuery, DrillPage, DrillRow } from './daily-report-types'
 
 const PAGE_SIZE = 25
@@ -22,7 +22,7 @@ export const DRILL_REREAD_MS = 10_000
 
 /** The list behind a number: who, when, and what, one page at a time, with the same list as a CSV. */
 /** `version` changes every time the report was read again: the open page is then read again quietly, without a flash. */
-export function DrilldownDrawer({ metric, title, query, today, timeZone, version, choices, onChoose, onClose }: { choices: { metric: string; label: string; count?: number | null }[]; onChoose: (metric: string) => void; metric: string | null; title: string; query: DailyQuery; today: string; timeZone: string; version: number; onClose: () => void }) {
+export function DrilldownDrawer({ metric, title, query, today, timeZone, version, choices, returnMetric, onChoose, onClose }: { returnMetric?: string; choices: { metric: string; label: string; count?: number | null }[]; onChoose: (metric: string) => void; metric: string | null; title: string; query: DailyQuery; today: string; timeZone: string; version: number; onClose: () => void }) {
   const [page, setPage] = useState(0)
   const [data, setData] = useState<DrillPage | null>(null)
   const [loading, setLoading] = useState(false)
@@ -63,6 +63,8 @@ export function DrilldownDrawer({ metric, title, query, today, timeZone, version
   const size = data?.pageSize || PAGE_SIZE
   const pages = data ? pageCount(data.total, size) : 1
   const rows = data?.rows ?? []
+  const breakdown = Object.entries(data?.outcomes ?? {}).sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
+  const outcomeChoices: [string, number][] = [['', breakdown.reduce((sum, [, n]) => sum + n, 0)], ...breakdown]
 
   const exportRequest = useRef<AbortController | null>(null)
   useEffect(() => () => exportRequest.current?.abort(), [])
@@ -103,6 +105,23 @@ export function DrilldownDrawer({ metric, title, query, today, timeZone, version
           {choice.label} ({(choice.metric === metric ? data?.total ?? choice.count : choice.count)?.toLocaleString('en-IN') ?? '\u2013'})
         </button>)}
       </div>}
+      {metric && data?.outcomes && <section aria-label="Outcome breakdown">
+        <h3>{metric.startsWith('done:') ? `Stage ${metric.split(':')[1]} completed by outcome` : 'Outcomes for this cohort'}</h3>
+        {metric.startsWith('done:2') && <p>Completed includes every recorded stage 2 outcome. Only the Forwarded outcome confirms forwarding.</p>}
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by outcome">
+          {outcomeChoices.map(([name, count]) => {
+            const base = metric.split(':').slice(0, 2).join(':')
+            const target = name ? `${base}:${name}` : base
+            return <Button key={target} size="sm" variant={target === metric ? 'primary' : undefined}
+              aria-pressed={target === metric} onClick={() => onChoose(target)}>{name || 'All outcomes'} ({numberText(count)})</Button>
+          })}
+        </div>
+      </section>}
+      {cohortLinks(metric).map(link => <Button key={link.metric} size="sm" onClick={() => onChoose(link.metric)}>{link.label}</Button>)}
+      {metric?.startsWith('cohort:') && <div>
+        <p>These records were completed in the selected period. Each outcome follows the same placement through the cutoff, including work by another recruiter.</p>
+        <Button size="sm" onClick={() => onChoose(returnMetric ?? `done:${metric.split(':')[1]}`)}>Back to original list</Button>
+      </div>}
       {metric?.startsWith('pending:') && to < today && <p>Incomplete import or transfer history can affect historical stage and recruiter counts.</p>}
       {error && <div className="dr-alert" role="alert"><span><AlertCircle size={15} aria-hidden="true" />{error}</span><button type="button" onClick={() => setRetry(n => n + 1)}>Try again</button></div>}
       {!data && loading && <div className="dr-drill-skel" role="status" aria-label="Loading the list">{[0, 1, 2, 3, 4, 5].map(i => <i key={i} />)}</div>}
@@ -112,12 +131,12 @@ export function DrilldownDrawer({ metric, title, query, today, timeZone, version
           <caption className="dr-sr">{label}</caption>
           <thead><tr><th scope="col">{metric ? drillWhenHeading(metric) : 'When'}</th><th scope="col">Name</th><th scope="col">Recruiter</th><th scope="col">Client</th><th scope="col">Job</th><th scope="col">Detail</th></tr></thead>
           <tbody>{rows.map((row, index) => <tr key={`${row.at}-${row.candidateId ?? row.leadId ?? index}-${index}`}>
-            <td className="dr-when"><b>{clockTime(row.at, timeZone)}</b><small>{shortDay(dayInZone(row.at, timeZone))}</small></td>
-            <td className="dr-who"><Who row={row} /></td>
-            <td>{row.staffName}</td>
-            <td>{row.client || '–'}</td>
-            <td>{row.job || '–'}</td>
-            <td className="dr-detail">{row.detail || '–'}</td>
+            <td data-label={metric ? drillWhenHeading(metric) : "When"} className="dr-when"><b>{clockTime(row.at, timeZone)}</b><small>{shortDay(dayInZone(row.at, timeZone))}</small></td>
+            <td data-label="Name" className="dr-who"><Who row={row} /></td>
+            <td data-label="Recruiter">{row.staffName}</td>
+            <td data-label="Client">{row.client || '–'}</td>
+            <td data-label="Job">{row.job || '–'}</td>
+            <td data-label="Detail" className="dr-detail">{row.detail || '–'}</td>
           </tr>)}</tbody>
         </table>
       </div>}

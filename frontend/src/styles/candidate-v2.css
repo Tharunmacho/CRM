@@ -199,7 +199,7 @@ a.cp-contact:hover { border-color: var(--border-hover); background: var(--tint-2
   .cp-actions > span { display: flex; }
   .cp-actions > span > .ui-button { width: 100%; }
   .cp-facts { grid-template-columns: minmax(0, 1fr); }
-  .cp .summary-value { font-size: 20px; }
+  html:root:root:root .cp .summary-value { font-size: 20px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -283,3 +283,11 @@ a.cp-contact:hover { border-color: var(--border-hover); background: var(--tint-2
 :root:root .cp-stack > .cp-item { padding: 12px 14px; border: 0; border-bottom: var(--table-line-width) solid var(--table-line); border-radius: 0; background: var(--bg-card); }
 :root:root .cp-docs { overflow: hidden; border: var(--table-frame-width) solid var(--table-line-strong); border-radius: var(--radius-xl, 10px); }
 :root:root .cp-docs > * { padding-inline: 14px; border-bottom: var(--table-line-width) solid var(--table-line); }
+
+@media (max-width: 480px) {
+  .cp-stack .cp-item {
+    flex-direction: column;
+    align-items: stretch;
+    overflow-wrap: anywhere;
+  }
+}

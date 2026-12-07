@@ -82,3 +82,11 @@
 :root:root:root .am-rec .rm-table tbody tr:last-child > * { border-bottom: 0; }
 .am-draft { display: block; margin-top: 2px; font-size: 11px; color: var(--warning-ink); }
 .am-rec .rm-state { padding: 28px 12px; }
+
+@media screen and (max-width: 767px) {
+  .am-rec { grid-template-columns: minmax(0, 1fr); padding-inline: 12px; }
+  .am-rec-scroll { overflow-x: auto; }
+  :root:root:root .am-grid .am-col-name { width: 120px; }
+  :is(.am-board, .am-grid) button.rm-who,
+  .am-sessions > summary { min-width: 44px; min-height: 44px; }
+}

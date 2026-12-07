@@ -80,7 +80,7 @@ from datetime import date, datetime, timedelta, timezone
 from fastapi import HTTPException
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import Date, DateTime, String, and_, case, cast, exists, extract, false, func, literal, or_, select, text, union_all, update
+from sqlalchemy import Date, DateTime, Integer, String, and_, case, cast, exists, extract, false, func, literal, or_, select, text, union_all, update
 from sqlalchemy.orm import aliased
 
 from app.core.roles import ADMIN_LEVEL_VALUES, ROLE_LABELS
@@ -1231,9 +1231,15 @@ def metric_label(metric: str) -> str | None:
     found = re.fullmatch(r"stage:(\d{1,2})", metric)
     if found and int(found.group(1)) in STAGE_NOW_KEYS:
         return STAGE_NOW_KEYS[int(found.group(1))][1]
+    cohort = re.fullmatch(r"cohort:([1-9]|1[0-2])(?::([^\n]{1,160}))?", metric)
+    if cohort:
+        return f"Outcomes after stage {cohort[1]}"
     pending = re.fullmatch(r"pending:(all|\d{1,2})", metric)
     if pending and (pending[1] == "all" or 1 <= int(pending[1]) <= TOTAL_STAGES):
         return "Pending at period end" if pending[1] == "all" else f"Pending at period end: stage {pending[1]}"
+    filtered = re.fullmatch(r"done:([1-9]|1[0-3]):([^\n]{1,160})", metric)
+    if filtered:
+        return f"Stage {filtered[1]} completed: {filtered[2]}"
     done = re.fullmatch(r"(done|lost):(all|\d{1,2})", metric)
     if done and (done.group(2) == "all" or 1 <= int(done.group(2)) <= TOTAL_STAGES):
         what = "Stages completed" if done.group(1) == "done" else "Stopped or lost"
@@ -1357,7 +1363,7 @@ def _stage_now_rows(session, number, staff_id, offset, limit, zone: str | None =
              "name": r[3], "client": r[4], "job": r[5], "detail": f"At stage {number}: {title} · since {_day_text(r[0], zone)}"} for r in rows], (int(rows[0][6]) if rows else 0)
 
 
-def _flow_rows(session, kind: str, which: str, p: Period, staff_id, client_id, offset, limit):
+def _flow_source(kind: str, which: str, p: Period, staff_id, client_id):
     """The records behind a 'work done' cell: one row per stage record completed in the period (newest first), by whom and when, and, for Prescreening, one per
     candidate who said no or was rejected at the initial call (their audit entry). The very conditions of `read_stage_flow` (completed in the period, never
     reopened, a person to credit, not 'Unfit: reapplying', the client filter) over the people the report counts (the Administrator account is no row, so its
@@ -1380,7 +1386,7 @@ def _flow_rows(session, kind: str, which: str, p: Period, staff_id, client_id, o
         conditions.append(AS.application_id.in_(select(A.id).join(O, O.id == A.order_id).where(O.company_id == client_id)))
     stage_part = (select(AS.completed_at.label("at"), m.User.name.label("who"), C.id.label("cid"), C.name.label("cname"),
                          m.Company.name.label("client"), m.Designation.title.label("job"), AS.stage.label("stage"), AS.outcome.label("outcome"),
-                         cast(AS.id, String).label("rid"))
+                         cast(AS.id, String).label("rid"), AS.application_id.label("app"))
                   .select_from(AS).outerjoin(A, A.id == AS.application_id).outerjoin(C, C.id == A.candidate_id).outerjoin(O, O.id == A.order_id)
                   .outerjoin(m.Company, m.Company.id == O.company_id).outerjoin(m.Designation, m.Designation.id == O.designation_id)
                   .outerjoin(m.User, m.User.id == who).where(*conditions))
@@ -1390,14 +1396,78 @@ def _flow_rows(session, kind: str, which: str, p: Period, staff_id, client_id, o
         latest = (select(AE.at.label("at"), AE.actor_id.label("actor"), AE.entity_id.label("entity"), label.label("outcome"), cast(AE.id, String).label("rid"))
                   .where(*_call_stop_conditions(p, p.start, staff_id), AE.actor_id.not_in(hidden))
                   .distinct(AE.actor_id, AE.entity_id, label).order_by(AE.actor_id, AE.entity_id, label, AE.at.desc(), AE.id).subquery("call_stops"))
-        parts.append(select(latest.c.at, m.User.name, C.id, C.name, cast(None, String), cast(None, String), literal(1), latest.c.outcome, latest.c.rid)
+        parts.append(select(latest.c.at, m.User.name, C.id, C.name, cast(None, String), cast(None, String), literal(1), latest.c.outcome, latest.c.rid, cast(None, String))
                      .select_from(latest).outerjoin(C, C.id == latest.c.entity).outerjoin(m.User, m.User.id == latest.c.actor))
-    joined = union_all(*parts).subquery("flow")
+    return union_all(*parts).subquery("flow")
+
+
+def _flow_rows(session, kind, which, p, staff_id, client_id, offset, limit):
+    joined = _flow_source(kind, which, p, staff_id, client_id)
     rows = session.execute(select(*joined.c, func.count().over()).order_by(joined.c.at.desc(), joined.c.rid).offset(offset).limit(limit)).all()
     verb = "Stopped" if kind == "lost" else "Completed"
     return [{"at": r[0].isoformat(), "staffName": r[1] or "Unknown user", "kind": "candidate", "candidateId": r[2], "leadId": None,
              "name": r[3] or "No name", "client": r[4], "job": r[5],
-             "detail": f"{verb} stage {r[6]}: {STAGE_NOW_KEYS[r[6]][1]}" + (f" · {r[7]}" if r[7] else "")} for r in rows], (int(rows[0][9]) if rows else 0)
+             "detail": f"{verb} stage {r[6]}: {STAGE_NOW_KEYS[r[6]][1]}" + (f" · {r[7]}" if r[7] else "")} for r in rows], (int(rows[0][-1]) if rows else 0)
+
+
+def _cohort_page(db, metric, number, selected, p, staff, client, cutoff, page, size):
+    # Start from exactly the clicked cell, including its deduplicated initial-call stops.
+    source = select(_flow_source("done", str(number), p, staff, client)).cte("source_records")
+    c = source.c
+    S, A = m.ApplicationStage, m.Application
+    # Follow the placement across recruiter handoffs. An unrelated forwarding by the
+    # selected recruiter must never supply the next outcome for this record.
+    H = m.AuditEntry
+    reopen = select(H.at).where(
+        H.entity_type == "application", H.entity_id == S.application_id,
+        or_(H.action.like("Reopened stage %"), H.action == "Reopened application"),
+        cast(H.meta["stage"].astext, Integer) <= S.stage,
+        H.at >= S.completed_at,
+    ).correlate(S)
+    following = (select(S.outcome).where(S.application_id == c.app, S.stage == number + 1,
+                 S.completed_at >= c.at, S.completed_at < cutoff,
+                 ~reopen.where(H.at < cutoff).exists(),
+                 or_(_clean(S), reopen.where(H.at >= cutoff).exists()),
+                 S.outcome.is_not(None), S.outcome != "Unfit: reapplying")
+                 .order_by(S.completed_at, S.attempt, S.id).limit(1).correlate(source).scalar_subquery())
+    pending = report_pending.placements(cutoff, None, None, STOPPED_OUTCOMES, cohort_apps=select(c.app))
+    closed_at = func.coalesce(A.closed_at, A.updated_at)
+    cohort = (select(*c, following.label("following"), pending.c.stage.label("pending"),
+                     case((and_(A.status != m.ApplicationStatus.active, closed_at >= c.at, closed_at < cutoff),
+                           func.coalesce(cast(A.closure_reason, String), cast(A.status, String)))).label("closure"))
+              .select_from(source).outerjoin(A, A.id == c.app).outerjoin(pending, pending.c.app == c.app).subquery())
+    r = cohort.c
+    outcome = case(
+        (r.app.is_(None), r.outcome),
+        (r.outcome.in_(sorted(STOPPED_OUTCOMES[number])), literal(f"Stage {number}: ") + r.outcome),
+        (r.following.is_not(None), literal(f"Stage {number + 1}: ") + r.following),
+        (r.closure.is_not(None), literal("Closed: ") + func.replace(r.closure, "_", " ")),
+        (r.pending == number + 1, literal(f"Pending at stage {number + 1}")),
+        else_=literal("Next stage unconfirmed"))
+    classified = select(*r, outcome.label("result")).cte("classified")
+    return _outcome_page(db, classified, metric, f"Outcomes after stage {number}: {STAGE_NOW_KEYS[number][1]}",
+                         selected, page, size)
+
+
+def _outcome_page(db, classified, metric, label, selected, page, size, detail_prefix=""):
+    q = classified.c
+    groups = select(q.result, func.count().label("n")).group_by(q.result).subquery()
+    summary = select(func.jsonb_object_agg(groups.c.result, groups.c.n).label("counts")).subquery()
+    detail = select(classified)
+    if selected:
+        detail = detail.where(q.result == selected)
+    detail = detail.order_by(q.at.desc(), q.rid).offset(page * size).limit(size).subquery()
+    # One database snapshot for both the full partition and the requested page,
+    # including an empty page beyond the end.
+    rows = db.execute(select(detail, summary.c.counts).select_from(summary)
+                      .outerjoin(detail, literal(True)).order_by(detail.c.at.desc(), detail.c.rid)).mappings().all()
+    counts = rows[0]["counts"] or {}
+    return {"metric": metric, "label": label,
+            "total": counts.get(selected, 0) if selected else sum(counts.values()), "page": page, "pageSize": size,
+            "outcomes": counts, "rows": [
+                {"at": row["at"].isoformat(), "staffName": row["who"], "kind": "candidate", "candidateId": row["cid"],
+                 "leadId": None, "name": row["cname"] or "No name", "client": row["client"], "job": row["job"],
+                 "detail": detail_prefix + row["result"]} for row in rows if row["rid"] is not None]}
 
 
 def _stuck_rows(session, number, staff_id, now, offset, limit):
@@ -1435,6 +1505,19 @@ def drilldown(db, viewer, metric: str, from_date, to_date, staff, client, page: 
         if staff not in (None, viewer.id):
             raise HTTPException(403, "You can only see your own report.")
         staff = viewer.id
+
+    if metric.startswith("done:") and metric != "done:all":
+        _, stage, *selected = metric.split(":", 2)
+        source = _flow_source("done", stage, p, staff, client)
+        outcome = func.coalesce(func.nullif(source.c.outcome, ""), "Outcome not recorded")
+        prefix = f"Completed stage {stage}: {STAGE_NOW_KEYS[int(stage)][1]} ? "
+        records = select(source, outcome.label("result")).cte("completed_records")
+        return _outcome_page(db, records, metric, label, selected[0] if selected else None, page, page_size, prefix)
+
+    if metric.startswith("cohort:"):
+        _, stage, *selected = metric.split(":", 2)
+        return _cohort_page(db, metric, int(stage), selected[0] if selected else None, p, staff, client,
+                            min(now + timedelta(microseconds=1), p.end), page, page_size)
 
     def fetch(offset, limit):
         if metric == "leadsContacted":

@@ -257,3 +257,8 @@
 
 /* ---------- Tab strip and follow-up ---------- */
 .dw-tabs { margin-bottom: 16px; }
+
+@media screen and (max-width: 767px) {
+  .dw .dw-tabs { display: flex; max-width: 100%; min-width: 0; flex-wrap: nowrap; overflow-x: auto; }
+  .dw .dw-tabs .ui-tab { flex: 0 0 auto; min-height: 44px; }
+}
