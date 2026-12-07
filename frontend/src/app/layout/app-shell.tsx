@@ -56,7 +56,6 @@ interface NavItem {
   icon: typeof LayoutDashboard
   capability?: Capability
   supervisorsOnly?: boolean
-  signal?: 'inbox'
   /** Pages beyond the PRD's ten-item sidebar stay mounted and searchable, but are not listed in the menu. */
   extension?: boolean
   group: 'main' | 'Recruitment' | 'Workspace'
@@ -64,7 +63,7 @@ interface NavItem {
 
 const NAV: NavItem[] = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, group: 'main' },
-  { to: '/inbox', label: 'Inbox', icon: Inbox, signal: 'inbox', group: 'main' },
+  { to: '/inbox', label: 'Inbox', icon: Inbox, group: 'main' },
   { to: '/whatsapp', label: 'WhatsApp', icon: MessageCircle, group: 'main', extension: true },
   { to: '/job-requirements', label: 'Job requirements', icon: ClipboardPenLine, group: 'Recruitment' },
   { to: '/clients', label: 'Clients', icon: Building2, group: 'Recruitment' },
@@ -121,7 +120,6 @@ function writeClosedGroups(userId: string, closed: string[]) {
   } catch { /* optional */ }
 }
 
-const badgeText = (count: number) => (count > 99 ? '99+' : String(count))
 
 export function AppShell() {
   const store = useStore()
@@ -327,20 +325,17 @@ export function AppShell() {
                   const list = items.filter((item) => item.group === group.id)
                   if (!list.length) return null
                   const closed = Boolean(group.label) && closedGroups.includes(group.id) && !collapsed
-                  const signals = list.some((item) => item.signal === 'inbox' && store.inboxUnread > 0)
                   return (
                     <div key={group.id} className={cn('rail-group', index === 0 && 'is-main', closed && 'is-closed')} role="group" aria-label={group.label ?? 'Overview'}>
                       {group.label && (
                         <button type="button" className="rail-section-label" aria-expanded={!closed} aria-controls={`rail-list-${group.id}`} onClick={() => toggleGroup(group.id)} title={closed ? `Show ${group.label}` : `Hide ${group.label}`} tabIndex={dock ? -1 : undefined}>
                           <span>{group.label}</span>
-                          {closed && signals && <i className="rail-section-dot" aria-label="Something needs your attention" />}
                           <ChevronDown size={14} strokeWidth={2} aria-hidden="true" className="rail-section-chevron" />
                         </button>
                       )}
                       <div className="rail-list-wrap" id={`rail-list-${group.id}`}>
                         <div className="rail-list">
                           {list.map((item) => {
-                            const count = item.signal === 'inbox' ? store.inboxUnread : 0
                             return (
                               <NavLink
                                 key={item.to}
@@ -358,7 +353,6 @@ export function AppShell() {
                                 <span className="rail-nav-icon" aria-hidden="true"><item.icon size={20} strokeWidth={1.75} /></span>
                                 <span className="rail-item-label">{item.label}</span>
                                 {item.to === '/leads' && leadsLocked && <span className="rail-lock" role="img" aria-label={GATE_REASON} title={GATE_REASON}><Lock size={13} strokeWidth={2} aria-hidden="true" /></span>}
-                                {count > 0 && <span className="rail-badge" role="img" aria-label={`${count} unread`}>{badgeText(count)}</span>}
                               </NavLink>
                             )
                           })}

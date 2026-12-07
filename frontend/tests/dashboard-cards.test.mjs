@@ -136,5 +136,5 @@ test('Tasks remains in the rail without loading daily work for a badge', async (
   const shell = await read('app/layout/app-shell.tsx')
   assert.match(shell, /to: '\/tasks', label: 'Tasks', icon: ListChecks, group: 'Workspace'/)
   assert.doesNotMatch(shell, /useDailyWork|tasksBadge/)
-  assert.match(shell, /item.signal === 'inbox' \? store.inboxUnread : 0/)
+  assert.doesNotMatch(shell, /className="rail-badge"/)
 })
