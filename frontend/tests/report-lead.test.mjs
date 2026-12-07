@@ -120,3 +120,14 @@ test('recruiters are rows and leads held by Admin or MD join the Unassigned stat
   const only = report(); only.staff = r.staff; only.leadSheet.byStatusPerStaff = [{ id: 'adm', counts: { ...zero, new: 3 } }]
   assert.equal(m.leadMatrix(only, '', []).rows.find((row) => row.unassigned).counts.new, 3)
 })
+
+test('lead matrix sizes columns to whole heading lines, including custom status names', async () => {
+  const css = await readFile(new URL('../src/styles/report-lead.css', import.meta.url), 'utf8')
+  for (const label of ['Not contacted', 'Resume requested', 'Interested', 'Awaiting documentation']) {
+    const lines = m.headLines(label)
+    assert.equal(lines.join(' '), label)
+    assert.ok(lines.length <= 2)
+  }
+  assert.match(css, /table\.dwl-table\.is-matrix\s*\{[^}]*table-layout:\s*auto/)
+  assert.match(css, /\.dwl-h\s*\{[^}]*white-space:\s*nowrap/)
+})

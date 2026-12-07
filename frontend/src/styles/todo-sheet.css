@@ -291,7 +291,7 @@
   :root:root:root .td .td-grid tbody th.td-no { display: block; padding: 10px 14px; text-align: left; }
   .td-no-word { display: inline; }
   :root:root:root .td .td-grid tbody td.td-cell { align-items: start; }
-  :root:root:root .td .td-grid tbody td.td-cell::before { padding-top: 18px; }
+  :root:root:root .td .td-grid tbody td.td-cell::before { padding-top: 18px; min-width: 0; overflow-wrap: anywhere; }
   :root:root:root .td .td-grid tbody td.td-cell:is(.is-dropdown, .is-date, .is-number) { align-items: center; }
   :root:root:root .td .td-grid tbody td.td-cell:is(.is-dropdown, .is-date, .is-number)::before { padding-top: 0; }
   .td-grid { min-width: 0; }

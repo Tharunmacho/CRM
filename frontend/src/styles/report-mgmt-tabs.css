@@ -90,8 +90,8 @@ button.rm-who:focus-visible { outline: 2px solid var(--primary); outline-offset:
 .rm-alert > span { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .rm-alert button { border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 
-/* below 900px a row of a card-mode table is a card with labelled lines */
-@media (max-width: 899px) {
+/* Below 900px on screen, each row becomes a labelled card. */
+@media screen and (max-width: 899px) {
   .rm-scroll.is-cards { overflow: visible; }
   :root:root:root .rm-table.is-cards, :root:root:root .rm-table.is-cards tbody, :root:root:root .rm-table.is-cards tr, :root:root:root .rm-table.is-cards td, :root:root:root .rm-table.is-cards th { display: block; width: 100%; min-width: 0 !important; }
   :root:root:root .rm-table.is-cards colgroup, :root:root:root .rm-table.is-cards thead, :root:root:root .rm-table.is-cards tfoot { display: none; }
@@ -114,4 +114,22 @@ button.rm-who:focus-visible { outline: 2px solid var(--primary); outline-offset:
   .rm-tabs { flex-wrap: wrap; }
   .rm-tab { flex: 1 1 8rem; min-height: 44px; }
   :root:root:root .rm-table.is-cards tbody td { grid-template-columns: minmax(0, 36%) minmax(0, 1fr); overflow-wrap: anywhere; }
+}
+
+@media print {
+  .rm-panel:has(:is(.am-board, .am-grid, .cm-table, .ms-table)),
+  .rm-scroll:has(> :is(.am-board, .am-grid, .am-rec-table, .cm-table, .ms-table)) { overflow: visible; }
+  :root:root:root .rm-table:is(.am-board, .cm-table, .ms-table) col { width: auto !important; }
+  :root:root:root .rm-table:is(.am-board, .cm-table, .ms-table) col:first-child { width: 14% !important; }
+  :root:root:root .rm-table:is(.am-board, .am-grid, .am-rec-table, .cm-table, .ms-table) thead th {
+    padding: 3pt 2pt;
+    height: auto;
+    background: white;
+    color: black;
+    border: .5pt solid GrayText;
+    font-size: 8pt;
+    letter-spacing: normal;
+    word-break: normal;
+    overflow-wrap: anywhere;
+  }
 }

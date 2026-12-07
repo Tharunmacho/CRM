@@ -26,14 +26,6 @@ function Person({ row }: { row: MatrixRow }) {
   return <span className="dwr-person"><span className={cn('record-avatar', `avatar-hue-${hueOf(row.name)}`)} aria-hidden="true">{row.unassigned ? '–' : initials(row.name)}</span><span className="dwr-who">{row.name}</span></span>
 }
 
-/* The matrix fits its panel (fixed layout): the Recruiter column as wide as the names need, the statuses share the rest equally. Under the minimum the scroll box takes over. */
-const NAME_WIDTH = 150
-const ASSIGNED_WIDTH = 62
-const CONTACTED_WIDTH = 68
-const CONVERSION_WIDTH = 74
-const AGING_WIDTH = 64
-const STATUS_MIN = 44
-
 function Heading({ label, title, className }: { label: string; title: string; className?: string }) {
   return <th scope="col" className={cn('is-num', className)} title={title}>{headLines(label).map((line, i) => <span key={i} className="dwl-h">{line}</span>)}</th>
 }
@@ -65,7 +57,6 @@ export function LeadReportView({ report, roster, staff, onDrill }: ViewProps) {
   if (!sheet) return <section className="dw-panel dwm-panel" aria-label="Lead sheet report"><p className="dwr-quiet">{NEEDS_SERVER}</p></section>
 
   const line = summary?.staleDays ?? 3
-  const minWidth = NAME_WIDTH + ASSIGNED_WIDTH + matrix.columns.length * STATUS_MIN + CONTACTED_WIDTH + CONVERSION_WIDTH + AGING_WIDTH
   const one = picked ? matrix.rows[0]?.name : undefined
   const drillContacted = (row: MatrixRow) => {
     if (row.unassigned || !row.contacted) return undefined
@@ -75,11 +66,11 @@ export function LeadReportView({ report, roster, staff, onDrill }: ViewProps) {
   const drillStale = (row: MatrixRow) => ((row.stale ?? 0) > 0 && !row.unassigned ? () => onDrill('leadsStale', row.id === 'total' ? picked || null : row.id) : undefined)
 
   const cells = (row: MatrixRow): ReactNode => <>
-    <td className="is-num"><Figure value={row.assigned} label="assigned" /></td>
-    {matrix.columns.map(c => <td key={c.key} className="is-num"><Figure value={row.counts[c.key]} label={c.label} /></td>)}
-    <td className="is-num"><Figure value={row.contacted} label="contacted in the period" onOpen={drillContacted(row)} /></td>
-    <td className="is-num">{row.conversion == null ? <span className="dw-none" aria-label="nobody contacted">{'–'}</span> : <span className="dwr-plain rp-conv" title={`${numberText(row.interested)} interested of ${numberText(row.contacted)} contacted`}>{row.conversion}%</span>}</td>
-    <td className="is-num"><Figure value={row.stale} tone="stuck" label={`not contacted for ${line} days`} onOpen={drillStale(row)} /></td>
+    <td className="is-num" data-label="Assigned"><Figure value={row.assigned} label="assigned" /></td>
+    {matrix.columns.map(c => <td key={c.key} className="is-num" data-label={c.label}><Figure value={row.counts[c.key]} label={c.label} /></td>)}
+    <td className="is-num" data-label="Contacted in period"><Figure value={row.contacted} label="contacted in the period" onOpen={drillContacted(row)} /></td>
+    <td className="is-num" data-label="Conversion %">{row.conversion == null ? <span className="dw-none" aria-label="nobody contacted">{'–'}</span> : <span className="dwr-plain rp-conv" title={`${numberText(row.interested)} interested of ${numberText(row.contacted)} contacted`}>{row.conversion}%</span>}</td>
+    <td className="is-num" data-label={`Aging ${line}+ days`}><Figure value={row.stale} tone="stuck" label={`not contacted for ${line} days`} onOpen={drillStale(row)} /></td>
   </>
   return <>
 
@@ -90,9 +81,8 @@ export function LeadReportView({ report, roster, staff, onDrill }: ViewProps) {
       {matrix.rows.length === 0
         ? <p className="dwb-none">Nobody in this selection.</p>
         : <ScrollEdges label="Leads by status, by recruiter. Scroll sideways for more statuses">
-          <table className="dwr-table dwm-table dwl-table is-matrix" style={{ minWidth }}>
+          <table className="dwr-table dwm-table dwl-table is-matrix">
             <caption className="rp-sr">Leads by status, by recruiter, with conversion to interested and the leads not contacted for more than {line} days</caption>
-            <colgroup><col style={{ width: NAME_WIDTH }} /><col style={{ width: ASSIGNED_WIDTH }} />{matrix.columns.map(c => <col key={c.key} />)}<col style={{ width: CONTACTED_WIDTH }} /><col style={{ width: CONVERSION_WIDTH }} /><col style={{ width: AGING_WIDTH }} /></colgroup>
             <thead><tr>
               <th scope="col" className="dwr-name-head">Recruiter</th>
               <Heading label="Assigned" title="Assigned: leads the recruiter holds right now, whatever their status" />

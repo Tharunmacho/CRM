@@ -1,7 +1,9 @@
 /* Reports > Lead sheet report (features/daily-report/report-lead.tsx). The table itself is the Task report's (.dwm-table in report-tables.css); only the extras are here. */
 
-/* Custom status names can exceed their column width on a narrow matrix. */
-html:root:root:root .dwr .dwl-table .dwl-h { display: block; font-size: 11px; font-weight: 700; letter-spacing: .03em; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; }
+/* Size each column from its heading and let the table wrapper handle overflow. */
+html:root:root:root .dwr table.dwl-table.is-matrix { table-layout: auto; }
+html:root:root:root .dwr .dwl-table .dwr-name-head { min-width: 9rem; }
+html:root:root:root .dwr .dwl-table .dwl-h { display: block; font-size: 12px; font-weight: 700; letter-spacing: .03em; line-height: 1.25; white-space: nowrap; overflow-wrap: normal; }
 
 /* the Contacted % figure: the meter beside its number, centred like every other figure */
 html:root:root:root .dwr .dwl-table td.is-num .dwr-pct { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; }
@@ -12,6 +14,18 @@ html:root:root:root .dwr .dwl-panel .dw-table .is-idle .dwr-who { opacity: .75; 
 /* "Calls and follow-ups": two plain figures under the status table */
 html:root:root:root .dwr .dwr-lead-calls { display: flex; flex-wrap: wrap; gap: 6px 24px; margin: 0; padding: 12px 4px 2px; font-size: 13px; color: var(--text-muted, inherit); }
 html:root:root:root .dwr .dwr-lead-calls b { color: var(--text-main, inherit); font-size: 14px; }
-html:root:root:root .dwr .dwl-table.is-matrix .dwl-h { font-size: 10px; letter-spacing: 0; text-transform: none; }
+html:root:root:root .dwr .dwl-table.is-matrix .dwl-h { letter-spacing: 0; text-transform: none; }
 html:root:root:root .dwr .dwl-table.is-matrix td.is-num .dwr-pct { gap: 4px; }
 html:root:root:root .dwr .dwl-table.is-matrix td.is-num .dwr-pct .dwb-meter { flex: 0 1 28px; min-width: 16px; }
+
+/* Paper has no horizontal scroll. Keep each value beside its full heading. */
+@media print {
+  html:root:root:root .dwr .dwl-panel :is(.dw-scroll, .tk-table-wrap) { overflow: visible !important; max-height: none; }
+  html:root:root:root .dwr table.dwl-table.is-matrix,
+  html:root:root:root .dwr .dwl-table.is-matrix :is(tbody, tfoot, tr) { display: block; width: 100%; min-width: 0 !important; }
+  html:root:root:root .dwr .dwl-table.is-matrix thead { display: none; }
+  html:root:root:root .dwr .dwl-table.is-matrix th.dwr-name { position: static; display: block; width: 100%; height: auto; break-after: avoid; }
+  html:root:root:root .dwr .dwl-table.is-matrix td.is-num { display: flex; align-items: baseline; justify-content: space-between; gap: 1em; height: auto; padding: 2px 8px; break-inside: avoid; }
+  html:root:root:root .dwr .dwl-table.is-matrix td.is-num::before { content: attr(data-label); text-align: left; white-space: normal; }
+  html:root:root:root .dwr .dwl-table.is-matrix td.is-num > * { margin-inline: 0; }
+}

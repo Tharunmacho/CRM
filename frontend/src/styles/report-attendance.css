@@ -90,3 +90,15 @@
   :is(.am-board, .am-grid) button.rm-who,
   .am-sessions > summary { min-width: 44px; min-height: 44px; }
 }
+
+@media screen and (min-width: 900px) {
+  :root:root:root .am-board col:first-child { width: 9rem; }
+}
+@media print {
+  :root:root:root .am-grid, :root:root:root .am-rec .am-rec-table { min-width: 0; }
+  :root:root:root .am-grid .am-col-name { width: 12%; }
+  :root:root:root .am-grid .am-col-total { width: 4.5%; }
+  :root:root:root .am-grid thead th.am-dayhead { padding-inline: 0; }
+  .am-dayhead > span, .am-dayhead > small { font-size: 6pt; }
+  :root:root:root .am-grid :is(th.is-left, td:first-child) { position: static; }
+}

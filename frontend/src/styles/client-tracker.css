@@ -110,7 +110,7 @@
 .cm-stages > li.is-travelled .cm-stage-names { color: inherit; }
 .cm-nobody { color: var(--text-muted); font-size: 12.5px; }
 
-@media (max-width: 899px) {
+@media screen and (max-width: 899px) {
   :root:root:root .cm-table.is-cards tbody tr.cm-detail { padding: 0; border-bottom: 1px solid var(--rt-line); background: var(--tint-1); }
   :root:root:root .cm-table.is-cards tbody tr.cm-detail > td { display: block; padding: 0; border: 0; }
   :root:root:root .cm-table.is-cards tbody tr.cm-detail > td::before { content: none; }
@@ -123,4 +123,17 @@
   :root:root:root .cm-table.is-cards tbody tr.cm-detail .cm-orders-table thead { display: table-header-group; }
   :root:root:root .cm-table.is-cards tbody tr.cm-detail .cm-orders-table td::before { content: none; }
   .cm-tools { margin-left: 0; width: 100%; }
+}
+
+@media screen and (min-width: 900px) {
+  :root:root:root .cm-table > colgroup > col:first-child { width: 12rem; }
+}
+@media print {
+  .ct-table { container-type: normal; }
+  .ct-sheet, .ct-scroll { max-height: none; overflow: visible; }
+  .ct-table .ct-scroll table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+  .ct-table .ct-scroll :is(th, td) { padding: 2pt; border: .5pt solid GrayText; font-size: 8pt; overflow-wrap: break-word; }
+  .ct-table .ct-scroll th { height: auto; background: white; color: black; }
+  .ct-table .ct-col-sNo { width: 4%; }
+  .ct-table tr { break-inside: avoid; }
 }
