@@ -1470,14 +1470,14 @@ PERIODS = [("thursday", {"from": "2026-11-05", "to": "2026-11-05"}), ("wednesday
            ("week", {"from": "2026-11-02", "to": "2026-11-05"}), ("total", {"period": "all"})]
 
 
-def test_work_done_matrix_adds_up_to_the_two_cards_for_every_period_and_filter(env):
-    """The grand totals of the Work done table ARE the numbers on the 'Stages completed' and 'Stopped or lost' cards."""
+def test_work_done_matrix_counts_current_candidates_for_every_period_and_filter(env):
+    """Every stage is bounded by current membership for that recruiter and client."""
     for label, params in PERIODS:
         for extra in ({}, {"staff": "asha"}, {"staff": "ravi"}, {"staff": "meena"}):
             body = report(env, **params, **extra)
-            insight, work = body["taskInsight"], body["taskInsight"]["workDone"]
-            assert work["totals"]["total"] == insight["completed"]["value"], (label, extra)
-            assert work["totals"]["lost"] == insight["stopped"]["value"], (label, extra)
+            insight, work = body["taskInsight"], body["taskInsight"]["taskWorkDone"]
+            assert max(work["totals"]["completed"].values()) <= insight["assignedNow"]["total"], (label, extra)
+            assert work["totals"]["lost"] <= work["totals"]["total"]
             assert sum(x["total"] for x in work["perStaff"]) == work["totals"]["total"] and sum(x["lost"] for x in work["perStaff"]) == work["totals"]["lost"]
             for no in range(1, 14):
                 assert work["totals"]["completed"][str(no)] == sum(x["completed"][str(no)] for x in work["perStaff"])
@@ -1485,20 +1485,15 @@ def test_work_done_matrix_adds_up_to_the_two_cards_for_every_period_and_filter(e
             assert all(x["lost"] <= x["total"] for x in work["perStaff"])   # a stopping record is also a completed one
             if "staff" in extra:   # one person picked: only that person
                 assert [x["id"] for x in work["perStaff"]] == [extra["staff"]]
-    # the day the report is read for is the day the work was done
-    thu = report(env, **PERIODS[0][1])["taskInsight"]["workDone"]["totals"]
-    assert (thu["total"], thu["lost"]) == (20, 8)
-    assert report(env, **PERIODS[1][1])["taskInsight"]["workDone"]["totals"]["total"] == 3
-    # a recruiter reads only their own work
-    own = report(env, "ravi", **PERIODS[0][1])["taskInsight"]["workDone"]
-    assert [x["id"] for x in own["perStaff"]] == ["ravi"] and own["totals"]["total"] == report(env, "ravi", **PERIODS[0][1])["taskInsight"]["completed"]["value"]
+    own = report(env, "ravi", **PERIODS[0][1])["taskInsight"]["taskWorkDone"]
+    assert [x["id"] for x in own["perStaff"]] == ["ravi"]
 
 
 def test_work_done_follows_the_agency_day_not_utc_and_the_snapshot_is_a_different_number(env):
     """00:30 IST on Thursday is still Wednesday in UTC (19:00): it counts for Thursday. 23:30 IST on Wednesday counts for Wednesday."""
-    wed = {x["id"]: x for x in report(env, **PERIODS[1][1])["taskInsight"]["workDone"]["perStaff"]}
-    thu = {x["id"]: x for x in report(env, **PERIODS[0][1])["taskInsight"]["workDone"]["perStaff"]}
-    assert wed["asha"]["completed"]["1"] == 1 and thu["asha"]["completed"]["1"] == 3   # c15 | c16 (00:30), c1, c2
+    wed = {x["id"]: x for x in report(env, **PERIODS[1][1])["taskInsight"]["taskWorkDone"]["perStaff"]}
+    thu = {x["id"]: x for x in report(env, **PERIODS[0][1])["taskInsight"]["taskWorkDone"]["perStaff"]}
+    assert wed["asha"]["completed"]["1"] == 1 and thu["asha"]["completed"]["1"] == 2   # c15 | c16 (00:30), c1, c2
     drill = lambda day, **kw: get(env, "admin", "/drilldown", metric="done:1", staff="asha", page_size=100, **{"from": day, "to": day}, **kw).json()
     assert sorted(r["name"] for r in drill("2026-11-04")["rows"]) == ["Candidate c15"]
     assert sorted(r["name"] for r in drill("2026-11-05")["rows"]) == ["Candidate c1", "Candidate c16", "Candidate c2"]
@@ -1512,10 +1507,10 @@ def test_every_work_done_cell_lists_exactly_the_records_it_counts(env):
     """Click a number, get that many rows: per person and stage, per person, per stage and the grand total, for done and for stopped."""
     for label, params in PERIODS:
         body = report(env, **params)
-        work = body["taskInsight"]["workDone"]
+        work = body["taskInsight"]["taskWorkDone"]
 
         def drill(metric_key, **extra):
-            return get(env, "admin", "/drilldown", metric=metric_key, page_size=100, **params, **extra).json()
+            return get(env, "admin", "/drilldown", metric="task" + metric_key[0].upper() + metric_key[1:], page_size=100, **params, **extra).json()
 
         for kind, field in (("done", "completed"), ("lost", "stopped")):
             assert drill(f"{kind}:all")["total"] == len(drill(f"{kind}:all")["rows"]) == work["totals"]["total" if kind == "done" else "lost"], (label, kind)
@@ -1538,7 +1533,7 @@ def test_every_work_done_cell_lists_exactly_the_records_it_counts(env):
     # the same client filter narrows the cards, the table and the lists alike
     client_id = report(env, **PERIODS[0][1])["clients"][0]["id"]
     narrowed = report(env, client=client_id, **PERIODS[0][1])
-    assert narrowed["taskInsight"]["workDone"]["totals"]["total"] == narrowed["taskInsight"]["completed"]["value"]
+    assert narrowed["taskInsight"]["taskWorkDone"]["totals"]["total"] == get(env, "admin", "/drilldown", metric="taskDone:all", client=client_id, **PERIODS[0][1]).json()["total"]
     assert get(env, "admin", "/drilldown", metric="done:all", client=client_id, page_size=100, **PERIODS[0][1]).json()["total"] == narrowed["taskInsight"]["completed"]["value"]
 
 
@@ -1551,16 +1546,44 @@ def test_work_done_lists_keep_a_recruiter_to_their_own_work_and_refuse_unknown_m
         get(env, "admin", "/drilldown", metric=bad, expect=422, **PERIODS[0][1])
 
 
-def test_the_task_export_starts_with_the_work_done_sheet_that_matches_the_cards(env):
-    task = get(env, "admin", "/export/task", **PERIODS[0][1])
+def test_work_done_export_uses_cohort_figures_when_historical_work_differs():
+    def figures(completed, lost):
+        return {"completed": {"1": completed}, "total": completed, "lost": lost}
+
+    def matrix(completed, lost):
+        counts = figures(completed, lost)
+        return {"perStaff": [{"id": "r", **counts}], "totals": counts}
+
+    data = {
+        "staff": [{"id": "r", "name": "Recruiter One", "role": "staff"},
+                  {"id": "past", "name": "Historical only", "role": "staff"}],
+        "period": {"from": "2026-11-02", "to": "2026-11-05"}, "generatedAt": "2026-11-06",
+        "taskInsight": {"assignedNow": {"total": 70}, "workDone": matrix(50, 10),
+                        "completed": {"value": 50}, "stopped": {"value": 10}, "taskWorkDone": matrix(3, 1)},
+    }
+    sheets, _ = lead_sheets_of(service.task_report_workbook(data))
+    work = sheets["Work done"]
+    assert "Assigned now" not in work[0]
+    assert work[1:3] == [[name, 3, *([0] * 12), 3, 1] for name in ("Recruiter One", "Total")]
+
+
+@pytest.mark.parametrize("filters", [{}, {"staff": "asha", "client": "company2"}])
+def test_work_done_export_matches_the_scoped_cohort_for_each_stage_and_total(env, filters):
+    query = {**PERIODS[0][1], **filters}
+    data = report(env, **query)
+    work = data["taskInsight"]["taskWorkDone"]
+    task = get(env, "admin", "/export/task", **query)
     sheets, _ = lead_sheets_of(task.content)
     done = sheets["Work done"]
-    assert done[0][:3] == ["Recruiter", "Assigned now", "1. Prescreening"] and done[0][-2:] == ["Stages completed", "Stopped or lost"]
-    totals = done[[(r[0] if r else "") for r in done].index("Total")]
-    insight = report(env, **PERIODS[0][1])["taskInsight"]
-    assert totals[1] == insight["assignedNow"]["total"]
-    assert totals[-2] == insight["completed"]["value"] and totals[-1] == insight["stopped"]["value"]
-    assert [row[0] for row in sheets["Waiting now"][1:-1]] == [row[0] for row in done[1:len(sheets["Waiting now"]) - 1]]   # the same people, the same order
+    assert done[0] == ["Recruiter", *[f"{no}. {stage_by_no(no).title}" for no in range(1, 14)],
+                       "Stages completed", "Stopped or lost"]
+    names = {person["id"]: person["name"] for person in data["staff"]}
+    expected = sorted(((names.get(row["id"], row["id"]), row) for row in work["perStaff"]), key=lambda item: item[0].casefold())
+    expected.append(("Total", work["totals"]))
+    assert done[1:done.index([])] == [
+        [name, *[row["completed"][str(no)] for no in range(1, 14)], row["total"], row["lost"]]
+        for name, row in expected
+    ]
 
 
 def test_historical_pending_matrix_drilldown_and_filtered_export(env):
@@ -2070,4 +2093,99 @@ def test_clicked_stage_outstanding_replies_at_cutoff(env):
     finally:
         with env.world.sessions() as db:
             db.execute(text("DELETE FROM crm_candidates WHERE id LIKE 'pending-reply-%'"))
+            db.commit()
+
+
+def test_task_stage_path_uses_one_current_placement_and_owner(env):
+    prefix = "task-path-"
+    with env.world.sessions() as db:
+        for i, owner in enumerate(("asha", "asha", "asha", "admin", "asha")):
+            cid = prefix + str(i)
+            db.add(Candidate(id=cid, ref=cid, name=cid, phone=f"9099777330{i}", source=Source.walk_in, owner_id=owner))
+            db.flush()
+            for suffix, order, at in [("old", "order", ist(WED, 6)), ("current", "order2", ist(WED, 8))]:
+                app = cid + suffix
+                old = suffix == "old"
+                db.add(Application(id=app, candidate_id=cid, order_id=order, owner_id="ravi",
+                                   current_stage=2 if i == 1 else 1, created_at=at,
+                                   status=ApplicationStatus.closed if old else ApplicationStatus.active))
+                db.flush()
+                def record(no, attempt, outcome, when):
+                    db.add(ApplicationStage(application_id=app, stage=no, attempt=attempt, data={}, outcome=outcome,
+                                            completed_at=when, completed_by="ravi"))
+                if old or i < 4:
+                    record(1, 1, "Declined" if i == 0 else "Passed", ist(WED, 10))
+                if i == 0 or old:
+                    record(2, 1, "Forwarded", ist(THU, 9))
+                elif i == 2:
+                    record(1, 2, "Completed manually", ist(THU, 9))
+        retry = db.get(Application, prefix + "2current")
+        retry.draft = {"customReply": "Pending"}
+        retry.draft_saved_at = ist(THU, 10)
+        db.commit()
+    try:
+        def read(key, user="asha", **scope):
+            params = {"period": "all", "client": "company2", **scope}
+            return get(env, user, "/drilldown", metric=key, page_size=100, **params).json()
+        def ours(result):
+            return [r for r in result["rows"] if r["candidateId"].startswith(prefix)]
+        rows = ours(read("taskDone:1"))
+        assert {r["candidateId"] for r in rows} == {prefix + str(i) for i in (0, 1, 2)}
+        assert len(rows) == 3 and all(r["staffName"] == "Asha" and r["client"] == "Desert Co" for r in rows)
+        assert ours(read("taskDone:1:Completed manually"))[0]["candidateId"] == prefix + "2"
+        assert not ours(read("taskDone:2"))
+        assert not ours(read("taskDone:1", client="company"))
+        assert not ours(read("taskDone:1", user="ravi"))
+        assert ours(read("taskLost:1"))[0]["candidateId"] == prefix + "0"
+        assert {r["candidateId"]: r["group"] for r in ours(read("taskGroup:1"))} == {
+            prefix + "0": "Declined", prefix + "1": "Pending", prefix + "2": "Other"}
+        status = ours(read("taskStageStatus:1"))
+        assert len(status) == len({r["candidateId"] for r in status})
+        assert sorted(r["candidateId"] for r in status if r["group"] == "Pending") == [prefix + "2", prefix + "4"]
+        for key in ("stage:1", "stage:2", "stuck"):
+            assert not ours(read(key, client="company"))
+        filtered = report(env, "asha", period="all", client="company2")
+        waiting = {item["no"]: item["count"] for item in filtered["stages"]["totals"]}
+        assert waiting[0] == 0
+        for n in range(1, 14):
+            assert waiting[n] == read(f"stage:{n}")["total"]
+        assert filtered["taskInsight"]["waiting"]["stuck"] == read("stuck")["total"]
+        assert all(row["candidateId"] in {r["candidateId"] for r in read("stuck")["rows"]}
+                   for row in filtered["taskInsight"]["longest"] if row["days"] > filtered["taskInsight"]["stuckDays"])
+        get(env, "asha", "/drilldown", metric="taskGroup:1", staff="ravi", expect=403)
+    finally:
+        with env.world.sessions() as db:
+            db.execute(text("DELETE FROM crm_candidates WHERE id LIKE 'task-path-%'"))
+            db.commit()
+
+
+def test_task_prescreen_requires_a_dated_off_order_decision_and_deduplicates_retries(env):
+    prefix = "task-call-"
+    with env.world.sessions() as db:
+        for i, answer in enumerate(("no", "rejected", None, None)):
+            cid = prefix + str(i)
+            db.add(Candidate(id=cid, ref=cid, name=cid, phone=f"9077777000{i}", source=Source.walk_in,
+                             owner_id="asha", status=CandidateStatus.not_interested, call_interested=answer,
+                             call_called=bool(answer), call_recorded_at=ist(THU, 9) if answer else None))
+            db.flush()
+            if i in (1, 2):
+                for hour in (8, 9):
+                    db.add(AuditEntry(actor_id="ravi", entity_type="candidate", entity_id=cid,
+                                      action="Recorded initial call", at=ist(THU, hour),
+                                      meta={"called": True, "on_order": False, "interested": "rejected"}))
+        db.commit()
+    try:
+        def rows(metric, **scope):
+            body = get(env, "asha", "/drilldown", metric=metric, page_size=100, **PERIODS[0][1], **scope).json()
+            return [row for row in body["rows"] if row["candidateId"].startswith(prefix)]
+        for metric in ("taskDone:1", "taskLost:1", "taskStageStatus:1", "taskGroup:1"):
+            actual = rows(metric)
+            assert sorted(r["candidateId"] for r in actual) == [prefix + str(i) for i in range(3)]
+            assert all(r["client"] is None and r["staffName"] == "Asha" for r in actual)
+        assert [r["candidateId"] for r in rows("taskStageStatus:1:Declined")] == [prefix + "0"]
+        assert not rows("taskDone:2") and not rows("taskGroup:1", client="company")
+    finally:
+        with env.world.sessions() as db:
+            db.query(AuditEntry).filter(AuditEntry.entity_id.like("task-call-%")).delete(synchronize_session=False)
+            db.execute(text("DELETE FROM crm_candidates WHERE id LIKE 'task-call-%'"))
             db.commit()

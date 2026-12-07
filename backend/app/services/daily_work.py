@@ -835,18 +835,24 @@ def all_task_candidates(owner_ids, now, zone, company_id=None):
     """Uncapped Tasks All membership. Match the screen's current, outcome, then follow-up precedence."""
     start, end = day_bounds(agency_today(now, zone), zone)
     active = aliased(Application)
+    waiting_task = exists().where(Task.application_id == active.id, Task.kind.in_(OPEN_WORK_KINDS),
+                                  Task.kind != TaskKind.initial_call, Task.completed_at.is_(None),
+                                  Task.cancelled_at.is_(None)).correlate(active)
     current = (select(Candidate.id.label("cid"), Candidate.owner_id.label("owner"), active.order_id.label("order_id"),
-                      literal("Current process").label("status"), literal(0).label("priority"))
+                      literal("Current process").label("status"), literal(0).label("priority"), active.id.label("app"))
                .outerjoin(active, and_(active.candidate_id == Candidate.id, active.status == ApplicationStatus.active))
-               .where(Candidate.owner_id.in_(owner_ids), _on_list(start, end)))
+               .where(Candidate.owner_id.in_(owner_ids), _on_list(start, end))
+               .distinct(Candidate.id).order_by(Candidate.id, waiting_task.desc(), active.created_at.desc(), active.id))
     found = _outcome_conditions()
     outcome = (select(Candidate.id, Candidate.owner_id, case((~_no_outcome(), Application.order_id)),
-                      case(*[(found[k], OUTCOME_LABELS[k]) for k in outcome_kinds("all")]), literal(1))
+                      case(*[(found[k], OUTCOME_LABELS[k]) for k in outcome_kinds("all")]), literal(1),
+                      case((~_no_outcome(), Application.id)))
                .outerjoin(Application, Application.id == _subject_placement())
                .where(Candidate.owner_id.in_(owner_ids), or_(*found.values())))
-    follow = (select(Candidate.id, Candidate.owner_id, Application.order_id, literal("Follow-up"), literal(2))
-              .join(Application, Application.candidate_id == Candidate.id).where(*_follow_up_filter(owner_ids)))
-    combined = union_all(current, outcome, follow).subquery()
+    follow = (select(Candidate.id, Candidate.owner_id, Application.order_id, literal("Follow-up"), literal(2), Application.id)
+              .join(Application, Application.candidate_id == Candidate.id).where(*_follow_up_filter(owner_ids))
+              .distinct(Candidate.id).order_by(Candidate.id, _follow_up_last_update(), Application.id))
+    combined = union_all(select(current.subquery()), outcome, select(follow.subquery())).subquery()
     first = select(combined).distinct(combined.c.cid).order_by(combined.c.cid, combined.c.priority).subquery()
     rows = select(first)
     if company_id:
@@ -862,13 +868,17 @@ def follow_up_counts(db, owner_ids, *predicates) -> dict[str, int]:
     return {owner: int(n) for owner, n in rows}
 
 
-def fetch_follow_up(db, owner_ids, *predicates) -> list:
-    """(application, candidate, order, company, client, designation, last update, last stage finished, agency) for these recruiters, stalest first. One statement."""
+def _follow_up_last_update():
     stage_at = (select(func.max(ApplicationStage.completed_at)).where(ApplicationStage.application_id == Application.id)
                 .correlate(Application).scalar_subquery())
     remark_at = (select(func.max(Remark.created_at)).select_from(Remark).join(Task, Task.id == Remark.task_id)
                  .where(Task.application_id == Application.id, Remark.deleted_at.is_(None)).correlate(Application).scalar_subquery())
-    last = func.greatest(stage_at, remark_at, Application.draft_saved_at, Application.created_at).label("last_update")
+    return func.greatest(stage_at, remark_at, Application.draft_saved_at, Application.created_at).label("last_update")
+
+
+def fetch_follow_up(db, owner_ids, *predicates) -> list:
+    """(application, candidate, order, company, client, designation, last update, last stage finished, agency) for these recruiters, stalest first. One statement."""
+    last = _follow_up_last_update()
     # When a stage was last finished (never a reopened one): the Tasks screen shows "Stage moved" for a placement moved today.
     moved_at = (select(func.max(ApplicationStage.completed_at)).where(ApplicationStage.application_id == Application.id,
                                                                       ApplicationStage.reopened_reason.is_(None),

@@ -581,7 +581,7 @@ def _entered_stage():
     return func.coalesce(last, m.Application.created_at)
 
 
-def stage_now_union(staff_id: str | None, now: datetime):
+def stage_now_union(staff_id: str | None, now: datetime, task_apps=None):
     """Rows for every candidate CURRENTLY at a stage, as one UNION query, in ONE shape (kind, owner, stage, n, stuck, days, candidate, name, since):
     'agg' = (owner, stage) groups with the candidates there, those waiting longer than STUCK_DAYS and the days they have waited together; 'top' = the
     INSIGHT_LIST candidates who have waited longest (Administrator-owned ones left out). Stage 1-13: the current stage of each ACTIVE application.
@@ -610,21 +610,83 @@ def stage_now_union(staff_id: str | None, now: datetime):
                .select_from(A).join(C, C.id == A.candidate_id).where(A.status == m.ApplicationStatus.active, or_(owner.is_(None), owner.not_in(admins))))
     if staff_id:
         longest = longest.where(owner == staff_id)
+    if task_apps is not None:
+        placed = placed.where(A.id.in_(task_apps))
+        longest = longest.where(A.id.in_(task_apps))
+        unmapped = unmapped.where(false())
     longest = longest.order_by(since.asc(), A.id).limit(INSIGHT_LIST).subquery("top")
     return union_all(placed, unmapped, select(*longest.c))
 
 
-def read_stage_now(session, staff_id, now, end, client, zone):
-    live = stage_now_union(staff_id, now)
+def _task_call_stops(tasks, cutoff):
+    """A dated initial-call decision for a currently off-order outcome, once per candidate."""
+    t, c, a, h = tasks.c, m.Candidate, m.Application, m.AuditEntry
+    off_order = and_(t.app.is_(None), t.status.in_(("Declined", "Rejected")))
+    audited = (select(t.cid, h.at.label("at"), h.meta["interested"].astext.label("answer"),
+                      h.meta["on_order"].astext.label("on_order"), literal(1).label("priority"), h.id.label("rid"))
+               .select_from(tasks).join(h, h.entity_id == t.cid)
+               .where(off_order, h.entity_type == "candidate", h.action == CALL_STOP_ACTION, h.at < cutoff,
+                      h.meta["called"].astext == "true"))
+    # Older candidates may have a timestamped call on the candidate only. Require
+    # evidence that the call was off-order and never use the last profile edit as the call date.
+    placed = select(a.id).where(a.candidate_id == c.id, a.created_at <= c.call_recorded_at,
+                                or_(a.closed_at > c.call_recorded_at,
+                                    and_(a.closed_at.is_(None), or_(a.status == m.ApplicationStatus.active,
+                                                                    a.updated_at > c.call_recorded_at)))).correlate(c).exists()
+    saved = (select(t.cid, c.call_recorded_at, c.call_interested, case((placed, "true"), else_="false"), literal(0), c.id)
+             .select_from(tasks).join(c, c.id == t.cid)
+             .where(off_order, c.call_called.is_(True), c.call_recorded_at < cutoff))
+    events = union_all(audited, saved).subquery()
+    e = events.c
+    decision = select(events).distinct(e.cid).order_by(e.cid, e.at.desc(), e.priority.desc(), e.rid.desc()).subquery()
+    last = decision.c
+    return (select(t.cid, t.owner, t.app, t.order_id, literal(1), literal("call:") + last.rid, last.at,
+                   case((last.answer == "no", CALL_STOP_LABELS["no"]), else_=CALL_STOP_LABELS["rejected"]), cast(None, String))
+            .select_from(tasks).join(decision, last.cid == t.cid)
+            .where(last.answer.in_(tuple(CALL_STOP_LABELS)), last.on_order == "false"))
+
+
+def _task_attempts(tasks, cutoff):
+    """Latest valid attempt on the displayed placement, chosen before filtering by report start."""
+    t, stage = tasks.c, m.ApplicationStage
+    latest = (select(t.cid, t.owner, t.app, t.order_id, stage.stage, stage.id.label("rid"),
+                   stage.completed_at.label("at"), stage.outcome, stage.data["reason"].astext.label("reason"))
+            .select_from(tasks).join(stage, stage.application_id == t.app)
+            .where(stage.completed_at < cutoff, report_stage_pending.valid_at(stage, cutoff))
+            .distinct(t.cid, stage.stage)
+            .order_by(t.cid, stage.stage, stage.attempt.desc(), stage.completed_at.desc(), stage.id.desc()).cte("task_latest"))
+    previous = latest.alias("previous_stage")
+    stopped_before = select(previous.c.rid).where(previous.c.app == latest.c.app, previous.c.stage < latest.c.stage,
+                                                   _task_stopped(previous.c)).correlate(latest).exists()
+    return union_all(select(latest).where(~stopped_before), _task_call_stops(tasks, cutoff)).cte("task_attempts")
+
+
+def _task_stopped(rows):
+    return or_(rows.app.is_(None), *(and_(rows.stage == no, rows.outcome.in_(sorted(values)))
+                 for no, values in STOPPED_OUTCOMES.items() if values))
+
+
+def _task_done(attempts, start):
+    r = attempts.c
+    return select(attempts).where(r.at >= start, r.outcome != "Unfit: reapplying")
+
+
+def read_stage_now(session, staff_id, now, p, client, zone):
+    end = p.end
     pending = report_pending.placements(min(now + timedelta(microseconds=1), end), staff_id, client, STOPPED_OUTCOMES).c
     grouped = select(literal("pending"), pending.owner, pending.stage, func.count(), literal(0), literal(0.0),
                      cast(None, String), cast(None, String), cast(None, DateTime(timezone=True))).group_by(pending.owner, pending.stage)
     owners = daily_work.recruiter_ids(staff_id).cte("task_owners")
-    assigned = daily_work.all_task_candidates(select(owners.c.id), now, zone, client)
+    assigned = select(daily_work.all_task_candidates(select(owners.c.id), now, zone, client)).cte("task_members")
+    live = stage_now_union(staff_id, now, select(assigned.c.app) if client else None)
     counts = (select(literal("assigned"), owners.c.id, literal(0), func.count(assigned.c.cid), literal(0), literal(0.0),
                      cast(None, String), cast(None, String), cast(None, DateTime(timezone=True)))
               .select_from(owners).outerjoin(assigned, assigned.c.owner == owners.c.id).group_by(owners.c.id))
-    return session.execute(union_all(select(*live.subquery().c), grouped, counts)).all()
+    attempts = _task_attempts(assigned, min(now + timedelta(microseconds=1), end))
+    done = _task_done(attempts, p.start).subquery().c
+    work = select(literal("work"), done.owner, done.stage, func.count(), func.count().filter(_task_stopped(done)),
+                  literal(0.0), cast(None, String), cast(None, String), cast(None, DateTime(timezone=True))).group_by(done.owner, done.stage)
+    return session.execute(union_all(select(*live.subquery().c), grouped, counts, work)).all()
 
 
 def read_users(session) -> list:
@@ -732,7 +794,7 @@ def _build(db, viewer, from_date, to_date, staff, client, zone, now, force_self,
         if client:
             reads["clients"] = lambda s: read_clients(s, p, staff_id)
         reads["tasks"] = lambda s: read_tasks(s, p, staff_id, now)
-        reads["stage_now"] = lambda s: read_stage_now(s, staff_id, now, p.end, client, zone)
+        reads["stage_now"] = lambda s: read_stage_now(s, staff_id, now, p, client, zone)
     if not force_self:   # the day-close submit path asks for the person's own figures only: no stage-by-stage read for it
         reads["stage_flow"] = lambda s: read_stage_flow(s, p, staff_id, client)
     if single:
@@ -821,12 +883,17 @@ def _build(db, viewer, from_date, to_date, staff, client, zone, now, force_self,
     task_rows = {uid: (int(done), int(pending), int(overdue)) for uid, done, pending, overdue in raw.get("tasks", [])}
     stage_counts: dict[str, dict[int, int]] = defaultdict(lambda: defaultdict(int))
     waiting_rows: dict[tuple, tuple[int, int, float]] = {}
+    task_work = {}
     assigned_now = {}
     pending_groups = []
     longest_rows: list[tuple] = []
     for kind, uid, stage_no, n, stuck, days, cid, cname, since in raw.get("stage_now", []):
         if kind == "assigned":
             assigned_now[uid] = int(n)
+        elif kind == "work":
+            person = task_work.setdefault(uid, {"completed": {}, "stopped": {}})
+            person["completed"][str(stage_no)] = int(n)
+            person["stopped"][str(stage_no)] = int(stuck)
         elif kind == "pending":
             pending_groups.append((uid, int(stage_no), int(n)))
         elif kind == "top":
@@ -1042,6 +1109,7 @@ def _build(db, viewer, from_date, to_date, staff, client, zone, now, force_self,
                          "stage": no, "stageLabel": STAGE_NOW_KEYS[no][1], "since": since.isoformat() if since else None, "days": int(days)}
                         for uid, no, cid, cname, since, days in longest_rows],
             "workDone": _work_done(flow_staff, shown),
+            "taskWorkDone": _work_done(task_work, set(assigned_now)),
             "assignedNow": {"perStaff": [{"id": uid, "total": assigned_now[uid]} for uid in sorted(assigned_now)],
                             "total": sum(assigned_now.values())},
             "pendingAtEnd": report_pending.matrix(pending_groups, shown),
@@ -1262,6 +1330,9 @@ EXTRA_LABELS = {"recruiterLeadsContacted": "Leads contacted by recruiters", "lea
 
 def metric_label(metric: str) -> str | None:
     """Label of a drill-down metric: the eight figures, the lead / task totals and `stage:<0-13>` (candidates now at that stage)."""
+    scoped = re.fullmatch(r"task(Done|Lost|StageStatus|Group):(.+)", metric)
+    if scoped:
+        return metric_label(scoped[1][0].lower() + scoped[1][1:] + ":" + scoped[2])
     if metric == "assignedNow":
         return "Assigned now (Tasks All)"
     if metric in LABELS:
@@ -1378,12 +1449,14 @@ def _day_text(value, zone: str | None = None) -> str:
     return f"{value.day} {value.strftime('%b')}"
 
 
-def _stage_now_rows(session, number, staff_id, offset, limit, zone: str | None = None):
+def _stage_now_rows(session, number, staff_id, offset, limit, zone: str | None = None, task_apps=None):
     """The candidates behind a 'waiting at this stage now' figure. `at` is WHEN THEY REACHED THE STAGE (never the row's last edit: a bulk edit or an
     import touches `updated_at` of every row and made a whole list read '20 Nov'), newest arrival first. With no recruiter named, the same people the
     matrix counts: its stage figures (`stages.totals`) add up every OWNER, the Administrator included, but not the candidates nobody owns (they have
     no row to belong to), so this list has the same people, and the number of rows always equals the number on screen."""
     A, C, O = m.Application, m.Candidate, m.Order
+    if number == 0 and task_apps is not None:
+        return [], 0
     if number == 0:
         closed = (select(func.max(func.coalesce(A.closed_at, A.updated_at))).where(A.candidate_id == C.id, A.status == m.ApplicationStatus.closed).correlate(C).scalar_subquery())
         since = func.coalesce(closed, C.created_at)   # not on an order since: the last placement ended, else since they were added
@@ -1404,6 +1477,8 @@ def _stage_now_rows(session, number, staff_id, offset, limit, zone: str | None =
              .outerjoin(m.Designation, m.Designation.id == O.designation_id).outerjoin(m.User, m.User.id == owner)
              .where(A.status == m.ApplicationStatus.active, A.current_stage == number))
     query = query.where(owner == staff_id) if staff_id else query.where(owner.is_not(None))
+    if task_apps is not None:
+        query = query.where(A.id.in_(task_apps))
     rows = session.execute(query.order_by(since.desc(), A.id).offset(offset).limit(limit)).all()
     title = STAGE_NOW_KEYS[number][1]
     return [{"at": r[0].isoformat(), "staffName": r[1] or "Unknown user", "kind": "candidate", "candidateId": r[2], "leadId": None,
@@ -1587,6 +1662,80 @@ def _outcome_page(db, classified, metric, label, selected, page, size, detail_pr
                  "detail": detail_prefix + row["result"], **({"group": row["status"]} if grouped else {})} for row in rows if row["rid"] is not None]}
 
 
+def _task_status(tasks, attempts, number, start, cutoff):
+    """One outstanding reply or one open attempt, in addition to in-period completions."""
+    t, r = tasks.c, attempts.c
+    positions = report_pending.placements(cutoff, None, None, STOPPED_OUTCOMES,
+                                         cohort_apps=select(t.app), saved_drafts=True)
+    opened = (select(t.cid, t.owner, t.app, t.order_id, positions.c.at, m.Application.draft,
+                     m.Application.draft_saved_at, m.Application.current_stage)
+              .select_from(tasks).join(positions, positions.c.app == t.app).join(m.Application, m.Application.id == t.app)
+              .where(positions.c.stage == number, ~select(r.rid).where(r.app == t.app, r.stage < number,
+                                                                       _task_stopped(r)).correlate(tasks).exists()).cte("task_open"))
+    o = opened.c
+    facts = report_stage_pending.attempts(number, cutoff, STOPPED_OUTCOMES[number])
+    f = facts.c
+    recorded = (select(r.cid, r.owner, r.app, r.order_id, r.at, r.rid,
+                       func.coalesce(f.reason, r.outcome, "Outcome not recorded").label("result"),
+                       case((r.app.is_(None), _call_stop_group(r.outcome)), (f.rid.is_not(None), "Pending"), (r.outcome == "Completed manually", "Completed"),
+                            else_=_record_group(number, r.outcome, r.reason)).label("status"))
+                .select_from(attempts).outerjoin(facts, f.rid == r.rid)
+                .where(r.stage == number, ~select(o.app).where(o.app == r.app).exists(),
+                       or_(and_(f.rid.is_(None), r.at >= start), f.effective)))
+    saved = and_(o.current_stage == number, o.draft_saved_at < cutoff, o.draft_saved_at >= o.at)
+    result = case((and_(saved, func.lower(func.trim(o.draft["customReply"].astext)) == "pending"), "Pending (custom reply)"),
+                  (and_(saved, number == TICKET_STAGE, o.draft["ticketStatus"].astext == "pending"), "Ticket pending"),
+                  else_=literal(f"Pending at stage {number} at cutoff"))
+    waiting = select(o.cid, o.owner, o.app, o.order_id, o.at, literal("open:") + o.app, result, literal("Pending"))
+    return union_all(recorded, waiting).cte("task_status")
+
+
+def _task_drill(db, metric, p, staff, client, now, zone, page, size):
+    kind, which, *filters = metric.split(":", 2)
+    cutoff = min(now + timedelta(microseconds=1), p.end)
+    tasks = select(daily_work.all_task_candidates(daily_work.recruiter_ids(staff), now, zone, client)).cte("task_members")
+    attempts = _task_attempts(tasks, cutoff)
+    r = attempts.c
+    done = _task_done(attempts, p.start)
+    if which != "all":
+        number = int(which)
+        done = done.where(r.stage == number)
+    grouped = kind in ("taskGroup", "taskStageStatus")
+    if kind == "taskStageStatus":
+        source = _task_status(tasks, attempts, number, p.start, cutoff)
+    elif kind == "taskGroup":
+        base = done.subquery()
+        b = base.c
+        target = min(number + 1, TOTAL_STAGES)
+        # Follow the same placement through cutoff, including an open next stage.
+        following = _task_status(tasks, attempts, target, datetime.min.replace(tzinfo=timezone.utc), cutoff)
+        f = following.c
+        match = and_(f.app == b.app, f.at >= b.at)
+        stop = _task_stopped(b)
+        result = case((stop, literal(f"Stage {number}: ") + b.outcome),
+                      (f.result.is_not(None), literal(f"Stage {target}: ") + f.result),
+                      else_="Next stage unconfirmed")
+        status = case((b.app.is_(None), _call_stop_group(b.outcome)), (stop, _record_group(number, b.outcome, b.reason)), else_=func.coalesce(f.status, "Other"))
+        source = (select(b.cid, b.owner, b.order_id, b.at, b.rid, result.label("result"), status.label("status"))
+                  .select_from(base).outerjoin(following, match).subquery())
+    else:
+        if kind == "taskLost":
+            done = done.where(_task_stopped(r))
+        result = (literal("Stage ") + cast(r.stage, String) + literal(": ") + r.outcome
+                  if which == "all" else r.outcome)
+        source = done.add_columns(result.label("result")).subquery()
+    c = source.c
+    records = (select(c.at, m.User.name.label("who"), c.cid, m.Candidate.name.label("cname"), m.Company.name.label("client"),
+                      m.Designation.title.label("job"), c.rid, c.result)
+               .select_from(source).join(m.User, m.User.id == c.owner).join(m.Candidate, m.Candidate.id == c.cid)
+               .outerjoin(m.Order, m.Order.id == c.order_id).outerjoin(m.Company, m.Company.id == m.Order.company_id)
+               .outerjoin(m.Designation, m.Designation.id == m.Order.designation_id))
+    if grouped:
+        records = records.add_columns(c.status)
+    return _outcome_page(db, records.cte(), metric, metric_label(metric), filters[0] if filters else None,
+                         page, size, grouped=grouped)
+
+
 def _assigned_now_rows(db, staff, client, now, zone, offset, limit):
     tasks = daily_work.all_task_candidates(daily_work.recruiter_ids(staff), now, zone, client)
     t = tasks.c
@@ -1601,7 +1750,7 @@ def _assigned_now_rows(db, staff, client, now, zone, offset, limit):
             for at, owner, cid, name, company, job, status, _ in rows], int(rows[0][-1]) if rows else 0
 
 
-def _stuck_rows(session, number, staff_id, now, offset, limit):
+def _stuck_rows(session, number, staff_id, now, offset, limit, task_apps=None):
     """The candidates whose current stage has waited longer than STUCK_DAYS (at one stage when `number`), the longest waiting first."""
     A, C, O = m.Application, m.Candidate, m.Order
     owner = func.coalesce(C.owner_id, A.owner_id)
@@ -1616,6 +1765,8 @@ def _stuck_rows(session, number, staff_id, now, offset, limit):
         query = query.where(A.current_stage == number)
     if staff_id:
         query = query.where(owner == staff_id)
+    if task_apps is not None:
+        query = query.where(A.id.in_(task_apps))
     rows = session.execute(query.order_by(since.asc(), A.id).offset(offset).limit(limit)).all()
     return [{"at": r[0].isoformat(), "staffName": r[1] or "Unknown user", "kind": "candidate", "candidateId": r[2], "leadId": None,
              "name": r[3], "client": r[4], "job": r[5],
@@ -1648,6 +1799,8 @@ def drilldown(db, viewer, metric: str, from_date, to_date, staff, client, page: 
         return paged(lambda offset, limit: _assigned_now_rows(db, staff, client, now, zone, offset, limit))
 
     p = resolve_period(None, None, now, zone, all_time=True) if all_time else resolve_period(from_date, to_date, now, zone)
+    if metric.startswith(("taskDone:", "taskLost:", "taskStageStatus:", "taskGroup:")):
+        return _task_drill(db, metric, p, staff, client, now, zone, page, page_size)
     if metric.startswith("done:") and metric != "done:all":
         _, stage, *selected = metric.split(":", 2)
         source = _flow_source("done", stage, p, staff, client)
@@ -1676,10 +1829,14 @@ def drilldown(db, viewer, metric: str, from_date, to_date, staff, client, page: 
             return report_pending.detail(db, pending, metric[8:], offset, limit)
         if metric.startswith(("done:", "lost:")):
             return _flow_rows(db, metric[:4], metric[5:], p, staff, client, offset, limit)
+        task_apps = None
+        if client and (metric.startswith("stage:") or metric.startswith("stuck")):
+            members = daily_work.all_task_candidates(daily_work.recruiter_ids(staff), now, zone, client)
+            task_apps = select(members.c.app)
         if metric.startswith("stage:"):
-            return _stage_now_rows(db, int(metric[6:]), staff, offset, limit, zone)
+            return _stage_now_rows(db, int(metric[6:]), staff, offset, limit, zone, task_apps)
         if metric.startswith("stuck"):
-            return _stuck_rows(db, int(metric[6:] or 0) if metric != "stuck" else 0, staff, now, offset, limit)
+            return _stuck_rows(db, int(metric[6:] or 0) if metric != "stuck" else 0, staff, now, offset, limit, task_apps)
         return _stage_rows(db, metric, p, staff, client, offset, limit)
 
     return paged(fetch)
@@ -1839,20 +1996,19 @@ def task_report_workbook(report: dict) -> bytes:
                [f"Stuck: waiting more than {STUCK_DAYS} days", waiting.get("stuck", 0), None],
                ["Busiest stage", f'{busiest["no"]}. {busiest["label"]}' if busiest else "", None],
                ["Average days waiting there", busiest.get("avgDays"), None], []] + _period_lines(report)
-    work = insight.get("workDone") or {}
-    by_id = {x["id"]: x for x in work.get("perStaff", [])}
-    assignments = insight.get("assignedNow") or {}
-    assigned_by_id = {x["id"]: x["total"] for x in assignments.get("perStaff", [])}
-    done_head = ["Recruiter", "Assigned now"] + [f"{s.no}. {s.title}" for s in STAGES] + ["Stages completed", "Stopped or lost"]
-    done_sheet, done_sums = [done_head], [0] * (len(done_head) - 2)
-    for r in people:
-        x = by_id.get(r["id"], {"completed": {}, "stopped": {}})
-        line = [x["completed"].get(str(no), 0) for no in range(1, TOTAL_STAGES + 1)]
-        line += [sum(line), sum(x["stopped"].get(str(no), 0) for no in range(1, TOTAL_STAGES + 1))]
-        done_sums = [a + b for a, b in zip(done_sums, line)]
-        done_sheet.append([r["name"], assigned_by_id.get(r["id"], 0) if assignments else None] + line)
-    done_sheet.append(["Total", assignments.get("total")] + done_sums)
-    done_sheet += [[], ["Work done in the period: stage records completed, and of those the ones that ended the placement"]] + _period_lines(report)
+    work = insight.get("taskWorkDone") or {}
+    names = {person["id"]: person["name"] for person in report["staff"]}
+    done_head = ["Recruiter", *[f"{stage.no}. {stage.title}" for stage in STAGES], "Stages completed", "Stopped or lost"]
+    done_sheet = [done_head]
+    entries = [(names.get(row["id"], row["id"]), row) for row in work.get("perStaff", [])]
+    priority = {"sudhagar": 0, "gayathri": 1}  # Same recruiter order as the Work done grid.
+    entries.sort(key=lambda item: (priority.get(item[0].strip().casefold(), 2), item[0].casefold()))
+    entries.append(("Total", work.get("totals", {})))
+    for name, counts in entries:
+        completed = counts.get("completed", {})
+        done_sheet.append([name, *[completed.get(str(stage.no), 0) for stage in STAGES],
+                           counts.get("total", 0), counts.get("lost", 0)])
+    done_sheet += [[], ["Stages completed in the selected period for candidates in the All view of Tasks."]] + _period_lines(report)
     pending = insight.get("pendingAtEnd") or {"perStaff": [], "totals": {"counts": {}, "total": 0}, "notes": []}
     pending_rows = {row["id"]: row for row in pending["perStaff"]}
     pending_sheet = [["Recruiter", *[f"{s.no}. {s.title}" for s in STAGES], "Total pending"]]

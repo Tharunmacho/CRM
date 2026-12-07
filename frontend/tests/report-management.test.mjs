@@ -44,8 +44,9 @@ const insight = {
   waiting: { total: 16, stuck: 5, busiest: { no: 3, label: 'Interview scheduling', count: 6, stuck: 1, avgDays: 3.2 }, byStage: [{ no: 1, label: 'Prescreening', count: 2, stuck: 1, avgDays: 9 }, { no: 2, label: 'Forwarded to client', count: 4, stuck: 4, avgDays: 12 }] },
   stuckPerStaff: { asha: 2, ravi: 3 },
   longest: [],
-  completed: { value: 20, previous: 3 },
-  stopped: { value: 8, previous: 9 },
+  taskWorkDone: { totals: { total: 20, lost: 8 } },
+  completed: { value: 35, previous: 3 },
+  stopped: { value: 15, previous: 9 },
   exitReasons: [{ label: 'Offer declined', count: 1, previous: 0 }, { label: 'Rejected at interview', count: 4, previous: 2 }, { label: 'Visa rejected', count: 4, previous: 1 }],
   exitOther: 0,
 }
@@ -139,7 +140,7 @@ test('the lead matrix adds interested, conversion and aging per recruiter, the U
 
 test('the layout: a few cards, centred figures under their headings, names left, no fixed table width wider than the page needs, tokens for the dark theme', async () => {
   const css = await src('styles/report-management.css')
-  assert.match(css, /@media \(min-width: 1100px\) \{\s*html:root \.rp-cards \.workspace-summary \{ grid-template-columns: repeat\(var\(--summary-columns, 4\), minmax\(0, 280px\)\)/) // a few cards keep a card's width
+  assert.match(css, /\.rp-cards \.workspace-summary \{ grid-template-columns: repeat\(var\(--summary-columns, 5\), minmax\(0, 1fr\)\)/) // fill the row above the filters
   assert.match(css, /@media \(max-width: 1099px\)[\s\S]*repeat\(2, minmax\(0, 1fr\)\)/) // cards below the breakpoint
   assert.match(css, /@media \(max-width: 479px\)[\s\S]*grid-template-columns: minmax\(0, 1fr\);/)
   assert.ok(!/#[0-9a-f]{3,8}\b/i.test(css.replace(/\/\*[\s\S]*?\*\//g, '')), 'colours come from the theme tokens, so the dark theme follows')

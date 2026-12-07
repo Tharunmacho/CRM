@@ -37,9 +37,9 @@ export interface TaskSummary {
 /** The cards of the Task report; null when the server has not sent the management reading yet. */
 export function taskSummary(report: Pick<DailyReport, 'taskInsight'>): TaskSummary | null {
   const insight = report.taskInsight
-  if (!insight) return null
+  if (!insight?.taskWorkDone) return null
   return {
-    stuckDays: insight.stuckDays, waiting: insight.waiting.total, completed: insight.completed.value, stopped: insight.stopped.value,
+    stuckDays: insight.stuckDays, waiting: insight.waiting.total, completed: insight.taskWorkDone.totals.total, stopped: insight.taskWorkDone.totals.lost,
     stuck: insight.waiting.stuck, stuckPct: percentOf(insight.waiting.stuck, insight.waiting.total), busiest: insight.waiting.busiest,
   }
 }

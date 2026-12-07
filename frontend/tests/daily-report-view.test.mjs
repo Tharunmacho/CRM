@@ -371,7 +371,7 @@ test('the client asks the contract URLs and returns /mine and /submit as one sha
   assert.deepEqual(await mod.allDrillRows(csvApi, 'done:3', query, { total: 1, rows: ['cached'] }, signal), ['cached'])
   assert.equal(pages.length, 61)
 
-  const selected = 'stageStatus:1:Pending'
+  const selected = 'taskStageStatus:1:Pending'
   const row = { at: '2026-11-17T09:00:00Z', name: 'Example', staffName: 'Recruiter', kind: 'candidate', group: 'Pending', detail: 'Pending at stage 1' }
   const groupedPages = []
   const collected = await mod.allDrillRows({ drilldown: async (metric, filters, page, size) => {

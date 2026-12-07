@@ -4,7 +4,7 @@
  * lines, queries, paging and the CSV of a drill-down list. No React, no imports except types, so node can test it as it
  * is (tests/daily-report-view.test.mjs).
  */
-import type { DailyMetric, DailyPeriod, DailyQuery, DailyReport, DrillRow, Figures, LeadSheetSummary, MetricKey, MyDay, StaffRow, WorkDonePerson } from './daily-report-types'
+import type { DailyMetric, DailyPeriod, DailyQuery, DailyReport, DrillRow, Figures, LeadSheetSummary, MetricKey, MyDay, StaffRow } from './daily-report-types'
 
 /** The agency works in India; the server's own zone (bootstrap agencyTimezone) overrides this wherever the screen has it. */
 export const AGENCY_TIMEZONE = 'Asia/Kolkata'
@@ -471,48 +471,23 @@ export function periodTitle(period: { from: string; to: string; allTime?: boolea
   return rangeLabel(period.from, period.to, today)
 }
 
-export interface WorkDoneRow { id: string; name: string; assignedNow: number | null; cells: Record<string, number | null>; total: number | null; lost: number | null }
+export interface WorkDoneRow { id: string; name: string; cells: Record<string, number>; stopped: Record<string, number>; total: number; lost: number }
 export interface WorkDoneMatrix { stages: MatrixStage[]; rows: WorkDoneRow[]; total: Omit<WorkDoneRow, 'id' | 'name'> }
-/**
- * The Task report's MAIN table: what each person DID in the chosen period, one row per person (recruiters, alphabetical), the stage records
- * they completed at each of the 13 stages, a Total and the "stopped or lost" ones. It comes from `taskInsight.workDone`, the rows behind the two cards, so
- * the Total row equals "Stages completed" and the last column "Stopped or lost". `staff` narrows it to one person ('' for everyone). A person the report
- * does not list is grouped under Other unless the assignment snapshot identifies them. Missing readings remain null.
- */
+
+/** Stage records for candidates on the current Tasks All list, grouped by its recruiter. */
 export function buildWorkDoneMatrix(report: Pick<DailyReport, 'staff' | 'stages' | 'stageFlow' | 'taskInsight'>, staff = '', roster = report.staff): WorkDoneMatrix | null {
-  const work = report.taskInsight?.workDone
-  const assigned = report.taskInsight?.assignedNow
-  if (!work && !assigned) return null
-  const assignedById = new Map(assigned?.perStaff.map(item => [item.id, item.total]))
+  const work = report.taskInsight?.taskWorkDone
+  if (!work) return null
   const stages = matrixStages(report)
-  const byId = new Map(work?.perStaff.map(item => [item.id, item]))
   const directory = new Map([...roster, ...report.staff].map(row => [row.id, row]))
-  const listed = new Map(report.staff.map(row => [row.id, { id: row.id, name: row.name, role: row.role }]))
-  for (const id of new Set([...assignedById.keys(), ...byId.keys()])) {
-    const person = directory.get(id)
-    if (!person && !assignedById.has(id)) continue
-    listed.set(id, person ?? { id, name: id, role: 'staff' })
-  }
-  const known = new Set(listed.keys())
   const priority = new Map([['sudhagar', 0], ['gayathri', 1]])
-  const people = reportPeople([...listed.values()]).filter(row => !staff || row.id === staff).map(row => ({ id: row.id, name: row.name }))
-    .sort((x, y) => (priority.get(x.name.trim().toLowerCase()) ?? 2) - (priority.get(y.name.trim().toLowerCase()) ?? 2)
-      || x.name.localeCompare(y.name, undefined, { sensitivity: 'base' }))
-  const strangers = (work?.perStaff ?? []).filter(item => !known.has(item.id))
-  if (!staff && strangers.length) people.push({ id: 'other', name: 'Other' })
-  const rowOf = (id: string, name: string, items: WorkDonePerson[]): WorkDoneRow => {
-    const cells: WorkDoneRow['cells'] = {}
-    for (const stage of stages) cells[String(stage.no)] = work ? items.reduce((all, item) => all + (item.completed[String(stage.no)] ?? 0), 0) : null
-    return { id, name, cells, assignedNow: assigned ? assignedById.get(id) ?? 0 : null,
-      total: work ? items.reduce((all, item) => all + item.total, 0) : null,
-      lost: work ? items.reduce((all, item) => all + item.lost, 0) : null }
-  }
-  const rows = people.map(person => rowOf(person.id, person.name, person.id === 'other' ? strangers : byId.has(person.id) ? [byId.get(person.id)!] : []))
-  const cells: WorkDoneRow['cells'] = {}
-  for (const stage of stages) cells[String(stage.no)] = work ? rows.reduce((all, row) => all + (row.cells[String(stage.no)] ?? 0), 0) : null
-  return { stages, rows, total: { cells, assignedNow: !assigned ? null : staff ? assignedById.get(staff) ?? 0 : assigned.total,
-    total: work ? rows.reduce((all, row) => all + (row.total ?? 0), 0) : null,
-    lost: work ? rows.reduce((all, row) => all + (row.lost ?? 0), 0) : null } }
+  const people = work.perStaff.filter(item => !staff || item.id === staff)
+  const rows = people.map(item => ({ id: item.id, name: directory.get(item.id)?.name ?? item.id,
+    cells: item.completed, stopped: item.stopped, total: item.total, lost: item.lost,
+  })).sort((x, y) => (priority.get(x.name.trim().toLowerCase()) ?? 2) - (priority.get(y.name.trim().toLowerCase()) ?? 2)
+    || x.name.localeCompare(y.name, undefined, { sensitivity: 'base' }))
+  const sums = staff ? people[0] : work.totals
+  return { stages, rows, total: { cells: sums?.completed ?? {}, stopped: sums?.stopped ?? {}, total: sums?.total ?? 0, lost: sums?.lost ?? 0 } }
 }
 
 const metricStage: Record<string, number> = {
@@ -543,7 +518,7 @@ export function stageDrillChoices(metric: string, report: DailyReport, staff: st
   return [
     { metric: `done:${stage}`, label: 'Stage completed', count: (stage === 'all' ? completed?.total : completed?.completed[stage]) ?? 0 },
     { metric: `pending:${stage}`, label: 'Pending', count: (stage === 'all' ? pending?.total : pending?.counts[stage]) ?? 0 },
-    ...(waiting ? [{ metric: `stage:${stage}`, label: 'Waiting now (all clients)', count: waiting.total[stage] }] : []),
+    ...(waiting ? [{ metric: `stage:${stage}`, label: 'Waiting now', count: waiting.total[stage] }] : []),
   ]
 }
 
@@ -594,7 +569,7 @@ export function attendanceDay(period: Pick<DailyPeriod, 'from' | 'to'>, allTime:
  * began waiting.
  */
 export function isSnapshotMetric(metric: string): boolean {
-  return /^(stage:\d{1,2}|stuck(:\d{1,2})?)$/.test(metric) || ['assignedNow', 'tasksPending', 'tasksOverdue', 'leadsAssigned', 'leadsStale', 'leadsFollowUp', 'leadsBacklog'].includes(metric)
+  return /^(stage:\d{1,2}|stuck(:\d{1,2})?)$/.test(metric) || ['tasksPending', 'tasksOverdue', 'leadsAssigned', 'leadsStale', 'leadsFollowUp', 'leadsBacklog'].includes(metric)
 }
 export function drillPeriod(metric: string | null, query: DailyQuery, today: string) {
   if (metric?.startsWith('pending:')) {
@@ -606,8 +581,7 @@ export function drillPeriod(metric: string | null, query: DailyQuery, today: str
 
 /** The heading of the date column of a drill-down list. */
 export function drillWhenHeading(metric: string): string {
-  if (metric.startsWith('stageStatus:') && metric.endsWith(':Pending')) return 'Pending since'
-  if (metric === 'assignedNow') return 'Candidate created'
+  if (isStageStatus(metric) && metric.endsWith(':Pending')) return 'Pending since'
   if (metric.startsWith('pending:')) return 'Pending since'
   if (/^(stage:\d{1,2}|stuck(:\d{1,2})?)$/.test(metric)) return 'Waiting since'
   return isSnapshotMetric(metric) ? 'Since' : 'When'
@@ -615,8 +589,12 @@ export function drillWhenHeading(metric: string): string {
 
 const GROUP_STATUSES = ['Completed', 'Pending', 'Declined', 'Rejected', 'Other'] as const
 
+function isStageStatus(metric?: string | null): boolean {
+  return !!metric && (metric.startsWith('taskStageStatus:') || metric.startsWith('stageStatus:'))
+}
+
 export function hasStatusGroups(metric?: string | null): boolean {
-  return !!metric && (metric.startsWith('stageStatus:') || metric.startsWith('group:'))
+  return isStageStatus(metric) || !!metric?.startsWith('taskGroup:') || !!metric?.startsWith('group:')
 }
 
 export function groupDrillChoices(metric: string, counts: Record<string, number>) {
@@ -632,7 +610,7 @@ export function drillTitle(metric: string, report?: DailyReport | null): string 
   if (hasStatusGroups(metric)) {
     const source = Number(metric.split(':')[1])
     const stage = (no: number) => `Stage ${no} · ${report?.stages?.totals.find(item => item.no === no)?.label ?? STAGE_NAMES[no - 1]}`
-    return metric.startsWith('stageStatus:') || source === 13 ? stage(source) : `${stage(source)} → ${stage(source + 1)}`
+    return isStageStatus(metric) || source === 13 ? stage(source) : `${stage(source)} → ${stage(source + 1)}`
   }
   if (metric.startsWith('pending:')) return metric === 'pending:all' ? 'Pending at period end' : `Pending at period end: stage ${metric.slice(8)}`
   if (metric.startsWith('stage:')) {
@@ -648,7 +626,7 @@ export function drillTitle(metric: string, report?: DailyReport | null): string 
     const no = Number(flow[2])
     return `${what} at stage ${no}: ${report?.stages?.totals.find(item => item.no === no)?.label ?? STAGE_NAMES[no - 1] ?? ''}`.trim()
   }
-  const fixed: Record<string, string> = { assignedNow: 'Assigned now', leadsStale: 'Leads not contacted for more than 3 days', leadsFollowUp: 'Leads that need a follow-up now', leadsTotal: 'All leads', leadsNotContacted: 'Leads not contacted', leadsAssigned: 'Leads assigned', leadsNewInPeriod: 'New leads', leadsAssignedInPeriod: 'Leads assigned', leadsBacklog: 'Leads still to contact', tasksDone: 'Tasks done', tasksPending: 'Tasks pending', tasksOverdue: 'Tasks overdue' }
+  const fixed: Record<string, string> = { 'taskDone:all': 'Stages completed', 'taskLost:all': 'Stopped or lost', leadsStale: 'Leads not contacted for more than 3 days', leadsFollowUp: 'Leads that need a follow-up now', leadsTotal: 'All leads', leadsNotContacted: 'Leads not contacted', leadsAssigned: 'Leads assigned', leadsNewInPeriod: 'New leads', leadsAssignedInPeriod: 'Leads assigned', leadsBacklog: 'Leads still to contact', tasksDone: 'Tasks done', tasksPending: 'Tasks pending', tasksOverdue: 'Tasks overdue' }
   return fixed[metric] ?? METRIC_LABELS[metric as MetricKey] ?? 'Details'
 }
 
@@ -707,10 +685,7 @@ export function apiQuery(query: DailyQuery): string {
   return new URLSearchParams(query.all ? { period: 'all', ...rest } : { from: query.from, to: query.to, ...rest }).toString()
 }
 export function drillQuery(metric: string, query: DailyQuery, page: number, pageSize = 25): string {
-  const filters = metric === 'assignedNow'
-    ? new URLSearchParams({ staff: query.staff || 'all', client: query.client || 'all' }).toString()
-    : apiQuery(query)
-  return `metric=${encodeURIComponent(metric)}&${filters}&page=${page}&page_size=${pageSize}`
+  return `metric=${encodeURIComponent(metric)}&${apiQuery(query)}&page=${page}&page_size=${pageSize}`
 }
 export const pageCount = (total: number, pageSize: number) => Math.max(1, Math.ceil(total / Math.max(1, pageSize)))
 export function pageRange(total: number, page: number, pageSize: number): string {
@@ -735,7 +710,7 @@ export const CSV_HEAD = ['Date', 'Time', 'Recruiter', 'Name', 'Type', 'Client', 
 /** The CSV heading row: for a snapshot figure (where candidates wait now) the date columns say "Waiting since", not a plain "Date" / "Time" that would read as the period. */
 export function csvHead(metric?: string): string[] {
   if (hasStatusGroups(metric)) {
-    const head = metric?.startsWith('stageStatus:') && metric.endsWith(':Pending')
+    const head = isStageStatus(metric) && metric?.endsWith(':Pending')
       ? ['Pending since (date)', 'Pending since (time)', ...CSV_HEAD.slice(2)] : CSV_HEAD
     return [...head.slice(0, -1), 'Status', 'Detail']
   }

@@ -15,7 +15,7 @@ def _reopenings(stage):
     ).correlate(stage)
 
 
-def _valid_at(stage, end):
+def valid_at(stage, end):
     reopen = _reopenings(stage)
     return and_(~reopen.where(m.AuditEntry.at < end).exists(),
                 or_(func.coalesce(stage.reopened_reason, "") == "", reopen.where(m.AuditEntry.at >= end).exists()))
@@ -25,7 +25,7 @@ def _legacy_review_obtained(stage, end):
     visa = aliased(m.ApplicationStage)
     return (select(visa.data["googleReview"].astext == "true")
             .where(visa.application_id == stage.application_id, visa.stage == VISA_STAGE,
-                   visa.completed_at < end, _valid_at(visa, end))
+                   visa.completed_at < end, valid_at(visa, end))
             .order_by(visa.attempt.desc(), visa.completed_at.desc(), visa.id.desc())
             .limit(1).correlate(stage).scalar_subquery())
 
@@ -61,7 +61,7 @@ def attempts(number, end, stop_outcomes):
                                          newer.completed_at < end, newer.attempt > s.attempt).correlate(s).exists()
     return (select(s.id.label("rid"), s.application_id.label("app"), s.completed_at.label("at"),
                    func.coalesce(s.completed_by, s.owner_id).label("owner"), reason.label("reason"),
-                   and_(_valid_at(s, end), ~superseded).label("effective"))
+                   and_(valid_at(s, end), ~superseded).label("effective"))
             .where(s.stage == number, s.completed_at < end, reason.is_not(None),
                    func.coalesce(s.outcome, "").not_in(sorted(stop_outcomes | {"Declined", "Rejected"})),
                    func.coalesce(data["stop"].astext, "") == "").cte("recorded_pending"))

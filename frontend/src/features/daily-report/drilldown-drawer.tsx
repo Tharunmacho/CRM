@@ -115,7 +115,7 @@ export function DrilldownDrawer({ metric, title, query, today, timeZone, version
           {choice.label} ({(choice.metric === metric ? data?.total ?? choice.count : choice.count)?.toLocaleString('en-IN') ?? '\u2013'})
         </button>)}
       </div>}
-      {!grouped && metric && data?.outcomes && <section aria-label="Outcome breakdown">
+      {!grouped && metric && metric !== 'taskDone:all' && metric !== 'taskLost:all' && data?.outcomes && <section aria-label="Outcome breakdown">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by outcome">
           {outcomeChoices.map(([name, count]) => {
             const base = metric.split(':').slice(0, 2).join(':')

@@ -149,7 +149,8 @@ export interface TaskInsight {
     totals: { counts: Record<string, number>; total: number }
     notes: string[]
   }
-  assignedNow?: { total: number; perStaff: { id: string; total: number }[] }
+  /** Latest valid stage completions for the current Tasks All owner and displayed placement. */
+  taskWorkDone?: WorkDone
   workDone?: WorkDone
   completed: Compared
   stopped: Compared

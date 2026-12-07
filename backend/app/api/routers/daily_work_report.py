@@ -49,7 +49,7 @@ previousUntil are null, period.partial false, period.allTime true), series by we
 
 (2) GET /api/reports/daily-work/drilldown?metric=<key>&from=&to=&staff=&client=&page=0&page_size=25   (page_size 1-100)
     metric also accepts leadsAssigned, tasksDone, tasksPending, tasksOverdue and stage:<0-12> (candidates now at that stage), and done:<1-13|all> / lost:<1-13|all>
-    (the stage records COMPLETED in the period, or the ones that ended the placement: the cells of the Task report's "Work done" table, newest first,
+    (the stage records COMPLETED in the period, or the ones that ended the placement: historical activity by recorder, newest first,
     as many rows as the number clicked. A candidate who said no or was REJECTED at the initial call ends their prescreening without a stage record, so
     that call (its audit entry, at the call's own time, credited to whoever recorded it, once per candidate and answer) is counted as Prescreening
     completed and stopped, in the cards, the matrix, the exit reasons and these lists; report.taskInsight.workDone = {perStaff: [{id, completed, stopped, total, lost}], totals: {...}} has those numbers).
@@ -73,6 +73,17 @@ previousUntil are null, period.partial false, period.allTime true), series by we
     use the credited recruiter. Later same-stage resolution removes the earlier pending reply. Other done records
     retain their period, recruiter and recorded outcome. Each page returns all five counts including zeros, the
     selected total, and standard CSV drill rows with group and detail.
+
+    Task report taskInsight.taskWorkDone and taskDone:<stage|all> / taskLost:<stage|all> use the candidate's current Tasks All
+    recruiter and displayed placement. Each stage counts the latest valid completion by period end if in period.
+    A dated off-order initial-call decline or rejection on the current Tasks All list counts once at prescreening
+    and has no next placement stage. An unstarted candidate has no completion. A client filter excludes off-order
+    calls and limits Waiting now, longest waits, stage and stuck drills to the displayed placement for that company.
+    taskDone:<stage>:<outcome> filters its recorded result. taskStageStatus:<stage> and taskGroup:<stage> take
+    an optional Completed/Pending/Declined/Rejected/Other suffix. An open retry takes precedence over older results
+    for the same candidate in the clicked-stage status breakdown. Group
+    follows only the source cell's placements to the next stage, or the same stage for stage 13. Historical
+    stageFlow and unprefixed drill metrics continue to use historical activity attribution.
 
     taskInsight.assignedNow = {perStaff: [{id, total}], total}. metric=assignedNow lists the same distinct candidates as
     Tasks All, including follow-up and closed outcomes, by current candidate owner. The client filter uses the company
