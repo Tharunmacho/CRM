@@ -4,7 +4,7 @@ import { AlertCircle, ChevronLeft, ChevronRight, Download, Loader2 } from 'lucid
 import { Button } from '@/shared/ui/primitives'
 import { Sheet } from '@/shared/ui/overlay'
 import { allDrillRows, dailyReportApi, saveCsv } from './daily-report-api'
-import { buildCsv, clockTime, cohortLinks, csvFileName, dayInZone, drillHref, drillPeriod, drillWhenHeading, groupDrillChoices, numberText, pageCount, pageRange, shortDay } from './daily-report-view'
+import { buildCsv, clockTime, cohortLinks, csvFileName, dayInZone, drillHref, drillPeriod, drillWhenHeading, groupDrillChoices, hasStatusGroups, numberText, pageCount, pageRange, shortDay } from './daily-report-view'
 import type { DailyQuery, DrillPage, DrillRow } from './daily-report-types'
 
 const PAGE_SIZE = 25
@@ -58,9 +58,10 @@ export function DrilldownDrawer({ metric, title, query, today, timeZone, version
     return () => controller.abort()
   }, [metric, from, to, staff, client, all, page, retry, settled])
 
-  const grouped = metric?.startsWith('group:') ?? false
+  const grouped = hasStatusGroups(metric)
   const drawerTitle = grouped ? title : data?.label || title
   const period = drillPeriod(metric, query, today)
+  const description = grouped ? undefined : `${period.label}${data ? ` · ${numberText(data.total)} ${data.total === 1 ? 'entry' : 'entries'}` : ''}`
   const size = data?.pageSize || PAGE_SIZE
   const pages = data ? pageCount(data.total, size) : 1
   const rows = data?.rows ?? []
@@ -99,7 +100,7 @@ export function DrilldownDrawer({ metric, title, query, today, timeZone, version
     </div>
     : undefined
 
-  return <Sheet open={!!metric} onClose={onClose} title={drawerTitle || 'Details'} description={grouped ? undefined : `${period.label}${data ? ` · ${numberText(data.total)} ${data.total === 1 ? 'entry' : 'entries'}` : ''}`} width="xl" footer={footer}>
+  return <Sheet open={!!metric} onClose={onClose} title={drawerTitle || 'Details'} description={description} width="xl" footer={footer}>
     <div className="dr-drill" aria-busy={loading}>
       {grouped && metric && data && <div className="dw-views dr-group-pills" role="group" aria-label="Stage status">
         {groupDrillChoices(metric, data.outcomes ?? {}).map(choice => <button key={choice.metric} type="button"

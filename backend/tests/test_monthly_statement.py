@@ -457,4 +457,12 @@ def test_selected_period_spans_months_in_report_and_export(client):
     exported = client.get(path + "/export" + query)
     assert exported.status_code == 200
     assert "2026-11-30-to-2026-12-01" in exported.headers["content-disposition"]
+    book = load_workbook(BytesIO(exported.content))
+    header, asha, *_ = book["Summary"].values
+    cells = dict(zip(header, asha))
+    assert cells["Employee"] == "Asha Test" and cells["Days in period"] == 2
+    assert cells["Salary for period"] is None
+    work = people(result)["asha"]["work"]
+    assert cells["Candidates added"] == work["candidatesAdded"] == 2
+    assert cells["To-dos total"] == work["todosDue"] == 3
     assert client.get(path + query.replace("2026-11-30", "2026-12-02")).status_code == 422

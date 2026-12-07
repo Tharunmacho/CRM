@@ -66,7 +66,7 @@ export function leadMatrix(report: Source, staff: string, roster: StaffRow[] = [
     return Object.fromEntries(columns.map(c => [c.key, found ? found[c.key] ?? 0 : null]))
   }
   const team = report.scope === 'team'
-  // Recruiters and the MD are rows; the Administrator account is not (the owner: "admin alone no need to show").
+  // Use the same recruiter roles as the report filter.
   let people = reportPeople(report.staff)
   if (staff) {
     people = people.filter(row => row.id === staff)
@@ -80,7 +80,7 @@ export function leadMatrix(report: Source, staff: string, roster: StaffRow[] = [
     return { id: row.id, name: row.name, unassigned: false, idle: !!row.idle, assigned, counts: countsOf(row.id), contacted, pct: contactedShare(assigned, contacted), interested, conversion: conversionOf(interested, contacted), stale }
   })
   const whole = team && !staff
-  // Leads held by the Administrator account have no recruiter either: they join the Unassigned row, so the Total still ties to the Lead sheet screen.
+  // Leads held by Admin or MD have no recruiter either: they join the Unassigned row, so the Total still ties to the Lead sheet screen.
   const shown = new Set(reportPeople(report.staff).map(row => row.id))
   const unowned = [UNASSIGNED_ID, ...report.staff.filter(row => !shown.has(row.id)).map(row => row.id)].filter(id => per.has(id))
   if (whole && hasCounts && unowned.length) {

@@ -17,7 +17,7 @@ NOTES = [
 ]
 
 
-def placements(end, staff, client, stopped_outcomes, *, cohort_apps=None):
+def placements(end, staff, client, stopped_outcomes, *, cohort_apps=None, saved_drafts=False):
     A, S, T, E, H = m.Application, m.ApplicationStage, m.Task, m.TaskEvent, m.AuditEntry
     C, O = m.Candidate, m.Order
     # Each dated transition records the stage that became pending (0 means closed).
@@ -28,15 +28,22 @@ def placements(end, staff, client, stopped_outcomes, *, cohort_apps=None):
     stopped = or_(*(and_(S.stage == n, S.outcome.in_(sorted(values))) for n, values in stopped_outcomes.items() if values))
     stage_after = case((stopped, 0), (S.outcome == "Unfit: reapplying", S.stage),
                        (S.stage == TOTAL_STAGES, 0), else_=S.stage + 1)
-    recorded = transition(S.application_id, S.completed_at, stage_after, 1)
-    reopened = transition(H.entity_id, H.at, cast(H.meta["stage"].astext, Integer), 3).where(
+    recorded = transition(S.application_id, S.completed_at, stage_after, 2)
+    reopened = transition(H.entity_id, H.at, cast(H.meta["stage"].astext, Integer), 4).where(
         H.entity_type == "application", or_(H.action.like("Reopened stage %"), H.action == "Reopened application"))
-    ended = transition(H.entity_id, H.at, literal(0), 2).where(
+    ended = transition(H.entity_id, H.at, literal(0), 3).where(
         H.entity_type == "application", H.action.in_(["Unmapped candidate", "Changed the job before prescreening",
             "Candidate not interested at the initial call: taken off the order",
             "Candidate rejected at the initial call: taken off the order"]))
-    closed = transition(A.id, A.closed_at, literal(0), 2)
-    events = union_all(mapped, recorded, closed, ended, reopened).subquery()
+    closed = transition(A.id, A.closed_at, literal(0), 3)
+    transitions = [mapped, recorded, closed, ended, reopened]
+    if saved_drafts:
+        # A dated draft establishes the stage even for imports with no preceding attempt.
+        transitions.append(transition(A.id, A.draft_saved_at, A.current_stage, 1).where(
+            A.status == m.ApplicationStatus.active, A.draft.is_not(None)))
+        transitions.append(transition(H.entity_id, H.at, cast(H.meta["stage"].astext, Integer), 1).where(
+            H.entity_type == "application", H.action.like("Saved stage % draft")))
+    events = union_all(*transitions).subquery()
     last = (select(events).distinct(events.c.app)
             .order_by(events.c.app, (events.c.priority > 0).desc(), events.c.at.desc(), events.c.priority.desc(), events.c.stage.desc()).subquery())
     tasks = (select(T.application_id.label("app"), T.id, T.created_at, T.owner_id, T.stage)
@@ -74,7 +81,7 @@ def placements(end, staff, client, stopped_outcomes, *, cohort_apps=None):
     ).correlate(A, numbers).exists()
     outstanding = (select(func.min(numbers.c.n)).where(numbers.c.n >= last.c.stage, ~completed)
                    .correlate(A, last).scalar_subquery())
-    stage = case((last.c.priority == 1, outstanding), else_=last.c.stage)
+    stage = case((last.c.priority == 2, outstanding), else_=last.c.stage)
     q = (select(A.id.label("app"), C.id.label("cid"), who.label("owner"), stage.label("stage"),
                 last.c.at.label("at"), A.order_id)
          .select_from(A).join(C, C.id == A.candidate_id).join(last, last.c.app == A.id).outerjoin(tasks, tasks.c.app == A.id)
@@ -107,15 +114,22 @@ def matrix(groups, shown):
     return {"perStaff": rows, "totals": {"counts": totals, "total": sum(totals.values())}, "notes": NOTES}
 
 
-def detail(session, pending, which, offset, limit):
+def detail_query(pending, which):
     p = pending.c
-    q = (select(p.at, m.User.name, p.cid, m.Candidate.name, m.Company.name, m.Designation.title, p.stage, func.count().over())
+    q = (select(p.at, m.User.name.label("who"), p.cid, m.Candidate.name.label("cname"), m.Company.name.label("client"),
+                m.Designation.title.label("job"), p.stage, p.app)
          .select_from(pending).join(m.User, m.User.id == p.owner).join(m.Candidate, m.Candidate.id == p.cid)
          .join(m.Order, m.Order.id == p.order_id).join(m.Company, m.Company.id == m.Order.company_id)
          .join(m.Designation, m.Designation.id == m.Order.designation_id))
     if which != "all":
         q = q.where(p.stage == int(which))
+    return q
+
+
+def detail(session, pending, which, offset, limit):
+    p = pending.c
+    q = detail_query(pending, which).add_columns(func.count().over())
     rows = session.execute(q.order_by(p.at.desc(), p.app).offset(offset).limit(limit)).all()
     return [{"at": at.isoformat(), "staffName": who, "candidateId": cid, "kind": "candidate", "leadId": None,
              "name": name, "client": client, "job": job, "detail": f"Pending at stage {stage} at cutoff"}
-            for at, who, cid, name, client, job, stage, _ in rows], (rows[0][-1] if rows else 0)
+            for at, who, cid, name, client, job, stage, _, _ in rows], (rows[0][-1] if rows else 0)

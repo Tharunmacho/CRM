@@ -67,7 +67,11 @@ export function LeadReportView({ report, roster, staff, onDrill }: ViewProps) {
   const line = summary?.staleDays ?? 3
   const minWidth = NAME_WIDTH + ASSIGNED_WIDTH + matrix.columns.length * STATUS_MIN + CONTACTED_WIDTH + CONVERSION_WIDTH + AGING_WIDTH
   const one = picked ? matrix.rows[0]?.name : undefined
-  const drillContacted = (row: MatrixRow) => (!row.unassigned && (row.contacted ?? 0) > 0 ? () => onDrill('leadsContacted', row.id === 'total' ? picked || null : row.id) : undefined)
+  const drillContacted = (row: MatrixRow) => {
+    if (row.unassigned || !row.contacted) return undefined
+    const person = row.id === 'total' ? picked || null : row.id
+    return () => onDrill(person ? 'leadsContacted' : 'recruiterLeadsContacted', person)
+  }
   const drillStale = (row: MatrixRow) => ((row.stale ?? 0) > 0 && !row.unassigned ? () => onDrill('leadsStale', row.id === 'total' ? picked || null : row.id) : undefined)
 
   const cells = (row: MatrixRow): ReactNode => <>
@@ -95,7 +99,7 @@ export function LeadReportView({ report, roster, staff, onDrill }: ViewProps) {
               {matrix.columns.map(c => <Heading key={c.key} label={c.label} title={`${c.label}: leads currently in this status`} />)}
               <Heading label="Contacted in period" title="Contacted in this period: leads the recruiter called or whose status they changed in the chosen period" />
               <Heading label="Conversion %" title="Of the leads contacted in the period, the share whose last answer was interested" />
-              <Heading label={`Aging ${line}+ days`} title={`Leads never contacted since they arrived, waiting more than ${line} days`} className="is-stuck" />
+              <Heading label={`Aging ${line}+ days`} title={`New leads with no calls, assigned more than ${line} days ago (or created then if no assignment date is recorded)`} className="is-stuck" />
             </tr></thead>
             <tbody>{matrix.rows.map(row => <tr key={row.id} className={cn('dwm-row', row.idle && 'is-idle')}>
               <th scope="row" className="dwr-name"><Person row={row} /></th>

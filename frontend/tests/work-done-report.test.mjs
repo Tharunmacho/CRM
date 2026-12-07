@@ -124,10 +124,16 @@ test('either stage entry shows both counts for the selected recruiter', () => {
   assert.deepEqual(view.stageDrillChoices('stage:0', report(), ''), [])
 })
 
-test('each numbered work figure opens its own group and the grid omits pending badges', async () => {
+test('every measured numbered work cell can open the same stage, including zero completed', async () => {
   const source = await read('features/daily-report/report-task.tsx')
-  assert.match(source, /kind === 'done' && which !== 'all' \? `group:\$\{which\}`/)
-  assert.doesNotMatch(source, /pendingFigure|pending at period end/)
+  const drill = source.slice(source.indexOf('const doneDrill'), source.indexOf('const assignedCell'))
+  assert.match(drill, /value == null/)
+  assert.match(drill, /if \(kind === 'done' && which !== 'all'\) return \(\) => onDrill\(`stageStatus:\$\{which\}`, id\)/)
+  assert.doesNotMatch(drill, /!value|group:/)
+  assert.match(source, /title=\{`Stage .*completed records, including declined and rejected/)
+  assert.doesNotMatch(source, /<p>Numbered columns/)
+  const drawer = await read('features/daily-report/drilldown-drawer.tsx')
+  assert.match(drawer, /const description = grouped \? undefined :/)
 })
 
 test('forwarding opens the preceding prescreen cohort from both stage and activity drilldowns', () => {
@@ -138,4 +144,46 @@ test('forwarding opens the preceding prescreen cohort from both stage and activi
   assert.deepEqual(view.cohortLinks('done:13').map(x => x.metric), ['cohort:12'])
   assert.deepEqual(view.cohortLinks('done:all'), [])
   assert.deepEqual(view.cohortLinks('cohort:1:Stage 2: Forwarded'), [])
+})
+
+
+test('Assigned now includes assignment-only recruiters and uses the current scoped total', () => {
+  const r = report()
+  r.taskInsight.assignedNow = { total: 14, perStaff: [{ id: 'g', total: 3 }, { id: 'only', total: 11 }] }
+  const roster = [...r.staff, staff('only', 'Anitha')]
+  const matrix = view.buildWorkDoneMatrix(r, '', roster)
+  assert.deepEqual(matrix.rows.map(row => [row.name, row.assignedNow, row.total]), [
+    ['Gayathri', 3, 3], ['Anitha', 11, 0], ['Yuvaraj', 0, 1],
+  ])
+  assert.equal(matrix.total.assignedNow, 14)
+  assert.equal(matrix.total.total, 4)
+  const selected = view.buildWorkDoneMatrix(r, 'only', roster)
+  assert.deepEqual(selected.rows.map(row => row.id), ['only'])
+  assert.equal(selected.total.assignedNow, 11)
+  assert.equal(view.buildWorkDoneMatrix(r, 'only').rows[0].id, 'only')
+})
+
+test('unavailable readings stay distinct from measured zero', () => {
+  const r = report()
+  const legacy = view.buildWorkDoneMatrix(r)
+  assert.equal(legacy.total.assignedNow, null)
+  assert.ok(legacy.rows.every(row => row.assignedNow === null))
+  r.taskInsight = { assignedNow: { total: 0, perStaff: [] } }
+  const onlySnapshot = view.buildWorkDoneMatrix(r)
+  assert.equal(onlySnapshot.total.assignedNow, 0)
+  assert.ok(onlySnapshot.rows.every(row => row.assignedNow === 0 && row.total === null && row.cells['1'] === null))
+  assert.equal(onlySnapshot.total.lost, null)
+})
+
+test('Assigned now drill and CSV use current recruiter/client scope without historical dates', () => {
+  const query = { from: '2025-01-01', to: '2025-01-31', staff: 'r/1', client: 'c & 2' }
+  for (const all of [false, true]) {
+    const params = new URLSearchParams(view.drillQuery('assignedNow', { ...query, all }, 2, 100))
+    assert.deepEqual(Object.fromEntries(params), { metric: 'assignedNow', staff: 'r/1', client: 'c & 2', page: '2', page_size: '100' })
+  }
+  const period = view.drillPeriod('assignedNow', query, '2026-12-07')
+  assert.equal(period.snapshotDay, '2026-12-07')
+  assert.equal(view.drillTitle('assignedNow'), 'Assigned now')
+  assert.equal(view.csvHead('assignedNow')[0], 'Candidate created (date)')
+  assert.equal(view.csvFileName('Assigned now', query.from, query.to, period.snapshotDay), 'assigned-now-as-of-2026-12-07.csv')
 })

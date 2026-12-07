@@ -132,6 +132,11 @@ def staff_summary(user, attendance, presence, start, end, at):
     def stop(row):
         return row.checked_out_at or (None if finished else at)
 
+    # A login on this day counts even if it lasted zero seconds. An earlier shift
+    # ending exactly at midnight belongs entirely to the previous day.
+    day_sessions = [row for row in attendance if row.checked_in_at < end and
+                    (row.checked_in_at >= start or (row.checked_out_at or at) > start or
+                     (row.checked_out_at is None and at == start))]
     shifts = merged((max(start, row.checked_in_at), min(cutoff, stop(row))) for row in attendance if stop(row) is not None)
     active = merged((max(start, row.started_at), min(cutoff, presence_end(row, at))) for row in presence if row.state == "online")
     idle = merged((max(start, row.started_at), min(cutoff, presence_end(row, at))) for row in presence if row.state == "idle")
@@ -155,7 +160,7 @@ def staff_summary(user, attendance, presence, start, end, at):
                 "unclosed": (row.checked_out_at is None and finished) or (row.checkout_request_key or "").startswith(MISSED_KEY),
                 "checkInSource": key_source(row.checkin_request_key), "checkOutSource": key_source(row.checkout_request_key),
                 "correctionReason": row.correction_reason, "correctedBy": row.corrected_by}
-                for row in sorted(attendance, key=lambda item: item.checked_in_at) if row.checked_in_at < end and (row.checked_out_at or at) >= start]},
+                for row in sorted(day_sessions, key=lambda item: item.checked_in_at)]},
         "presence": {"status": state, "tracked": tracked,
             "lastSeenAt": max((row.last_seen_at for row in presence), default=None),
             "activeSeconds": active_seconds if tracked else 0,
@@ -180,7 +185,7 @@ def attendance_report(db, user, day, agency_timezone, staff_id=None, *, at=None)
         db,
         lambda session: list(session.scalars(people.order_by(User.name, User.id))),
         lambda session: list(session.scalars(select(Attendance).where(Attendance.user_id.in_(ids),
-            or_(Attendance.checked_out_at.is_(None), Attendance.checked_out_at >= start),
+            or_(Attendance.checked_out_at.is_(None), Attendance.checked_in_at == start, Attendance.checked_out_at > start),
             or_(Attendance.checked_in_at < end, Attendance.checked_out_at.is_(None))))),
         lambda session: list(session.scalars(select(Presence).where(Presence.user_id.in_(ids),
             or_(Presence.ended_at.is_(None), Presence.ended_at >= start),

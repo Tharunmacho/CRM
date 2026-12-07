@@ -41,7 +41,7 @@ export function ClientTrackerReport() {
   const days = summary?.stalledDays ?? 14
 
   const cards = [
-    { label: 'Openings left', value: summary?.openings ?? '–', detail: summary ? `${summary.openOrders} open ${summary.openOrders === 1 ? 'order' : 'orders'}` : ' ', icon: Hourglass, tone: 'violet' as const },
+    { label: 'Openings left', value: summary?.openings ?? '–', detail: summary ? `${summary.openOrders} open ${summary.openOrders === 1 ? 'order' : 'orders'} across all clients` : ' ', icon: Hourglass, tone: 'violet' as const },
     { label: 'In process', value: summary?.inProcess ?? '–', detail: 'candidates', icon: Users, tone: 'blue' as const },
     { label: 'Placed', value: summary?.placed ?? '–', detail: 'travelled', icon: Plane, tone: 'green' as const },
     { label: 'Fill rate', value: summary ? rateText(summary.fillRate) : '–', detail: 'of openings', icon: Percent, tone: 'green' as const },

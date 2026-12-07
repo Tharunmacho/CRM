@@ -25,7 +25,8 @@ const NAME_WIDTH = 150
 const TOTAL_WIDTH = 56
 const STUCK_WIDTH = 62
 const MATRIX_MIN = NAME_WIDTH + TOTAL_WIDTH + STUCK_WIDTH + 14 * 44
-const WORK_MIN = NAME_WIDTH + TOTAL_WIDTH + STUCK_WIDTH + 13 * 44
+const WORK_LABEL_WIDTH = 68
+const WORK_MIN = NAME_WIDTH + TOTAL_WIDTH + STUCK_WIDTH + 2 * WORK_LABEL_WIDTH + 12 * 44
 
 function Person({ name }: { name: string }) {
   return <span className="dwr-person"><span className={cn('record-avatar', `avatar-hue-${hueOf(name)}`)} aria-hidden="true">{initials(name)}</span><span className="dwr-who">{name}</span></span>
@@ -48,7 +49,7 @@ export function TaskReportView({ report, roster, staff, today, clientFilter, onD
   const team = report.scope === 'team'
   const picked = team ? staff : ''
   const matrix = buildStageMatrix(report, picked)
-  const work = buildWorkDoneMatrix(report, picked)
+  const work = buildWorkDoneMatrix(report, picked, roster)
   const periodText = periodTitle(report.period, today)
   const insight = report.taskInsight
   const waits = waitingByStage(report)
@@ -61,13 +62,18 @@ export function TaskReportView({ report, roster, staff, today, clientFilter, onD
   const one = picked ? people.find(row => row.id === picked)?.name : undefined
   /** A figure of the Work done table: a list of exactly those stage records behind it (done: every record, lost: the ones that ended the placement). */
   const doneDrill = (kind: 'done' | 'lost', which: string, id: string | null, value: number | null | undefined) => {
-    if (id === 'other' || !value) return undefined
-    const metric = kind === 'done' && which !== 'all' ? `group:${which}` : `${kind}:${which}`
-    return () => onDrill(metric, id)
+    if (id === 'other' || value == null) return undefined
+    if (kind === 'done' && which !== 'all') return () => onDrill(`stageStatus:${which}`, id)
+    return value > 0 ? () => onDrill(`${kind}:${which}`, id) : undefined
   }
+
+  const assignedCell = (count: number | null, recruiter: string | null) => <td className="is-num">
+    <Figure value={count} label="assigned now" onOpen={count != null && recruiter !== 'other' ? () => onDrill('assignedNow', recruiter) : undefined} />
+  </td>
 
   const workRow = (item: WorkDoneRow) => <tr key={item.id} className="dwm-row">
     <th scope="row" className="dwr-name"><Person name={item.name} /></th>
+    {assignedCell(item.assignedNow, item.id)}
     {work!.stages.map(stage => <td key={stage.no} className="is-num"><Figure value={item.cells[String(stage.no)]} label={`completed at ${stage.name}`} onOpen={doneDrill('done', String(stage.no), item.id, item.cells[String(stage.no)])} /></td>)}
     <td className="is-num is-strong"><Figure value={item.total} label="stages completed in total" onOpen={doneDrill('done', 'all', item.id, item.total)} /></td>
     <td className="is-num"><Figure value={item.lost} tone="stuck" label="stopped or lost" onOpen={doneDrill('lost', 'all', item.id, item.lost)} /></td>
@@ -102,17 +108,19 @@ export function TaskReportView({ report, roster, staff, today, clientFilter, onD
         ? <p className="dwb-none">Nobody in this selection.</p>
         : <ScrollEdges label="Work done in the chosen period, by recruiter and stage. Scroll sideways for more stages">
           <table className="dwr-table dwm-table is-matrix is-done" style={{ minWidth: WORK_MIN }}>
-            <caption className="rp-sr">Stage records completed in the period ({periodText}), by recruiter and stage, with the number that ended the placement</caption>
-            <colgroup><col style={{ width: NAME_WIDTH }} />{Array.from({ length: 13 }, (_, i) => <col key={i} />)}<col style={{ width: TOTAL_WIDTH }} /><col style={{ width: STUCK_WIDTH }} /></colgroup>
+            <caption className="rp-sr">Current assignments and stage records completed in the period ({periodText}), by recruiter and stage, with the number that ended the placement</caption>
+            <colgroup><col style={{ width: NAME_WIDTH }} /><col style={{ width: WORK_LABEL_WIDTH }} /><col style={{ width: WORK_LABEL_WIDTH }} />{work.stages.slice(1).map(stage => <col key={stage.no} />)}<col style={{ width: TOTAL_WIDTH }} /><col style={{ width: STUCK_WIDTH }} /></colgroup>
             <thead><tr>
               <th scope="col" className="dwr-name-head">Recruiter</th>
-              {work.stages.map(stage => <th key={stage.no} scope="col" className="is-num" title={`Stage ${stage.no}: ${stage.name} (all completed outcomes)`}><span className="dwm-h-no">{stage.no}</span><span className="dwm-h-name">{stage.no === 2 ? 'Forwarding' : stage.short}</span></th>)}
+              <th scope="col" className="is-num"><span className="dwm-h-name">Assigned now</span></th>
+              {work.stages.map(stage => <th key={stage.no} scope="col" className="is-num" title={`Stage ${stage.no}: ${stage.name} (completed records, including declined and rejected outcomes)`}><span className="dwm-h-no">{stage.no}</span><span className="dwm-h-name">{stage.no === 1 ? 'Prescreened' : stage.no === 2 ? 'Forwarding' : stage.short}</span></th>)}
               <th scope="col" className="is-num" title="Stage records completed in the period"><span className="dwm-h-no">&Sigma;</span><span className="dwm-h-name">Total</span></th>
               <th scope="col" className="is-num is-stuck" title="Of those, the ones that ended the placement (stopped or lost)"><span className="dwm-h-no">&times;</span><span className="dwm-h-name">Lost</span></th>
             </tr></thead>
             <tbody>{work.rows.map(workRow)}</tbody>
             <tfoot><tr className="dwr-total dwm-row">
               <th scope="row" className="dwr-name">Total</th>
+              {assignedCell(work.total.assignedNow, picked || null)}
               {work.stages.map(stage => <td key={stage.no} className="is-num"><Figure value={work.total.cells[String(stage.no)]} label={`completed at ${stage.name}`} onOpen={doneDrill('done', String(stage.no), null, work.total.cells[String(stage.no)])} /></td>)}
               <td className="is-num is-strong"><Figure value={work.total.total} label="stages completed in total" onOpen={doneDrill('done', 'all', null, work.total.total)} /></td>
               <td className="is-num"><Figure value={work.total.lost} tone="stuck" label="stopped or lost" onOpen={doneDrill('lost', 'all', null, work.total.lost)} /></td>

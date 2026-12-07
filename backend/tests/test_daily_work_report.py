@@ -1408,6 +1408,11 @@ def lead_sheets_of(payload):
             for row in ET.fromstring(archive.read(f"xl/worksheets/sheet{number}.xml")).iter(ns + "row"):
                 cells = []
                 for c in row.findall(ns + "c"):
+                    # XLSX omits empty cells. Use the cell address to keep later values in their actual columns.
+                    column = 0
+                    for letter in re.match(r"[A-Z]+", c.attrib["r"])[0]:
+                        column = column * 26 + ord(letter) - ord("A") + 1
+                    cells.extend([""] * (column - 1 - len(cells)))
                     if c.get("t") == "inlineStr":
                         cells.append("".join(t.text or "" for t in c.iter(ns + "t")))
                     elif c.find(ns + "v") is not None:
@@ -1550,9 +1555,10 @@ def test_the_task_export_starts_with_the_work_done_sheet_that_matches_the_cards(
     task = get(env, "admin", "/export/task", **PERIODS[0][1])
     sheets, _ = lead_sheets_of(task.content)
     done = sheets["Work done"]
-    assert done[0][0] == "Recruiter" and done[0][1] == "1. Prescreening" and done[0][-2:] == ["Stages completed", "Stopped or lost"]
+    assert done[0][:3] == ["Recruiter", "Assigned now", "1. Prescreening"] and done[0][-2:] == ["Stages completed", "Stopped or lost"]
     totals = done[[(r[0] if r else "") for r in done].index("Total")]
     insight = report(env, **PERIODS[0][1])["taskInsight"]
+    assert totals[1] == insight["assignedNow"]["total"]
     assert totals[-2] == insight["completed"]["value"] and totals[-1] == insight["stopped"]["value"]
     assert [row[0] for row in sheets["Waiting now"][1:-1]] == [row[0] for row in done[1:len(sheets["Waiting now"]) - 1]]   # the same people, the same order
 
@@ -1581,7 +1587,7 @@ def test_historical_pending_matrix_drilldown_and_filtered_export(env):
         pending = report(env, **filters)["taskInsight"]["pendingAtEnd"]
         assert pending["totals"]["total"] == pending["totals"]["counts"]["2"] == 1
         assert pending["perStaff"][0]["counts"] == pending["totals"]["counts"]
-        for metric in ["pending:2", "pending:all"]:
+        for metric in ["pending:2", "pending:all", "stageStatus:2:Pending"]:
             detail = get(env, "asha", "/drilldown", metric=metric, **filters).json()
             assert detail["total"] == 1 and detail["rows"][0]["candidateId"] == "cutoff-c"
         assert get(env, "asha", "/drilldown", metric="pending:2", **dict(filters, client="company")).json()["total"] == 0
@@ -1715,6 +1721,9 @@ def test_cohort_reconciles_73_prescreens_and_71_forwardings(env):
         assert {r["candidateId"] for r in group["rows"]} == {f"cohort-{i}" for i in range(73)}
         assert drill("group:1:Pending")["rows"][0]["candidateId"] == "cohort-70"
         assert drill("group:1:Declined")["rows"][0]["detail"] == "Not interested at the initial call"
+        own_stop = drill("stageStatus:1:Declined")
+        assert own_stop["total"] == 1 and own_stop["rows"][0]["detail"] == "Not interested at the initial call"
+        assert drill("stageStatus:1:Declined", client="company2")["total"] == 0
         assert drill("group:1:Completed", page=100)["total"] == 70
         assert drill("group:1", client="company2")["outcomes"]["Declined"] == 0
         get(env, "ravi", "/drilldown", expect=403, metric="group:1:Completed", **filters)
@@ -1748,14 +1757,15 @@ def test_stage_two_completed_breakdown_includes_manual_and_stops_before_paging(e
     filters = {"from": day.isoformat(), "to": day.isoformat(), "staff": "asha", "client": "company2"}
     with env.world.sessions() as db:
         recorded = [label for label, count in outcomes.items() for _ in range(count)]
-        for i, outcome in enumerate([*recorded, None, None]):
+        for i, outcome in enumerate([*recorded, None, None, None]):
             cid = f"done-breakdown-{i}"
             db.add(Candidate(id=cid, ref=f"BD-{i}", name=cid, phone=f"900071{i:04d}",
-                             source=Source.walk_in, owner_id="asha", created_at=at))
+                             source=Source.walk_in, owner_id="asha", created_at=at - timedelta(days=2)))
             db.flush()
-            db.add(Application(id=cid, candidate_id=cid, order_id="order2", owner_id="asha", created_at=at))
+            db.add(Application(id=cid, candidate_id=cid, order_id="order2", owner_id="asha", created_at=at - timedelta(days=2)))
             db.flush()
-            db.add(ApplicationStage(application_id=cid, stage=1, outcome="Passed", completed_by="asha", completed_at=at))
+            prescreen = at - timedelta(days=1) if i == 73 else at
+            db.add(ApplicationStage(application_id=cid, stage=1, outcome="Passed", completed_by="asha", completed_at=prescreen))
             if outcome is None:
                 continue
             db.add(ApplicationStage(application_id=cid, stage=2, outcome=outcome, completed_by="asha", completed_at=at))
@@ -1781,6 +1791,29 @@ def test_stage_two_completed_breakdown_includes_manual_and_stops_before_paging(e
             assert part["total"] == len(part["rows"]) == count
             assert all(row["group"] == status for row in part["rows"])
         assert drill("group:1", staff="ravi")["outcomes"] == dict.fromkeys(group["outcomes"], 0)
+        # The third pending placement was prescreened before the selected period.
+        expected = {"Completed": 62, "Pending": 3, "Declined": 8, "Rejected": 1, "Other": 0}
+        clicked = drill("stageStatus:2", page_size=1)
+        assert clicked["outcomes"] == expected and clicked["total"] == 74 and len(clicked["rows"]) == 1
+        for status, count in expected.items():
+            result = drill("stageStatus:2:" + status, page_size=100)
+            assert result["outcomes"] == expected and result["total"] == len(result["rows"]) == count
+            assert all(r["group"] == status for r in result["rows"])
+        completed = drill("stageStatus:2:Completed", page_size=100)["rows"]
+        assert [r["detail"] for r in completed].count("Completed manually") == 20
+        assert [r["detail"] for r in completed].count("Forwarded") == 42
+        # CSV export reads every page under the same metric and filters.
+        pages = [drill("stageStatus:2:Completed", page=i, page_size=20)["rows"] for i in range(4)]
+        assert [r for batch in pages for r in batch] == completed
+        assert set(completed[0]) == {"at", "kind", "candidateId", "leadId", "staffName", "name", "client", "job", "detail", "group"}
+        assert drill("stageStatus:2:Completed", page=99)["total"] == 62
+        pending = drill("stageStatus:2:Pending")["rows"]
+        assert [{k: v for k, v in r.items() if k != "group"} for r in pending] == drill("pending:2")["rows"]
+        for scope in ({"staff": "ravi"}, {"client": "company"}):
+            assert drill("stageStatus:2", **scope)["outcomes"] == dict.fromkeys(expected, 0)
+        yesterday = drill("stageStatus:2", **{"from": "2026-09-01", "to": "2026-09-01"})
+        assert yesterday["total"] == yesterday["outcomes"]["Pending"] == 1
+        get(env, "ravi", "/drilldown", expect=403, metric="stageStatus:2:Pending", **filters)
         assert drill("lost:2")["total"] == 9
         assert drill("done:2", page=90)["outcomes"] == outcomes
         assert drill("done:2", staff="ravi")["outcomes"] == {}
@@ -1833,10 +1866,208 @@ def test_group_preserves_unknowns_and_explicit_stop_reasons(env):
             source_stage = 13 if stage == 13 else 2
             expected = {f"group-case-{i}": status for i, (no, _, _, status) in enumerate(cases) if no == source_stage}
             assert {r["candidateId"]: r["group"] for r in part["rows"]} == expected
+            if stage in (2, 13):
+                clicked = get(env, "admin", "/drilldown", metric=f"stageStatus:{stage}", **{"from": day, "to": day}).json()
+                assert {r["candidateId"]: r["group"] for r in clicked["rows"] if r["group"] != "Pending"} == expected
             if stage == 2:
                 assert all(r["detail"] == "Next stage unconfirmed" for r in part["rows"]
                            if r["candidateId"] in {"group-case-3", "group-case-4"})
     finally:
         with env.world.sessions() as db:
             db.execute(text("DELETE FROM crm_candidates WHERE id LIKE 'group-case-%'"))
+            db.commit()
+
+
+def test_assigned_now_matches_tasks_all_membership_scope_and_displayed_client(env, monkeypatch):
+    from app.api.routers import daily_work as tasks_router
+    from app.services import daily_work
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return NOW.astimezone(tz)
+
+    monkeypatch.setattr(tasks_router, "datetime", Clock)
+    monkeypatch.setattr(daily_work, "get_settings", lambda: SimpleNamespace(agency_timezone=TZ))
+    env.app.include_router(tasks_router.router)
+    with env.world.sessions() as db:
+        db.add(User(id="assigned-former", name="Former", role=Role.staff, email="assigned@deleted.invalid", active=False))
+        db.flush()
+        for i, owner in enumerate(("asha", "admin", None, "assigned-former", "gone")):
+            cid = f"assigned-case-{i}"
+            db.add(Candidate(id=cid, ref=f"ASN-{i}", name=cid, phone=f"900073{i:04d}",
+                             source=Source.walk_in, owner_id=owner, status=CandidateStatus.not_interested))
+            db.flush()
+            # Historical placement on another client, with a different placement owner.
+            db.add(Application(id=cid + "-old", candidate_id=cid, order_id="order", owner_id="ravi",
+                               created_at=ist(WED), status=ApplicationStatus.closed, closure_reason="stage_declined"))
+            db.add(Application(id=cid + "-last", candidate_id=cid, order_id="order2", owner_id="ravi",
+                               created_at=ist(THU), status=ApplicationStatus.closed, closure_reason="stage_rejected"))
+        db.commit()
+
+    try:
+        def task_items(user, staff=None):
+            as_user(env, user)
+            args = {"staff": staff} if staff else {}
+            daily = env.client.get("/api/daily-work", params={**args, "view": "all"})
+            follow = env.client.get("/api/follow-up", params=args)
+            assert daily.status_code == follow.status_code == 200, (daily.text, follow.text)
+            return {r["candidateId"]: r for r in [*follow.json()["items"], *daily.json()["items"]]}
+
+        def check(user, expected, **filters):
+            snap = report(env, user, **filters)["taskInsight"]["assignedNow"]
+            per = {r["id"]: r["total"] for r in snap["perStaff"]}
+            assert sum(per.values()) == snap["total"] == len(expected)
+            for owner, n in per.items():
+                assert n == sum(r["ownerId"] == owner for r in expected.values())
+            page = get(env, user, "/drilldown", metric="assignedNow", page_size=100, **filters).json()
+            assert page["total"] == len(page["rows"]) == len(expected)
+            assert {r["candidateId"]: (r["staffName"], r["client"]) for r in page["rows"]} == {
+                cid: (r["ownerId"].title(), r["client"]) for cid, r in expected.items()}
+            return snap
+
+        all_items = task_items("admin")
+        assert {"assigned-case-0", "c11", "u3", "c1", "u1"} <= all_items.keys()
+        assert "assigned-case-4" in all_items  # inactive recruiter still owns this candidate
+        assert not {"assigned-case-1", "assigned-case-2", "assigned-case-3"} & all_items.keys()
+        assert all_items["assigned-case-0"]["outcome"]["kind"] == "rejected"
+        baseline = check("admin", all_items, **PERIODS[0][1])
+        assert {"id": "zed", "total": 0} in baseline["perStaff"]
+        assert check("manager", all_items, **{"from": "2020-01-01", "to": "2020-01-01"}) == baseline
+        assert check("admin", all_items, period="all") == baseline
+        assert check("admin", task_items("asha"), staff="asha") == check("asha", task_items("asha"))
+        check("admin", {k: r for k, r in all_items.items() if r["client"] == "Gulf Builders"}, client="company")
+        second_client = all_items["assigned-case-0"]["client"]
+        check("asha", {k: r for k, r in task_items("asha").items() if r["client"] == second_client}, client="company2")
+        assert get(env, "admin", "/drilldown", metric="assignedNow", page=999).json()["total"] == len(all_items)
+        assert get(env, "admin", "/drilldown", metric="assignedNow",
+                   **{"from": "2010-01-01", "to": "2026-11-05"}).json()["total"] == len(all_items)
+        get(env, "asha", "/drilldown", metric="assignedNow", staff="ravi", expect=403)
+        for invalid in ("admin", "manager", "assigned-former", "missing"):
+            get(env, "admin", "/drilldown", metric="assignedNow", staff=invalid, expect=404)
+    finally:
+        with env.world.sessions() as db:
+            db.execute(text("DELETE FROM crm_candidates WHERE id LIKE 'assigned-case-%'"))
+            db.execute(text("DELETE FROM auth_users WHERE id = 'assigned-former'"))
+            db.commit()
+
+def test_clicked_stage_status_matches_done_and_pending_for_every_stage(env):
+    from collections import Counter
+
+    def drill(key):
+        return get(env, "admin", "/drilldown", metric=key, page_size=100, **PERIODS[0][1]).json()
+
+    def identities(rows):
+        return Counter((r["candidateId"], r["staffName"], r["at"], r["client"], r["job"]) for r in rows)
+
+    for stage in range(1, 14):
+        done, pending, clicked = (drill(f"{metric}:{stage}") for metric in ("done", "pending", "stageStatus"))
+        counts = clicked["outcomes"]
+        assert set(counts) == {"Completed", "Pending", "Declined", "Rejected", "Other"}
+        assert counts["Pending"] == pending["total"]
+        assert clicked["total"] == sum(counts.values()) == done["total"] + pending["total"]
+        assert identities(r for r in clicked["rows"] if r["group"] == "Pending") == identities(pending["rows"])
+        assert identities(r for r in clicked["rows"] if r["group"] != "Pending") == identities(done["rows"])
+    for invalid in ("stageStatus:0", "stageStatus:14", "stageStatus:2:", "stageStatus:2:All", "stageStatus:2:Unknown"):
+        get(env, "admin", "/drilldown", metric=invalid, expect=422, **PERIODS[0][1])
+
+def test_lead_matrix_owner_scope_drills_and_export(env):
+    day = {"from": THU.isoformat(), "to": THU.isoformat()}
+    with env.world.sessions() as db:
+        for role in ("admin", "manager"):
+            key = "lead-scope-" + role
+            db.add(Lead(id=key, name=key, owner_id=role, status="new", created_time=ist(WED, 9),
+                        created_at=ist(date(2026, 10, 1), 9), call_count=0))
+            db.flush()
+            for when in (WED, THU):
+                db.add(LeadActivity(lead_id=key, user_id=role, kind="call", meta={"outcome": "interested"}, created_at=ist(when, 9)))
+        db.commit()
+    try:
+        body = report(env, **day)
+        shown = [r for r in body["staff"] if r["role"] not in ("admin", "manager")]
+        def drill(metric, **params):
+            return get(env, "admin", "/drilldown", metric=metric, **day, **params).json()
+        total = sum(r["leads"]["contacted"] for r in shown)
+        assert drill("recruiterLeadsContacted")["total"] == total
+        assert drill("leadsContacted")["total"] == total + 2
+        assert drill("recruiterLeadsContacted", staff="asha")["total"] == person(body, "asha")["leads"]["contacted"]
+        assert drill("recruiterLeadsContacted", page=999)["total"] == total
+        assert body["leadInsight"]["previous"]["interested"] >= 2
+        assert drill("leadsStale")["total"] == body["leadInsight"]["stale"]["total"]
+        assert all(r["staffId"] not in ("admin", "manager") for r in body["leadInsight"]["aging"])
+        matrix = lead_sheets_of(get(env, "admin", "/export/lead", **day).content)[0]["Leads by status"]
+        columns = body["leadSheet"]["statusColumns"]
+        sums = matrix[-1]
+        assert sum(sums[2:2 + len(columns)]) == body["leadSheet"]["totalLeads"]
+        for i, column in enumerate(columns, start=2):
+            assert sums[i] == sum(row[i] for row in matrix[1:-1])
+            assert sums[i] == sum(r["counts"][column["key"]] for r in body["leadSheet"]["byStatusPerStaff"])
+        assert sums[-4:-2] == [total, sum(r["leads"]["interested"] for r in shown)]
+    finally:
+        with env.world.sessions() as db:
+            db.execute(text("DELETE FROM crm_leads WHERE id IN ('lead-scope-admin','lead-scope-manager')"))
+            db.commit()
+
+
+def test_clicked_stage_outstanding_replies_at_cutoff(env):
+    early = date(2026, 9, 10)
+    later = date(2026, 9, 12)
+    prefix = "pending-reply-"
+    cases = [
+        (6, "Advance pending", {}, "Pending"),
+        (6, "Completed manually", {"collected": "no", "amount": "100"}, "Completed"),
+        (9, "PCC pending", {}, "Pending"),
+        (9, "Completed manually", {}, "Completed"),
+        (11, "Completed manually", {}, "Pending"),
+        (11, "Completed manually", {"file": {"id": "proof"}}, "Completed"),
+        (11, "Completed manually", {}, "Completed"),  # legacy visa tick
+        (8, "Unfit: reapplying", {}, "Pending"),
+        (13, "Declined", {"ticketStatus": "pending"}, "Declined"),
+        (5, "Obtained", {}, "Completed"),
+        (5, "Imported value", {"customReply": "pending paperwork?"}, "Other"),
+        (2, "Completed manually", {"customReply": " Pending "}, "Pending"),
+    ]
+    def drill(stage, day, **scope):
+        return get(env, "admin", "/drilldown", metric=f"stageStatus:{stage}", page_size=100,
+                   **{"from": day.isoformat(), "to": day.isoformat()}, **scope).json()["rows"]
+
+    with env.world.sessions() as db:
+        for i, (stage, outcome, data, _) in enumerate(cases):
+            key = prefix + str(i)
+            db.add(Candidate(id=key, ref=key, name=key, phone=f"919888000{i:02}", source=Source.walk_in, owner_id="asha"))
+            db.flush()
+            db.add(Application(id=key, candidate_id=key, order_id="order", owner_id="asha",
+                               current_stage=min(13, stage + 1), status=ApplicationStatus.active, created_at=ist(early, 7)))
+            db.flush()
+            def record(n, attempt, value, fields, at, who):
+                db.add(ApplicationStage(application_id=key, stage=n, attempt=attempt, outcome=value,
+                                        completed_by=who, owner_id=who, completed_at=at, data=fields))
+            record(stage, 1, outcome, data, ist(early, 10), "asha")
+            if i == 6:
+                record(10, 1, "Arrived", {"googleReview": True}, ist(early, 9), "asha")
+            if i in (0, 2):
+                record(stage, 2, "Collected" if stage == 6 else "Received", {}, ist(later, 10), "ravi")
+        key = prefix + "ticket"
+        db.add(Candidate(id=key, ref=key, name=key, phone="91988800099", source=Source.walk_in, owner_id="asha"))
+        db.flush()
+        db.add(Application(id=key, candidate_id=key, order_id="order", owner_id="asha", current_stage=13,
+                           status=ApplicationStatus.active, created_at=ist(early, 7), draft={"ticketStatus": "pending"},
+                           draft_saved_at=ist(later, 9)))
+        db.commit()
+    try:
+        assert all(r["candidateId"] != key for r in drill(13, early))
+        assert [(r["group"], r["detail"]) for r in drill(13, later) if r["candidateId"] == key] == [("Pending", "Ticket pending")]
+        for stage in sorted({row[0] for row in cases}):
+            rows = drill(stage, early, staff="asha", client="company")
+            for i, (n, _, _, expected) in enumerate(cases):
+                if stage == n:
+                    assert [r["group"] for r in rows if r["candidateId"] == prefix + str(i)] == [expected]
+        for i, stage in [(0, 6), (2, 9)]:
+            key = prefix + str(i)
+            assert [r["group"] for r in drill(stage, date(2026, 9, 11), staff="asha") if r["candidateId"] == key] == ["Pending"]
+            assert all(r["candidateId"] != key for r in drill(stage, later, staff="asha"))
+            assert [r["group"] for r in drill(stage, later, staff="ravi") if r["candidateId"] == key] == ["Completed"]
+    finally:
+        with env.world.sessions() as db:
+            db.execute(text("DELETE FROM crm_candidates WHERE id LIKE 'pending-reply-%'"))
             db.commit()

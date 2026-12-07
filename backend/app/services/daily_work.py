@@ -49,7 +49,7 @@ from decimal import Decimal
 from functools import lru_cache
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, case, exists, false, func, or_, select, text
+from sqlalchemy import and_, case, exists, false, func, literal, or_, select, text, union_all
 from sqlalchemy.orm import Session, aliased
 
 from app.core.config import get_settings
@@ -58,7 +58,7 @@ from app.services.agency_display import agency_display_expression
 from app.services.parallel_reads import _SLOTS
 from app.db.models import (
     Application, ApplicationStage, ApplicationStatus, AuditEntry, Candidate, CandidateStatus, Client, ClosureReason, Company, DailyGoal, Designation,
-    Order, Remark, Source, Task, TaskKind, User,
+    Order, Remark, Role, Source, Task, TaskKind, User, not_deleted_user,
 )
 from app.domain.stages import ADVANCE_STAGE, REVIEW_STAGE, TOTAL_STAGES, VISA_STAGE, stage_by_no
 
@@ -824,6 +824,34 @@ def _follow_up_filter(owner_ids):
     return [Candidate.owner_id.in_(owner_ids), Application.status == ApplicationStatus.active,
             Application.current_stage.between(*FOLLOW_UP_STAGES),
             Candidate.status != CandidateStatus.deployed]
+
+
+def recruiter_ids(staff_id=None):
+    owners = select(User.id).where(User.role == Role.staff, not_deleted_user())
+    return owners.where(User.id == staff_id) if staff_id else owners
+
+
+def all_task_candidates(owner_ids, now, zone, company_id=None):
+    """Uncapped Tasks All membership. Match the screen's current, outcome, then follow-up precedence."""
+    start, end = day_bounds(agency_today(now, zone), zone)
+    active = aliased(Application)
+    current = (select(Candidate.id.label("cid"), Candidate.owner_id.label("owner"), active.order_id.label("order_id"),
+                      literal("Current process").label("status"), literal(0).label("priority"))
+               .outerjoin(active, and_(active.candidate_id == Candidate.id, active.status == ApplicationStatus.active))
+               .where(Candidate.owner_id.in_(owner_ids), _on_list(start, end)))
+    found = _outcome_conditions()
+    outcome = (select(Candidate.id, Candidate.owner_id, case((~_no_outcome(), Application.order_id)),
+                      case(*[(found[k], OUTCOME_LABELS[k]) for k in outcome_kinds("all")]), literal(1))
+               .outerjoin(Application, Application.id == _subject_placement())
+               .where(Candidate.owner_id.in_(owner_ids), or_(*found.values())))
+    follow = (select(Candidate.id, Candidate.owner_id, Application.order_id, literal("Follow-up"), literal(2))
+              .join(Application, Application.candidate_id == Candidate.id).where(*_follow_up_filter(owner_ids)))
+    combined = union_all(current, outcome, follow).subquery()
+    first = select(combined).distinct(combined.c.cid).order_by(combined.c.cid, combined.c.priority).subquery()
+    rows = select(first)
+    if company_id:
+        rows = rows.join(Order, Order.id == first.c.order_id).where(Order.company_id == company_id)
+    return rows.subquery()
 
 
 def follow_up_counts(db, owner_ids, *predicates) -> dict[str, int]:

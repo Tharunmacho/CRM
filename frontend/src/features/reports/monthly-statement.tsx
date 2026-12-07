@@ -40,7 +40,7 @@ export function MonthlyStatementReport() {
   const people = data?.people ?? NO_PEOPLE
   const columns = columnsFor(view)
   const totals = useMemo(() => statementTotals(people), [people])
-  const title = range ? `${range.from} ? ${range.to}` : monthTitle(month)
+  const title = range ? `${range.from} to ${range.to}` : monthTitle(month)
   const change = (value: string) => { if (isStatementMonth(value)) { setMonth(value); setRange(null); setFrom(''); setTo('') } }
   const loading = !data && !error
 

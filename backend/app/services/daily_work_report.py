@@ -87,7 +87,7 @@ from app.core.roles import ADMIN_LEVEL_VALUES, ROLE_LABELS
 from app.db import models as m
 from app.db.models import LEAD_STATUSES
 from app.domain.stages import MEDICAL_STAGE, STAGES, STOP_EXITS, STOP_OUTCOMES, TICKET_STAGE, TOTAL_STAGES, VISA_STAGE
-from app.services import change_feed, report_pending
+from app.services import change_feed, daily_work, report_pending, report_stage_pending
 from app.services.daily_work import DECLINE_CLOSURES, WORKABLE, _parked, agency_today, day_bounds
 from app.services.parallel_reads import parallel_reads
 
@@ -131,7 +131,7 @@ COHORT_GROUPS = ("Completed", "Pending", "Declined", "Rejected", "Other")
 # completions that move the workflow on, unlike a placement still awaiting the stage.
 ADVANCING_RESULTS = {
     1: ("Passed", "Completed manually"), 2: ("Forwarded", "Completed manually"),
-    3: ("Scheduled", "Completed manually"), 4: ("Selected",), 5: ("Agreed",),
+    3: ("Scheduled", "Completed manually"), 4: ("Selected",), 5: ("Agreed", "Obtained"),
     6: ("Collected", "Advance pending", "Completed manually"), 7: ("Collected", "Completed manually"),
     8: ("Fit",), 9: ("Received", "PCC pending", "Completed manually"), 10: ("Arrived", "Completed manually"),
     11: ("Obtained", "Completed manually"), 12: ("Stamped", "Completed manually"), 13: ("Booked",),
@@ -407,6 +407,10 @@ _ACTIVITY = f"""
 # assignment is kept (a reassignment overwrites it), so a lead counts for the period of its current owner's assignment.
 AT = "COALESCE(l.assigned_at, l.created_at)"
 
+# The recruiter matrix omits Admin and MD. NULL owners still belong to its aging list.
+_HIDDEN_LEAD_ROLES = ", ".join(f"'{role}'" for role in sorted(ADMIN_LEVEL_VALUES))
+_VISIBLE_AGING_OWNER = f"NOT EXISTS (SELECT 1 FROM auth_users u WHERE u.id = l.owner_id AND u.role IN ({_HIDDEN_LEAD_ROLES}))"
+
 _LEADS_SQL = text(f"""
 WITH act AS ({_ACTIVITY})
 SELECT 'series' AS part, uid, CAST(date_trunc(CAST(:unit AS text), timezone(CAST(:tz AS text), created_at)) AS date) AS day,
@@ -516,7 +520,7 @@ UNION ALL
    FROM crm_leads l
   WHERE l.status = 'new' AND l.call_count = 0 AND {AT} < :stale_before
     AND (CAST(:staff AS varchar) IS NULL OR l.owner_id = CAST(:staff AS varchar))
-    AND NOT EXISTS (SELECT 1 FROM auth_users ad WHERE ad.id = l.owner_id AND ad.role = 'admin')
+    AND {_VISIBLE_AGING_OWNER}
   ORDER BY {AT} ASC, l.id
   LIMIT {INSIGHT_LIST})
 """)
@@ -610,12 +614,17 @@ def stage_now_union(staff_id: str | None, now: datetime):
     return union_all(placed, unmapped, select(*longest.c))
 
 
-def read_stage_now(session, staff_id, now, end, client):
+def read_stage_now(session, staff_id, now, end, client, zone):
     live = stage_now_union(staff_id, now)
     pending = report_pending.placements(min(now + timedelta(microseconds=1), end), staff_id, client, STOPPED_OUTCOMES).c
     grouped = select(literal("pending"), pending.owner, pending.stage, func.count(), literal(0), literal(0.0),
                      cast(None, String), cast(None, String), cast(None, DateTime(timezone=True))).group_by(pending.owner, pending.stage)
-    return session.execute(union_all(select(*live.subquery().c), grouped)).all()
+    owners = daily_work.recruiter_ids(staff_id).cte("task_owners")
+    assigned = daily_work.all_task_candidates(select(owners.c.id), now, zone, client)
+    counts = (select(literal("assigned"), owners.c.id, literal(0), func.count(assigned.c.cid), literal(0), literal(0.0),
+                     cast(None, String), cast(None, String), cast(None, DateTime(timezone=True)))
+              .select_from(owners).outerjoin(assigned, assigned.c.owner == owners.c.id).group_by(owners.c.id))
+    return session.execute(union_all(select(*live.subquery().c), grouped, counts)).all()
 
 
 def read_users(session) -> list:
@@ -723,7 +732,7 @@ def _build(db, viewer, from_date, to_date, staff, client, zone, now, force_self,
         if client:
             reads["clients"] = lambda s: read_clients(s, p, staff_id)
         reads["tasks"] = lambda s: read_tasks(s, p, staff_id, now)
-        reads["stage_now"] = lambda s: read_stage_now(s, staff_id, now, p.end, client)
+        reads["stage_now"] = lambda s: read_stage_now(s, staff_id, now, p.end, client, zone)
     if not force_self:   # the day-close submit path asks for the person's own figures only: no stage-by-stage read for it
         reads["stage_flow"] = lambda s: read_stage_flow(s, p, staff_id, client)
     if single:
@@ -812,10 +821,13 @@ def _build(db, viewer, from_date, to_date, staff, client, zone, now, force_self,
     task_rows = {uid: (int(done), int(pending), int(overdue)) for uid, done, pending, overdue in raw.get("tasks", [])}
     stage_counts: dict[str, dict[int, int]] = defaultdict(lambda: defaultdict(int))
     waiting_rows: dict[tuple, tuple[int, int, float]] = {}
+    assigned_now = {}
     pending_groups = []
     longest_rows: list[tuple] = []
     for kind, uid, stage_no, n, stuck, days, cid, cname, since in raw.get("stage_now", []):
-        if kind == "pending":
+        if kind == "assigned":
+            assigned_now[uid] = int(n)
+        elif kind == "pending":
             pending_groups.append((uid, int(stage_no), int(n)))
         elif kind == "top":
             longest_rows.append((uid, int(stage_no), cid, cname, since, float(days or 0)))
@@ -833,6 +845,7 @@ def _build(db, viewer, from_date, to_date, staff, client, zone, now, force_self,
         people = []
         # Anybody who did something, or still holds leads, open tasks or candidates, is listed (so the totals add up).
         holders = set(cur) | set(feedback) | set(owned) | {u for u, (done, pending, _o) in task_rows.items() if done or pending} | set(stage_counts)
+        holders.update(uid for uid, n in assigned_now.items() if n)
         holders.update(uid for uid, _, _ in pending_groups)
         holders.update(who for _, who, _, in_period, _ in raw.get("stage_flow", []) if in_period and who)
         for u in raw["users"]:
@@ -1029,6 +1042,8 @@ def _build(db, viewer, from_date, to_date, staff, client, zone, now, force_self,
                          "stage": no, "stageLabel": STAGE_NOW_KEYS[no][1], "since": since.isoformat() if since else None, "days": int(days)}
                         for uid, no, cid, cname, since, days in longest_rows],
             "workDone": _work_done(flow_staff, shown),
+            "assignedNow": {"perStaff": [{"id": uid, "total": assigned_now[uid]} for uid in sorted(assigned_now)],
+                            "total": sum(assigned_now.values())},
             "pendingAtEnd": report_pending.matrix(pending_groups, shown),
             "completed": {"value": completed, "previous": None if p.all_time else sum(flow_prev["done"].get(uid, 0) for uid in shown)},
             "stopped": {"value": stopped, "previous": None if p.all_time else sum(flow_prev["ended"].get(uid, 0) for uid in shown)},
@@ -1040,8 +1055,8 @@ def _build(db, viewer, from_date, to_date, staff, client, zone, now, force_self,
                   "unassigned": 0 if staff_id else stale_by.get(None, 0), "perStaff": {uid: stale_by.get(uid, 0) for uid in sorted(shown)}},
         "aging": [{"leadId": key.partition("")[0], "name": key.partition("")[2] or "No name", "staffId": uid, "staffName": names.get(uid) or "Unassigned",
                    "since": day.isoformat() if day else None, "days": days} for uid, day, key, days in aging],
-        "previous": None if p.all_time else {"interested": sum(prev_feedback.get(uid, {}).get("interested", 0) for uid in shown),
-                                              "notInterested": sum(prev_feedback.get(uid, {}).get("notInterested", 0) for uid in shown)},
+        "previous": None if p.all_time else {"interested": sum(v.get("interested", 0) for v in prev_feedback.values()),
+                                              "notInterested": sum(v.get("notInterested", 0) for v in prev_feedback.values())},
     }
     for r in rows:   # the working counters are not part of the answer
         for hidden in [k for k in r if k.startswith("_")]:
@@ -1228,24 +1243,27 @@ WITH f AS (
 SELECT f.at, u.name AS staff_name, l.id AS lead_id, l.name, l.position_applied, f.raw,
        (l.next_follow_up_at IS NOT NULL AND l.status NOT IN {CLOSED}) AS follow, count(*) OVER () AS total
   FROM f JOIN crm_leads l ON l.id = f.lead_id LEFT JOIN auth_users u ON u.id = f.uid
+ WHERE NOT :recruiters_only OR u.role NOT IN ({_HIDDEN_LEAD_ROLES})
  ORDER BY f.at DESC, l.id, f.uid
  LIMIT :limit OFFSET :offset
 """)
 
 
-def _lead_rows(session, p, staff_id, offset, limit):
-    rows = session.execute(_LEAD_ROWS_SQL, {"staff": staff_id, "cur_start": p.start, "end": p.end, "offset": offset, "limit": limit}).all()
+def _lead_rows(session, p, staff_id, offset, limit, *, recruiters_only=False):
+    rows = session.execute(_LEAD_ROWS_SQL, {"recruiters_only": recruiters_only, "staff": staff_id, "cur_start": p.start, "end": p.end, "offset": offset, "limit": limit}).all()
     return [{"at": r.at.isoformat(), "staffName": r.staff_name or "Unknown user", "kind": "lead", "candidateId": None, "leadId": r.lead_id,
              "name": r.name or "No name", "client": None, "job": r.position_applied,
              "detail": f"Outcome: {OUTCOME_LABELS[classify(r.raw, bool(r.follow))]}"} for r in rows], (int(rows[0].total) if rows else 0)
 
 
-EXTRA_LABELS = {"leadsAssigned": "Leads assigned", "tasksDone": "Tasks done", "tasksPending": "Tasks pending",
+EXTRA_LABELS = {"recruiterLeadsContacted": "Leads contacted by recruiters", "leadsAssigned": "Leads assigned", "tasksDone": "Tasks done", "tasksPending": "Tasks pending",
                 "tasksOverdue": "Tasks overdue"}
 
 
 def metric_label(metric: str) -> str | None:
     """Label of a drill-down metric: the eight figures, the lead / task totals and `stage:<0-13>` (candidates now at that stage)."""
+    if metric == "assignedNow":
+        return "Assigned now (Tasks All)"
     if metric in LABELS:
         return LABELS[metric]
     if metric in EXTRA_LABELS:
@@ -1257,9 +1275,9 @@ def metric_label(metric: str) -> str | None:
     found = re.fullmatch(r"stage:(\d{1,2})", metric)
     if found and int(found.group(1)) in STAGE_NOW_KEYS:
         return STAGE_NOW_KEYS[int(found.group(1))][1]
-    group = re.fullmatch(r"group:([1-9]|1[0-3])(?::([A-Za-z]+))?", metric)
-    if group and (group[2] is None or group[2] in COHORT_GROUPS):
-        return f"Stage {group[1]} cohort by status"
+    status = re.fullmatch(r"(group|stageStatus):([1-9]|1[0-3])(?::([A-Za-z]+))?", metric)
+    if status and (status[3] is None or status[3] in COHORT_GROUPS):
+        return f"Stage {status[2]} cohort by status" if status[1] == "group" else f"Stage {status[2]} status: {STAGE_NOW_KEYS[int(status[2])][1]}"
     cohort = re.fullmatch(r"cohort:([1-9]|1[0-2])(?::([^\n]{1,160}))?", metric)
     if cohort:
         return f"Outcomes after stage {cohort[1]}"
@@ -1296,7 +1314,7 @@ _LEAD_LIST_WHERE = {
     "leadsBacklog": (AT, "l.owner_id IS NOT NULL AND l.status = 'new' AND l.call_count = 0"),
     "leadsTotal": ("l.created_at", "TRUE"),
     "leadsNotContacted": ("l.created_at", "l.status = 'new' AND l.call_count = 0"),
-    "leadsStale": (AT, f"l.status = 'new' AND l.call_count = 0 AND {AT} < :stale_before AND NOT EXISTS (SELECT 1 FROM auth_users ad WHERE ad.id = l.owner_id AND ad.role = 'admin')"),
+    "leadsStale": (AT, f"l.status = 'new' AND l.call_count = 0 AND {AT} < :stale_before AND {_VISIBLE_AGING_OWNER}"),
     "leadsFollowUp": ("l.next_follow_up_at", f"l.owner_id IS NOT NULL AND l.next_follow_up_at <= :now AND l.status NOT IN {CLOSED}"),
 }
 
@@ -1439,6 +1457,54 @@ def _flow_rows(session, kind, which, p, staff_id, client_id, offset, limit):
              "detail": f"{verb} stage {r[6]}: {STAGE_NOW_KEYS[r[6]][1]}" + (f" · {r[7]}" if r[7] else "")} for r in rows], (int(rows[0][-1]) if rows else 0)
 
 
+def _call_stop_group(outcome):
+    return case((outcome == CALL_STOP_LABELS["no"], "Declined"),
+                (outcome == CALL_STOP_LABELS["rejected"], "Rejected"), else_="Other")
+
+
+def _stage_status_page(db, metric, number, selected, p, staff, client, cutoff, page, size):
+    d = _flow_source("done", str(number), p, staff, client).c
+    status = case((d.app.is_(None), _call_stop_group(d.outcome)),
+                  (d.outcome == "Completed manually", "Completed"),
+                  else_=_record_group(number, d.outcome, d.reason))
+    record_id = case((d.app.is_(None), "call:"), else_="done:") + d.rid
+    done = select(d.at, d.who, d.cid, d.cname, d.client, d.job, record_id.label("rid"),
+                  func.coalesce(func.nullif(d.outcome, ""), "Outcome not recorded").label("result"), status.label("status"))
+
+    placements = select(report_pending.placements(cutoff, None, client, STOPPED_OUTCOMES, saved_drafts=True)).cte("cutoff_placements")
+    open_rows = report_pending.detail_query(placements, str(number))
+    if staff:
+        open_rows = open_rows.where(placements.c.owner == staff)
+    w = open_rows.subquery().c
+    app = m.Application
+    saved = and_(app.current_stage == number, app.draft_saved_at >= w.at, app.draft_saved_at < cutoff)
+    draft = app.draft
+    detail = case((and_(saved, func.lower(func.trim(draft["customReply"].astext)) == "pending"), "Pending (custom reply)"),
+                  (and_(saved, number == TICKET_STAGE, draft["ticketStatus"].astext == "pending"), "Ticket pending"),
+                  else_=literal(f"Pending at stage {number} at cutoff"))
+    waiting = (select(w.at, w.who, w.cid, w.cname, w.client, w.job, literal("pending:") + w.app, detail, literal("Pending"))
+               .join(app, app.id == w.app))
+    facts = report_stage_pending.attempts(number, cutoff, STOPPED_OUTCOMES[number])
+    f = facts.c
+    done = done.where(d.at < cutoff, or_(d.app.is_(None), d.rid.not_in(select(f.rid))))
+    # An open workflow attempt already has a row (and an owner reconstructed at cutoff).
+    # Suppress its recorded reply across all recruiters before applying the work-credit scope.
+    explicit = (select(f.at, m.User.name, m.Candidate.id, m.Candidate.name, m.Company.name, m.Designation.title,
+                       literal("reply:") + f.rid, f.reason, literal("Pending"))
+                .select_from(facts).join(m.Application, m.Application.id == f.app)
+                .join(m.Candidate, m.Candidate.id == m.Application.candidate_id)
+                .join(m.Order, m.Order.id == m.Application.order_id).join(m.Company, m.Company.id == m.Order.company_id)
+                .join(m.Designation, m.Designation.id == m.Order.designation_id).join(m.User, m.User.id == f.owner)
+                .where(f.effective, m.User.role.not_in(sorted(HIDDEN_ROLES)),
+                       f.app.not_in(select(placements.c.app).where(placements.c.stage == number))))
+    if staff:
+        explicit = explicit.where(f.owner == staff)
+    if client:
+        explicit = explicit.where(m.Order.company_id == client)
+    records = union_all(done, waiting, explicit).cte("stage_status")
+    return _outcome_page(db, records, metric, metric_label(metric), selected, page, size, grouped=True)
+
+
 def _cohort_page(db, metric, number, selected, p, staff, client, cutoff, page, size):
     # Start from exactly the clicked cell, including its deduplicated initial-call stops.
     source = select(_flow_source("done", str(number), p, staff, client)).cte("source_records")
@@ -1485,8 +1551,7 @@ def _cohort_page(db, metric, number, selected, p, staff, client, cutoff, page, s
     records = select(*r, outcome.label("result"))
     if grouped:
         status = case(
-            (r.app.is_(None), case((r.outcome == CALL_STOP_LABELS["no"], "Declined"),
-                                   (r.outcome == CALL_STOP_LABELS["rejected"], "Rejected"), else_="Other")),
+            (r.app.is_(None), _call_stop_group(r.outcome)),
             (source_stop, _record_group(number, r.outcome, r.reason)),
             (r.following.is_not(None), _record_group(number + 1, r.following, r.next_reason)),
             (r.closure.in_(sorted(DECLINED_REASONS)), "Declined"),
@@ -1522,6 +1587,20 @@ def _outcome_page(db, classified, metric, label, selected, page, size, detail_pr
                  "detail": detail_prefix + row["result"], **({"group": row["status"]} if grouped else {})} for row in rows if row["rid"] is not None]}
 
 
+def _assigned_now_rows(db, staff, client, now, zone, offset, limit):
+    tasks = daily_work.all_task_candidates(daily_work.recruiter_ids(staff), now, zone, client)
+    t = tasks.c
+    rows = db.execute(select(m.Candidate.created_at, m.User.name, t.cid, m.Candidate.name, m.Company.name,
+                             m.Designation.title, t.status, func.count().over())
+                      .select_from(tasks).join(m.Candidate, m.Candidate.id == t.cid).join(m.User, m.User.id == t.owner)
+                      .outerjoin(m.Order, m.Order.id == t.order_id).outerjoin(m.Company, m.Company.id == m.Order.company_id)
+                      .outerjoin(m.Designation, m.Designation.id == m.Order.designation_id)
+                      .order_by(m.Candidate.created_at.desc(), t.cid).offset(offset).limit(limit)).all()
+    return [{"at": at.isoformat(), "staffName": owner, "kind": "candidate", "candidateId": cid, "leadId": None,
+             "name": name, "client": company, "job": job, "detail": status}
+            for at, owner, cid, name, company, job, status, _ in rows], int(rows[0][-1]) if rows else 0
+
+
 def _stuck_rows(session, number, staff_id, now, offset, limit):
     """The candidates whose current stage has waited longer than STUCK_DAYS (at one stage when `number`), the longest waiting first."""
     A, C, O = m.Application, m.Candidate, m.Order
@@ -1550,7 +1629,6 @@ def drilldown(db, viewer, metric: str, from_date, to_date, staff, client, page: 
     if label is None:
         raise HTTPException(422, "Unknown metric.")
     now = now.astimezone(timezone.utc)
-    p = resolve_period(None, None, now, zone, all_time=True) if all_time else resolve_period(from_date, to_date, now, zone)
     staff = None if staff in (None, "", "all") else staff
     client = None if client in (None, "", "all") else client
     if _is_staff(viewer):
@@ -1558,6 +1636,18 @@ def drilldown(db, viewer, metric: str, from_date, to_date, staff, client, page: 
             raise HTTPException(403, "You can only see your own report.")
         staff = viewer.id
 
+    def paged(fetch):
+        rows, total = fetch(page * page_size, page_size)
+        if not rows and page > 0:   # a page past the end still reports the real total
+            total = fetch(0, 1)[1]
+        return {"metric": metric, "label": label, "total": total, "page": page, "pageSize": page_size, "rows": rows}
+
+    if metric == "assignedNow":
+        if staff and not _is_staff(viewer) and not db.scalar(daily_work.recruiter_ids(staff)):
+            raise HTTPException(404, "Recruiter not found.")
+        return paged(lambda offset, limit: _assigned_now_rows(db, staff, client, now, zone, offset, limit))
+
+    p = resolve_period(None, None, now, zone, all_time=True) if all_time else resolve_period(from_date, to_date, now, zone)
     if metric.startswith("done:") and metric != "done:all":
         _, stage, *selected = metric.split(":", 2)
         source = _flow_source("done", stage, p, staff, client)
@@ -1566,14 +1656,15 @@ def drilldown(db, viewer, metric: str, from_date, to_date, staff, client, page: 
         records = select(source, outcome.label("result")).cte("completed_records")
         return _outcome_page(db, records, metric, label, selected[0] if selected else None, page, page_size, prefix)
 
-    if metric.startswith(("cohort:", "group:")):
+    if metric.startswith(("cohort:", "group:", "stageStatus:")):
         _, stage, *selected = metric.split(":", 2)
-        return _cohort_page(db, metric, int(stage), selected[0] if selected else None, p, staff, client,
-                            min(now + timedelta(microseconds=1), p.end), page, page_size)
+        cutoff = min(now + timedelta(microseconds=1), p.end)
+        reader = _stage_status_page if metric.startswith("stageStatus:") else _cohort_page
+        return reader(db, metric, int(stage), selected[0] if selected else None, p, staff, client, cutoff, page, page_size)
 
     def fetch(offset, limit):
-        if metric == "leadsContacted":
-            return _lead_rows(db, p, staff, offset, limit)
+        if metric in ("leadsContacted", "recruiterLeadsContacted"):
+            return _lead_rows(db, p, staff, offset, limit, recruiters_only=metric == "recruiterLeadsContacted")
         if metric == "leadsAssigned":
             return _owned_lead_rows(db, staff, offset, limit)
         if metric in LEAD_LIST_METRICS:
@@ -1591,10 +1682,7 @@ def drilldown(db, viewer, metric: str, from_date, to_date, staff, client, page: 
             return _stuck_rows(db, int(metric[6:] or 0) if metric != "stuck" else 0, staff, now, offset, limit)
         return _stage_rows(db, metric, p, staff, client, offset, limit)
 
-    rows, total = fetch(page * page_size, page_size)
-    if not rows and page > 0:   # a page past the end still reports the real total
-        total = fetch(0, 1)[1]
-    return {"metric": metric, "label": label, "total": total, "page": page, "pageSize": page_size, "rows": rows}
+    return paged(fetch)
 
 
 # ------------------------------------------------------------------ Excel export
@@ -1753,15 +1841,17 @@ def task_report_workbook(report: dict) -> bytes:
                ["Average days waiting there", busiest.get("avgDays"), None], []] + _period_lines(report)
     work = insight.get("workDone") or {}
     by_id = {x["id"]: x for x in work.get("perStaff", [])}
-    done_head = ["Recruiter"] + [f"{s.no}. {s.title}" for s in STAGES] + ["Stages completed", "Stopped or lost"]
-    done_sheet, done_sums = [done_head], [0] * (len(done_head) - 1)
+    assignments = insight.get("assignedNow") or {}
+    assigned_by_id = {x["id"]: x["total"] for x in assignments.get("perStaff", [])}
+    done_head = ["Recruiter", "Assigned now"] + [f"{s.no}. {s.title}" for s in STAGES] + ["Stages completed", "Stopped or lost"]
+    done_sheet, done_sums = [done_head], [0] * (len(done_head) - 2)
     for r in people:
         x = by_id.get(r["id"], {"completed": {}, "stopped": {}})
         line = [x["completed"].get(str(no), 0) for no in range(1, TOTAL_STAGES + 1)]
         line += [sum(line), sum(x["stopped"].get(str(no), 0) for no in range(1, TOTAL_STAGES + 1))]
         done_sums = [a + b for a, b in zip(done_sums, line)]
-        done_sheet.append([r["name"]] + line)
-    done_sheet.append(["Total"] + done_sums)
+        done_sheet.append([r["name"], assigned_by_id.get(r["id"], 0) if assignments else None] + line)
+    done_sheet.append(["Total", assignments.get("total")] + done_sums)
     done_sheet += [[], ["Work done in the period: stage records completed, and of those the ones that ended the placement"]] + _period_lines(report)
     pending = insight.get("pendingAtEnd") or {"perStaff": [], "totals": {"counts": {}, "total": 0}, "notes": []}
     pending_rows = {row["id"]: row for row in pending["perStaff"]}
@@ -1787,7 +1877,8 @@ def lead_report_workbook(report: dict, whole_team: bool = True) -> bytes:
     head = ["Recruiter", "Assigned"] + [c["label"] for c in columns] + ["Contacted in the period", "Interested", "Conversion to interested (%)",
                                                                            f"Not contacted for > {STALE_LEAD_DAYS} days"]
     people = sorted((r for r in report["staff"] if r["role"] not in HIDDEN_ROLES), key=lambda r: r["name"].casefold())
-    matrix, tot = [head], {"assigned": 0, "contacted": 0, "interested": 0, "stale": 0, **{c["key"]: 0 for c in columns}}
+    matrix, tot = [head], {"assigned": 0, "contacted": 0, "interested": 0, "stale": 0}
+    status_totals = {c["key"]: 0 for c in columns}
     for r in people:
         leads, counts = r["leads"], per.get(r["id"], {})
         matrix.append([r["name"], leads["assigned"]] + [counts.get(c["key"], 0) for c in columns]
@@ -1797,15 +1888,17 @@ def lead_report_workbook(report: dict, whole_team: bool = True) -> bytes:
         tot["interested"] += leads["interested"]
         tot["stale"] += stale.get(r["id"], 0)
         for c in columns:
-            tot[c["key"]] += counts.get(c["key"], 0)
+            status_totals[c["key"]] += counts.get(c["key"], 0)
     if "unassigned" in per and whole_team:
-        counts = per["unassigned"]
+        # Match the screen: status counts of leads held by hidden owners are in Unassigned.
+        hidden_ids = ["unassigned", *(r["id"] for r in report["staff"] if r["role"] in HIDDEN_ROLES)]
+        counts = {c["key"]: sum(per.get(uid, {}).get(c["key"], 0) for uid in hidden_ids) for c in columns}
         unowned = (insight.get("stale") or {}).get("unassigned", 0)
         matrix.append(["Unassigned", None] + [counts.get(c["key"], 0) for c in columns] + [None, None, None, unowned])
         for c in columns:
-            tot[c["key"]] += counts.get(c["key"], 0)
+            status_totals[c["key"]] += counts.get(c["key"], 0)
         tot["stale"] += unowned
-    matrix.append(["Total", tot["assigned"]] + [tot[c["key"]] for c in columns]
+    matrix.append(["Total", tot["assigned"]] + [status_totals[c["key"]] for c in columns]
                   + [tot["contacted"], tot["interested"], _pct(tot["interested"], tot["contacted"]), tot["stale"]])
 
     aging = [["Lead", "Recruiter", "Waiting since", "Days waiting"]]

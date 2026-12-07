@@ -141,6 +141,13 @@ test('who is listed: one person when narrowed, admins and idle inactive accounts
   assert.deepEqual(build(attendance(person('adm', 'Admin', [], { role: 'admin' })), null).map((r) => r.name), ['Admin'])
 })
 
+test('an inactive employee with a historical policy record still counts for that day', () => {
+  const att = attendance(person('past', 'Former recruiter', [], { active: false }))
+  const rows = build(att, month(['past', policyDay('A')]), { staff: 'past' })
+  assert.equal(m.boardFigures(rows).notIn, 1)
+  assert.deepEqual(m.boardFilter(rows, 'out').map(row => row.id), ['past'])
+})
+
 test('labels', () => {
   assert.equal(m.kindLabel('pending'), 'Not clocked in yet')
   assert.equal(m.kindLabel('early'), 'Early exit')

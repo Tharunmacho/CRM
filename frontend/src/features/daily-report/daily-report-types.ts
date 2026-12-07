@@ -149,6 +149,7 @@ export interface TaskInsight {
     totals: { counts: Record<string, number>; total: number }
     notes: string[]
   }
+  assignedNow?: { total: number; perStaff: { id: string; total: number }[] }
   workDone?: WorkDone
   completed: Compared
   stopped: Compared

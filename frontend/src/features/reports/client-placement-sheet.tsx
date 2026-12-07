@@ -75,11 +75,11 @@ export function PlacementSheet({ switcher }: { switcher: ReactNode }) {
         <span>Stage</span>
         <Select compact aria-label="Stage" value={filters.stage} onChange={event => choose({ stage: event.target.value })}><option value="">All stages</option>{options.stages.map(item => <option key={item.no} value={String(item.no)}>{item.label}</option>)}</Select>
       </label>
-      <label className="ct-check"><input type="checkbox" aria-label="Include travelled" checked={filters.includeTravelled} disabled={!!filters.stage} onChange={event => choose({ includeTravelled: event.target.checked })} /><span>Include travelled</span></label>
+      <label className="ct-check"><input type="checkbox" aria-label="Include travelled" checked={!filters.stage && filters.includeTravelled} disabled={!!filters.stage} onChange={event => choose({ includeTravelled: event.target.checked })} /><span>Include travelled</span></label>
       <div className="rm-filters-end">
         <Button size="sm" variant="ghost" icon={<RotateCcw size={13} />} disabled={!inUse} onClick={clearFilters}>Reset{inUse ? ` (${inUse})` : ''}</Button>
         <Button size="sm" icon={<RefreshCw size={14} className={refreshing ? 'rm-spin' : undefined} />} disabled={refreshing} onClick={refresh}>{refreshing ? 'Refreshing' : 'Refresh'}</Button>
-        <Button size="sm" variant="secondary" disabled={!data || exporting} icon={exporting ? <Loader2 size={14} className="rm-spin" /> : <FileSpreadsheet size={14} />} onClick={() => void exportFile()}>{exporting ? 'Preparing Excel…' : 'Export Excel'}</Button>
+        <Button size="sm" variant="secondary" disabled={!fresh || exporting} icon={exporting ? <Loader2 size={14} className="rm-spin" /> : <FileSpreadsheet size={14} />} onClick={() => void exportFile()}>{exporting ? 'Preparing Excel…' : 'Export Excel'}</Button>
       </div>
     </div>
 

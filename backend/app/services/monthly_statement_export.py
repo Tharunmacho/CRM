@@ -63,7 +63,12 @@ def _lines(text: str, width: int = 170) -> int:
 
 
 def summary_sheet(statement: dict) -> dict:
-    rows = [list(SUMMARY_COLUMNS)]
+    headers = list(SUMMARY_COLUMNS)
+    custom = statement.get("customPeriod", False)
+    if custom:
+        headers[headers.index("Days in month")] = "Days in period"
+        headers[headers.index("Monthly salary")] = "Salary for period"
+    rows = [headers]
     styles: dict[tuple[int, int], int] = {}
     salary_at = len(ATTENDANCE_HEADERS)
     for person in statement["people"]:
@@ -78,9 +83,11 @@ def summary_sheet(statement: dict) -> dict:
         styles[(len(rows) - 1, 14)] = NUMBER2
     if len(rows) == 1:
         rows.append(["No employees to list."])
+    period = "selected period" if custom else "month"
+    salary = "salary for the selected period" if custom else "monthly salary"
     notes = ["Monthly statement, " + statement["label"] + (" (month in progress: figures are provisional)" if not statement["monthComplete"] else ""),
-             f"Type each person's monthly salary in the yellow column ({SALARY}); {PER_DAY}, {DEDUCTION} and {PAYABLE} are formulas and fill in by themselves. "
-             "Per-day amount = salary / days in the month; Deduction = days to deduct x per-day amount; Payable salary = salary - deduction.",
+             f"Type each person's {salary} in the yellow column ({SALARY}); {PER_DAY}, {DEDUCTION} and {PAYABLE} are formulas and fill in by themselves. "
+             f"Per-day amount = salary / days in the {period}; Deduction = days to deduct x per-day amount; Payable salary = salary - deduction.",
              *statement["definitions"]]
     rows.append([])
     merges, heights = [], {}

@@ -8,8 +8,7 @@ import { DatePicker } from '@/shared/ui/date-picker'
 import { Sheet } from '@/shared/ui/overlay'
 import { SummaryCards } from '@/shared/ui/workspace'
 import { dayLabel, monthTitle, shiftMonth, weekdayLabel } from '../attendance/format'
-import { reportPeople } from './daily-report-view'
-import { boardFigures, boardFilter, buildAttendanceRows, hoursCardText, type BoardFilter } from './attendance-rows'
+import { NO_OWN_ATTENDANCE, boardFigures, boardFilter, buildAttendanceRows, hoursCardText, type BoardFilter } from './attendance-rows'
 import { buildMonthGrid, monthExportName, monthExportPath } from './attendance-month'
 import { useDayAttendance, useMonthAttendance } from './use-attendance-data'
 import { followDay, useAgencyToday, useNowMs } from './use-agency-today'
@@ -37,7 +36,7 @@ export function AttendanceReportTab() {
   const [date, setDate] = useState(today)
   const [pick, setPick] = useState('')
   const [filter, setFilter] = useState<BoardFilter>('all')
-  const [opened, setOpened] = useState('')
+  const [opened, setOpened] = useState<{ id: string; source: 'day' | 'month' } | null>(null)
   const [reload, setReload] = useState(0)
   const [exporting, setExporting] = useState(false)
   const staff = team ? pick : store.me.id
@@ -51,7 +50,7 @@ export function AttendanceReportTab() {
     setMonth((current) => followDay(current, previous.slice(0, 7), today.slice(0, 7)))
   }, [today])
 
-  const people = useMemo(() => reportPeople(store.users).filter((user) => !user.deleted && (user.active || user.id === pick)).sort((a, b) => a.name.localeCompare(b.name)), [store.users, pick])
+  const people = useMemo(() => store.users.filter((user) => !user.deleted && !NO_OWN_ATTENDANCE.has(user.role)).sort((a, b) => a.name.localeCompare(b.name)), [store.users])
   const changeMonth = useCallback((value: string) => { if (MONTH_RE.test(value) && value >= '2000-01' && value <= '2100-12') setMonth(value) }, [])
 
   const monthState = useMonthAttendance(month, staff, reload)
@@ -64,7 +63,10 @@ export function AttendanceReportTab() {
   const figures = useMemo(() => boardFigures(allRows), [allRows])
   const rows = useMemo(() => boardFilter(allRows, filter), [allRows, filter])
   const grid = useMemo(() => buildMonthGrid(monthState.data, today, zone, staff), [monthState.data, today, zone, staff])
-  const employee = monthState.data?.staff.find((person) => person.userId === opened) ?? null
+  const recordMonth = opened?.source === 'day' ? dayState.month : monthState.data
+  const employee = recordMonth?.staff.find((person) => person.userId === opened?.id) ?? null
+  const recordGrid = useMemo(() => opened?.source === 'day' && recordMonth !== monthState.data
+    ? buildMonthGrid(recordMonth, today, zone, opened.id) : grid, [opened, recordMonth, monthState.data, grid, today, zone])
   const isToday = date === today
   const dayName = `${weekdayLabel(date, 'short')} ${dayLabel(date)}`
 
@@ -124,7 +126,7 @@ export function AttendanceReportTab() {
       </div>
       {dayState.loading && !dayState.attendance ? <div className="rm-state"><p role="status">Loading attendance…</p></div>
         : dayState.error && !dayState.attendance ? <div className="rm-state"><TriangleAlert size={22} aria-hidden="true" /><p role="alert" className="rm-state-title">{dayState.error}</p><p>It will try again by itself, or press Refresh.</p></div>
-          : <AttendanceBoard rows={rows} zone={zone} staff={staff} day={date} onOpen={setOpened}
+          : <AttendanceBoard rows={rows} zone={zone} staff={staff} day={date} onOpen={dayState.month ? id => setOpened({ id, source: 'day' }) : undefined}
             empty={filter !== 'all' ? 'Nobody matches the card you chose. Press Clear to see everyone.' : staff ? 'This person has no attendance record for the day.' : 'Nobody has a record for this day.'} />}
     </section>
 
@@ -135,11 +137,11 @@ export function AttendanceReportTab() {
       {monthBusy ? <div className="rm-state"><p role="status">Loading the month…</p></div>
         : monthState.error && !monthState.data ? <div className="rm-state"><TriangleAlert size={22} aria-hidden="true" /><p role="alert" className="rm-state-title">{monthState.error}</p><p>It will try again by itself, or press Refresh.</p></div>
           : !grid.people.length ? <div className="rm-state" role="status"><p className="rm-state-title">No attendance for this month</p><p>{staff ? 'This person has no attendance record for the month.' : 'No recruiter has a record for this month yet.'}</p></div>
-            : <MonthGridTable grid={grid} zone={zone} onOpen={setOpened} today={today} />}
+            : <MonthGridTable grid={grid} zone={zone} onOpen={id => setOpened({ id, source: 'month' })} today={today} />}
     </section>
 
-    <Sheet open={!!employee} onClose={() => setOpened('')} title={employee ? `${employee.name}: day by day` : 'Daily record'} width="xl">
-      {employee && <DailyRecord employee={employee} person={grid.people.find((person) => person.userId === employee.userId) ?? null} zone={zone} today={today} />}
+    <Sheet open={!!employee} onClose={() => setOpened(null)} title={employee ? `${employee.name}: day by day` : 'Daily record'} width="xl">
+      {employee && <DailyRecord employee={employee} person={recordGrid.people.find((person) => person.userId === employee.userId) ?? null} zone={zone} today={today} />}
     </Sheet>
   </div>
 }

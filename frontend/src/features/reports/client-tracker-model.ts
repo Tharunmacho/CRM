@@ -48,7 +48,7 @@ export function trackerPath(filters: TrackerFilters, format?: 'xlsx' | 'csv'): s
 
 /** How many choices narrow the sheet (the travelled switch counts when it is off). */
 export function activeTrackerFilters(filters: TrackerFilters): number {
-  return [filters.client, filters.country, filters.agency, filters.stage].filter(value => value.trim()).length + (filters.includeTravelled ? 0 : 1)
+  return [filters.client, filters.country, filters.agency, filters.stage].filter(value => value.trim()).length + (filters.stage || filters.includeTravelled ? 0 : 1)
 }
 
 /** The picker's list, with a chosen value kept in it even when the current data no longer offers it. */

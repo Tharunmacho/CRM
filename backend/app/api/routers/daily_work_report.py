@@ -68,6 +68,16 @@ previousUntil are null, period.partial false, period.allTime true), series by we
     every page retains the full breakdown. Each row includes group and its recorded detail. Completed includes manual
     advancement; Pending requires evidence that the next stage was open. Other includes unknown history and unmapped stops.
 
+    stageStatus:<1-13>[:Completed|Pending|Declined|Rejected|Other] applies to the clicked stage. Pending includes open placements at cutoff and outstanding
+    recorded replies even after advancement. An open attempt appears once under its cutoff owner. Advanced replies
+    use the credited recruiter. Later same-stage resolution removes the earlier pending reply. Other done records
+    retain their period, recruiter and recorded outcome. Each page returns all five counts including zeros, the
+    selected total, and standard CSV drill rows with group and detail.
+
+    taskInsight.assignedNow = {perStaff: [{id, total}], total}. metric=assignedNow lists the same distinct candidates as
+    Tasks All, including follow-up and closed outcomes, by current candidate owner. The client filter uses the company
+    on the displayed placement. Report dates do not limit this live count. The row timestamp is candidate creation time.
+
     taskInsight.pendingAtEnd = {perStaff: [{id, counts, total}], totals: {counts, total}, notes: [string]}.
     Numbered stages use string keys. metric=pending:<stage|all> lists the placements behind those counts at the
     end of the agency day (through now for an unfinished day). /export/task accepts the same client and staff filters.

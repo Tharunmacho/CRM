@@ -41,10 +41,10 @@ def _rows() -> list[dict]:
         n = len(found) + 1
         app_id, candidate = f"a{n:03d}", f"c{n:03d}"
         found.append((app_id, candidate, stage, Status("deployed" if deployed else "active"), name, agency, client, country, f"o{client}",
-                      "REF", country, job))
-        if status or amount or total:    # the placement's stage-6 record: advance status, amount, total service charge
+                      country, job))
+        if status or amount or total:    # the placement's advance-stage record: advance status, amount, total service charge
             data = {k: v for k, v in (("advanceStatus", status), ("amount", amount), ("serviceChargeTotal", total)) if v is not None}
-            stages.append((app_id, 6, 1, None, amount, "INR" if amount else None, data))
+            stages.append((app_id, tracker.ADVANCE_STAGE, 1, None, amount, "INR" if amount else None, data))
         if remark:
             remarks.append((app_id, candidate, remark))
         if travel:

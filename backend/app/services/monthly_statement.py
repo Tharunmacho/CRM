@@ -51,16 +51,16 @@ MAX_ITEMS = 6000          # work items listed on the detail sheets (the counts a
 STAGE_TITLES = {stage.no: stage.title for stage in STAGES}
 
 DEFINITIONS = (
-    "Attendance is read from the attendance policy (Reports > Attendance), so present, late, absent, leave, missed check-outs and hours mean the same here.",
-    "Working days: days in the month that are not a weekly off or holiday, from the first day attendance was recorded up to today.",
-    "Days to deduct = absent days + unpaid leave days + short time in working days. Payable days = days in the month - days to deduct.",
+    "Present and absent days use the attendance policy. A missed check-out can also count as an absence after the correction window closes.",
+    "Working days: days in the {period} that are not a weekly off or holiday, from the first day attendance was recorded up to today.",
+    "Days to deduct = absent days + unpaid leave days + short time in working days. Payable days = days in the {period} - days to deduct.",
     "Short time: unpaid part-day minutes (late arrival, early exit, permission beyond the monthly allowance) after approved overtime is set against "
     "them, divided by the working minutes of a day ({work} minutes). A whole absent or unpaid-leave day counts once, as one day, never again as minutes.",
     "Weekly offs, holidays and paid leave are paid. A missed check-out is a day worked until its fix-up window closes; after that the policy charges it as absent.",
     "A day still waiting for a missed punch to be fixed is not charged yet. Days after today are not counted, so a month in progress is provisional.",
-    "Work done is counted in the agency time zone for the calendar month, from the Daily CRM Work Report's own definitions: forwarded to client, "
+    "Work done is counted in the agency time zone for the {period}, from the Daily CRM Work Report's own definitions: forwarded to client, "
     "interviews conducted (result recorded), offers received (agreed or declined), visas received, workers travelled, leads contacted.",
-    "Candidates added: entered by the person. Assigned: created in the month with the person as the intake recruiter. Stages completed: every stage "
+    "Candidates added: entered by the person. Assigned: created in the {period} with the person as the intake recruiter. Stages completed: every stage "
     "the person completed (never reopened), by stage, including prescreening calls that ended in a no.",
     "Each organizer line counts once in its original work month, even if carried over. Legacy personal to-dos count by due date. "
     "Completed and pending reflect current status. Only counts are shown. Day reports: day closes "
@@ -76,8 +76,9 @@ def month_label(year: int, month: int) -> str:
     return f"{calendar.month_name[month]} {year}"
 
 
-def definitions(work_minutes: int) -> list[str]:
-    return [line.format(work=work_minutes) for line in DEFINITIONS]
+def definitions(work_minutes: int, *, custom: bool = False) -> list[str]:
+    period = "selected period" if custom else "month"
+    return [line.format(work=work_minutes, period=period) for line in DEFINITIONS]
 
 
 def _period(first: date, last: date, zone: str) -> dwr.Period:
@@ -288,9 +289,9 @@ def build(db, actor, year: int, month: int, *, now: datetime | None = None, from
                       "workedMinutes": int(day.get("workedMinutes") or 0)} for day in days],
             "items": sorted(items.get(uid, []), key=lambda item: item["at"]),
         })
-    return {"year": year, "month": month, "label": f"{first} to {last}" if custom else month_label(year, month), "timezone": zone, "from": first.isoformat(), "to": last.isoformat(),
+    return {"year": year, "month": month, "customPeriod": custom, "label": f"{first} to {last}" if custom else month_label(year, month), "timezone": zone, "from": first.isoformat(), "to": last.isoformat(),
             "calendarDays": calendar_days, "workMinutesPerDay": work_minutes, "monthComplete": complete, "asOf": today_text,
-            "generatedAt": now.isoformat(), "people": rows, "definitions": definitions(work_minutes),
+            "generatedAt": now.isoformat(), "people": rows, "definitions": definitions(work_minutes, custom=custom),
             "stages": [{"no": no, "title": title} for no, title in sorted(STAGE_TITLES.items())]}
 
 

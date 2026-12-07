@@ -174,6 +174,9 @@ def test_the_excel_file_carries_the_clients_the_screen_shows(env):
     assert "Ben Person" in second and "Waiting for signed offer" in second and "Dee Person" not in second
     stalled, orders = sheets(status="stalled")
     assert "Bravo Test" in stalled and "Echo Test" in stalled and "Alpha Test" not in stalled and "Alpha Test" not in orders
+    by_country, orders = sheets(q=" uAe ", status="stalled")
+    for sheet in (by_country, orders):
+        assert "Bravo Test" in sheet and "Echo Test" in sheet and "Alpha Test" not in sheet
     searched, _ = sheets(q="charlie")
     assert "Charlie" in searched and "Alpha Test" not in searched
     assert env.client.get("/api/reports/client-tracker/clients", params={"status": "bogus"}).status_code == 422

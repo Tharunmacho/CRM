@@ -205,7 +205,7 @@ test('the Attendance tab is lean: four summary cards, a filter row, Export Excel
   assert.doesNotMatch(tab, /saveCsv|overviewCsv/)
   assert.match(tab, /aria-label="Recruiter"/)
   assert.match(tab, /type="month"/)
-  assert.match(tab, /reportPeople\(store\.users\)/) // the Administrator rows stay hidden from the recruiter filter
+  assert.match(tab, /!user\.deleted && !NO_OWN_ATTENDANCE\.has\(user\.role\)/) // the Administrator rows stay hidden from the recruiter filter
   assert.match(tab, /Sheet open=\{!!employee\}/) // a recruiter's name opens the day-by-day drawer
 })
 

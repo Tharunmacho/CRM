@@ -161,7 +161,8 @@ def wanted_clients(body: dict, status: str = "all", search: str = "") -> list[di
     for client in body["clients"]:
         if status == "active" and not client["active"] or status == "stalled" and not client["stalled"]:
             continue
-        if text and text not in client["name"].lower() and not any(text in (o["position"] or "").lower() for o in client["orders"]):
+        fields = [client["name"], client["country"], *(order["position"] for order in client["orders"])]
+        if text and not any(text in (field or "").lower() for field in fields):
             continue
         keep.append(client)
     return keep

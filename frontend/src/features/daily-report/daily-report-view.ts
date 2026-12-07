@@ -471,35 +471,48 @@ export function periodTitle(period: { from: string; to: string; allTime?: boolea
   return rangeLabel(period.from, period.to, today)
 }
 
-export interface WorkDoneRow { id: string; name: string; cells: Record<string, number>; total: number; lost: number }
-export interface WorkDoneMatrix { stages: MatrixStage[]; rows: WorkDoneRow[]; total: { cells: Record<string, number>; total: number; lost: number } }
+export interface WorkDoneRow { id: string; name: string; assignedNow: number | null; cells: Record<string, number | null>; total: number | null; lost: number | null }
+export interface WorkDoneMatrix { stages: MatrixStage[]; rows: WorkDoneRow[]; total: Omit<WorkDoneRow, 'id' | 'name'> }
 /**
  * The Task report's MAIN table: what each person DID in the chosen period, one row per person (recruiters, alphabetical), the stage records
  * they completed at each of the 13 stages, a Total and the "stopped or lost" ones. It comes from `taskInsight.workDone`, the rows behind the two cards, so
  * the Total row equals "Stages completed" and the last column "Stopped or lost". `staff` narrows it to one person ('' for everyone). A person the report
- * does not list (a former employee) is kept together in an "Other" row. Null when the server sent no work-done reading.
+ * does not list is grouped under Other unless the assignment snapshot identifies them. Missing readings remain null.
  */
-export function buildWorkDoneMatrix(report: Pick<DailyReport, 'staff' | 'stages' | 'stageFlow' | 'taskInsight'>, staff = ''): WorkDoneMatrix | null {
+export function buildWorkDoneMatrix(report: Pick<DailyReport, 'staff' | 'stages' | 'stageFlow' | 'taskInsight'>, staff = '', roster = report.staff): WorkDoneMatrix | null {
   const work = report.taskInsight?.workDone
-  if (!work) return null
+  const assigned = report.taskInsight?.assignedNow
+  if (!work && !assigned) return null
+  const assignedById = new Map(assigned?.perStaff.map(item => [item.id, item.total]))
   const stages = matrixStages(report)
-  const byId = new Map(work.perStaff.map(item => [item.id, item]))
-  const known = new Set(report.staff.map(row => row.id))
+  const byId = new Map(work?.perStaff.map(item => [item.id, item]))
+  const directory = new Map([...roster, ...report.staff].map(row => [row.id, row]))
+  const listed = new Map(report.staff.map(row => [row.id, { id: row.id, name: row.name, role: row.role }]))
+  for (const id of new Set([...assignedById.keys(), ...byId.keys()])) {
+    const person = directory.get(id)
+    if (!person && !assignedById.has(id)) continue
+    listed.set(id, person ?? { id, name: id, role: 'staff' })
+  }
+  const known = new Set(listed.keys())
   const priority = new Map([['sudhagar', 0], ['gayathri', 1]])
-  const people = reportPeople(report.staff).filter(row => !staff || row.id === staff).map(row => ({ id: row.id, name: row.name }))
+  const people = reportPeople([...listed.values()]).filter(row => !staff || row.id === staff).map(row => ({ id: row.id, name: row.name }))
     .sort((x, y) => (priority.get(x.name.trim().toLowerCase()) ?? 2) - (priority.get(y.name.trim().toLowerCase()) ?? 2)
       || x.name.localeCompare(y.name, undefined, { sensitivity: 'base' }))
-  const strangers = work.perStaff.filter(item => !known.has(item.id))
+  const strangers = (work?.perStaff ?? []).filter(item => !known.has(item.id))
   if (!staff && strangers.length) people.push({ id: 'other', name: 'Other' })
   const rowOf = (id: string, name: string, items: WorkDonePerson[]): WorkDoneRow => {
-    const cells: Record<string, number> = {}
-    for (const stage of stages) cells[String(stage.no)] = items.reduce((all, item) => all + (item.completed[String(stage.no)] ?? 0), 0)
-    return { id, name, cells, total: items.reduce((all, item) => all + item.total, 0), lost: items.reduce((all, item) => all + item.lost, 0) }
+    const cells: WorkDoneRow['cells'] = {}
+    for (const stage of stages) cells[String(stage.no)] = work ? items.reduce((all, item) => all + (item.completed[String(stage.no)] ?? 0), 0) : null
+    return { id, name, cells, assignedNow: assigned ? assignedById.get(id) ?? 0 : null,
+      total: work ? items.reduce((all, item) => all + item.total, 0) : null,
+      lost: work ? items.reduce((all, item) => all + item.lost, 0) : null }
   }
   const rows = people.map(person => rowOf(person.id, person.name, person.id === 'other' ? strangers : byId.has(person.id) ? [byId.get(person.id)!] : []))
-  const cells: Record<string, number> = {}
-  for (const stage of stages) cells[String(stage.no)] = rows.reduce((all, row) => all + (row.cells[String(stage.no)] ?? 0), 0)
-  return { stages, rows, total: { cells, total: rows.reduce((all, row) => all + row.total, 0), lost: rows.reduce((all, row) => all + row.lost, 0) } }
+  const cells: WorkDoneRow['cells'] = {}
+  for (const stage of stages) cells[String(stage.no)] = work ? rows.reduce((all, row) => all + (row.cells[String(stage.no)] ?? 0), 0) : null
+  return { stages, rows, total: { cells, assignedNow: !assigned ? null : staff ? assignedById.get(staff) ?? 0 : assigned.total,
+    total: work ? rows.reduce((all, row) => all + (row.total ?? 0), 0) : null,
+    lost: work ? rows.reduce((all, row) => all + (row.lost ?? 0), 0) : null } }
 }
 
 const metricStage: Record<string, number> = {
@@ -581,7 +594,7 @@ export function attendanceDay(period: Pick<DailyPeriod, 'from' | 'to'>, allTime:
  * began waiting.
  */
 export function isSnapshotMetric(metric: string): boolean {
-  return /^(stage:\d{1,2}|stuck(:\d{1,2})?)$/.test(metric) || ['tasksPending', 'tasksOverdue', 'leadsAssigned', 'leadsStale', 'leadsFollowUp', 'leadsBacklog'].includes(metric)
+  return /^(stage:\d{1,2}|stuck(:\d{1,2})?)$/.test(metric) || ['assignedNow', 'tasksPending', 'tasksOverdue', 'leadsAssigned', 'leadsStale', 'leadsFollowUp', 'leadsBacklog'].includes(metric)
 }
 export function drillPeriod(metric: string | null, query: DailyQuery, today: string) {
   if (metric?.startsWith('pending:')) {
@@ -593,13 +606,18 @@ export function drillPeriod(metric: string | null, query: DailyQuery, today: str
 
 /** The heading of the date column of a drill-down list. */
 export function drillWhenHeading(metric: string): string {
+  if (metric.startsWith('stageStatus:') && metric.endsWith(':Pending')) return 'Pending since'
+  if (metric === 'assignedNow') return 'Candidate created'
   if (metric.startsWith('pending:')) return 'Pending since'
   if (/^(stage:\d{1,2}|stuck(:\d{1,2})?)$/.test(metric)) return 'Waiting since'
   return isSnapshotMetric(metric) ? 'Since' : 'When'
 }
 
-/** The title of a drill-down list when the server has not named it yet. */
 const GROUP_STATUSES = ['Completed', 'Pending', 'Declined', 'Rejected', 'Other'] as const
+
+export function hasStatusGroups(metric?: string | null): boolean {
+  return !!metric && (metric.startsWith('stageStatus:') || metric.startsWith('group:'))
+}
 
 export function groupDrillChoices(metric: string, counts: Record<string, number>) {
   const base = metric.split(':', 2).join(':')
@@ -611,10 +629,10 @@ export function groupDrillChoices(metric: string, counts: Record<string, number>
 }
 
 export function drillTitle(metric: string, report?: DailyReport | null): string {
-  if (metric.startsWith('group:')) {
+  if (hasStatusGroups(metric)) {
     const source = Number(metric.split(':')[1])
     const stage = (no: number) => `Stage ${no} · ${report?.stages?.totals.find(item => item.no === no)?.label ?? STAGE_NAMES[no - 1]}`
-    return source === 13 ? stage(source) : `${stage(source)} → ${stage(source + 1)}`
+    return metric.startsWith('stageStatus:') || source === 13 ? stage(source) : `${stage(source)} → ${stage(source + 1)}`
   }
   if (metric.startsWith('pending:')) return metric === 'pending:all' ? 'Pending at period end' : `Pending at period end: stage ${metric.slice(8)}`
   if (metric.startsWith('stage:')) {
@@ -630,7 +648,7 @@ export function drillTitle(metric: string, report?: DailyReport | null): string 
     const no = Number(flow[2])
     return `${what} at stage ${no}: ${report?.stages?.totals.find(item => item.no === no)?.label ?? STAGE_NAMES[no - 1] ?? ''}`.trim()
   }
-  const fixed: Record<string, string> = { leadsStale: 'Leads not contacted for more than 3 days', leadsFollowUp: 'Leads that need a follow-up now', leadsTotal: 'All leads', leadsNotContacted: 'Leads not contacted', leadsAssigned: 'Leads assigned', leadsNewInPeriod: 'New leads', leadsAssignedInPeriod: 'Leads assigned', leadsBacklog: 'Leads still to contact', tasksDone: 'Tasks done', tasksPending: 'Tasks pending', tasksOverdue: 'Tasks overdue' }
+  const fixed: Record<string, string> = { assignedNow: 'Assigned now', leadsStale: 'Leads not contacted for more than 3 days', leadsFollowUp: 'Leads that need a follow-up now', leadsTotal: 'All leads', leadsNotContacted: 'Leads not contacted', leadsAssigned: 'Leads assigned', leadsNewInPeriod: 'New leads', leadsAssignedInPeriod: 'Leads assigned', leadsBacklog: 'Leads still to contact', tasksDone: 'Tasks done', tasksPending: 'Tasks pending', tasksOverdue: 'Tasks overdue' }
   return fixed[metric] ?? METRIC_LABELS[metric as MetricKey] ?? 'Details'
 }
 
@@ -689,7 +707,10 @@ export function apiQuery(query: DailyQuery): string {
   return new URLSearchParams(query.all ? { period: 'all', ...rest } : { from: query.from, to: query.to, ...rest }).toString()
 }
 export function drillQuery(metric: string, query: DailyQuery, page: number, pageSize = 25): string {
-  return `metric=${encodeURIComponent(metric)}&${apiQuery(query)}&page=${page}&page_size=${pageSize}`
+  const filters = metric === 'assignedNow'
+    ? new URLSearchParams({ staff: query.staff || 'all', client: query.client || 'all' }).toString()
+    : apiQuery(query)
+  return `metric=${encodeURIComponent(metric)}&${filters}&page=${page}&page_size=${pageSize}`
 }
 export const pageCount = (total: number, pageSize: number) => Math.max(1, Math.ceil(total / Math.max(1, pageSize)))
 export function pageRange(total: number, page: number, pageSize: number): string {
@@ -713,7 +734,11 @@ export function csvCell(value: unknown): string {
 export const CSV_HEAD = ['Date', 'Time', 'Recruiter', 'Name', 'Type', 'Client', 'Job', 'Detail'] as const
 /** The CSV heading row: for a snapshot figure (where candidates wait now) the date columns say "Waiting since", not a plain "Date" / "Time" that would read as the period. */
 export function csvHead(metric?: string): string[] {
-  if (metric?.startsWith('group:')) return [...CSV_HEAD.slice(0, -1), 'Status', 'Detail']
+  if (hasStatusGroups(metric)) {
+    const head = metric?.startsWith('stageStatus:') && metric.endsWith(':Pending')
+      ? ['Pending since (date)', 'Pending since (time)', ...CSV_HEAD.slice(2)] : CSV_HEAD
+    return [...head.slice(0, -1), 'Status', 'Detail']
+  }
   if (metric?.startsWith('pending:')) return ['Pending since (date)', 'Pending since (time)', ...CSV_HEAD.slice(2)]
   if (!metric || !isSnapshotMetric(metric)) return [...CSV_HEAD]
   const when = drillWhenHeading(metric)
@@ -726,7 +751,7 @@ export function buildCsv(rows: DrillRow[], timeZone: string = AGENCY_TIMEZONE, m
     const valid = !Number.isNaN(date.getTime())
     lines.push([
       valid ? dayInZone(date, timeZone) : '', valid ? clockTime(date, timeZone) : '', row.staffName, row.name,
-      row.kind === 'lead' ? 'Lead' : 'Candidate', row.client ?? '', row.job ?? '', ...(metric?.startsWith('group:') ? [row.group ?? ''] : []), row.detail,
+      row.kind === 'lead' ? 'Lead' : 'Candidate', row.client ?? '', row.job ?? '', ...(hasStatusGroups(metric) ? [row.group ?? ''] : []), row.detail,
     ].map(csvCell).join(','))
   }
   return lines.join('\r\n')

@@ -53,6 +53,7 @@ test('how many filters are in use, and the picker keeps a chosen value', () => {
   assert.deepEqual(m.withChosen(['A', 'B'], 'C'), ['C', 'A', 'B'])
   assert.deepEqual(m.withChosen(['A', 'B'], 'B'), ['A', 'B'])
   assert.deepEqual(m.withChosen(['A'], ''), ['A'])
+  assert.equal(m.activeTrackerFilters({ ...m.EMPTY_TRACKER_FILTERS, stage: '7', includeTravelled: false }), 1)
 })
 
 test('the file name carries the day, and the summary counts in progress and travelled', () => {
@@ -80,7 +81,7 @@ test('the sheet is the Tasks look: names wrap at spaces, only Remarks stops at t
   // Table rules: 44 px blue header kept in view, 56 px rows centred, 10px side padding on header and cells, S.No 8px and centred; a table from 1080px, cards below: never a sideways scroll.
   assert.match(css, /@container ct \(min-width: 960px\)/) // auto layout: the sheet is a table from the width its content needs (960px), cards below
   assert.match(css, /@container ct \(max-width: 959px\)/)
-  assert.match(css, /thead th \{[^}]*position: sticky;[^}]*height: 44px;[^}]*padding: 4px 8px;[^}]*background: var\(--primary\);[^}]*font-size: 11\.5px;[^}]*text-transform: uppercase;[^}]*white-space: normal;/)
+  assert.match(css, /thead th \{[^}]*position: sticky;[^}]*height: 44px;[^}]*padding: 4px 8px;[^}]*background: var\(--primary\);[^}]*font-size: 11\.5px;[^}]*text-transform: none;[^}]*white-space: normal;/)
   assert.match(css, /tbody td \{[^}]*height: 56px;[^}]*padding: 8px;[^}]*vertical-align: middle;/)
   assert.match(css, /overflow: auto; border: var\(--table-frame-width\) solid var\(--table-line-strong\); border-radius: var\(--table-frame-radius, 6px\)/)
   assert.ok(!/min-width: 1060px/.test(css))

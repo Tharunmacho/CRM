@@ -227,8 +227,11 @@ export const NO_OWN_ATTENDANCE = new Set(['admin'])
 export function buildAttendanceRows({ day, today, staff = '', attendance, month, zone, nowMs }: { day: string; today: string; staff?: string; attendance: AttendanceResponse | null | undefined; month?: MonthlyAttendance | null; /** The agency's time zone: with it a late arrival is measured against the shift start. */ zone?: string; /** The clock to judge a live reading against (an online page whose last heartbeat is older than 90 s is not online). */ nowMs?: number }): AttendanceRow[] {
   const people = (attendance?.staff ?? []).filter((person) => !staff || person.userId === staff)
   const shown = people.filter((person) => !!staff || people.length === 1 || !NO_OWN_ATTENDANCE.has(person.role))
-    .filter((person) => person.active || person.attendance.sessions.length > 0)
-  return shown.map((person) => buildRow(person, policyDayOf(month, person.userId, day), day, today, zone, nowMs))
+  return shown.flatMap((person) => {
+    const policy = policyDayOf(month, person.userId, day)
+    if (!person.active && !person.attendance.sessions.length && !policy) return []
+    return [buildRow(person, policy, day, today, zone, nowMs)]
+  })
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 

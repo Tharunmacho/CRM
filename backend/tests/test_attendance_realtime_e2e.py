@@ -171,6 +171,21 @@ def test_a_shift_across_agency_midnight_is_split_on_the_board_and_belongs_to_its
     assert days[D22.isoformat()]["checkIn"] is None
 
 
+def test_checkout_exactly_at_midnight_does_not_count_a_login_on_the_next_day(world):
+    world.move(at(D21, 23, 50))
+    session_id = world.check_in("other")
+    world.move(at(D22, 0, 0))
+    world.check_out("other", session_id)
+    assert world.board(D21, "other")["attendance"]["totalSeconds"] == 600
+    following = world.board(D22, "other")["attendance"]
+    assert following["sessions"] == [] and following["totalSeconds"] == 0
+    started = world.check_in("owner")
+    world.check_out("owner", started)
+    same_day = world.board(D22, "owner")["attendance"]
+    assert [row["id"] for row in same_day["sessions"]] == [started]
+    assert same_day["totalSeconds"] == 0
+
+
 def test_today_is_todays_sessions_and_presence_only(world):
     # yesterday: a closed shift of two hours and some browser activity
     world.move(at(D20, 10, 0))
