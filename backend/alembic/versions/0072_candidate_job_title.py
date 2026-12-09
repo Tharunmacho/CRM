@@ -100,7 +100,7 @@ def _experience_sql(resume: str) -> str:
 
 
 PROFILE_SQL = f"""
-SELECT c.id, c.updated_at, c.job_title, c.job_title_source, c.designations, c.skills, c.work_history, c.source_detail,
+SELECT c.id, c.updated_at, c.job_title, c.job_title_source, c.designations, c.skills, c.work_history, c.source, c.source_detail,
        c.field_sources ->> '{PREFERENCE_KEY}' AS preference_mark,
        c.source_claims ->> 'jobApplied' AS job_applied,
        c.ocr_data -> 'resume' -> 'designation' AS headline,
@@ -132,7 +132,7 @@ def _row_evidence(row) -> "Evidence":
     return Evidence(
         designations=row["designations"], preference_mark=row["preference_mark"], work_history=row["work_history"],
         resume_experience=row["resume_experience"], job_applied=row["job_applied"], headline=row["headline"], channel=channel,
-        additional_resume_histories=row["additional_resume_histories"],
+        additional_resume_histories=row["additional_resume_histories"], candidate_source=row["source"],
         message_text=row["email_subject"] if channel == "email" else row["whatsapp_text"] if channel == "whatsapp" else None,
         message_files=row["email_files"] if channel == "email" else [row["whatsapp_file"]] if channel == "whatsapp" else None,
         skills=row["skills"],
@@ -649,11 +649,15 @@ def by_recency(entries: Any, today: date, *other_histories: Any, additional_resu
     return [entry for _when, entry in ranked]
 
 
-def most_recent_title(entries: Any, today: date, *other_histories: Any, additional_resume_histories: Any = None) -> str | None:
+def most_recent_title(entries: Any, today: date, *other_histories: Any, additional_resume_histories: Any = None,
+                      dated_only: bool = False) -> str | None:
     """The title of the most recent job that gives one (the next most recent when the latest names nothing usable)."""
     for entry in by_recency(entries, today, *other_histories, additional_resume_histories=additional_resume_histories):
         title = canonical_title(job_title_of(entry))
         if title:
+            # All remaining jobs are undated once the first undated one is reached.
+            if dated_only and job_dates(entry, today) is None:
+                return None
             return title
     return None
 
@@ -675,6 +679,7 @@ class Evidence:
     resume_text: Any = None
     skills: Any = None
     additional_resume_histories: Any = None  # one experience array per additional CV, in stored order
+    candidate_source: Any = None      # crm_candidates.source survives changes to the receipt pointer
 
 
 def channel_of(source_detail: Any) -> tuple[str | None, str | None]:
@@ -711,17 +716,21 @@ def profile_title(evidence: Evidence, today: date | None = None) -> tuple[str, s
     today = today or date.today()
     designations = _strings(evidence.designations)
     from_document = bool(designations) and _from_document(evidence, designations)
-    latest = most_recent_title(evidence.work_history, today, evidence.resume_experience,
-                               additional_resume_histories=evidence.additional_resume_histories)
-    if latest and evidence.channel == "email" and evidence.preference_mark != "manual":
-        return latest, "experience"
+    preferred = None
     if designations and not from_document:
         for value in designations:
-            title = canonical_title(value)
-            if title:
-                return title, "preferred"
+            preferred = canonical_title(value)
+            if preferred:
+                break
+    email = evidence.candidate_source == "email" or evidence.channel == "email"
+    if preferred and (not email or _text(evidence.preference_mark, 20).lower() == "manual"):
+        return preferred, "preferred"
+    latest = most_recent_title(evidence.work_history, today, evidence.resume_experience,
+                               additional_resume_histories=evidence.additional_resume_histories, dated_only=bool(preferred))
     if latest:
         return latest, "experience"
+    if preferred:
+        return preferred, "preferred"
     for value in (_text(evidence.job_applied, 300), *(designations if from_document else ()), _text(evidence.headline, 300)):
         title = canonical_title(value) if value else None
         if title:

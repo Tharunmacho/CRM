@@ -40,7 +40,7 @@ log = logging.getLogger("job_title_sync")
 _installed = False
 
 # Columns whose change can move the automatic title; of the two JSON maps only one key each matters.
-_INPUTS = ("designations", "work_history", "ocr_data", "skills", "resume_text", "source_detail")
+_INPUTS = ("designations", "work_history", "ocr_data", "skills", "resume_text", "source", "source_detail")
 _KEYED = (("field_sources", PREFERENCE_KEY), ("source_claims", "jobApplied"))
 RESUME_CHARS = 8000
 
@@ -63,7 +63,7 @@ def _experience_sql(resume: str) -> str:
 # Read the primary headline and role fields from each CV. Later CVs are appended to additional_documents.
 # Migration 0072 has a frozen copy of this projection.
 PROFILE_SQL = f"""
-SELECT c.id, c.updated_at, c.job_title, c.job_title_source, c.designations, c.skills, c.work_history, c.source_detail,
+SELECT c.id, c.updated_at, c.job_title, c.job_title_source, c.designations, c.skills, c.work_history, c.source, c.source_detail,
        c.field_sources ->> '{PREFERENCE_KEY}' AS preference_mark,
        c.source_claims ->> 'jobApplied' AS job_applied,
        c.ocr_data -> 'resume' -> 'designation' AS headline,
@@ -114,7 +114,7 @@ def row_evidence(row) -> Evidence:
     return Evidence(
         designations=row["designations"], preference_mark=row["preference_mark"], work_history=row["work_history"],
         resume_experience=row["resume_experience"], job_applied=row["job_applied"], headline=row["headline"], channel=channel,
-        additional_resume_histories=row["additional_resume_histories"],
+        additional_resume_histories=row["additional_resume_histories"], candidate_source=row["source"],
         message_text=row["email_subject"] if channel == "email" else row["whatsapp_text"] if channel == "whatsapp" else None,
         message_files=row["email_files"] if channel == "email" else [row["whatsapp_file"]] if channel == "whatsapp" else None,
         skills=row["skills"],
@@ -210,6 +210,7 @@ def _evidence(candidate, row) -> Evidence:
     applied = _key(claims, "jobApplied") if in_memory else row["job_applied"]
     return Evidence(
         channel=job_titles.channel_of(_value(candidate, state, "source_detail", row))[0],
+        candidate_source=_value(candidate, state, "source", row),
         designations=_value(candidate, state, "designations", row), preference_mark=mark,
         work_history=_value(candidate, state, "work_history", row), resume_experience=experience, job_applied=applied,
         additional_resume_histories=additional, headline=headline, skills=_value(candidate, state, "skills", row),

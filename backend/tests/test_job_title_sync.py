@@ -170,6 +170,18 @@ def test_the_title_follows_the_profile_on_every_save_and_unrelated_saves_read_no
         event.remove(engine, "before_cursor_execute", listener)
 
 
+def test_email_source_change_without_receipt_recomputes_the_title(db):
+    candidate = m.Candidate(id="email-review", ref="EMAIL-REVIEW", name="Review", phone="9000000127",
+                            source=m.Source.walk_in, source_detail="Gulf Agency", designations=["Mason"],
+                            ocr_data={"additional_documents": [{"resume": {"experience": [{"title": "Rigger", "end": "2024"}]}}]})
+    db.add(candidate)
+    db.commit()
+    assert stored(db, candidate.id) == ("Mason", "preferred")
+    candidate.source = m.Source.email
+    db.commit()
+    assert stored(db, candidate.id) == ("Rigger", "experience")
+
+
 def test_a_title_typed_after_another_save_loaded_the_candidate_is_kept(db):
     api = client(db)
     candidate_id = create(api, "9000000108", workHistory=SOFTWARE_THEN_WELDER)["id"]

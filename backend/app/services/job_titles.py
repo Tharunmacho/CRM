@@ -15,7 +15,7 @@ module freely, never that copy.
 * ``derive_title(evidence)``: the title and where it came from, first match wins:
     1. ``preferred``  the job preferred (``designations``), first entry that gives a title. Values that a document read
        filled in (marked "extracted", or unmarked and only repeating the resume's own headline) are the resume's
-       headline, not a preference: they wait for step 3, so a stale headline never hides the most recent job;
+       headline and wait for step 3. On email candidates, a dated role also takes precedence over an unmarked preference;
     2. ``experience`` the MOST RECENT job of the work history (latest end, "present" = today; a tie goes to the later
        start), never the job with the most years;
     3. ``resume``     the job applied for (source claim ``jobApplied``), then the resume's own headline;
@@ -474,11 +474,15 @@ def by_recency(entries: Any, today: date, *other_histories: Any, additional_resu
     return [entry for _when, entry in ranked]
 
 
-def most_recent_title(entries: Any, today: date, *other_histories: Any, additional_resume_histories: Any = None) -> str | None:
+def most_recent_title(entries: Any, today: date, *other_histories: Any, additional_resume_histories: Any = None,
+                      dated_only: bool = False) -> str | None:
     """The title of the most recent job that gives one (the next most recent when the latest names nothing usable)."""
     for entry in by_recency(entries, today, *other_histories, additional_resume_histories=additional_resume_histories):
         title = canonical_title(job_title_of(entry))
         if title:
+            # All remaining jobs are undated once the first undated one is reached.
+            if dated_only and job_dates(entry, today) is None:
+                return None
             return title
     return None
 
@@ -500,6 +504,7 @@ class Evidence:
     resume_text: Any = None
     skills: Any = None
     additional_resume_histories: Any = None  # one experience array per additional CV, in stored order
+    candidate_source: Any = None      # crm_candidates.source survives changes to the receipt pointer
 
 
 def channel_of(source_detail: Any) -> tuple[str | None, str | None]:
@@ -536,17 +541,21 @@ def profile_title(evidence: Evidence, today: date | None = None) -> tuple[str, s
     today = today or date.today()
     designations = _strings(evidence.designations)
     from_document = bool(designations) and _from_document(evidence, designations)
-    latest = most_recent_title(evidence.work_history, today, evidence.resume_experience,
-                               additional_resume_histories=evidence.additional_resume_histories)
-    if latest and evidence.channel == "email" and evidence.preference_mark != "manual":
-        return latest, "experience"
+    preferred = None
     if designations and not from_document:
         for value in designations:
-            title = canonical_title(value)
-            if title:
-                return title, "preferred"
+            preferred = canonical_title(value)
+            if preferred:
+                break
+    email = evidence.candidate_source == "email" or evidence.channel == "email"
+    if preferred and (not email or _text(evidence.preference_mark, 20).lower() == "manual"):
+        return preferred, "preferred"
+    latest = most_recent_title(evidence.work_history, today, evidence.resume_experience,
+                               additional_resume_histories=evidence.additional_resume_histories, dated_only=bool(preferred))
     if latest:
         return latest, "experience"
+    if preferred:
+        return preferred, "preferred"
     for value in (_text(evidence.job_applied, 300), *(designations if from_document else ()), _text(evidence.headline, 300)):
         title = canonical_title(value) if value else None
         if title:

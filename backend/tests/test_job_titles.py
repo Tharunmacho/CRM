@@ -103,6 +103,20 @@ def test_new_cvs_have_their_own_role_limit_when_the_primary_history_is_full():
 
 # ------------------------------------------------------------------------------------------------------ the priorities
 
+@pytest.mark.parametrize("detail", [None, "person_review:review-1", "Gulf Agency", "email_message:first"])
+def test_email_source_without_a_receipt_uses_dated_experience(detail):
+    from app.db.models import Candidate, Source
+    from app.services import job_title_sync
+
+    candidate = Candidate(source=Source.email, source_detail=detail, designations=["Mason"],
+                          work_history=[{"title": "Driver"}])
+    assert derive_title(job_title_sync._evidence(candidate, None), TODAY) == ("Mason", "preferred")
+    candidate.ocr_data = {"additional_documents": [{"resume": {"experience": [{"title": "Painter", "end": "2024"}]}}]}
+    assert derive_title(job_title_sync._evidence(candidate, None), TODAY) == ("Painter", "experience")
+    candidate.field_sources = {"screening.jobPreference": "manual"}
+    assert derive_title(job_title_sync._evidence(candidate, None), TODAY) == ("Mason", "preferred")
+
+
 def test_the_sources_in_priority_order():
     everything = dict(
         designations=["Mason"], preference_mark="manual", work_history=[{"designation": "Welder", "period": "2020 - Present"}], job_applied="Driver",
