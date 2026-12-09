@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+from dataclasses import replace
 import logging
 import re
 from datetime import date, datetime, timedelta, timezone
@@ -104,7 +105,7 @@ def candidate_list(filters: Search = Depends(candidate_filters), page: int = Que
     # The bank is shared by every signed-in user and the answer depends only on the search, so it is kept for a few seconds
     # (and dropped by any candidate, placement, order or recruiter commit): paging back, a second tab and a refresh are free.
     return cached(("candidate-list", scope_of(db), repr(filters), page, page_size), BANK_TOPICS, 15,
-                  lambda: search_candidates(db, filters, page, page_size))
+                  lambda: search_candidates(db, replace(filters, rank=True), page, page_size))
 
 
 @router.get("/position-groups")
@@ -121,7 +122,8 @@ def candidate_export(filters: Search = Depends(candidate_filters), db: Session =
     # (Admin and MD get the whole filtered bank), as the Lead sheet export does.
     if not is_admin_level(user):
         filters.staff = user.id
-    return Response(export_candidates(db, filters), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    # The same order as the screen: a typed search lists identity matches, then other details, then resume-only matches.
+    return Response(export_candidates(db, replace(filters, rank=True)), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": 'attachment; filename="candidate-data-bank.xlsx"', "Cache-Control": "private, no-store"})
 
 

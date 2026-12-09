@@ -27,7 +27,10 @@ export interface LastPlacement {
   kind: 'unmapped' | 'changed_job' | 'not_interested' | 'declined' | 'rejected' | 'closed'
 }
 /** A candidate as the Data Bank list sends it. */
-export type BankCandidate = Candidate & { lastPlacement?: LastPlacement | null }
+export type BankCandidate = Candidate & {
+  lastPlacement?: LastPlacement | null
+  matchedIn?: 'identity' | 'details' | 'resume' | null
+}
 
 /** What the list needs from the store to write the few values that are not on the candidate itself. */
 export interface BankContext {

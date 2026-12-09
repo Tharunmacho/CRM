@@ -193,7 +193,7 @@ export function RowActions({ candidate, store, onOpen, onReassign, onEdit }: Han
 /* ---------------------------------------------------------------- the seven cells (the table and the job groups share them) */
 
 interface CellProps {
-  candidate: Candidate
+  candidate: BankCandidate
   /** Marks the searched terms inside a text (job groups); the text as it is when omitted. */
   mark?: (text: string) => ReactNode
 }
@@ -214,6 +214,7 @@ export function CandidateCell({ candidate, mark = plain }: CellProps) {
           : <strong className="dbt-main">{mark(candidate.name)}</strong>}
       </span>
       {passport && <small className="dbt-sub ident">{mark(passport)}</small>}
+      {candidate.matchedIn === 'resume' && <small className="dbt-sub">Found in resume</small>}
     </span>
   )
 }
