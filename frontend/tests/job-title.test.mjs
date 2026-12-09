@@ -96,7 +96,7 @@ test('the Job title box uses the shared suggestion box, the options list and the
   assert.match(field, /useJobTitleOptions\(\)/)
   assert.match(field, /className=\{cn\('ui-field', className\)\}/)
   assert.match(field, /<label className="ui-field-label" htmlFor=\{id\}>Job title<\/label>/)
-  assert.match(field, /<span id=\{`\$\{id\}-note`\} className="ui-field-hint">/)
+  assert.match(field, /<span id=\{`\$\{id\}-note`\} className="ui-field-hint jt-note">\s*<span>\{note\}<\/span>/)
   assert.match(field, /<button type="button" className="jt-auto" onClick=\{automatic\}>Use automatic<\/button>/)
   assert.match(field, /source === 'manual' \? onChange\('', true\) : onChange\(original \?\? '', false\)/)
   const hook = await read('../src/features/candidates/use-job-title-options.ts')
@@ -105,6 +105,9 @@ test('the Job title box uses the shared suggestion box, the options list and the
   const css = await read('../src/styles/job-title.css')
   assert.match(css, /\.jt-auto \{[^}]*color: var\(--primary\);[^}]*\}/)
   assert.match(css, /\.jt-auto:focus-visible \{/)
+  // "Use automatic" wraps flush under the note (a flex gap, never a margin that indents the wrapped line).
+  assert.match(css, /\.ui-field-hint\.jt-note \{[^}]*display: flex;[^}]*flex-wrap: wrap;[^}]*column-gap: 8px;[^}]*\}/)
+  assert.doesNotMatch(css, /\.jt-auto \{[^}]*margin-left/)
 })
 
 test('the Data Bank sorts and filters the job title on job_title, reads saved column choices through the Job title rule, and keeps the sparkle quiet', async () => {

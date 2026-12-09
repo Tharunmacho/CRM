@@ -33,8 +33,8 @@ export function JobTitleField({ original, source, value, useAutomatic, onChange,
       <SuggestInput id={id} value={value} options={options} maxLength={100} aria-describedby={note ? `${id}-note` : undefined}
         placeholder={useAutomatic ? 'Automatic job title' : 'Type a job title'} onChange={(next) => onChange(next, false)} />
       {note && (
-        <span id={`${id}-note`} className="ui-field-hint">
-          {note}
+        <span id={`${id}-note`} className="ui-field-hint jt-note">
+          <span>{note}</span>
           {offerAutomatic && <button type="button" className="jt-auto" onClick={automatic}>Use automatic</button>}
         </span>
       )}

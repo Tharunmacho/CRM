@@ -11,7 +11,7 @@ export const NO_JOB_TITLE = 'No job title found in the profile, resume or messag
 /** The edit dialog, when the title goes back to the automatic one on saving. */
 export const AUTOMATIC_ON_SAVE = 'Worked out automatically when you save'
 /** The edit dialog, when the typed title is saved as staff's own. */
-export const MANUAL_ON_SAVE = 'Saved as set by staff: automatic updates will not change it'
+export const MANUAL_ON_SAVE = 'Saves as set by staff: automatic updates will not change it'
 
 const WORKED_OUT: Record<string, string> = {
   experience: 'Worked out from the most recent job in the work experience',
