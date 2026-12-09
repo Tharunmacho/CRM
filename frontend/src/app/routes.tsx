@@ -83,7 +83,8 @@ const StaffDetailPage = lazy(() => import('@/screens/staff/staff-detail'))
 
 /**
  * Nothing renders until the session has been checked, so a refresh does not flash the
- * login screen before landing you back where you were.
+ * login screen before landing you back where you were. That check is small and quick: the shell
+ * opens right after it, and the workspace fills the content area when it lands (app-shell.tsx).
  */
 function RequireAuth() {
   const { ready, authenticated, loadError, retryStartup } = useStore()

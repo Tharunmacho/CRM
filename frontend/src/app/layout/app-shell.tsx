@@ -41,7 +41,7 @@ import { useStore } from '@/shared/state/crm-store'
 import { taskClockStart } from '@/shared/lib/task-time'
 import { useAgency } from '@/shared/state/use-agency'
 import { Dropdown, MenuItem, Toast } from '@/shared/ui/overlay'
-import { PageLoading } from '@/shared/ui/page-loading'
+import { PageLoading, WorkspaceLoading } from '@/shared/ui/page-loading'
 import type { Capability } from '@/shared/state/crm-store'
 import { AttendanceProvider } from '@/features/attendance/attendance-context'
 import { CommandSearch } from './command-search'
@@ -89,6 +89,9 @@ const GROUPS: { id: NavItem['group']; label?: string }[] = [
 ]
 
 const COLLAPSE_KEY = 'crm-rail-collapsed'
+
+/** Pages about one record: while the workspace loads their skeleton is the detail layout rather than a list. */
+const DETAIL_PAGE = /^\/(candidates|clients|orders|staff-directory)\/[^/]+/
 
 /**
  * The Care India Overseas logo for the attached header box: the full logo (figure, name, "Overseas Pvt.Ltd") and, for
@@ -373,9 +376,14 @@ export function AppShell() {
           <Topbar menuRef={menuButtonRef} menuAlert={hasOverdue || store.inboxUnread > 0} onMenu={() => setMobileOpen(true)} />
           <main className="workspace">
             <div className={cn('workspace-inner', location.pathname !== '/' && 'workspace-page')}>
-              <Suspense fallback={<PageLoading onRetry={() => window.location.reload()} retryLabel="Reload page" />}>
-                <Outlet />
-              </Suspense>
+              {/* The shell opens as soon as the session answers; the page itself waits here for the workspace snapshot. */}
+              {store.workspaceLoaded ? (
+                <Suspense fallback={<PageLoading onRetry={() => window.location.reload()} retryLabel="Reload page" />}>
+                  <Outlet />
+                </Suspense>
+              ) : (
+                <WorkspaceLoading error={store.workspaceError} onRetry={() => void store.retryWorkspace()} variant={DETAIL_PAGE.test(location.pathname) ? 'detail' : 'list'} />
+              )}
             </div>
           </main>
         </div>

@@ -43,18 +43,41 @@ export function PageSkeleton({ variant = 'list', label = 'Loading' }: { variant?
   )
 }
 
-/** The outcome of a record read: a skeleton while it runs, a retry panel when it fails. */
-export function SnapshotState({ error, onRetry, retryLabel = 'Try again', variant, label }: {
-  error?: string; onRetry?: () => void; retryLabel?: string; variant?: 'list' | 'detail'; label?: string
+/** The outcome of a record read: a skeleton while it runs, a retry panel when it fails (or, with its own title, when it is slow). */
+export function SnapshotState({ error, onRetry, retryLabel = 'Try again', variant, label, title = 'We could not load this page' }: {
+  error?: string; onRetry?: () => void; retryLabel?: string; variant?: 'list' | 'detail'; label?: string; title?: string
 }) {
   if (!error) return <PageSkeleton variant={variant} label={label} />
   return (
     <div role="alert" className="sk-error">
-      <p className="sk-error-title">We could not load this page</p>
+      <p className="sk-error-title">{title}</p>
       <p className="sk-error-copy">{error}</p>
       {onRetry && <button type="button" className="workspace-loading-retry" onClick={onRetry}>{retryLabel}</button>}
     </div>
   )
+}
+
+const SLOW_NOTE = 'This is taking longer than usual. Your saved work is safe.'
+/** The workspace's slow note waits this long: well past a cold start of a large workspace, well short of the 30-second read timeout. */
+const WORKSPACE_SLOW_MS = 15_000
+
+/**
+ * The content area while the signed-in person's workspace is on its way. The sidebar and top bar are already usable; the
+ * page skeleton stands in here. Only a genuinely long wait adds a note with a retry, and a failed read shows its reason
+ * with the same retry, which reads the workspace again (not the whole page) and starts the wait over.
+ */
+export function WorkspaceLoading({ error, onRetry, variant }: { error: string | null; onRetry: () => void; variant?: 'list' | 'detail' }) {
+  const [attempt, setAttempt] = useState(0)
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    setSlow(false)
+    const timer = window.setTimeout(() => setSlow(true), WORKSPACE_SLOW_MS)
+    return () => window.clearTimeout(timer)
+  }, [attempt])
+  const retry = () => { setAttempt((value) => value + 1); onRetry() }
+  if (error) return <SnapshotState error={error} onRetry={retry} />
+  if (slow) return <SnapshotState title="Still opening your workspace" error={SLOW_NOTE} onRetry={retry} />
+  return <PageSkeleton variant={variant} label="Opening your workspace" />
 }
 
 export function PageLoading({ fullScreen = false, onRetry, retryLabel = 'Retry connection' }: { fullScreen?: boolean; onRetry?: () => void; retryLabel?: string }) {
@@ -66,7 +89,7 @@ export function PageLoading({ fullScreen = false, onRetry, retryLabel = 'Retry c
     return () => window.clearTimeout(timer)
   }, [])
   if (!fullScreen) return slow && onRetry
-    ? <SnapshotState error="This is taking longer than usual. Your saved work is safe." onRetry={onRetry} retryLabel={retryLabel} />
+    ? <SnapshotState title="Still opening this page" error={SLOW_NOTE} onRetry={onRetry} retryLabel={retryLabel} />
     : <PageSkeleton />
   return (
     <div role="status" aria-label="Opening your workspace" className="workspace-loading is-fullscreen">
@@ -75,7 +98,7 @@ export function PageLoading({ fullScreen = false, onRetry, retryLabel = 'Retry c
           <img src={brandLogoSrc(theme)} alt="" width={LOGO_WIDTH} height={LOGO_HEIGHT} decoding="async" />
         </span>
         <div className="splash-track" aria-hidden="true"><span /></div>
-        <p className={`splash-note ${slow ? 'is-visible' : ''}`}>{slow ? 'This is taking longer than usual. Your saved work is safe.' : ' '}</p>
+        <p className={`splash-note ${slow ? 'is-visible' : ''}`}>{slow ? SLOW_NOTE :' '}</p>
         {slow && onRetry && <button type="button" className="workspace-loading-retry" onClick={onRetry}>{retryLabel}</button>}
       </div>
     </div>
