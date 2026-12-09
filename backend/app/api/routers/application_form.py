@@ -50,6 +50,8 @@ class ScreeningIn(_Section):
     nativePlace: str | None = Field(default=None, max_length=120)
     familyMemberNumber: str | None = Field(default=None, max_length=40)
     jobPreference: list[str] | None = Field(default=None, max_length=50)
+    # The one job title: text = typed by staff (kept until cleared); "" or null = back to the automatic title (job_title_sync).
+    jobTitle: str | None = Field(default=None, max_length=500)
     countryPreference: str | None = Field(default=None, max_length=200)
     jobDurationPreference: str | None = Field(default=None, max_length=60)
     bestTimeToContact: str | None = Field(default=None, max_length=60)

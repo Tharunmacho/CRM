@@ -25,6 +25,7 @@ from app.integrations.ocr.mapping import resume_text_from
 from app.services import client_routing
 from app.services.order_label import order_label_sql
 from app.services import form_extraction as form_fx
+from app.services import job_title_sync
 from app.services.candidate_email import normalize_email
 from app.services.candidate_identity import identity_matches, enrich_empty, normalize_candidate_values, normalize_phone
 from app.services.candidate_intake_binding import bind_intake, lock_intake_group, saved_candidate, saved_candidate_id
@@ -151,6 +152,13 @@ def candidate_pool_counts(response: Response, staff: str | None = Query(default=
     supervisor can see how many candidates are still waiting for a recruiter."""
     response.headers["Cache-Control"] = "private, no-store"
     return cached(("pool-counts", scope_of(db), staff or None), BANK_TOPICS, BANK_SECONDS, lambda: pool_counts(db, staff or None))
+
+
+@router.get("/job-title-options")
+def job_title_options(response: Response, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """The job titles to offer while typing one: every catalogue title and every title in use, once each ignoring case, A to Z."""
+    response.headers["Cache-Control"] = "private, no-store"
+    return cached(("job-title-options", scope_of(db)), BANK_TOPICS, BANK_SECONDS, lambda: {"titles": job_title_sync.title_options(db)})
 
 
 @router.post("/assign-waiting")
@@ -356,6 +364,9 @@ class CandidateIn(BaseModel):
     passport_place: str | None = None
 
     designations: list[str] = Field(default_factory=list)
+    # The one job title (``jobTitle``). Left out: unchanged. Text: the title staff typed (kept until they clear it). "" or
+    # null: back to the automatic title, worked out in the same save (services/job_title_sync.py).
+    job_title: str | None = None
     total_experience: int = Field(default=0, ge=0, le=80)
     gulf_experience: int = Field(default=0, ge=0, le=80)
     skills: list[str] = Field(default_factory=list)
@@ -433,6 +444,16 @@ class CandidateIn(BaseModel):
             return normalize_email(raw) or None
         return raw.strip() or None
 
+    @field_validator("job_title")
+    @classmethod
+    def typed_job_title(cls, raw):
+        if raw is None:
+            return None
+        text = " ".join(raw.split())
+        if len(text) > job_title_sync.job_titles.MAX_LENGTH:
+            raise ValueError(f"Use at most {job_title_sync.job_titles.MAX_LENGTH} characters for the job title.")
+        return text
+
     @field_validator("skills", "designations", "languages")
     @classmethod
     def bounded_lists(cls, values):
@@ -484,6 +505,8 @@ class CandidateOut(Wire):
     owner_id: str | None
     owner_name: str | None
     task_id: str | None
+    job_title: str | None = None
+    job_title_source: str | None = None
 
 
 class CandidateCreate(CandidateIn):
@@ -695,8 +718,11 @@ def create_candidate_record(body: CandidateCreate, db: Session, user: User, *, c
         # ones that equal what the document says as "extracted"; anything the person changed stays unmarked, i.e. kept.)
         form_fx.mark_manual(candidate, [column for column in form_fx.SPECS if column in body.model_fields_set and column not in ("education", "work_history")
                                         or column in ("education", "work_history") and getattr(body, column)])
+    if "job_title" in body.model_fields_set:
+        job_title_sync.set_title(db, candidate, body.job_title)
     db.add(candidate)
     db.flush()
+    job_title, job_title_source = candidate.job_title, candidate.job_title_source   # worked out by the flush (or typed)
     bind_intake(intake_jobs, candidate.id)
     if candidate.next_follow_up_date:
         from app.services.application_form import sync_follow_up_todo
@@ -743,6 +769,8 @@ def create_candidate_record(body: CandidateCreate, db: Session, user: User, *, c
         owner_id=owner.id if owner else None,
         owner_name=owner.name if owner else None,
         task_id=task_id,
+        job_title=job_title,
+        job_title_source=job_title_source,
     )
 
 
@@ -922,7 +950,7 @@ def merge_candidate(candidate_id: str, body: CandidateIn, db: Session = Depends(
         raise HTTPException(409, "This candidate has changed. Check for duplicates again before you merge.")
     if candidate.dob and body.dob and candidate.dob != body.dob:
         raise HTTPException(409, "The date of birth does not match the existing record. Check the documents before you merge.")
-    values = body.model_dump(exclude={"ocr_data", "source", "source_detail", "intake_group_id"})
+    values = body.model_dump(exclude={"ocr_data", "source", "source_detail", "intake_group_id", "job_title"})
     combined = {key: getattr(candidate, key) for key in PROFILE_CHECK_FIELDS}
     for key in PROFILE_CHECK_FIELDS:
         if combined[key] in (None, "") and values.get(key) not in (None, ""):
@@ -966,7 +994,7 @@ def correct_candidate(candidate_id: str, body: CandidateCorrection, db: Session 
         raise HTTPException(422, "Give this candidate to a recruiter who can take them before you clear the review.")
     # Patch only explicitly sent editable fields. Ownership, source provenance and
     # OCR evidence are never replaced by a profile correction.
-    changes = normalize_candidate_values(body.model_dump(exclude_unset=True, exclude={"source", "source_detail", "ocr_data", "mark_reviewed", "intake_group_id"}))
+    changes = normalize_candidate_values(body.model_dump(exclude_unset=True, exclude={"source", "source_detail", "ocr_data", "mark_reviewed", "intake_group_id", "job_title"}))
     try:
         _validate_profile_relationships({key: changes.get(key, getattr(candidate, key)) for key in PROFILE_CHECK_FIELDS})
     except ValueError as exc:
@@ -986,10 +1014,17 @@ def correct_candidate(candidate_id: str, body: CandidateCorrection, db: Session 
         candidate.needs_review = False
         if candidate.status == CandidateStatus.needs_review:
             candidate.status = CandidateStatus.new
+    changed = [key for key in changes if before[key] != changes[key]]
+    title_before = candidate.job_title
+    if "job_title" in body.model_fields_set and job_title_sync.set_title(db, candidate, body.job_title):
+        changed.append("job_title")
+    meta = {"changed_fields": changed, "review_completed": body.mark_reviewed}
+    if "job_title" in changed:
+        meta["job_title"] = {"from": title_before, "to": candidate.job_title or None, "typed": candidate.job_title_source == "manual"}
     db.add(AuditEntry(actor_id=user.id, action="Corrected candidate", target=candidate.name, entity_type="candidate", entity_id=candidate.id,
-                      meta={"changed_fields": [key for key in changes if before[key] != changes[key]], "review_completed": body.mark_reviewed}))
+                      meta=meta))
     db.commit()
-    return {"id": candidate.id, "needsReview": candidate.needs_review}
+    return {"id": candidate.id, "needsReview": candidate.needs_review, "jobTitle": candidate.job_title, "jobTitleSource": candidate.job_title_source}
 
 
 # ----------------------------------------------------------------- deletion

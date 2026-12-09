@@ -648,7 +648,7 @@ def commit_review(db, identifier, user, revision, decisions, settings):
             person = CandidateIn.model_validate({**group.fields, "source": origin})
         except ValidationError as exc:
             raise HTTPException(422, {"message": f"Check {group.label}: " + "; ".join(f'{".".join(map(str, issue["loc"]))}: {issue["msg"]}' for issue in exc.errors(include_input=False))}) from None
-        values = normalize_candidate_values(person.model_dump(exclude={"intake_group_id", "ocr_data", "resume_text", "source_detail", "source"}))
+        values = normalize_candidate_values(person.model_dump(exclude={"intake_group_id", "ocr_data", "resume_text", "source_detail", "source", "job_title"}))
         ocr_fields, ocr_raw, notes, identity_conflicts = _ocr_for_group(bundle, group)
         if ocr_fields is not None:
             from app.services.email_intake import candidate_values

@@ -1,0 +1,110 @@
+"""The job title of candidates who arrive by e-mail or WhatsApp, and of candidates whose resume is read later.
+
+Synthetic mailbox, WhatsApp provider and document reader (the fixtures of test_email_intake / test_whatsapp_intake)."""
+from copy import deepcopy
+import hashlib
+
+import pytest
+from sqlalchemy import select
+
+from app.db.models import Candidate, EmailIngestionJob, MailAttachment, MailMessage, WhatsAppMessage
+from app.services import job_title_sync
+from app.services.whatsapp_intake import process_message, receive_payload
+from auto_assign import round_robin_on  # noqa: F401  (fixture)
+from test_database_naming import schema_database  # noqa: F401  (fixture)
+from test_email_intake import ORIGINAL, STAMP, extraction, fake_extraction, intake, run, subject as email_intake  # noqa: F401
+from test_whatsapp_intake import payload, setup  # noqa: F401  (fixture)
+from test_workflow_scheduler import workspace  # noqa: F401  (fixture)
+
+pytestmark = pytest.mark.usefixtures("round_robin_on")
+
+SOFTWARE_THEN_WELDER = [{"company": "Infotech", "designation": "Software Developer", "country": "India", "period": "2008 - 2018"},
+                        {"company": "Gulf Steel", "designation": "Welder", "country": "UAE", "period": "2022 - Present"}]
+# A document that names no job at all: the title has to come from the message.
+NO_JOB = {"designation": None}
+
+
+def email_receipt(intake, subject_line, *, uid=41, file_name="misleading-name.jpg"):
+    key = email_intake.store_original(intake.settings, "account-a", str(uid), 0, ORIGINAL)
+    with intake.sessions() as db:
+        message = MailMessage(account_id="account-a", provider_message_id=f"synthetic:{uid}", received_at=STAMP, subject=subject_line)
+        db.add(message)
+        db.flush()
+        job = EmailIngestionJob(message_id=message.id, state={})
+        db.add_all([MailAttachment(message_id=message.id, file_name=file_name, content_hash=hashlib.sha256(ORIGINAL).hexdigest(),
+                                   object_key=key, size_kb=1), job])
+        db.commit()
+        return job.id
+
+
+def whatsapp_receipt(sessions, settings, *, message_id, file_name):
+    body = payload(message_id)
+    body["entry"][0]["changes"][0]["value"]["messages"][0]["document"]["filename"] = file_name
+    with sessions() as db:
+        assert receive_payload(db, body, settings) == 1
+        return db.scalar(select(WhatsAppMessage.id).where(WhatsAppMessage.provider_message_id == message_id))
+
+
+def read(sessions, message_id, settings, fields):
+    output = extraction(fields=fields)
+    process_message(message_id, sessions=sessions, settings=settings, fetch_media=lambda *_: (ORIGINAL, "application/pdf"),
+                    extract=lambda *_, **__: deepcopy(output))
+    with sessions() as db:
+        row = db.get(WhatsAppMessage, message_id)
+        assert row.status == "completed", row.last_error
+        candidate = db.get(Candidate, row.candidate_id)
+        return candidate.id, candidate.job_title, candidate.job_title_source
+
+
+def test_an_email_whose_subject_names_the_job_gives_the_title(intake, monkeypatch):
+    job_id = email_receipt(intake, "Application for the post of Welder")
+    fake_extraction(monkeypatch, extraction(fields=NO_JOB))
+    run(intake, job_id)
+    with intake.sessions() as db:
+        candidate = db.get(Candidate, db.get(EmailIngestionJob, job_id).candidate_id)
+        assert candidate.source_detail.startswith("email_message:") and candidate.designations == []
+        assert (candidate.job_title, candidate.job_title_source) == ("Welder", "email")
+
+
+def test_an_email_attachment_name_gives_the_title_when_the_subject_does_not(intake, monkeypatch):
+    job_id = email_receipt(intake, "Fwd: documents", uid=42, file_name="Steel_Fixer_CV.pdf")
+    fake_extraction(monkeypatch, extraction(fields=NO_JOB))
+    run(intake, job_id)
+    with intake.sessions() as db:
+        candidate = db.get(Candidate, db.get(EmailIngestionJob, job_id).candidate_id)
+        assert (candidate.job_title, candidate.job_title_source) == ("Steel Fixer", "email")
+
+
+def test_a_whatsapp_file_named_electrician_cv_gives_the_title(setup):
+    sessions, settings = setup
+    message_id = whatsapp_receipt(sessions, settings, message_id="wamid.electrician", file_name="Electrician CV.pdf")
+    _, title, source = read(sessions, message_id, settings, {**NO_JOB, "phone": "9000000202", "email": "electrician@example.test"})
+    assert (title, source) == ("Electrician", "whatsapp")
+
+
+def test_a_late_resume_read_moves_the_title_to_the_latest_job(setup):
+    sessions, settings = setup
+    with sessions() as db:
+        db.get(Candidate, "candidate").skills = ["Electrician"]
+        db.commit()
+    with sessions() as db:
+        candidate = db.get(Candidate, "candidate")
+        assert (candidate.job_title, candidate.job_title_source) == ("Electrician", "skills")
+    # The same person sends a resume later; it is read and fills the empty work history of the existing candidate.
+    message_id = whatsapp_receipt(sessions, settings, message_id="wamid.late", file_name="resume.pdf")
+    candidate_id, title, source = read(sessions, message_id, settings, {**NO_JOB, "phone": "9000000001", "work_history": SOFTWARE_THEN_WELDER})
+    assert candidate_id == "candidate"
+    assert (title, source) == ("Welder", "experience")
+
+
+def test_a_title_typed_before_the_late_resume_read_stays(setup):
+    sessions, settings = setup
+    with sessions() as db:
+        assert job_title_sync.set_title(db, db.get(Candidate, "candidate"), "Pipe Fitter")
+        db.commit()
+    message_id = whatsapp_receipt(sessions, settings, message_id="wamid.late-typed", file_name="Electrician CV.pdf")
+    candidate_id, title, source = read(sessions, message_id, settings, {**NO_JOB, "phone": "9000000001", "work_history": SOFTWARE_THEN_WELDER})
+    assert candidate_id == "candidate"
+    assert (title, source) == ("Pipe Fitter", "manual")
+    with sessions() as db:
+        assert db.get(Candidate, "candidate").work_history == SOFTWARE_THEN_WELDER     # the read itself did fill the profile

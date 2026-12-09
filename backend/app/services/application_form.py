@@ -779,6 +779,8 @@ def build_form(db: Session, candidate_id: str, user: User, *, application_id: st
         "screening": {
             "nativePlace": candidate.native_place, "familyMemberNumber": candidate.family_member_number,
             "jobPreference": list(candidate.designations or []), "countryPreference": candidate.country_preference,
+            # The one job title and where it came from ("manual" = typed by staff; see services/job_titles.py).
+            "jobTitle": candidate.job_title, "jobTitleSource": candidate.job_title_source,
             "jobDurationPreference": candidate.job_duration_preference, "bestTimeToContact": candidate.best_time_to_contact,
             "serviceChargesStatus": candidate.service_charges_status, "interestLevel": candidate.interest_level,
             "nextFollowUpDate": _iso(candidate.next_follow_up_date), "skills": list(candidate.skills or []),
@@ -1054,6 +1056,10 @@ def save_form(db: Session, user: User, candidate_id: str, body: dict, *, applica
         sources.pop("_fromPassport", None)
     if sources != fx.sources_of(candidate):
         candidate.field_sources = sources
+    if "jobTitle" in (body.get("screening") or {}):
+        from app.services.job_title_sync import set_title
+        if set_title(db, candidate, body["screening"]["jobTitle"]):
+            changed.append("screening.jobTitle")
     if "screening.nextFollowUpDate" in changed:
         sync_follow_up_todo(db, candidate)
     if "screening.interestLevel" in changed:

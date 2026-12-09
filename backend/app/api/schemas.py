@@ -172,6 +172,10 @@ class CandidateOut(Wire):
     passport_expiry: date | None = None
     passport_place: str | None = None
     designations: list[str] = []
+    # The one canonical job title (migration 0072) and where it came from: manual (typed by staff), preferred, experience,
+    # resume, email, whatsapp or skills. Both are plain columns, so the desk snapshot's field allowlist carries them too.
+    job_title: str | None = None
+    job_title_source: str | None = None
     total_experience: int = 0
     gulf_experience: int = 0
     skills: list[str] = []

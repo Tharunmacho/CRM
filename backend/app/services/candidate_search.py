@@ -140,6 +140,8 @@ def search_statement(filters: Search):
         "stage": func.coalesce(app.c.current_stage, 0), "status": case((fresh_status, 0), (Candidate.status == CandidateStatus.in_process, 1),
                       (Candidate.status == CandidateStatus.deployed, 2), else_=3),
         "added": Candidate.created_at, "country": Candidate.country_preference,
+        # The one job title: a filter matches part of it in any case; sorting ignores case, candidates without one last.
+        "job_title": func.lower(Candidate.job_title),
     }
     # Sorted by meaning, not alphabet (Agreed before Pending; More interested before Not interested). Sort only: not column filters.
     # When the current recruiter was given the candidate: the latest reassignment to the current owner, otherwise the day the
@@ -176,7 +178,7 @@ def search_statement(filters: Search):
         """True when this one term appears (any case) in at least one of the candidate's details."""
         lowered = term.lower()
         text_fields = [Candidate.name, Candidate.phone, Candidate.whatsapp, Candidate.email, Candidate.passport_no, Candidate.nationality,
-                       Candidate.current_city, Candidate.country_preference, cast(Candidate.skills, String), cast(Candidate.designations, String), agent, User.name, intake.name,
+                       Candidate.current_city, Candidate.country_preference, cast(Candidate.skills, String), cast(Candidate.designations, String), Candidate.job_title, agent, User.name, intake.name,
                        Designation.title, Company.name, Client.name, Order.country, Order.city]
         clauses = [literal_contains(field, term) for field in text_fields]
         clauses.append(Candidate.resume_tsv.op("@@")(func.websearch_to_tsquery("simple", term)))
@@ -441,7 +443,7 @@ def export_candidates(db, filters):
         read_uploaded,
     )
     home = agency_settings.home_digits(db)
-    rows = [["Name", "Phone", "Email", "Designation", "Skills", "Experience", "Exact source wording", "Passport available", "Source", "Assigned recruiter", "Mapped order", "Stage", "Status", "Added at",
+    rows = [["Name", "Phone", "Email", "Designation", "Job title", "Skills", "Experience", "Exact source wording", "Passport available", "Source", "Assigned recruiter", "Mapped order", "Stage", "Status", "Added at",
              "Date of birth", "WhatsApp", "Preferred country", "Service charges", "Interest level", "Agency", "Profile review issues",
              *[label + " document" for _slot, label in required], "Missing mandatory documents"]]
     for candidate in candidates:
@@ -463,7 +465,7 @@ def export_candidates(db, filters):
             if not review:
                 review.append("Profile check pending")
         exact = "; ".join(f"{key}: {value}" for key, value in sorted((candidate.source_claims or {}).items()))
-        rows.append([candidate.name, format_phone(candidate.phone, home), candidate.email, ", ".join(candidate.designations), ", ".join(candidate.skills),
+        rows.append([candidate.name, format_phone(candidate.phone, home), candidate.email, ", ".join(candidate.designations), candidate.job_title or "", ", ".join(candidate.skills),
                      candidate.total_experience, exact, "Yes" if candidate.passport_no else "No", candidate.source.value,
                      users.get(candidate.owner_id, UNASSIGNED_LABEL), orders.get(app.order_id, "") if app else "", app.current_stage if app else "",
                      candidate.status.value, candidate.created_at.isoformat(),
