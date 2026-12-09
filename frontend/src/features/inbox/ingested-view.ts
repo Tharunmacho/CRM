@@ -124,18 +124,6 @@ export function pageCount(total: number, pageSize: number): number {
   return pageSize > 0 ? Math.max(1, Math.ceil(total / pageSize)) : 1
 }
 
-/** "Showing 1-25 of 312"; "No emails" when there are none. */
-export function pagingText(page: number, pageSize: number, total: number, shown?: number): string {
-  if (total <= 0) return 'No emails'
-  const from = page * pageSize + 1
-  const to = Math.min(total, page * pageSize + (shown ?? pageSize))
-  if (from > total) return `Showing 0 of ${total.toLocaleString('en-IN')}`
-  return `Showing ${from.toLocaleString('en-IN')}-${to.toLocaleString('en-IN')} of ${total.toLocaleString('en-IN')}`
-}
-
-export const canPrev = (page: number) => page > 0
-export const canNext = (page: number, pageSize: number, total: number) => (page + 1) * pageSize < total
-
 // ------------------------------------------------------------------------------ time
 
 /** "just now", "5 min ago", "3 h ago", "Yesterday", "4 d ago", then a plain date. Unusable input gives an empty string. */

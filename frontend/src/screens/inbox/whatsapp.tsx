@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { AlertTriangle, ChevronLeft, ChevronRight, Clock3, Download, ExternalLink, FileText, MessageCircle, Phone, RefreshCw, UserCheck, Zap } from 'lucide-react'
+import { AlertTriangle, Clock3, Download, ExternalLink, FileText, MessageCircle, Phone, RefreshCw, UserCheck, Zap } from 'lucide-react'
 import { absoluteApiHref, api, fileHref } from '@/shared/api/client'
 import { useStore } from '@/shared/state/crm-store'
 import { liveInterval } from '@/shared/state/live'
@@ -9,6 +9,9 @@ import { Badge, EmptyState, PageHeader, Panel, PanelHeader, type Tone } from '@/
 import { Dialog, Tabs } from '@/shared/ui/overlay'
 import { SummaryCards, RecordIdentity } from '@/shared/ui/workspace'
 import { DataTable, type Column } from '@/shared/ui/table'
+import { ExcelButton } from '@/shared/ui/excel-button'
+import { dataTableExcel } from '@/shared/ui/table-excel'
+import { collectPages, excelFileName, excelLines } from '@/shared/lib/excel-table'
 import { dateTimeLabel, smartTime } from '@/shared/lib/format'
 import { cn } from '@/shared/lib/cn'
 import '@/features/inbox/mailbox.css'
@@ -32,6 +35,11 @@ const PENDING = ['pending', 'processing', 'retry']
 const statusTone = (status: string): Tone => status === 'completed' ? 'green' : status === 'needs_review' ? 'amber' : status === 'failed' ? 'stamp' : PENDING.includes(status) ? 'navy' : 'neutral'
 const STATUS_WORDS: Record<string, string> = { received: 'Received', pending: 'Waiting', processing: 'Being read', retry: 'Will try again', needs_review: 'Needs review', completed: 'Done', ignored: 'Skipped', failed: 'Did not work' }
 const statusLabel = (status: string) => STATUS_WORDS[status] ?? status.replaceAll('_', ' ')
+/** Messages per page of the list; the Excel download reads the whole list in pages of EXCEL_PAGE (the server's largest). */
+const PAGE_SIZE = 20
+const EXCEL_PAGE = 100
+const inboxPath = (query: string, status: string, page: number, size: number) =>
+  `/whatsapp?${new URLSearchParams({ q: query, page: String(page), page_size: String(size), ...(status ? { status } : {}) })}`
 
 export default function WhatsAppPage() {
   const store = useStore()
@@ -70,8 +78,7 @@ export default function WhatsAppPage() {
       pending = true
       setRefreshing(true)
       try {
-        const params = new URLSearchParams({ q: query, page: String(page), page_size: '20', ...(status ? { status } : {}) })
-        const result = await api.get<Inbox>(`/whatsapp?${params}`, { signal: controller.signal })
+        const result = await api.get<Inbox>(inboxPath(query, status, page, PAGE_SIZE), { signal: controller.signal })
         if (!controller.signal.aborted) { setSnapshot({ key, data: result }); setError('') }
       } catch (e) { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'We could not load the messages. Check your internet and try again.') }
       finally {
@@ -97,13 +104,14 @@ export default function WhatsAppPage() {
   }
   const candidateName = (id: string) => store.candidates.find((candidate) => candidate.id === id)?.name || 'Open candidate'
   const columns: Column<Message>[] = [
-    { key: 'sender', header: 'Sender', width: '20%', render: (row) => <RecordIdentity name={row.senderName || row.senderNumber} detail={row.senderNumber} icon={row.senderName ? undefined : Phone} /> },
-    { key: 'message', header: 'Message or document', width: '26%', render: (row) => <div className="wa-doc">
+    { key: 'sender', header: 'Sender', width: '20%', exportValue: (row) => excelLines(row.senderName, row.senderNumber), render: (row) => <RecordIdentity name={row.senderName || row.senderNumber} detail={row.senderNumber} icon={row.senderName ? undefined : Phone} /> },
+    { key: 'message', header: 'Message or document', width: '26%', exportValue: (row) => excelLines(row.fileName || `${row.type.charAt(0).toUpperCase()}${row.type.slice(1)} message`, row.body, row.lastError), render: (row) => <div className="wa-doc">
       {row.fileName ? <FileIcon name={row.fileName} /> : <span className="mb-file is-doc" aria-hidden="true"><MessageCircle size={17} /></span>}
       <div className="min-w-0"><p className="wa-doc-name" title={row.fileName || row.type}>{row.fileName || `${row.type.charAt(0).toUpperCase()}${row.type.slice(1)} message`}</p>{row.body && <p className="wa-doc-caption" title={row.body}>{row.body}</p>}{row.lastError && <p className="wa-doc-error">{row.lastError}</p>}</div>
     </div> },
-    { key: 'received', header: 'Received', width: '13%', render: (row) => <span className="wa-when" title={dateTimeLabel(row.receivedAt)}>{smartTime(row.receivedAt)}</span> },
-    { key: 'status', header: 'Status', width: '15%', render: (row) => <div className="wa-state"><Badge tone={statusTone(row.status)} variant="dot">{statusLabel(row.status)}</Badge>
+    { key: 'received', header: 'Received', width: '13%', exportValue: (row) => dateTimeLabel(row.receivedAt), render: (row) => <span className="wa-when" title={dateTimeLabel(row.receivedAt)}>{smartTime(row.receivedAt)}</span> },
+    { key: 'status', header: 'Status', width: '15%',
+      exportValue: (row) => excelLines(statusLabel(row.status), ...(row.documentBundle?.candidateIds ?? (row.candidateId ? [row.candidateId] : [])).map(candidateName)), render: (row) => <div className="wa-state"><Badge tone={statusTone(row.status)} variant="dot">{statusLabel(row.status)}</Badge>
       {row.documentBundle?.candidateIds.map((id) => <CandidateChip key={id} label={candidateName(id)} title="Open the candidate" onClick={() => navigate(`/candidates/${id}`)} />)}
       {row.candidateId && !row.documentBundle && <CandidateChip label={candidateName(row.candidateId)} title="Open the candidate" onClick={() => navigate(`/candidates/${row.candidateId}`)} />}
     </div> },
@@ -119,7 +127,11 @@ export default function WhatsAppPage() {
   const channels = data?.channels ?? []
   const connectedCount = channels.filter((channel) => channel.enabled).length
   const lastReceived = channels.map((channel) => channel.lastReceivedAt).filter(Boolean).sort().at(-1)
-  const totalPages = data ? Math.max(1, Math.ceil(data.total / 20)) : 1
+  // Excel: every message that matches the search and the status, not just this page, newest first as listed.
+  const intakeExcel = async () => dataTableExcel(excelFileName('WhatsApp documents'), columns, await collectPages(async (index) => {
+    const result = await api.get<Inbox>(inboxPath(query, status, index + 1, EXCEL_PAGE))
+    return { rows: result.messages, total: result.total }
+  }, { keyOf: (row) => row.id }))
   return <div className="wa-v2">
     {admin && new URLSearchParams(window.location.search).get("signup") === "preview" && <SignupPreview />}
     <PageHeader title="WhatsApp" eyebrow="Business conversations" actions={<>{admin && data?.configured && !configuredChannel?.enabled && <Button variant="primary" disabled={!!busy} onClick={() => void act('connect', () => api.post('/whatsapp/channels/connect'))}>{busy === 'connect' ? 'Connecting…' : configuredChannel ? 'Reconnect WhatsApp' : 'Connect WhatsApp'}</Button>}<Button icon={<RefreshCw size={15} />} disabled={refreshing || !!busy} onClick={() => setRevision((v) => v + 1)}>{refreshing ? 'Refreshing…' : 'Refresh'}</Button></>} />
@@ -143,11 +155,12 @@ export default function WhatsAppPage() {
       <IntakeAcknowledgements sourceKind="whatsapp" channelId={channel.id} channelLabel={channel.displayNumber || channel.id} canManage={admin} />
     </Panel>)}</div>}
     {view === 'settings' && admin && <IgnoredNumbers />}
-    {view === 'intake' && <Panel flush className="wa-intake tb-blue ops-fit ops-whatsapp"><PanelHeader title="Incoming candidate documents" meta={data ? `${data.total} messages found` : 'Messages for the chosen filters'} />
+    {view === 'intake' && <Panel flush className="wa-intake tb-blue ops-fit ops-whatsapp"><PanelHeader title="Incoming candidate documents" meta={data ? `${data.total} messages found` : 'Messages for the chosen filters'}
+      action={<ExcelButton size="sm" disabled={!data?.total} table={intakeExcel} />} />
       <div className="wa-toolbar"><SearchInput placeholder="Search sender or message" value={query} onChange={(value) => { setQuery(value); setPage(1) }} /><Select aria-label="Processing status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1) }}><option value="">All statuses</option>{STATUSES.map((value) => <option key={value} value={value}>{statusLabel(value)}</option>)}</Select></div>
       {!data ? <p className="wa-loading" role="status">Loading messages…</p> : <>
-        <DataTable compact stackBelow={1280} rows={data.messages} columns={columns} rowKey={(row) => row.id} pageSize={20} empty={<EmptyState icon={<FileText size={22} />} title={query || status ? 'No messages match these filters' : 'No documents received yet'} description={query || status ? 'Clear the search or the status filter to see more.' : 'Documents candidates send to the business number appear here for review.'} />} />
-        <footer className="wa-pager"><span>Page {page} of {totalPages}</span><div><Button size="sm" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage((v) => v - 1)}><ChevronLeft size={15} /></Button><Button size="sm" aria-label="Next page" disabled={page * 20 >= data.total} onClick={() => setPage((v) => v + 1)}><ChevronRight size={15} /></Button></div></footer>
+        <DataTable compact stackBelow={1280} rows={data.messages} columns={columns} rowKey={(row) => row.id} pageSize={PAGE_SIZE}
+          server={data.total > 0 ? { page: page - 1, total: data.total, onPageChange: (next) => setPage(next + 1) } : undefined} empty={<EmptyState icon={<FileText size={22} />} title={query || status ? 'No messages match these filters' : 'No documents received yet'} description={query || status ? 'Clear the search or the status filter to see more.' : 'Documents candidates send to the business number appear here for review.'} />} />
       </>}
     </Panel>}
     {bundleSource && <DocumentBundleReview sourceType="whatsapp" sourceId={bundleSource} onClose={() => setBundleSource(null)} onCommitted={() => { setRevision(v => v + 1); void store.refresh({ keepCurrent: true }) }} />}

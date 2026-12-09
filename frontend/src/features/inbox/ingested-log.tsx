@@ -1,60 +1,83 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, CircleSlash, Clock, Inbox, Loader2, Mail, Paperclip, RefreshCw, Settings2, XCircle } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { AlertTriangle, CheckCircle2, CircleSlash, Clock, Inbox, Loader2, Mail, Paperclip, RefreshCw, Settings2, XCircle } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { EmptyState } from '@/shared/ui/display'
 import { Button, SearchInput } from '@/shared/ui/primitives'
-import { INGESTED_PAGE_SIZE, type IngestedItem, type IngestedStatusFilter } from './ingested-api'
+import { DataTable, type Column } from '@/shared/ui/table'
+import { ExcelButton } from '@/shared/ui/excel-button'
+import { dataTableExcel } from '@/shared/ui/table-excel'
+import { collectPages, excelFileName, excelLines } from '@/shared/lib/excel-table'
+import { INGESTED_PAGE_SIZE, fetchIngested, type IngestedItem, type IngestedStatusFilter } from './ingested-api'
 import { useIngestedList, type useIngestedSummary } from './use-ingested'
 import {
-  STATUS_FILTERS, accountHealth, accountTitle, accountTotal, attachmentChips, candidateLabel, canNext, canPrev, chipCounts, countText,
-  exactTime, fromLine, pageCount, pagingText, relativeTime, resultText, senderName, statusBadge,
+  STATUS_FILTERS, accountHealth, accountTitle, accountTotal, attachmentChips, candidateLabel, chipCounts, countText,
+  exactTime, fromLine, pageCount, relativeTime, resultText, senderName, statusBadge,
 } from './ingested-view'
 import { SenderAvatar } from './mail-parts'
 import './ingested.css'
 
 const BADGE_ICON = { green: CheckCircle2, amber: AlertTriangle, red: XCircle, grey: CircleSlash, blue: Clock } as const
+/** The Excel download reads the whole log in pages of this size (the server's largest). */
+const EXCEL_PAGE = 50
 
-/** One row of the intake log: who sent what, and what became of it. Opening it shows the original email. */
-function IngestedRow({ item, showMailbox, onOpen, onOpenCandidate, openingCandidate }: {
-  item: IngestedItem
-  showMailbox: boolean
-  onOpen: (item: IngestedItem) => void
-  onOpenCandidate: (id: string) => void
-  openingCandidate: boolean
-}) {
-  const badge = statusBadge(item)
-  const Icon = BADGE_ICON[badge.tone]
-  const result = resultText(item)
+/** The email of a row: who sent what (subject, sender, attachments, the mailbox). Pressing it shows the original email. */
+function EmailCell({ item, showMailbox, onOpen }: { item: IngestedItem; showMailbox: boolean; onOpen: (item: IngestedItem) => void }) {
   const files = attachmentChips(item)
-  const who = candidateLabel(item.candidate)
   const sender = senderName(item.from)
-  return <li className={cn('ig-row', `is-${badge.tone}`)}>
-    <button type="button" className="ig-open" onClick={() => onOpen(item)} title="Open the original email">
-      <SenderAvatar name={sender} />
-      <span className="ig-main">
-        <span className="ig-subject" title={item.subject || '(No subject)'}>{item.subject || '(No subject)'}</span>
-        <span className="ig-from" title={fromLine(item.from)}>{fromLine(item.from)}</span>
-        {(files.shown.length > 0 || showMailbox) && <span className="ig-meta">
-          {files.shown.map((name, index) => <span key={`${name}-${index}`} className="ig-file" title={name}><Paperclip size={11} aria-hidden="true" /><span>{name}</span></span>)}
-          {files.extra > 0 && <span className="ig-file is-more" title={`${files.extra} more attachment${files.extra === 1 ? '' : 's'}`}>+{files.extra}</span>}
-          {showMailbox && <span className="ig-tag" title={`Received by ${item.accountAddress}`}><Mail size={11} aria-hidden="true" /><span>{item.accountAddress}</span></span>}
-        </span>}
-      </span>
-    </button>
-    <div className="ig-result">
-      <time className="ig-time" dateTime={item.receivedAt} title={exactTime(item.receivedAt)}>{relativeTime(item.receivedAt)}</time>
-      <span className={cn('ig-badge', `is-${badge.tone}`)}>
-        {badge.spinner ? <Loader2 size={13} className="ig-spin" aria-hidden="true" /> : <Icon size={13} aria-hidden="true" />}
-        <span>{badge.label}</span>
-      </span>
-      {item.status === 'ingested' && item.candidate && <a className="ig-cand" href={`/candidates/${encodeURIComponent(item.candidate.id)}`} aria-disabled={openingCandidate || undefined} title="Open the candidate"
-        onClick={(event) => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return; event.preventDefault(); if (!openingCandidate) onOpenCandidate(item.candidate!.id) }}>{who || 'Open candidate'}</a>}
-      {result.detail && <span className="ig-note" title={result.detail}>{result.detail}</span>}
-    </div>
-  </li>
+  return <button type="button" className="ig-open" onClick={() => onOpen(item)} title="Open the original email">
+    <SenderAvatar name={sender} />
+    <span className="ig-main">
+      <span className="ig-subject" title={item.subject || '(No subject)'}>{item.subject || '(No subject)'}</span>
+      <span className="ig-from" title={fromLine(item.from)}>{fromLine(item.from)}</span>
+      {(files.shown.length > 0 || showMailbox) && <span className="ig-meta">
+        {files.shown.map((name, index) => <span key={`${name}-${index}`} className="ig-file" title={name}><Paperclip size={11} aria-hidden="true" /><span>{name}</span></span>)}
+        {files.extra > 0 && <span className="ig-file is-more" title={`${files.extra} more attachment${files.extra === 1 ? '' : 's'}`}>+{files.extra}</span>}
+        {showMailbox && <span className="ig-tag" title={`Received by ${item.accountAddress}`}><Mail size={11} aria-hidden="true" /><span>{item.accountAddress}</span></span>}
+      </span>}
+    </span>
+  </button>
 }
 
-const Skeleton = () => <div role="status" aria-label="Loading emails" className="mb-scroll ig-skeleton">{[0, 1, 2, 3, 4, 5].map((row) => <div key={row} className="mb-skel-row"><span /><div><i /><i /></div></div>)}</div>
+/** What became of the email, as a coloured badge (a spinner while it is still being read). */
+function ResultBadge({ item }: { item: IngestedItem }) {
+  const badge = statusBadge(item)
+  const Icon = BADGE_ICON[badge.tone]
+  return <span className={cn('ig-badge', `is-${badge.tone}`)}>
+    {badge.spinner ? <Loader2 size={13} className="ig-spin" aria-hidden="true" /> : <Icon size={13} aria-hidden="true" />}
+    <span>{badge.label}</span>
+  </span>
+}
+
+/** The candidate an email created or added documents to; only a finished import links one. */
+const candidateOf = (item: IngestedItem) => item.status === 'ingested' && item.candidate ? item.candidate : null
+const Dash = () => <span className="ig-none" aria-label="None">–</span>
+
+/** The log's columns; the Excel download reads the same list (exportValue is what each cell says). */
+function ingestedColumns({ showMailbox, onOpen, onOpenCandidate, openingCandidate }: {
+  showMailbox: boolean; onOpen: (item: IngestedItem) => void; onOpenCandidate: (id: string) => void; openingCandidate: boolean
+}): Column<IngestedItem>[] {
+  return [
+    {
+      key: 'email', header: 'Email', width: '36%', align: 'text',
+      exportValue: (item) => excelLines(item.subject || '(No subject)', fromLine(item.from), item.attachments.map((file) => file.name).join(', '), showMailbox && item.accountAddress),
+      render: (item) => <EmailCell item={item} showMailbox={showMailbox} onOpen={onOpen} />,
+    },
+    { key: 'received', header: 'Received', width: '12%', exportValue: (item) => exactTime(item.receivedAt),
+      render: (item) => <time className="ig-time" dateTime={item.receivedAt} title={exactTime(item.receivedAt)}>{relativeTime(item.receivedAt)}</time> },
+    { key: 'result', header: 'Result', width: '16%', exportValue: (item) => statusBadge(item).label, render: (item) => <ResultBadge item={item} /> },
+    {
+      key: 'candidate', header: 'Candidate', width: '15%',
+      exportValue: (item) => { const candidate = candidateOf(item); return candidate ? candidateLabel(candidate) || 'Open candidate' : '' },
+      render: (item) => {
+        const candidate = candidateOf(item)
+        return candidate ? <a className="ig-cand" href={`/candidates/${encodeURIComponent(candidate.id)}`} aria-disabled={openingCandidate || undefined} title="Open the candidate"
+          onClick={(event) => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return; event.preventDefault(); if (!openingCandidate) onOpenCandidate(candidate.id) }}>{candidateLabel(candidate) || 'Open candidate'}</a> : <Dash />
+      },
+    },
+    { key: 'note', header: 'Note', width: '21%', align: 'text', exportValue: (item) => resultText(item).detail,
+      render: (item) => { const detail = resultText(item).detail; return detail ? <span className="ig-note" title={detail}>{detail}</span> : <Dash /> } },
+  ]
+}
 
 /**
  * "From email": the candidate-intake log. Header chips (result counts) double as status filters; the mailbox strip filters by account
@@ -114,9 +137,14 @@ export function IngestedLog({ summary, identityId, revision, admin, openingCandi
   const filtered = status !== 'all' || account !== 'all' || q !== ''
   const firstLoad = !list.data && (!list.error || !summary.loaded)
   const summaryLine = summary.data ? `${countText(counts.ingested)} candidates created, ${countText(summary.data.review)} need review, ${countText(summary.data.failed)} failed, ${countText(summary.data.pending)} waiting.` : ''
-  const paging = useMemo(() => pagingText(list.data?.page ?? page, pageSize, total, items.length), [list.data?.page, page, pageSize, total, items.length])
   const allTotal = counts.all
   const unclearedError = !!list.error && !list.data && summary.loaded
+  const columns = ingestedColumns({ showMailbox: account === 'all' && accounts.length > 1, onOpen: (row) => onOpenMessage(row.messageId, row.accountId), onOpenCandidate, openingCandidate })
+  // Excel: every email of the chosen result, mailbox and search (all pages, newest first as listed), not just this page.
+  const logExcel = async () => dataTableExcel(excelFileName('Emails turned into candidates'), columns, await collectPages(async (index) => {
+    const result = await fetchIngested({ account, status, q, page: index, pageSize: EXCEL_PAGE })
+    return { rows: result.items, total: result.total }
+  }, { keyOf: (item) => item.id }))
 
   return <section className="mb-card ig-card" aria-label="Emails turned into candidates">
     <header className="ig-head">
@@ -145,23 +173,21 @@ export function IngestedLog({ summary, identityId, revision, admin, openingCandi
         </div>
         {admin && <Button size="sm" icon={<Settings2 size={14} />} onClick={onManage} title="Connect mailboxes and turn Auto-import on or off">Manage mailboxes</Button>}
       </div>
-      <SearchInput value={query} onChange={setQuery} placeholder="Search sender, subject, candidate or file" className="ig-search" />
+      <div className="ig-searchrow">
+        <SearchInput value={query} onChange={setQuery} placeholder="Search sender, subject, candidate or file" className="ig-search" />
+        <ExcelButton disabled={!total || query.trim() !== q} table={logExcel} />
+      </div>
     </header>
 
     {list.error && list.data && <p role="alert" className="mb-note is-error ig-inline-error">{list.error} Showing the last emails we loaded. <button type="button" onClick={retry}>Try again</button></p>}
     {unclearedError
       ? <div role="alert" className="ig-error"><EmptyState icon={<AlertTriangle size={24} />} title="We could not load the email log" description={`${list.error} Nothing was lost.`} action={<Button variant="primary" icon={<RefreshCw size={15} />} onClick={retry}>Try again</Button>} /></div>
-      : firstLoad ? <Skeleton />
-      : items.length === 0 && !list.loading
+      : items.length === 0 && !list.loading && !firstLoad
         ? <EmptyState icon={<Inbox size={22} />} title={filtered ? 'No emails match this view' : 'No emails yet'} description={filtered ? 'Try another result, mailbox or search.' : 'No emails have been turned into candidates yet. New resumes that arrive on your connected mailboxes appear here.'} action={filtered ? <Button onClick={clearFilters}>Clear filters</Button> : undefined} />
-        : <ul className={cn('mb-scroll ig-rows', list.loading && 'is-loading')} aria-busy={list.loading}>{items.map((item) => <IngestedRow key={item.id} item={item} showMailbox={account === 'all' && accounts.length > 1} onOpen={(row) => onOpenMessage(row.messageId, row.accountId)} onOpenCandidate={onOpenCandidate} openingCandidate={openingCandidate} />)}</ul>}
-
-    <footer className="ig-foot">
-      <p className="ig-paging" role="status" aria-live="polite">{list.data ? paging : ''}{list.loading && list.data ? ' · updating…' : ''}</p>
-      <div className="mb-pager">
-        <Button size="sm" aria-label="Previous page" disabled={!canPrev(page) || list.loading} onClick={() => setPage(Math.max(0, page - 1))}><ChevronLeft size={15} /></Button>
-        <Button size="sm" aria-label="Next page" disabled={!canNext(page, pageSize, total) || list.loading} onClick={() => setPage(page + 1)}><ChevronRight size={15} /></Button>
-      </div>
-    </footer>
+        // Rows (and their S.No) are the page the server sent, so the pager follows the loaded page, not the one being asked for.
+        : <div className={cn('ig-table tb-blue', list.loading && items.length > 0 && 'is-loading')} aria-busy={list.loading}>
+          <DataTable compact sticky maxHeight="none" stackBelow={1280} loading={items.length === 0} rows={items} columns={columns} rowKey={(item) => item.id}
+            pageSize={pageSize} server={{ page: list.data?.page ?? page, total, onPageChange: setPage }} />
+        </div>}
   </section>
 }

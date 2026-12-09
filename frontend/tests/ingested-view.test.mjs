@@ -105,16 +105,33 @@ test('the sender shows as "Name <address>", or the address alone', () => {
 
 // ------------------------------------------------------------------------------ paging
 
-test('paging reads "Showing 1-25 of 312" and the buttons stop at the ends', () => {
-  assert.equal(v.pagingText(0, 25, 312), 'Showing 1-25 of 312')
-  assert.equal(v.pagingText(1, 25, 312), 'Showing 26-50 of 312')
-  assert.equal(v.pagingText(12, 25, 312, 12), 'Showing 301-312 of 312')
-  assert.equal(v.pagingText(0, 25, 7, 7), 'Showing 1-7 of 7')
-  assert.equal(v.pagingText(0, 25, 1234), 'Showing 1-25 of 1,234')
-  assert.equal(v.pagingText(0, 25, 0), 'No emails')
-  assert.equal(v.pageCount(312, 25), 13); assert.equal(v.pageCount(0, 25), 1)
-  assert.equal(v.canPrev(0), false); assert.equal(v.canPrev(1), true)
-  assert.equal(v.canNext(0, 25, 25), false); assert.equal(v.canNext(0, 25, 26), true); assert.equal(v.canNext(12, 25, 312), false)
+test('a log that shrank goes back to its last page: pageCount counts whole pages, at least one', () => {
+  assert.equal(v.pageCount(312, 25), 13); assert.equal(v.pageCount(300, 25), 12); assert.equal(v.pageCount(0, 25), 1)
+  assert.equal(v.pageCount(7, 0), 1)
+})
+
+const logSource = await readFile(new URL('../src/features/inbox/ingested-log.tsx', import.meta.url), 'utf8')
+const logCss = await readFile(new URL('../src/features/inbox/ingested.css', import.meta.url), 'utf8')
+
+test('the log is a server-paged DataTable in the Tasks look: S.No comes from the table, the pager follows the page the server sent', () => {
+  assert.match(logSource, /<div className=\{cn\('ig-table tb-blue'/)
+  assert.match(logSource, /<DataTable compact sticky maxHeight="none" stackBelow=\{1280\}/)
+  assert.match(logSource, /server=\{\{ page: list\.data\?\.page \?\? page, total, onPageChange: setPage \}\}/)
+  assert.doesNotMatch(logSource, /serial=\{false\}|ig-rows|IngestedRow|ig-foot/, 'no list rows or own pager left')
+  for (const header of ['Email', 'Received', 'Result', 'Candidate', 'Note']) assert.match(logSource, new RegExp(`header: '${header}'`))
+  // The columns share the whole width (S.No is a fixed 56px on top).
+  const widths = [...logSource.matchAll(/header: '[^']+', width: '(\d+)%'/g)].map((match) => Number(match[1]))
+  assert.equal(widths.reduce((sum, width) => sum + width, 0), 100)
+  assert.match(logCss, /\.ig-table \.ui-table-scroll \{ min-height: 0; flex: 1; \}/)
+  assert.doesNotMatch(logCss, /\.ig-row\b|\.ig-result|\.ig-foot|\.ig-paging/)
+})
+
+test('Excel downloads every email of the chosen result, mailbox and search, read in pages of 50, not just the page on screen', () => {
+  assert.match(logSource, /<ExcelButton disabled=\{!total \|\| query\.trim\(\) !== q\} table=\{logExcel\} \/>/)
+  assert.match(logSource, /collectPages\(async \(index\) => \{\s+const result = await fetchIngested\(\{ account, status, q, page: index, pageSize: EXCEL_PAGE \}\)/)
+  assert.match(logSource, /const EXCEL_PAGE = 50/)
+  assert.match(logSource, /dataTableExcel\(excelFileName\('Emails turned into candidates'\), columns,/)
+  assert.equal((logSource.match(/exportValue:/g) ?? []).length, 5, 'every column says what its cell says')
 })
 
 // ------------------------------------------------------------------------------ time

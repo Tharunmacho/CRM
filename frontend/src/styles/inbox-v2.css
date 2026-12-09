@@ -45,9 +45,6 @@
 .wa-act.is-icon:hover { color: var(--text-main); background: var(--tint-2); }
 .wa-act:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 .wa-loading { padding: 40px 20px; text-align: center; font-size: 14px; color: var(--text-muted); }
-.wa-pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 0 20px; border-top: 1px solid var(--border-faint); font-size: 13px; color: var(--text-muted); }
-.wa-pager > div { display: flex; gap: 8px; }
-.wa-pager .ui-button { width: 36px; padding: 0; }
 .wa-open-original { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 16px; padding: 6px 12px 6px 8px; border: 1px solid var(--border-main); border-radius: 999px; color: var(--primary); font-size: 13px; font-weight: 500; }
 .wa-open-original:hover { border-color: var(--border-hover); }
 
@@ -65,7 +62,6 @@
   .wa-toolbar { grid-template-columns: minmax(0, 1fr); padding: 14px 16px; }
   .wa-channel .mb-kv { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wa-channel-actions .ui-button { width: 100%; }
-  .wa-pager { padding: 0 16px; }
 }
 /* The stacked card view of the intake table (below 1280px) keeps its actions on one tidy row. */
 @media (max-width: 1279px) {
@@ -95,7 +91,6 @@
 @media (max-width: 767px) {
   .wa-v2 .ui-button, .wa-v2 .wa-act { min-height: 40px; }
   .wa-v2 .wa-act.is-icon { width: 40px; }
-  .wa-pager .ui-button { width: 40px; }
   .wa-v2 .workspace-page-header .workspace-header-actions > .ui-button { width: 100%; }
   .wa-v2 .wa-tabs { padding-right: 28px; --fade: var(--bg-main);
     background:
@@ -128,6 +123,6 @@
 
 @media (pointer: coarse) and (min-width: 768px) and (max-width: 1279px) {
   .wa-v2 .ui-button, .wa-v2 .wa-act { min-height: 40px; }
-  .wa-v2 .wa-act.is-icon, .wa-pager .ui-button { width: 40px; }
+  .wa-v2 .wa-act.is-icon { width: 40px; }
   .wa-v2 :is(input, select, textarea) { font-size: 16px; }
 }
