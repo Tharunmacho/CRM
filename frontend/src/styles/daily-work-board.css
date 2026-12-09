@@ -43,8 +43,9 @@
 .dwb-cards > li { display: flex; min-width: 0; }
 .dwb-none { padding: 4px 20px 24px; font-size: 14px; color: var(--text-muted); }
 
-.dwb-card { position: relative; display: flex; flex: 1 1 auto; flex-direction: column; gap: 12px; width: 100%; min-width: 0; min-height: 112px; padding: 14px 16px; overflow: hidden; border: 1px solid var(--border-main); border-radius: 16px; background: var(--bg-card); font: inherit; text-align: left; color: var(--text-main); cursor: pointer; transition: border-color .14s, background-color .14s; }
-.dwb-card:hover { border-color: var(--border-hover); background: var(--tint-1); }
+.dwb-card { position: relative; display: flex; flex: 1 1 auto; flex-direction: column; gap: 12px; width: 100%; min-width: 0; min-height: 112px; padding: 14px 16px; overflow: hidden; border: 1px solid var(--border-main); border-radius: 16px; background: var(--bg-card); font: inherit; text-align: left; color: var(--text-main); transition: border-color .14s, background-color .14s; }
+button.dwb-card { cursor: pointer; }
+:where(button).dwb-card:hover { border-color: var(--border-hover); background: var(--tint-1); }
 .dwb-card.is-active { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); background: color-mix(in srgb, var(--primary) 6%, var(--bg-card)); }
 /* a thin edge says "look here" for the two statuses that need the admin; the chip says it in words */
 .dwb-card.is-idle::before, .dwb-card.is-behind::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; }
@@ -75,30 +76,16 @@
 }
 @media (prefers-reduced-motion: reduce) { .dwb-card, .dwb-stat.is-action { transition: none; } }
 
+.dwb-work { display: flex; flex-wrap: wrap; gap: 4px 12px; min-height: 20px; font-size: 12.5px; color: var(--text-muted); }
+.dwb-work b { font-size: 14px; font-weight: 600; color: var(--text-main); }
 .tw-today { display: flex; flex-wrap: wrap; gap: 4px; }
 .tw-chip { display: inline-flex; align-items: center; box-sizing: border-box; max-width: 100%; min-height: 26px; padding: 3px 10px; border: 1px solid var(--success-edge); border-radius: 999px; background: var(--success-fill); font-size: 12px; font-weight: 600; line-height: 1.2; white-space: normal; text-wrap: balance; color: var(--success-ink); }
 .tw-chip.is-none { border-color: var(--warning-edge); background: var(--warning-fill); color: var(--warning-ink); }
 
-
-/* ---------- Recruiters table (Tasks): one row per recruiter, the shared DataTable; pressing a row filters the candidate list below ---------- */
-.dwb-person { display: inline-flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; text-align: left; }
-.dwb-table .dwb-avatar { flex: none; width: 32px; height: 32px; font-size: 11.5px; }
-.dwb-num { font-size: 14px; font-weight: 600; color: var(--text-main); }
-.dwb-quiet { color: var(--text-light); }
-.dwb-done { display: inline-grid; justify-items: center; gap: 6px; width: 100%; max-width: 120px; }
-.dwb-done b { font-size: 13px; font-weight: 600; color: var(--text-main); }
-.dwb-done .dwb-stack { height: 6px; margin-top: 0; }
-/* Today and Overall: each figure with its word, kept together; the figures wrap as a group in a narrow cell */
-.dwb-work { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 12px; min-height: 20px; font-size: 12.5px; color: var(--text-muted); }
-.dwb-work > span { white-space: nowrap; }
-.dwb-work b { font-size: 14px; font-weight: 600; color: var(--text-main); }
 .dwb-work.is-quiet { opacity: .55; }
-:root:root:root:root .dwb-table .ui-data-table tbody tr.is-active { background: color-mix(in srgb, var(--primary) 8%, var(--bg-card)); }
-/* as cards (below 1024px) the figures line up on the left like every other value */
-@media (max-width: 1023px) {
-  .dwb-table .dwb-work { justify-content: flex-start; }
-  .dwb-table .dwb-done { justify-items: start; }
-}
+.dwb-work em { flex: 0 0 56px; font-size: 11px; font-style: normal; font-weight: 600; letter-spacing: .04em; text-transform: none; color: var(--text-light); align-self: center; }
+.dwb-work > span { white-space: nowrap; }
+@media (max-width: 480px) { .dwb-work { flex-wrap: wrap; gap: 4px 10px; } .dwb-work em { flex-basis: 52px; } }   /* at 390px Today / Overall wrap inside the card instead of being cut off */
 /* The remark box and the row's buttons, the DOC cell and the chips of the wide table: src/styles/tasks-table.css. */
 .dw-doc { display: block; font-size: 12px; font-weight: 500; line-height: 1.3; white-space: nowrap; color: var(--text-muted); }
 .dw-doc-add { display: inline-flex; align-items: center; justify-content: center; min-height: 28px; padding: 0 6px; border-radius: 6px; font: inherit; font-size: 12.5px; font-weight: 500; white-space: nowrap; color: var(--primary); text-decoration: none; cursor: pointer; }

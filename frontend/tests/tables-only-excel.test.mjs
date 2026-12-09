@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 
 /**
@@ -35,11 +37,51 @@ test('Attendance requests are a table: every action of the old cards stays, the 
   assert.doesNotMatch(css, /\.att-req-grid|\.att-req \{|\.att-req > footer/)
 })
 
-test('the recruiters board of the Tasks page is a compact table; a row picks that recruiter, as the card did', async () => {
-  const board = await read('screens/tasks/daily-staff-board.tsx')
-  assert.match(board, /<DataTable compact\b[^>]*\bpageSize=\{50\} rows=\{shown\} columns=\{columns\} rowKey=\{\(person\) => person\.userId\}/)
-  assert.match(board, /onRowClick=\{solo \? undefined : \(person\) => onSelect\(selected === person\.userId \? 'all' : person\.userId\)\}/)
-  assert.ok(!board.includes('WorkCard'))
+test('Tasks recruiter cards show work and filter candidates; My day is read-only', async () => {
+  const require = createRequire(import.meta.url)
+  const React = require('react')
+  const { renderToStaticMarkup } = require('react-dom/server')
+  const { outputFiles } = await require('esbuild').build({
+    absWorkingDir: fileURLToPath(new URL('..', import.meta.url)),
+    entryPoints: ['src/screens/tasks/daily-staff-board.tsx'], alias: { '@': './src' },
+    bundle: true, write: false, packages: 'external', platform: 'node', format: 'cjs',
+    tsconfigRaw: { compilerOptions: { jsx: 'react', jsxFactory: 'element' } },
+  })
+  const buttons = []
+  function element(type, props, ...children) {
+    if (type === 'button') buttons.push(props)
+    return React.createElement(type, props, ...children)
+  }
+  const module = { exports: {} }
+  new Function('require', 'module', 'element', outputFiles[0].text)(require, module, element)
+  const people = [{ userId: 'a', name: 'Ana', active: true }, { userId: 'b', name: 'Ben', active: false }]
+  const counts = { assigned: 4, untouched: 2, called: 2, moved: 1, remarks: 3, calledAll: 6, movedAll: 5 }
+  const work = new Map([['a', counts], ['b', { ...counts, untouched: 4, called: 0, moved: 0, remarks: 0 }]])
+  const selected = []
+  let cleared = false
+  function render(props) {
+    buttons.length = 0
+    return renderToStaticMarkup(React.createElement(module.exports.WorkBoard, {
+      people, work, selected: 'a', onSelect: id => selected.push(id), onClearIdle: () => { cleared = true }, ...props,
+    }))
+  }
+  const html = render({})
+  assert.match(html, /<ul class="dwb-cards">/)
+  assert.doesNotMatch(html, /<table\b/)
+  assert.match(html, /Ben<\/b><small>Inactive<\/small>[\s\S]*Ana<\/b>/)
+  assert.match(html, /In progress[\s\S]*4<\/b> assigned[\s\S]*50%[\s\S]*Today[\s\S]*2<\/b> called[\s\S]*1<\/b> stage moved[\s\S]*3<\/b> remarks[\s\S]*Overall[\s\S]*6<\/b> called[\s\S]*5<\/b> stage moved/)
+  const cards = buttons.filter(button => button.className.startsWith('dwb-card'))
+  assert.deepEqual(cards.map(button => button['aria-pressed']), [false, true])
+  cards.forEach(card => card.onClick())
+  buttons.find(button => button.className.startsWith('tk-chip')).onClick()
+  assert.deepEqual(selected, ['b', 'all', 'all'])
+  const idle = render({ idleOnly: true })
+  assert.match(idle, /Ben<\/b>/)
+  assert.doesNotMatch(idle, /Ana<\/b>/)
+  buttons.find(button => button.className.includes('dwb-chip-x')).onClick()
+  assert.ok(cleared)
+  assert.match(render({ solo: true, people: [people[0]] }), /My day[\s\S]*Ana<\/b>/)
+  assert.equal(buttons.length, 0)
 })
 
 test('the emails turned into candidates are a server-paged table; the WhatsApp list pages through the shared table', async () => {

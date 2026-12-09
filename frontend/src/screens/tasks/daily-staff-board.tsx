@@ -2,8 +2,6 @@ import { useMemo, type ReactNode } from 'react'
 import { CircleAlert, CircleCheck, Clock, Minus, Users, X, type LucideIcon } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { initials } from '@/shared/lib/format'
-import { Panel } from '@/shared/ui/display'
-import { DataTable, type Column } from '@/shared/ui/table'
 import {
   NO_WORK, STATUS_LABEL, WORK_LABEL, donePercent, followUpByCount, peopleByWork, recruiterStatus, staffByAttention, workStatus,
   type DailyStaffSummary, type RecruiterStatus, type RecruiterWork, type WorkStatus,
@@ -127,70 +125,18 @@ export function FollowUpBoard({ staff, selected, onSelect }: {
 const WORK_ICON: Record<WorkStatus, LucideIcon> = { idle: CircleAlert, working: Clock, done: CircleCheck, none: Minus }
 const WORK_CLASS: Record<WorkStatus, string> = { idle: 'idle', working: 'behind', done: 'on-track', none: 'none' }
 
-type Person = { userId: string; name: string; active: boolean }
-
-/** How much of what a recruiter holds is done: the share in figures over the done / still-to-do bar. */
-function DoneCell({ work }: { work: RecruiterWork }) {
-  const touched = work.assigned - work.untouched
-  if (work.assigned === 0) return <span className="dwb-quiet" aria-label="Nothing assigned">–</span>
-  return <span className="dwb-done">
-    <b className="tnum">{donePercent({ toWork: work.untouched, doneToday: touched })}%</b>
-    <span className="dwb-stack" aria-hidden="true">
-      {touched > 0 && <i className="is-done" style={{ flexGrow: touched }} />}
-      {work.untouched > 0 && <i className="is-todo" style={{ flexGrow: work.untouched }} />}
-    </span>
-  </span>
-}
-
 /**
- * Admin and MD: one row per recruiter with what they hold and what they did: candidates assigned, how much of that is done, and
- * how many were called, how many stages moved and how many remarks written, today and overall. Recruiters with nothing done yet come
- * first. Pressing a row filters the list below to that recruiter; pressing it again, or "All recruiters", shows everyone.
+ * Admin and MD: one card per recruiter with what they hold and what they did today: candidates assigned, called, stages
+ * moved and remarks written. Recruiters with nothing done yet come first. A card filters the list below to that recruiter.
  */
 export function WorkBoard({ people, work, selected, onSelect, idleOnly, onClearIdle, solo }: {
-  people: Person[]; work: Map<string, RecruiterWork>
+  people: { userId: string; name: string; active: boolean }[]; work: Map<string, RecruiterWork>
   selected: string; onSelect: (id: string) => void; idleOnly: boolean; onClearIdle: () => void
-  /** A recruiter's own page: one row, titled "My day", with nothing to pick. */
+  /** A recruiter's own page: one card, titled "My day", with nothing to pick. */
   solo?: boolean
 }) {
   const sorted = useMemo(() => peopleByWork(people, work), [people, work])
   const shown = idleOnly ? sorted.filter((p) => workStatus(work.get(p.userId) ?? NO_WORK) === 'idle') : sorted
-  const workOf = (person: Person) => work.get(person.userId) ?? NO_WORK
-  const picked = (person: Person) => !solo && selected === person.userId
-  const columns: Column<Person>[] = [
-    {
-      key: 'name', header: 'Recruiter', width: '22%',
-      render: (person) => <span className="dwb-person">
-        <Avatar name={person.name} />
-        <span className="dwb-card-name"><b title={person.name}>{person.name}</b>{!person.active && <small>Inactive</small>}</span>
-        {picked(person) && <span className="sr-only">Showing their candidates</span>}
-      </span>,
-    },
-    {
-      key: 'status', header: 'Status', width: '13%',
-      render: (person) => {
-        const status = workStatus(workOf(person))
-        const Icon = WORK_ICON[status]
-        return <span className={cn('dwb-chip', `is-${WORK_CLASS[status]}`)}><Icon size={13} strokeWidth={2} aria-hidden="true" />{WORK_LABEL[status]}</span>
-      },
-    },
-    { key: 'assigned', header: 'Assigned', width: '10%', render: (person) => <b className="dwb-num tnum">{workOf(person).assigned}</b> },
-    { key: 'done', header: 'Done', width: '13%', render: (person) => <DoneCell work={workOf(person)} /> },
-    {
-      key: 'today', header: 'Today', width: '24%',
-      render: (person) => {
-        const w = workOf(person)
-        return <span className={cn('dwb-work tnum', w.assigned === 0 && 'is-quiet')}><span><b>{w.called}</b> called</span><span><b>{w.moved}</b> stage moved</span><span><b>{w.remarks}</b> remarks</span></span>
-      },
-    },
-    {
-      key: 'overall', header: 'Overall', width: '18%',
-      render: (person) => {
-        const w = workOf(person)
-        return <span className={cn('dwb-work tnum', w.assigned === 0 && 'is-quiet')}><span><b>{w.calledAll}</b> called</span><span><b>{w.movedAll}</b> stage moved</span></span>
-      },
-    },
-  ]
   return (
     <section className="dw-panel dwb-board" id="recruiters" aria-label="Recruiters">
       <BoardHead title={solo ? 'My day' : 'Recruiters'} selected={selected} onSelect={onSelect} hint="" solo={solo}>
@@ -198,11 +144,35 @@ export function WorkBoard({ people, work, selected, onSelect, idleOnly, onClearI
       </BoardHead>
       {shown.length === 0
         ? <p className="dwb-none">{people.length === 0 ? 'No recruiters yet.' : 'Every recruiter has done something today.'}</p>
-        : <Panel flush className="dwb-table">
-          <DataTable compact stackBelow={1024} pageSize={50} rows={shown} columns={columns} rowKey={(person) => person.userId}
-            rowClassName={(person) => picked(person) ? 'is-active' : undefined}
-            onRowClick={solo ? undefined : (person) => onSelect(selected === person.userId ? 'all' : person.userId)} />
-        </Panel>}
+        : <ul className="dwb-cards">{shown.map((person) => <li key={person.userId}>
+          <WorkCard person={person} work={work.get(person.userId) ?? NO_WORK} active={!solo && selected === person.userId}
+            onSelect={solo ? undefined : () => onSelect(selected === person.userId ? 'all' : person.userId)} />
+        </li>)}</ul>}
     </section>
+  )
+}
+
+function WorkCard({ person, work, active, onSelect }: { person: { name: string; active: boolean }; work: RecruiterWork; active: boolean; onSelect?: () => void }) {
+  const Card = onSelect ? 'button' : 'div'
+  const status = workStatus(work)
+  const Icon = WORK_ICON[status]
+  const touched = work.assigned - work.untouched
+  return (
+    <Card type={onSelect ? 'button' : undefined} className={cn('dwb-card', `is-${WORK_CLASS[status]}`, active && 'is-active')}
+      aria-pressed={onSelect ? active : undefined} onClick={onSelect}>
+      <span className="dwb-card-top">
+        <Avatar name={person.name} />
+        <span className="dwb-card-name"><b title={person.name}>{person.name}</b>{!person.active && <small>Inactive</small>}</span>
+        <span className={cn('dwb-chip', `is-${WORK_CLASS[status]}`)}><Icon size={13} strokeWidth={2} aria-hidden="true" />{WORK_LABEL[status]}</span>
+      </span>
+      <span className="dwb-card-numbers tnum"><span><b>{work.assigned}</b> assigned</span><em>{work.assigned === 0 ? '–' : `${donePercent({ toWork: work.untouched, doneToday: touched })}%`}<span className="sr-only"> done</span></em></span>
+      <span className={cn('dwb-work tnum', work.assigned === 0 && 'is-quiet')}><em>Today</em><span><b>{work.called}</b> called</span><span><b>{work.moved}</b> stage moved</span><span><b>{work.remarks}</b> remarks</span></span>
+      <span className={cn('dwb-work tnum', work.assigned === 0 && 'is-quiet')}><em>Overall</em><span><b>{work.calledAll}</b> called</span><span><b>{work.movedAll}</b> stage moved</span></span>
+      {onSelect && <span className="sr-only">{active ? 'Showing their candidates. Press to show everyone.' : 'Show their candidates.'}</span>}
+      <span className="dwb-stack" aria-hidden="true">
+        {touched > 0 && <i className="is-done" style={{ flexGrow: touched }} />}
+        {work.untouched > 0 && <i className="is-todo" style={{ flexGrow: work.untouched }} />}
+      </span>
+    </Card>
   )
 }
