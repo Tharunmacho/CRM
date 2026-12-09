@@ -72,3 +72,23 @@ test('the type-ahead list is text only, trimmed and each title once; anything el
   assert.deepEqual(title.jobTitleOptions(undefined), [])
   assert.deepEqual(title.jobTitleOptions({}), [])
 })
+
+test('the Data Bank sorts and filters the job title on job_title, reads saved column choices through the Job title rule, and keeps the sparkle quiet', async () => {
+  const page = await read('../src/screens/candidates/data-bank.tsx')
+  assert.match(page, /\['job_title:asc', 'Job title A–Z'\]/)
+  assert.doesNotMatch(page, /'designation:asc'/)
+  assert.match(page, /const columnChoices = useMemo\(\(\) => bankColumnChoices\(savedColumnChoices\), \[savedColumnChoices\]\)/)
+  assert.match(page, /<ColumnMenu .*choices=\{columnChoices\} onChange=\{setColumnChoices\}/)
+  // The same call the render tests make (pageFit in data-bank-intake-render.test.mjs).
+  assert.match(page, /fitColumns\(allColumns, boxWidth, \{ \.\.\.columnChoices, source: true \}\)/)
+  const filters = await read('../src/features/candidates/components/data-bank-filters.tsx')
+  assert.match(filters, /\{text\('job_title', 'Contains'\)\}/)
+  assert.match(filters, /const HIDDEN_KEYS = \[[^\]]*'job_title'[^\]]*\]/)
+  assert.doesNotMatch(filters, /'designation'/)
+  const pools = await read('../src/features/candidates/data-bank-pools.ts')
+  assert.match(pools, /\{ key: 'job_title', label: 'Job title' \}/)
+  const css = await read('../src/styles/job-title.css')
+  assert.match(css, /\.dbt-title-hint \{[^}]*width: 12px; height: 12px;[^}]*color: var\(--text-light\);[^}]*\}/)
+  assert.match(css, /\.db-tbl\.is-bank td > \.dbt-title \{ justify-content: center; \}/)
+  assert.doesNotMatch(css, /#[0-9a-f]{3,6}\b/i, 'tokens only, so dark mode follows')
+})

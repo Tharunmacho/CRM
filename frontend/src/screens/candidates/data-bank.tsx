@@ -14,7 +14,7 @@ import { useSkillFacets } from '@/features/candidates/use-skill-facets'
 import { ReassignCandidatesDialog } from '@/features/staff/reassign-candidates-dialog'
 import { UnassignCandidatesDialog } from '@/features/staff/unassign-candidates-dialog'
 import { StageModal } from '@/features/workflow/components/stage-modal'
-import { bankContext, dataBankColumns, formOrderId } from '@/features/candidates/components/data-bank-columns'
+import { bankColumnChoices, bankContext, dataBankColumns, formOrderId } from '@/features/candidates/components/data-bank-columns'
 import { applicationFormHref } from '@/features/application-form/form-model'
 import { DataBankExpanded } from '@/features/candidates/components/data-bank-expanded'
 import { BANK_GROUPS } from '@/features/candidates/data-bank-fields'
@@ -43,7 +43,7 @@ const SORT_OPTIONS: [string, string][] = [
   ['new_first:desc', 'New candidates first'],
   ['assigned:desc', 'Recently assigned first'],
   ['added:desc', 'Newest first'], ['added:asc', 'Oldest first'], ['name:asc', 'Name A–Z'], ['name:desc', 'Name Z–A'],
-  ['phone:asc', 'Phone number'], ['designation:asc', 'Job title A–Z'], ['experience:desc', 'Most experience'], ['experience:asc', 'Least experience'],
+  ['phone:asc', 'Phone number'], ['job_title:asc', 'Job title A–Z'], ['experience:desc', 'Most experience'], ['experience:asc', 'Least experience'],
   ['passport:desc', 'Passport saved first'], ['source:asc', 'Source'], ['owner:asc', 'Recruiter'], ['order:asc', 'Order'],
   ['country:asc', 'Preferred country'], ['service:asc', 'Service charges'], ['interest:asc', 'Interest level'],
   ['stage:desc', 'Latest stage first'], ['stage:asc', 'Earliest stage first'], ['status:asc', 'Status'],
@@ -104,7 +104,8 @@ export default function DataBankPage() {
   const [view, setView] = useState<DbView>(() => readView('data-bank'))
   const [pageSize, setPageSize] = useState(20)
   const [boxRef, boxWidth] = useElementWidth<HTMLDivElement>()
-  const [columnChoices, setColumnChoices] = useColumnChoices('data-bank')
+  const [savedColumnChoices, setColumnChoices] = useColumnChoices('data-bank')
+  const columnChoices = useMemo(() => bankColumnChoices(savedColumnChoices), [savedColumnChoices])
   const [expanded, setExpanded] = useState<string[]>([])
   const { options: formOptions } = useFormOptions()
   const [editing, setEditing] = useState<Candidate | null>(null)

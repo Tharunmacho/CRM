@@ -90,6 +90,7 @@ export const BANK_FIELD_DEFS: readonly BankFieldDef[] = [
   { id: 'passportExpiry', label: 'Passport expiry date', group: 'Passport', width: 110, inColumns: true, value: (c) => dayLabel(c.passportExpiry) },
   { id: 'passportPlace', label: 'Passport place of issue', group: 'Passport', width: 130, inColumns: true, value: (c) => text(c.passportPlace) },
 
+  { id: 'jobTitle', label: 'Job title', group: 'Job & experience', width: 150, sortKey: 'job_title', inColumns: true, value: (c) => text(c.jobTitle) },
   { id: 'designations', label: 'Job preferred', group: 'Job & experience', width: 150, sortKey: 'designation', inColumns: true, value: (c) => list(c.designations) },
   { id: 'skills', label: 'Skills', group: 'Job & experience', width: 170, inColumns: true, value: (c) => list(c.skills) },
   { id: 'totalExperience', label: 'Total experience', group: 'Job & experience', width: 100, sortKey: 'experience', inColumns: true, value: (c) => yearsText(c.totalExperience) },
@@ -129,10 +130,11 @@ export const bankFieldDef = (id: string) => BANK_FIELD_DEFS.find((field) => fiel
 
 /**
  * Fields that already have a column of their own in the default table (the Columns menu lists them once, under that column;
- * several fields share one cell: name over date of birth, phone with WhatsApp over e-mail).
+ * several fields share one cell: name over date of birth, phone with WhatsApp over e-mail). The job title is a default column;
+ * the jobs they prefer are an optional one.
  */
 export const DEFAULT_COLUMN_FIELDS: ReadonlySet<string> = new Set([
-  'name', 'dob', 'phone', 'whatsapp', 'email', 'passportNo', 'designations', 'totalExperience', 'countryPreference', 'serviceCharges',
+  'name', 'dob', 'phone', 'whatsapp', 'email', 'passportNo', 'jobTitle', 'totalExperience', 'countryPreference', 'serviceCharges',
   'interestLevel', 'added', 'owner', 'agent', 'source', 'status',
 ])
 

@@ -13,7 +13,9 @@ const bundle = await build({
   stdin: { contents: `
     export { SourceLine, dataBankColumns, bankContext } from './src/features/candidates/components/data-bank-columns'
     export { DataBankCards } from './src/features/candidates/components/data-bank-cards'
-    export { RowActions } from './src/features/candidates/components/data-bank-columns'
+    export { RowActions, JobTitleText, JOB_TITLE_COLUMN_WIDTH, bankColumnChoices } from './src/features/candidates/components/data-bank-columns'
+    export { DataBankExpanded } from './src/features/candidates/components/data-bank-expanded'
+    export { fitColumns } from './src/features/candidates/components/column-fit'
   `, resolveDir: root, loader: 'tsx' },
   bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic',
   alias: { '@': path.join(root, 'src') },
@@ -22,7 +24,7 @@ const bundle = await build({
 })
 const compiled = { exports: {} }
 new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(createRequire(import.meta.url), compiled, compiled.exports)
-const { SourceLine, dataBankColumns, bankContext, DataBankCards, RowActions } = compiled.exports
+const { SourceLine, dataBankColumns, bankContext, DataBankCards, RowActions, JobTitleText, JOB_TITLE_COLUMN_WIDTH, DataBankExpanded, fitColumns, bankColumnChoices } = compiled.exports
 const store = { me: { id: 'admin', role: 'admin' }, can: () => false, user: () => undefined, applicationsFor: () => [] }
 const handlers = { onOpen() {}, onReassign() {}, onEdit() {}, onOpenStage() {} }
 const candidate = { id: 'candidate', name: 'Candidate', ref: 'REF-1', phone: '', source: 'other', sourceDetail: '', status: 'new', ownerId: null }
@@ -31,7 +33,7 @@ const renderSource = change => renderToStaticMarkup(React.createElement(SourceLi
 test('the default inventory columns show Source instead of Stage and keep allocation fields optional', () => {
   const columns = dataBankColumns({ store, ...handlers })
   assert.deepEqual(columns.filter(column => !column.off).map(column => column.header),
-    ['Actions', 'Candidate', 'Contact', 'Source', 'Agency', 'Recruiter', 'Status'])
+    ['Actions', 'Candidate', 'Job title', 'Contact', 'Source', 'Agency', 'Recruiter', 'Status'])
   const source = columns.find(column => column.key === 'source')
   assert.equal(source.optional, undefined)
   assert.equal(source.sortKey, 'source')
@@ -101,4 +103,94 @@ test('cards keep their own labelled button row with Request next to Application 
   assert.match(staff, /Application form<\/span><\/button><button[^>]*is-request is-label[^>]*>.*?<span>Request<\/span>/)
   assert.doesNotMatch(render({ id: 'me', role: 'staff' }, { ownerId: 'me' }), /is-request/)
   assert.doesNotMatch(render({ id: 'admin', role: 'admin' }, { ownerId: null }), /is-request/)
+})
+
+// The page's own call (data-bank.tsx): the saved choices through the Job title rule, with Source always kept.
+const pageFit = (columns, box, saved = {}) => fitColumns(columns, box, { ...bankColumnChoices(saved), source: true })
+
+const renderTitle = change => renderToStaticMarkup(React.createElement(JobTitleText, { candidate: { ...candidate, ...change } }))
+
+test('the Job title column comes right after the name: shown by default, sorted on job_title, the first column to give way', () => {
+  const columns = dataBankColumns({ store, ...handlers })
+  const column = columns.find(item => item.key === 'jobTitle')
+  assert.equal(columns.indexOf(column), columns.findIndex(item => item.key === 'candidate') + 1)
+  assert.deepEqual({ header: column.header, sortKey: column.sortKey, group: column.group, align: column.align, off: column.off, width: column.width },
+    { header: 'Job title', sortKey: 'job_title', group: 'Job & experience', align: 'center', off: undefined, width: JOB_TITLE_COLUMN_WIDTH })
+  // Optional (hidden before any required column is squeezed) and ahead of every switched-off optional column.
+  assert.ok(column.optional > 0)
+  assert.ok(columns.filter(item => item.off).every(item => item.optional > column.optional))
+  // The jobs preferred stay one tick away in the Columns menu.
+  const preferred = columns.find(item => item.key === 'f:designations')
+  assert.deepEqual({ header: preferred.header, off: preferred.off, sortKey: preferred.sortKey }, { header: 'Job preferred', off: true, sortKey: 'designation' })
+  assert.equal(columns.filter(item => /job title/i.test(item.header)).length, 1)
+})
+
+test('a column choice saved before the Job title column existed still shows it; only unticking it hides it', () => {
+  const columns = dataBankColumns({ store, ...handlers })
+  const shown = (saved, box = 4000) => pageFit(columns, box, saved).keys.includes('jobTitle')
+  const before = [
+    {},
+    { contact: false, 'f:stage': true },
+    // the old Job column of an earlier table, switched off back then, does not hide the new one
+    { job: false, country: true, __compact: true },
+    // "Show all" clicked before the column existed: every other column picked, more than the box holds
+    Object.fromEntries(columns.filter(item => item.key !== 'jobTitle').map(item => [item.key, true])),
+  ]
+  for (const saved of before) assert.ok(shown(saved), JSON.stringify(saved))
+  // Picked columns outlast unpicked ones on a narrow box, so earlier picks count the Job title as picked (it outlasts them too).
+  assert.equal(shown({ country: true }, 1200), true)
+  assert.equal(fitColumns(columns, 1200, { country: true, source: true }).keys.includes('jobTitle'), false, 'without the rule the earlier pick would push it out')
+  // Only an untick (or a tick) of the Job title itself decides from then on.
+  assert.equal(shown({ jobTitle: false }), false)
+  assert.equal(shown({ jobTitle: false, country: true }), false)
+  assert.deepEqual(bankColumnChoices({ jobTitle: false, country: true }), { jobTitle: false, country: true })
+  assert.deepEqual(bankColumnChoices({ country: true }), { country: true, jobTitle: true })
+  // No picks at all (or only the spacing and wide-table settings) is the default table, left as it is.
+  assert.deepEqual(bankColumnChoices({}), {})
+  assert.deepEqual(bankColumnChoices({ __compact: true, __wide: false }), { __compact: true, __wide: false })
+})
+
+test('on a narrow box the Job title gives way and the table stays a table (1366 px screen: a 1037 px box)', () => {
+  const columns = dataBankColumns({ store, ...handlers })
+  const narrow = pageFit(columns, 1037)
+  assert.equal(narrow.fits, true)
+  assert.equal(narrow.keys.includes('jobTitle'), false)
+  assert.equal(narrow.hidden, 1)
+  const roomy = pageFit(columns, 1240)
+  assert.equal(roomy.fits, true)
+  assert.deepEqual(roomy.keys, ['actions', 'candidate', 'jobTitle', 'contact', 'source', 'agent', 'owner', 'status'])
+  // It comes back as soon as it fits: the other columns' least widths, its own 120 px and the scrollbar gutter.
+  const least = columns.filter((column) => !column.optional && !column.off).reduce((sum, column) => sum + column.width, 0)
+  assert.equal(pageFit(columns, least + JOB_TITLE_COLUMN_WIDTH + 16).keys.includes('jobTitle'), true)
+  assert.equal(pageFit(columns, least + JOB_TITLE_COLUMN_WIDTH + 15).keys.includes('jobTitle'), false)
+})
+
+test('the Job title cell: a worked-out title has a quiet sparkle with its source; a preferred or staff title has none; none is a dash', () => {
+  const worked = renderTitle({ jobTitle: 'Welder', jobTitleSource: 'experience' })
+  assert.match(worked, /<span class="dbt-title" title="Welder · Worked out from the most recent job in the work experience"><span class="dbt-main">Welder<\/span>/)
+  assert.match(worked, /<svg[^>]*class="[^"]*dbt-title-hint[^"]*"[^>]*aria-hidden="true"/)
+  assert.match(worked, /<span class="sr-only">Worked out from the most recent job in the work experience<\/span>/)
+  for (const [source, note] of [['resume', 'Worked out from the resume'], ['email', 'Worked out from the email the resume came with'],
+    ['whatsapp', 'Worked out from the WhatsApp message the resume came with'], ['skills', 'Worked out from the skills']]) {
+    assert.match(renderTitle({ jobTitle: 'Cook', jobTitleSource: source }), new RegExp(`<span class="sr-only">${note}</span>`))
+  }
+  for (const source of ['preferred', 'manual']) {
+    const html = renderTitle({ jobTitle: ' Chef ', jobTitleSource: source })
+    assert.equal(html, '<span class="dbt-title" title="Chef"><span class="dbt-main">Chef</span></span>')
+  }
+  const empty = renderTitle({ jobTitle: null, jobTitleSource: null })
+  assert.equal(empty, '<span class="db-muted" title="No job title found in the profile, resume or message"><span aria-hidden="true">–</span><span class="sr-only">No job title found in the profile, resume or message</span></span>')
+  assert.equal(renderTitle({}), empty, 'an older server without the field reads the same')
+  assert.equal(renderTitle({ jobTitle: '   ', jobTitleSource: 'manual' }), empty)
+})
+
+test('the cards and the expanded row show the job title with the same cell', () => {
+  const card = renderToStaticMarkup(React.createElement(StaticRouter, null,
+    React.createElement(DataBankCards, { rows: [{ ...candidate, jobTitle: 'Welder', jobTitleSource: 'resume' }], store, ...handlers })))
+  assert.match(card, /<div class="is-wide"><dt>Job title<\/dt><dd><span class="dbt-title" title="Welder · Worked out from the resume">/)
+  assert.ok(card.indexOf('<dt>Job title</dt>') < card.indexOf('<dt>Contact</dt>'))
+  const expanded = renderToStaticMarkup(React.createElement(StaticRouter, null,
+    React.createElement(DataBankExpanded, { candidate: { ...candidate, jobTitle: 'Welder', jobTitleSource: 'resume', designations: ['Fitter'], languages: [], skills: [] }, store, context: bankContext(store), ...handlers })))
+  assert.match(expanded, /<dt title="Job title">Job title<\/dt><dd title="Welder"><span class="dbt-title" title="Welder · Worked out from the resume">/)
+  assert.match(expanded, /<dt title="Job preferred">Job preferred<\/dt><dd title="Fitter">Fitter<\/dd>/)
 })

@@ -33,7 +33,7 @@ const candidate = {
   id: 'c1', name: 'Test Person', phone: '+910000000001', whatsapp: '+910000000002', email: 'test@example.test',
   dob: '1990-01-05', gender: 'Male', nationality: 'Indian', currentCity: 'Chennai', languages: ['English', 'Tamil'],
   passportNo: 'X0000000', passportIssue: '2020-02-03', passportExpiry: '2030-02-02', passportPlace: 'Chennai',
-  designations: ['Cook', 'Helper'], totalExperience: 5, gulfExperience: 1, experienceIndia: 4, skills: ['Grill', 'Prep'], expectedSalary: 150000,
+  designations: ['Cook', 'Helper'], jobTitle: 'Cook', jobTitleSource: 'preferred', totalExperience: 5, gulfExperience: 1, experienceIndia: 4, skills: ['Grill', 'Prep'], expectedSalary: 150000,
   fatherName: 'Test Father', maritalStatus: 'single', currentAddress: '1 Test Street', nativePlace: 'Madurai', familyMemberNumber: '+910000000003',
   jobDurationPreference: 'long', bestTimeToContact: 'evening', countryPreference: 'Qatar', serviceChargesStatus: 'agreed', interestLevel: 'high',
   nextFollowUpDate: '2026-11-20', source: 'email', sourceDetail: 'Agent One', status: 'in_process', ownerId: 'u1', addedAt: '2026-11-01T10:00:00Z',
@@ -48,7 +48,7 @@ test('the registry covers every candidate field the list API returns', async () 
     // No candidate ID is a Data Bank field (the API no longer sends ref, care_id or traveller_id).
     id: null, owner_id: 'owner', phone: 'phone', whatsapp: 'whatsapp', email: 'email', dob: 'dob', gender: 'gender', nationality: 'nationality',
     current_city: 'currentCity', languages: 'languages', passport_no: 'passportNo', passport_issue: 'passportIssue', passport_expiry: 'passportExpiry',
-    passport_place: 'passportPlace', designations: 'designations', total_experience: 'totalExperience', gulf_experience: 'abroadExperience', skills: 'skills',
+    passport_place: 'passportPlace', designations: 'designations', job_title: 'jobTitle', job_title_source: 'jobTitle', total_experience: 'totalExperience', gulf_experience: 'abroadExperience', skills: 'skills',
     expected_salary: 'expectedSalary', father_name: 'fatherName', marital_status: 'maritalStatus', current_address: 'currentAddress',
     experience_india: 'indiaExperience', native_place: 'nativePlace', family_member_number: 'familyNumber', job_duration_preference: 'jobDuration',
     country_preference: 'countryPreference', best_time_to_contact: 'bestTime', service_charges_status: 'serviceCharges', interest_level: 'interestLevel',
@@ -83,6 +83,10 @@ test('every field of a full candidate is written, with the exact headings the PR
   assert.equal(rows.fatherName.label, "Father's name")
   assert.equal(rows.fatherName.value, 'Test Father')
   assert.equal(rows.languages.value, 'English, Tamil')
+  assert.equal(rows.jobTitle.label, 'Job title')
+  assert.equal(rows.jobTitle.value, 'Cook')
+  assert.equal(rows.designations.label, 'Job preferred')
+  assert.equal(rows.designations.value, 'Cook, Helper')
   assert.equal(rows.totalExperience.value, '5 yrs')
   assert.equal(rows.abroadExperience.value, '1 yr')
   assert.equal(rows.indiaExperience.value, '4 yrs')
@@ -100,6 +104,19 @@ test('every field of a full candidate is written, with the exact headings the PR
   assert.equal(rows.documents.value, 'Resume')
   assert.equal(rows.callOutcome.value, 'Interested')
   for (const row of Object.values(rows)) if (!row.large) assert.notEqual(row.value, '', `${row.key} is empty for a full candidate`)
+})
+
+test('the job title is a default column sorted and filtered on job_title; the jobs preferred become an optional column', () => {
+  const field = fields.bankFieldDef('jobTitle')
+  assert.deepEqual({ label: field.label, group: field.group, sortKey: field.sortKey, inColumns: field.inColumns }, { label: 'Job title', group: 'Job & experience', sortKey: 'job_title', inColumns: true })
+  assert.equal(fields.DEFAULT_COLUMN_FIELDS.has('jobTitle'), true)
+  assert.equal(fields.DEFAULT_COLUMN_FIELDS.has('designations'), false)
+  assert.equal(fields.bankFieldDef('designations').sortKey, 'designation')
+  // Right before the jobs preferred, so the expanded row reads title first.
+  const ids = fields.BANK_FIELD_DEFS.map((item) => item.id)
+  assert.equal(ids.indexOf('jobTitle') + 1, ids.indexOf('designations'))
+  assert.equal(field.value({ ...candidate, jobTitle: null }, context), '')
+  assert.equal(field.value({ ...candidate, jobTitle: undefined }, context), '')
 })
 
 test('a sparse candidate leaves every field listed but empty (the row shows a dash)', () => {

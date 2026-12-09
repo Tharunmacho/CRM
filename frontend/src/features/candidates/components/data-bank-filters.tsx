@@ -20,7 +20,7 @@ const STATUS_LABEL: Record<string, string> = {
 const labelOf = (key: string) => PRD_COLUMNS.find((column) => column.key === key)?.label ?? key
 
 /** The filters that live behind "More filters": the pool list, stage, passport, text matches, exact years, job, date and skills. */
-const HIDDEN_KEYS = ['stage', 'passport', 'name', 'phone', 'designation', 'experience', 'experience_min', 'experience_max', 'order', 'added', 'added_from', 'added_to']
+const HIDDEN_KEYS = ['stage', 'passport', 'name', 'phone', 'job_title', 'experience', 'experience_min', 'experience_max', 'order', 'added', 'added_from', 'added_to']
 const hasMoreFilters = (filters: Record<string, string>, skills: string[], skillStatus: string, pool: DataBankPool = 'all') =>
   HIDDEN_KEYS.some((key) => (filters[key] ?? '').trim()) || skills.length > 0 || skillStatus !== 'all' || pool !== 'all'
 
@@ -136,7 +136,7 @@ export function DataBankFilters(props: Props) {
           {labelled('Passport', choice('passport', 'Any passport', [['Yes', 'Has a passport'], ['No', 'No passport']]))}
           {text('name', 'Contains')}
           {text('phone', 'Contains')}
-          {text('designation', 'Contains')}
+          {text('job_title', 'Contains')}
           {years('experience_min', 'Experience from (years)', 'From')}
           {years('experience_max', 'Experience up to (years)', 'Up to')}
           {text('order', 'Job or company')}

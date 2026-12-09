@@ -24,7 +24,7 @@ export interface AssignWaitingResult {
 export const PRD_COLUMNS = [
   { key: 'name', label: 'Name' },
   { key: 'phone', label: 'Phone' },
-  { key: 'designation', label: 'Job title' },
+  { key: 'job_title', label: 'Job title' },
   { key: 'experience', label: 'Experience' },
   { key: 'passport', label: 'Passport' },
   { key: 'source', label: 'Source' },

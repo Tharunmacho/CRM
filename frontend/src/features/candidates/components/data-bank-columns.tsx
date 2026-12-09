@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { ClipboardList, FileSearch, Footprints, Link2, Mail, MessageCircle, Pencil, Trash2, UserCheck, UserMinus, UserPlus, type LucideIcon } from 'lucide-react'
+import { ClipboardList, FileSearch, Footprints, Link2, Mail, MessageCircle, Pencil, Sparkles, Trash2, UserCheck, UserMinus, UserPlus, type LucideIcon } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { applicationFormHref } from '@/features/application-form/form-model'
 import { countryCode } from '@/shared/lib/country-flag'
@@ -14,6 +14,7 @@ import { canUnassignCandidate, ownerLabel } from '@/features/candidates/data-ban
 import { candidateReviewIssues } from '@/features/candidates/candidate-review'
 import { Avatar, RowMenu, StageTracker, StatusDot, type DotTone, type RowMenuItem } from '@/features/candidates/components/db-parts'
 import type { DbColumn } from '@/features/candidates/components/db-table'
+import type { ColumnChoices } from '@/features/candidates/components/column-fit'
 import { canDeleteCandidate } from '@/features/candidates/profile-actions'
 import { DeleteCandidateDialog } from '@/features/candidates/components/delete-candidate-dialog'
 import { RequestAllocationButton } from '@/features/candidates/components/request-allocation-button'
@@ -23,8 +24,10 @@ import { workRefusal } from '@/features/candidates/candidate-access'
 import { BANK_FIELD_DEFS, DEFAULT_COLUMN_FIELDS, FIELD_PREFIX, type BankContext, type BankFieldDef } from '@/features/candidates/data-bank-fields'
 import { bankApplication, bankFormApplication } from '@/features/candidates/data-bank-assignment'
 import { BANK_TABLE_COLUMNS, PLACEHOLDER_NAME, agentLabel, bankColumnWidth, candidateSubline, isPlaceholderName, sourceProvenance } from '@/features/candidates/data-bank-table'
+import { NO_JOB_TITLE, jobTitleNote, normalizeJobTitle } from '@/features/candidates/job-title'
 import '@/styles/data-bank-table.css'
 import '@/styles/candidate-ids.css'
+import '@/styles/job-title.css'
 
 export const SOURCE_LABEL: Record<string, string> = {
   email: 'Email',
@@ -250,6 +253,22 @@ export function AgentLine({ candidate, mark = plain }: CellProps) {
   return agent ? <span className="dbt-main dbt-agent" title={`Agency: ${agent}`}>{mark(agent)}</span> : <span className="db-muted" title="No agency recorded">–</span>
 }
 
+/**
+ * The candidate's one job title. One the server worked out (not the job they prefer, not one staff set) carries a quiet sparkle,
+ * with where it came from in the tooltip and for screen readers; no title is the usual dash, its reason in the tooltip.
+ */
+export function JobTitleText({ candidate, mark = plain }: CellProps) {
+  const title = normalizeJobTitle(candidate.jobTitle)
+  if (!title) return <span className="db-muted" title={NO_JOB_TITLE}><span aria-hidden="true">–</span><span className="sr-only">{NO_JOB_TITLE}</span></span>
+  const note = jobTitleNote(candidate.jobTitleSource, 'cell')
+  return (
+    <span className="dbt-title" title={note ? `${title} · ${note}` : title}>
+      <span className="dbt-main">{mark(title)}</span>
+      {note && <><Sparkles size={12} className="dbt-title-hint" aria-hidden="true" /><span className="sr-only">{note}</span></>}
+    </span>
+  )
+}
+
 /** The compact 12-stage indicator; with `onOpenStage` it opens the stage modal. A dash while the candidate has no order. */
 export function StageCell({ candidate, store, onOpenStage }: { candidate: Candidate; store: Store; onOpenStage?: (applicationId: string) => void }) {
   const app = bankApplication(store.applicationsFor(candidate.id))
@@ -297,11 +316,23 @@ export const ROW_BUTTONS_WIDTH = 190
 export const STAFF_BUTTONS_WIDTH = 150
 /** Least width (px) of the text columns: the longest usual word (a recruiter's first name, an agency word) and the heading with its sort caret. */
 const BANK_COLUMN_LEAST: Record<string, number> = { candidate: 176, contact: 168, source: 96, agent: 112, owner: 150, status: 116 }
+/** The Job title column: its heading with the sort caret, or a usual one-word title ("Electrician") with its sparkle; longer titles wrap at spaces. */
+export const JOB_TITLE_COLUMN_WIDTH = 120
 
 /**
- * The Data Bank table: Actions (the row buttons, first, right after the expand arrow and checkbox), Candidate, Contact, Source,
- * Agent, Recruiter, Status. The widths come from one list (data-bank-table.ts) that the job groups and the cards read too.
- * Every column is centred (heading and cells), with the same padding in the header and the body; only the registry fields (free text) read from the left. Everything else the profile holds (preferred country, passport, job, documents on
+ * The person's saved column choices as the table reads them. Choices saved before the Job title column existed (picks that do
+ * not mention it) count it as picked: the table hides the columns nobody picked first, and they never had the chance to tick
+ * this one. Choosing nothing keeps the defaults, and an untick of Job title is kept like any other.
+ */
+export function bankColumnChoices(saved: ColumnChoices): ColumnChoices {
+  const picked = Object.keys(saved).some((key) => !key.startsWith('__'))   // '__compact' and '__wide' are settings, not columns
+  return picked && !('jobTitle' in saved) ? { ...saved, jobTitle: true } : saved
+}
+
+/**
+ * The Data Bank table: Actions (the row buttons, first, right after the expand arrow and checkbox), Candidate, Job title, Contact,
+ * Source, Agent, Recruiter, Status. The widths come from one list (data-bank-table.ts) that the job groups and the cards read too.
+ * Every column is centred (heading and cells), with the same padding in the header and the body; only the registry fields (free text) read from the left. Everything else the profile holds (preferred country, passport, jobs preferred, documents on
  * file ...) is in the expanded row, and in the Columns menu as columns that start switched off.
  */
 export function dataBankColumns({ store, onOpen, onReassign, onEdit, options, directoryPending = false }: ColumnContext): DbColumn<Candidate>[] {
@@ -313,8 +344,15 @@ export function dataBankColumns({ store, onOpen, onReassign, onEdit, options, di
     ...base('actions'), width: store.me.role === 'staff' ? STAFF_BUTTONS_WIDTH : ROW_BUTTONS_WIDTH, align: 'center', group: undefined, fixed: true,
     render: (c) => <RowActions candidate={c} store={store} onOpen={onOpen} onReassign={onReassign} onEdit={onEdit} />,
   }
+  // The one job title, right after the name. Shown by default, but the first column to give way when the box is too narrow for
+  // all of them (the expanded row and the cards always show it). A new key, so a column choice saved before it existed keeps it on.
+  const jobTitle: DbColumn<Candidate> = {
+    key: 'jobTitle', group: 'Job & experience', header: 'Job title', sortKey: 'job_title', width: JOB_TITLE_COLUMN_WIDTH, align: 'center', optional: 5,
+    render: (c) => <JobTitleText candidate={c} />,
+  }
   const core: DbColumn<Candidate>[] = [
     { ...base('candidate'), group: 'Person', render: (c) => <CandidateCell candidate={c} /> },
+    jobTitle,
     { ...base('contact'), group: 'Contact', render: (c) => <ContactLines candidate={c} /> },
     { ...base('source'), group: 'Workflow', render: (c) => <SourceLine candidate={c} /> },
     { ...base('agent'), group: 'Workflow', render: (c) => <AgentLine candidate={c} /> },

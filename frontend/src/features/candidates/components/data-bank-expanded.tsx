@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Candidate } from '@/shared/model/types'
 import { bankFieldRows, EMPTY_VALUE, type BankContext } from '@/features/candidates/data-bank-fields'
-import { CandidateActions } from '@/features/candidates/components/data-bank-columns'
+import { CandidateActions, JobTitleText } from '@/features/candidates/components/data-bank-columns'
 import type { useStore } from '@/shared/state/crm-store'
 import '@/styles/data-bank-fields.css'
 
@@ -33,7 +33,8 @@ export function DataBankExpanded({ candidate, store, context, onOpen, onReassign
             <dd title={row.value || undefined}>
               {row.large
                 ? <button type="button" className="dbx-link" onClick={() => onOpen(candidate)}>Open the profile to read</button>
-                : row.value || <span className="db-muted">{EMPTY_VALUE}</span>}
+                : row.key === 'jobTitle' ? <JobTitleText candidate={candidate} />
+                  : row.value || <span className="db-muted">{EMPTY_VALUE}</span>}
             </dd>
           </div>
         ))}
