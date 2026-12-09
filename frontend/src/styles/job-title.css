@@ -1,6 +1,6 @@
 /*
- * The candidate's one job title: the Data Bank cell (table, cards and expanded row) and the profile's source line. Tokens
- * only, so the light and dark themes follow.
+ * The candidate's one job title: the Data Bank cell (table, cards and expanded row), the profile's source line and the edit
+ * dialog's note. Tokens only, so the light and dark themes follow.
  */
 
 /* Data Bank: the title, then a quiet sparkle when the server worked it out. The sparkle is smaller than the text line, so a row
@@ -13,3 +13,9 @@
 
 /* profile: where the title came from, muted under it */
 .cp-fact-note { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 400; line-height: 1.4; color: var(--text-muted); }
+
+/* edit dialog: "Use automatic" after the note, a button that reads as a link */
+.jt-auto { margin-left: 8px; padding: 0; border: 0; background: none; font: inherit; font-weight: 500; color: var(--primary); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.jt-auto:hover { color: var(--primary-hover); }
+.jt-auto:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 3px; }
+.jt-auto:disabled { color: var(--text-light); text-decoration: none; cursor: default; }

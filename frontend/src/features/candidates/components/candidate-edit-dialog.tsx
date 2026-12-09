@@ -12,6 +12,8 @@ import { choicesFor, FORM_OPTION_CATEGORIES } from '@/features/form-options/form
 import { normalizedSkills } from '../candidate-skills'
 import { candidateReviewIssues } from '../candidate-review'
 import { candidateEntryErrors, EMPTY_CANDIDATE_FORM } from '../entry-model'
+import { jobTitleUpdate } from '../job-title'
+import { JobTitleField } from './job-title-field'
 
 export function CandidateEditDialog({ candidate, onClose, onSaved }: { candidate: Candidate; onClose: () => void; onSaved?: () => void }) {
   const store = useStore()
@@ -25,6 +27,9 @@ export function CandidateEditDialog({ candidate, onClose, onSaved }: { candidate
     total_experience: String(candidate.totalExperience), gulf_experience: String(candidate.gulfExperience),
     expected_salary: candidate.expectedSalary == null ? '' : String(candidate.expectedSalary),
   })
+  // Kept apart from `form`, which is sent whole: the job title is sent only when it differs from the title the dialog opened with
+  // (see save), so a live update of the candidate meanwhile is never mistaken for a change and frozen as staff's own.
+  const [jobTitle, setJobTitle] = useState(() => ({ opened: candidate.jobTitle ?? '', source: candidate.jobTitleSource ?? null, text: candidate.jobTitle ?? '', automatic: false }))
   const [reviewed, setReviewed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -56,6 +61,8 @@ export function CandidateEditDialog({ candidate, onClose, onSaved }: { candidate
     }
     setSaving(true); setError('')
     let committed = saved
+    // Sent only when changed: an unchanged title stays automatic (or staff's own), so saving other details never freezes it.
+    const title = jobTitleUpdate(jobTitle.opened, jobTitle.text, jobTitle.automatic)
     try {
       if (!committed) await api.patch(`/candidates/${candidate.id}`, {
         ...form, dob: form.dob || null, passport_issue: form.passport_issue || null, passport_expiry: form.passport_expiry || null,
@@ -63,6 +70,7 @@ export function CandidateEditDialog({ candidate, onClose, onSaved }: { candidate
         expected_salary: form.expected_salary ? Number(form.expected_salary) : null,
         skills: normalizedSkills(form.skills.split(/[,;\n]/)), designations: normalizedSkills(form.designations.split(',')),
         languages: normalizedSkills(form.languages.split(',')), mark_reviewed: reviewed,
+        ...(title === undefined ? {} : { jobTitle: title }),
       })
       if (!store.isCurrentSession()) return
       committed = true
@@ -105,8 +113,10 @@ export function CandidateEditDialog({ candidate, onClose, onSaved }: { candidate
         {date('passport_issue', 'Issue date')}
         {date('passport_expiry', 'Expiry date')}
       </FormSection>
-      <FormSection icon={<BriefcaseBusiness size={18} />} title="Work" hint="Job titles, skills and experience" cols={3}>
-        {text('designations', 'Job titles', { className: 'sm:col-span-3', placeholder: 'Welder, Pipe fitter' })}
+      <FormSection icon={<BriefcaseBusiness size={18} />} title="Work" hint="Job title, jobs preferred, skills and experience" cols={3}>
+        <JobTitleField original={jobTitle.opened} source={jobTitle.source} value={jobTitle.text} useAutomatic={jobTitle.automatic}
+          onChange={(text, automatic) => setJobTitle(current => ({ ...current, text, automatic }))} />
+        {text('designations', 'Job preferred', { className: 'sm:col-span-2', placeholder: 'Welder, Pipe fitter' })}
         <Field className="sm:col-span-3" label="Skills" hint="Separate with commas"><Textarea rows={2} value={form.skills} placeholder="TIG welding, blueprint reading" onChange={event => set('skills', event.target.value)} /></Field>
         {text('total_experience', 'Total experience (years)', { type: 'number' })}
         {text('gulf_experience', 'Gulf experience (years)', { type: 'number' })}

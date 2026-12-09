@@ -73,6 +73,40 @@ test('the type-ahead list is text only, trimmed and each title once; anything el
   assert.deepEqual(title.jobTitleOptions({}), [])
 })
 
+test('the edit dialog sends jobTitle only when it changed, from its own state (never inside the form it sends whole)', async () => {
+  const dialog = await read('../src/features/candidates/components/candidate-edit-dialog.tsx')
+  const formState = dialog.slice(dialog.indexOf('const [form, setForm] = useState({'), dialog.indexOf('})', dialog.indexOf('const [form, setForm] = useState({')))
+  assert.doesNotMatch(formState, /jobTitle|job_title/)
+  // The title the dialog opened with is kept, so a live update of the candidate while it is open is not taken for a change.
+  assert.match(dialog, /const \[jobTitle, setJobTitle\] = useState\(\(\) => \(\{ opened: candidate\.jobTitle \?\? '', source: candidate\.jobTitleSource \?\? null, text: candidate\.jobTitle \?\? '', automatic: false \}\)\)/)
+  assert.match(dialog, /const title = jobTitleUpdate\(jobTitle\.opened, jobTitle\.text, jobTitle\.automatic\)/)
+  assert.match(dialog, /\.\.\.\(title === undefined \? \{\} : \{ jobTitle: title \}\),/)
+  assert.equal((dialog.match(/jobTitle: /g) ?? []).length, 1, 'jobTitle is put in the body in one place only')
+  assert.match(dialog, /api\.patch\(`\/candidates\/\$\{candidate\.id\}`/)
+  // The box sits next to Job preferred and starts from the saved title and source.
+  assert.match(dialog, /<JobTitleField original=\{jobTitle\.opened\} source=\{jobTitle\.source\} value=\{jobTitle\.text\} useAutomatic=\{jobTitle\.automatic\}/)
+  assert.match(dialog, /onChange=\{\(text, automatic\) => setJobTitle\(current => \(\{ \.\.\.current, text, automatic \}\)\)\}/)
+  assert.match(dialog, /text\('designations', 'Job preferred'/)
+  assert.ok(dialog.indexOf('<JobTitleField') < dialog.indexOf("text('designations', 'Job preferred'"))
+})
+
+test('the Job title box uses the shared suggestion box, the options list and the dialog field look; "Use automatic" is a real button', async () => {
+  const field = await read('../src/features/candidates/components/job-title-field.tsx')
+  assert.match(field, /import \{ SuggestInput \} from '@\/shared\/ui\/suggest-input'/)
+  assert.match(field, /useJobTitleOptions\(\)/)
+  assert.match(field, /className=\{cn\('ui-field', className\)\}/)
+  assert.match(field, /<label className="ui-field-label" htmlFor=\{id\}>Job title<\/label>/)
+  assert.match(field, /<span id=\{`\$\{id\}-note`\} className="ui-field-hint">/)
+  assert.match(field, /<button type="button" className="jt-auto" onClick=\{automatic\}>Use automatic<\/button>/)
+  assert.match(field, /source === 'manual' \? onChange\('', true\) : onChange\(original \?\? '', false\)/)
+  const hook = await read('../src/features/candidates/use-job-title-options.ts')
+  assert.match(hook, /api\.get<unknown>\('\/candidates\/job-title-options'/)
+  assert.match(hook, /\.catch\(\(\) => \{/)
+  const css = await read('../src/styles/job-title.css')
+  assert.match(css, /\.jt-auto \{[^}]*color: var\(--primary\);[^}]*\}/)
+  assert.match(css, /\.jt-auto:focus-visible \{/)
+})
+
 test('the Data Bank sorts and filters the job title on job_title, reads saved column choices through the Job title rule, and keeps the sparkle quiet', async () => {
   const page = await read('../src/screens/candidates/data-bank.tsx')
   assert.match(page, /\['job_title:asc', 'Job title A–Z'\]/)
