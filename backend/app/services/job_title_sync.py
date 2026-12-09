@@ -38,6 +38,7 @@ from app.services.job_titles import MANUAL, MAX_ADDITIONAL_DOCUMENTS, MAX_HISTOR
 
 log = logging.getLogger("job_title_sync")
 _installed = False
+DEFAULT_BATCH_SIZE = 64  # Each profile can include bounded OCR text from the primary CV and 50 retained documents.
 
 # Columns whose change can move the automatic title; of the two JSON maps only one key each matters.
 _INPUTS = ("designations", "work_history", "ocr_data", "skills", "resume_text", "source", "source_detail")
@@ -310,10 +311,10 @@ def title_options(db: Session) -> list[str]:
 
 # ------------------------------------------------------------------------------------------------------- batch refresh
 
-def refresh_all(db: Session, *, batch_size: int = 1000, today: date | None = None, only_missing: bool = False,
+def refresh_all(db: Session, *, batch_size: int = DEFAULT_BATCH_SIZE, today: date | None = None, only_missing: bool = False,
                 pause: float = 0.0) -> dict[str, int]:
-    """Work out the automatic title of every candidate again (manual titles are skipped), a batch per transaction: one narrow
-    read, one read of the resume text for the rows still without a title, one UPDATE. A row whose rules fail is skipped and
+    """Work out the automatic title of every candidate again (manual titles are skipped), a batch per transaction: one profile
+    read, one read of the resume text for the rows that need it, one UPDATE. A row whose rules fail is skipped and
     counted. Idempotent: a second run changes nothing.
 
     `only_missing` reads only candidates that have never had a title worked out (no source yet: rows the migration did not

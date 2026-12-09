@@ -4,14 +4,14 @@ Revision ID: 0072_candidate_job_title
 Revises: 0071_issued_invoice_revision
 
 The two columns are added as nullable (instant: no table rewrite) with a CHECK on the source and an index on lower(job_title).
-Every existing candidate then gets its automatic title, a batch of 1,000 at a time: one narrow read (the stored document
-output is cut down in SQL to CV headlines, job dates and titles, and bounded page text), one read of the first 8,000 characters of the resume text for the rows still
-without a title, and one UPDATE. A title typed by staff ("manual") is never written over, and an unchanged row is not touched,
-so running it again changes nothing.
+The backfill reads 32 candidates at a time. Each profile can carry job dates, titles and bounded page text from the
+primary CV and up to 50 retained documents. A second read takes the first 8,000 characters of resume text for candidates
+that need it. One UPDATE writes changed automatic titles and preserves titles typed by staff.
 
 This runs at start-up on production (CRM_AUTO_MIGRATE), so nothing in the backfill may fail the migration: a row whose
 rules fail is skipped and counted, any JSON shape reads as "no title", every statement runs in its own savepoint (a failed
-one is rolled back and the backfill stops there), and it stops after 20 seconds: the container's health check allows about
+one is rolled back and the backfill stops there). Each data statement is limited to the remaining 20-second backfill
+budget or the caller's shorter timeout. The container's health check allows about
 a minute and a half before it replaces a server that is not up yet, and the new columns keep their table lock until the
 migration commits. The API fills every title it did not reach right after it starts, in the background, a batch per
 transaction (app/services/job_title_sync.fill_missing_in_background); `python -m app.cli refresh-job-titles` redoes them all.
@@ -43,7 +43,7 @@ log = logging.getLogger("alembic.0072_candidate_job_title")
 TABLE = "crm_candidates"
 CHECK = "ck_crm_candidates_job_title_source"
 INDEX = "ix_crm_candidates_job_title_lower"
-BATCH = 1000
+BATCH = 32
 BUDGET_SECONDS = 20.0   # start-up must stay well inside the health check's window; the API fills the rest (see above)
 TITLE_COMMENT = "The candidate's one canonical job title: worked out automatically, or typed by staff (job_title_source = manual)."
 SOURCE_COMMENT = "Where job_title came from: manual (typed by staff, never replaced), preferred, experience, resume, email, whatsapp or skills."
@@ -144,34 +144,68 @@ def _row_evidence(row) -> "Evidence":
     )
 
 
-def _guarded(bind, statement, params, read):
-    """Run one statement in its own savepoint and return read(result); None (and the savepoint rolled back) when it fails."""
-    try:
-        with bind.begin_nested():
-            return read(bind.execute(sa.text(statement), params))
-    except Exception:
-        log.warning("Job title backfill: a statement failed and was rolled back.", exc_info=True)
-        return None
-
-
 def backfill(bind, *, batch_size: int = BATCH, budget_seconds: float | None = BUDGET_SECONDS, today: date | None = None) -> dict:
     """Give every candidate without a typed title its automatic title. Returns the counts (read, updated, manual, unchanged,
     skipped) and, when it stopped early, why."""
     today = today or date.today()
     started = time.monotonic()
+    # A zero budget historically means finish exactly one batch. None leaves the whole run unbudgeted.
+    deadline = started + budget_seconds if budget_seconds is not None and budget_seconds > 0 else None
     counts: dict[str, Any] = {"read": 0, "updated": 0, "manual": 0, "unchanged": 0, "skipped": 0}
+    caller_timeout_ms = None
+    set_timeout = sa.text("SELECT set_config('statement_timeout', :timeout, true)")
+
+    def expired():
+        if deadline is not None and time.monotonic() >= deadline:
+            counts["stopped"] = "time limit"
+            return True
+        return False
+
+    def run(statement, params, read, failure):
+        nonlocal caller_timeout_ms
+        if expired():
+            return None
+        shortened = False
+        try:
+            with bind.begin_nested():
+                if deadline is not None:
+                    if caller_timeout_ms is None:
+                        # pg_settings reports this setting in milliseconds, regardless of its display unit.
+                        caller_timeout_ms = bind.scalar(sa.text("SELECT setting::integer FROM pg_settings WHERE name = 'statement_timeout'"))
+                    remaining_ms = int((deadline - time.monotonic()) * 1000)
+                    if remaining_ms < 1:
+                        counts["stopped"] = "time limit"
+                        return None
+                    shortened = caller_timeout_ms == 0 or remaining_ms < caller_timeout_ms
+                    if shortened:
+                        bind.execute(set_timeout, {"timeout": str(remaining_ms)})
+                value = read(bind.execute(sa.text(statement), params))
+                if shortened:
+                    # On error, rolling back this savepoint restores the setting along with the data.
+                    bind.execute(set_timeout, {"timeout": str(caller_timeout_ms)})
+                return value
+        except Exception as error:
+            canceled = getattr(getattr(error, "orig", None), "sqlstate", None) == "57014"
+            if shortened and canceled and time.monotonic() >= deadline - 0.001:
+                counts["stopped"] = "time limit"
+            else:
+                counts["stopped"] = failure
+                log.warning("Job title backfill: a statement failed and was rolled back.", exc_info=True)
+            return None
+
     after = ""
     while True:
-        rows = _guarded(bind, PROFILE_SQL + " WHERE c.id > :after ORDER BY c.id LIMIT :limit", {"after": after, "limit": batch_size},
-                        lambda result: result.mappings().all())
+        rows = run(PROFILE_SQL + " WHERE c.id > :after ORDER BY c.id LIMIT :limit", {"after": after, "limit": batch_size},
+                   lambda result: result.mappings().all(), "a read failed")
         if rows is None:
-            counts["stopped"] = "a read failed"
             break
         if not rows:
             break
         after = rows[-1]["id"]
         results, waiting = {}, {}
         for row in rows:
+            if expired():
+                return counts
             counts["read"] += 1
             try:
                 if row["job_title_source"] == MANUAL:
@@ -185,13 +219,16 @@ def backfill(bind, *, batch_size: int = BATCH, budget_seconds: float | None = BU
                     waiting[row["id"]] = (evidence, row)
             except Exception:
                 counts["skipped"] += 1
-        texts = _guarded(bind, RESUME_SQL, {"ids": list(waiting)}, lambda result: dict(result.all())) if waiting else {}
+        texts = run(RESUME_SQL, {"ids": list(waiting)}, lambda result: dict(result.all()), "a read failed") if waiting else {}
         if texts is None:   # write what the profiles gave, leave the rest untouched, and stop
             counts["skipped"] += len(waiting)
-            counts["stopped"] = "a read failed"
             waiting = {}
+            if counts["stopped"] == "time limit":
+                break
         if waiting:
             for candidate_id, (evidence, row) in waiting.items():
+                if expired():
+                    return counts
                 try:
                     evidence.resume_text = texts.get(candidate_id)
                     results[candidate_id] = (text_title(evidence, today) or (None, None), row)
@@ -202,10 +239,10 @@ def backfill(bind, *, batch_size: int = BATCH, budget_seconds: float | None = BU
         counts["unchanged"] += len(results) - len(changes)
         if changes:
             ids, titles, sources = (list(column) for column in zip(*changes))
-            written = _guarded(bind, UPDATE_SQL, {"ids": ids, "titles": titles, "sources": sources}, lambda result: result.rowcount or 0)
+            written = run(UPDATE_SQL, {"ids": ids, "titles": titles, "sources": sources}, lambda result: result.rowcount or 0,
+                          "a write failed")
             if written is None:
                 counts["skipped"] += len(changes)
-                counts["stopped"] = "a write failed"
                 break
             counts["updated"] += written
         if "stopped" in counts:
