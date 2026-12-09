@@ -13,7 +13,8 @@ import { DashboardGraphs } from '@/features/dashboard/components/source-graph'
 import { inView, mappedApplications } from '@/features/dashboard/summary'
 import { poolCountsPath, type PoolCounts } from '@/features/candidates/data-bank-pools'
 import { bankOverviewRows } from '@/features/dashboard/metrics'
-import { inboxCard, type InboxCardData } from '@/features/dashboard/inbox-card'
+import { inboxCard } from '@/features/dashboard/inbox-card'
+import { INGESTED_SUMMARY_PATH, INGESTED_SUMMARY_TOPICS, type IngestedSummary } from '@/features/inbox/ingested-api'
 import { jobRequirementsCard, type JobRequirementsCardData } from '@/features/dashboard/job-requirements-card'
 import { useTravelled } from '@/features/travelled/travelled-api'
 import { EMPTY_FILTERS } from '@/features/travelled/travelled-model'
@@ -31,10 +32,12 @@ export default function DashboardPage() {
   const store = useStore()
   const navigate = useNavigate()
   const isTeam = isAdminLevel(store.me.role)
-  // Candidates ingested from email (with how many need review and how many accounts feed them). A server that does not send the
-  // intake numbers yet keeps the old card: the total number of messages across the connected accounts.
-  const mail = useReportData<InboxCardData>('/inbox?limit=1', store.me.id, '', ['mail', 'documents', 'candidates'], { noisyTopics: ['documents'], noisyGapMs: 10_000 })
-  const inbox = inboxCard(mail.data)
+  const mail = useReportData<IngestedSummary>(INGESTED_SUMMARY_PATH, store.me.id, '', INGESTED_SUMMARY_TOPICS, { noisyTopics: ['documents'], noisyGapMs: 10_000 })
+  const inbox = inboxCard(mail.data ? {
+    ingestedCandidates: mail.data.createdCandidates,
+    review: mail.data.review,
+    accounts: mail.data.accounts.filter(account => account.connectionStatus !== 'disconnected').length,
+  } : null)
   const requirements = jobRequirementsCard(useReportData<JobRequirementsCardData>('/job-requirements?status=active&limit=1', store.me.id, '', ['job_requirements']).data)
   const leads = useReportData<LeadSummaryResponse>(`/leads/summary?scope=${isTeam ? 'all' : 'mine'}`, store.me.id, '', ['leads'])
 
@@ -54,7 +57,7 @@ export default function DashboardPage() {
 
   const currentProcess = useCurrentProcessCount().data?.total ?? null
   const cards: Card[] = [
-    { key: 'inbox', label: 'Email intake', value: inbox.value, note: inbox.note, detail: inbox.detail, icon: Mail, tone: 'blue', to: '/inbox' },
+    { key: 'inbox', label: 'Email intake', value: inbox.value, note: inbox.note, detail: inbox.detail, icon: Mail, tone: 'blue', to: '/inbox?view=from' },
     { key: 'requirements', label: 'Job requirements', value: requirements.value, note: requirements.note, danger: requirements.danger, icon: ClipboardPenLine, tone: 'blue', to: '/job-requirements?view=active' },
     { key: 'clients', label: 'Clients', value: store.clients.length, note: `${noun(store.clients.length, 'client', 'clients')} created`, icon: Building2, tone: 'green', to: '/clients?all=1' },
     { key: 'jobs', label: 'Jobs', value: store.orders.length, note: `${noun(store.orders.length, 'job', 'jobs')} created`, icon: BriefcaseBusiness, tone: 'amber', to: '/jobs?all=1' },

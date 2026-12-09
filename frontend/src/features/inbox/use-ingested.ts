@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createFirstValueFilter } from '@/shared/lib/first-value'
-import { fetchIngested, fetchIngestedSummary, ingestedUnavailable, type IngestedPage, type IngestedParams, type IngestedSummary } from './ingested-api'
+import { liveInterval } from '@/shared/state/live'
+import { INGESTED_SUMMARY_TOPICS, fetchIngested, fetchIngestedSummary, ingestedUnavailable, type IngestedPage, type IngestedParams, type IngestedSummary } from './ingested-api'
 
 const SUMMARY_POLL_MS = 30_000
 const errorText = (cause: unknown) => cause instanceof Error ? cause.message : 'We could not load the email log. Check your internet and try again.'
 
 /**
  * Header counts and per-mailbox totals of the intake log. Read on mount and whenever `revision` changes (for example after an
- * auto-import switch), then every 30 s while the tab is visible and the log is on screen (`active`). `unavailable` is true when the
+ * auto-import switch), and follow the live intake events while the log is on screen (`active`). `unavailable` is true when the
  * server has no such endpoint yet, so the screen can fall back to the plain mail view.
  */
 export function useIngestedSummary(identityId: string, active: boolean, revision: number) {
@@ -38,10 +39,7 @@ export function useIngestedSummary(identityId: string, active: boolean, revision
   useEffect(() => { void read() }, [read, identityId, revision])
   useEffect(() => {
     if (!active) return undefined
-    const tick = () => { if (document.visibilityState === 'visible') void read() }
-    const timer = window.setInterval(tick, SUMMARY_POLL_MS)
-    document.addEventListener('visibilitychange', tick)
-    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', tick) }
+    return liveInterval(read, SUMMARY_POLL_MS, INGESTED_SUMMARY_TOPICS, { debounceMs: 1_500, safetyMs: SUMMARY_POLL_MS })
   }, [active, read])
   useEffect(() => () => controller.current?.abort(), [])
 

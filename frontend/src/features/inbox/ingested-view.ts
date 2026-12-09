@@ -20,7 +20,7 @@ export function ingestedQuery(params: IngestedParams): string {
 
 export const STATUS_FILTERS: { key: IngestedStatusFilter; label: string; hint: string }[] = [
   { key: 'all', label: 'All', hint: 'Every email from your connected mailboxes' },
-  { key: 'ingested', label: 'Candidates created', hint: 'Emails that created a candidate or added documents to one' },
+  { key: 'ingested', label: 'Processed', hint: 'Emails that created a candidate or added documents to one' },
   { key: 'review', label: 'Needs review', hint: 'Read, but a person should check the result' },
   { key: 'failed', label: 'Failed', hint: 'The attachments could not be read' },
   { key: 'ignored', label: 'Ignored', hint: 'Nothing to make a candidate from' },
@@ -159,6 +159,12 @@ export const MODE_KEY = 'crm.inbox.mode'
 export function readMode(storage: Pick<Storage, 'getItem'> | null | undefined): InboxMode {
   try { return storage?.getItem(MODE_KEY) === 'mail' ? 'mail' : 'from' } catch { return 'from' }
 }
+export function inboxMode(search: string, storage: Pick<Storage, 'getItem'> | null | undefined): InboxMode {
+  const params = new URLSearchParams(search)
+  if (['message', 'account', 'folder', 'mail_connected', 'mail_error'].some(key => params.has(key))) return 'mail'
+  return params.get('view') === 'from' ? 'from' : readMode(storage)
+}
+
 export function writeMode(storage: Pick<Storage, 'setItem'> | null | undefined, mode: InboxMode): void {
   try { storage?.setItem(MODE_KEY, mode) } catch { /* private window or blocked storage: the choice just is not remembered */ }
 }

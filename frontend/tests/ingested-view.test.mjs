@@ -156,11 +156,22 @@ test('the chosen tab is remembered, and blocked or broken storage falls back to 
   const store = memory()
   assert.equal(v.readMode(store), 'from')
   v.writeMode(store, 'mail'); assert.equal(v.readMode(store), 'mail')
+  assert.equal(v.inboxMode('?view=from', store), 'from')
+  assert.equal(v.inboxMode('?view=from&message=mail-1', store), 'mail')
+  assert.equal(v.inboxMode('', store), 'mail')
   v.writeMode(store, 'from'); assert.equal(v.readMode(store), 'from')
   store.setItem(v.MODE_KEY, 'junk'); assert.equal(v.readMode(store), 'from')
   const broken = { getItem() { throw new Error('blocked') }, setItem() { throw new Error('blocked') } }
   assert.equal(v.readMode(broken), 'from'); assert.doesNotThrow(() => v.writeMode(broken, 'mail'))
   assert.equal(v.readMode(null), 'from'); assert.doesNotThrow(() => v.writeMode(undefined, 'mail'))
+})
+
+test('the Inbox shows the unique candidate total separately from processed emails', () => {
+  const snapshot = { createdCandidates: 6, ingested: 9, review: 1, failed: 0, ignored: 0, pending: 0, accounts: [] }
+  assert.equal(v.chipCounts(snapshot).ingested, 9)
+  assert.equal(v.STATUS_FILTERS.find(filter => filter.key === 'ingested').label, 'Processed')
+  assert.match(logSource, /const created = summary\.data\?\.createdCandidates \?\? null/)
+  assert.match(logSource, /Candidates from email <strong>\{countText\(created\)\}<\/strong>/)
 })
 
 // ------------------------------------------------------------------------------ dashboard card

@@ -10,6 +10,9 @@
 .ig-card { flex: 1; }
 .ig-head { display: flex; flex: none; flex-direction: column; gap: 10px; padding: 12px 12px 12px; border-bottom: 1px solid var(--border-main); }
 
+.ig-intake-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 0; color: var(--text-muted); font-size: 13px; }
+.ig-intake-total strong { color: var(--text-main); font-variant-numeric: tabular-nums; }
+
 /* ---------- Result chips (also the status filter) ---------- */
 .ig-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .ig-chip { --c: var(--text-muted); display: inline-flex; min-height: 34px; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--border-main); border-radius: 999px; background: var(--bg-card); color: var(--text-main); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color .14s, border-color .14s; }

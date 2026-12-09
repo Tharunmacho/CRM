@@ -136,7 +136,7 @@ export function IngestedLog({ summary, identityId, revision, admin, openingCandi
   const pageSize = list.data?.pageSize || INGESTED_PAGE_SIZE
   const filtered = status !== 'all' || account !== 'all' || q !== ''
   const firstLoad = !list.data && (!list.error || !summary.loaded)
-  const summaryLine = summary.data ? `${countText(counts.ingested)} candidates created, ${countText(summary.data.review)} need review, ${countText(summary.data.failed)} failed, ${countText(summary.data.pending)} waiting.` : ''
+  const created = summary.data?.createdCandidates ?? null
   const allTotal = counts.all
   const unclearedError = !!list.error && !list.data && summary.loaded
   const columns = ingestedColumns({ showMailbox: account === 'all' && accounts.length > 1, onOpen: (row) => onOpenMessage(row.messageId, row.accountId), onOpenCandidate, openingCandidate })
@@ -148,12 +148,12 @@ export function IngestedLog({ summary, identityId, revision, admin, openingCandi
 
   return <section className="mb-card ig-card" aria-label="Emails turned into candidates">
     <header className="ig-head">
+      <p className="ig-intake-total" role="status">Candidates from email <strong>{countText(created)}</strong></p>
       <div className="ig-chips" role="group" aria-label="Filter by result">
         {STATUS_FILTERS.map((filter) => <button key={filter.key} type="button" className={cn('ig-chip', `is-${filter.key}`, (status === filter.key) && 'is-active')} aria-pressed={status === filter.key} title={filter.hint} onClick={() => filter.key === 'all' ? (setStatus('all'), setPage(0)) : choose(filter.key)}>
           <span className="ig-chip-label">{filter.label}</span><span className="ig-chip-count">{countText(counts[filter.key])}</span>
         </button>)}
       </div>
-      <p className="sr-only" role="status" aria-live="polite">{summaryLine}</p>
       <div className="ig-filterrow">
         <div className="ig-accts-wrap">
           <div ref={strip} className="ig-accts" role="group" aria-label="Filter by mailbox">

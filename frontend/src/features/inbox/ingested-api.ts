@@ -70,12 +70,14 @@ export interface IngestedParams {
 }
 
 export const INGESTED_PAGE_SIZE = 25
+export const INGESTED_SUMMARY_PATH = '/inbox/ingested/summary'
+export const INGESTED_SUMMARY_TOPICS = ['mail', 'documents', 'candidates'] as const
 
 export const fetchIngested = (params: IngestedParams, signal?: AbortSignal) =>
   api.get<IngestedPage>(`/inbox/ingested?${ingestedQuery(params)}`, { signal, fresh: true })
 
 export const fetchIngestedSummary = (signal?: AbortSignal) =>
-  api.get<IngestedSummary>('/inbox/ingested/summary', { signal, fresh: true })
+  api.get<IngestedSummary>(INGESTED_SUMMARY_PATH, { signal, fresh: true })
 
 /** A server that has no intake-log endpoint yet answers 404/405/501, or serves the app shell for unknown paths (502). */
 export const ingestedUnavailable = (error: unknown) => error instanceof ApiError && [404, 405, 501, 502].includes(error.status)

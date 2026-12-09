@@ -20,7 +20,7 @@ import { AttachmentPreview, type PreviewFile } from '@/features/inbox/attachment
 import { MailCompose } from '@/features/inbox/mail-compose'
 import { IngestedLog } from '@/features/inbox/ingested-log'
 import { useIngestedSummary } from '@/features/inbox/use-ingested'
-import { readMode, writeMode, type InboxMode } from '@/features/inbox/ingested-view'
+import { inboxMode, writeMode, type InboxMode } from '@/features/inbox/ingested-view'
 import { AccountRail } from '@/features/inbox/account-strip'
 import { CandidateChip, FileIcon, ProviderMark, SenderAvatar, fileSize } from '@/features/inbox/mail-parts'
 import type { DraftMode, MailDraft, MailFolder, MailboxMessage, MailboxResult } from '@/features/inbox/mailbox-types'
@@ -33,8 +33,7 @@ const TABS: [InboxTab, string][] = [['all', 'All'], ['unread', 'Unread'], ['star
 const DRAFT_STATUS: Record<string, string> = { draft: 'Draft', sending: 'Sending', sent: 'Sent', unknown: 'Not confirmed as sent', failed: 'Not sent', discarded: 'Discarded' }
 const MODES: [InboxMode, string][] = [['from', 'From email'], ['mail', 'All mail']]
 const modeStorage = () => { try { return window.localStorage } catch { return null } }
-/** Links that point at a mailbox, folder or message (candidate source links, OAuth returns) always open the mail view. */
-const initialMode = (): InboxMode => { const q = new URLSearchParams(window.location.search); return ['message', 'account', 'folder', 'mail_connected', 'mail_error'].some((key) => q.has(key)) ? 'mail' : readMode(modeStorage()) }
+const initialMode = () => inboxMode(window.location.search, modeStorage())
 const errorText = (cause: unknown) => cause instanceof Error ? cause.message : 'We could not load the mailbox. Check your internet and try again.'
 /** The plain-English state of a mailbox for the mailbox manager dialog. */
 const accountState = (account: InboxAccount): { tone: 'neutral' | 'green' | 'amber' | 'stamp'; text: string } => {
@@ -308,7 +307,7 @@ export default function InboxScreen() {
   const listLoading = remoteView ? !mailbox && !mailError : !inbox.data && !inbox.error
 
   return <div className={cn('inbox-v2 mb-page', reading && 'is-reading')}>
-    <PageHeader title="Inbox" eyebrow="Mail" description={showLog ? 'Every resume that arrived by email, and what became of it.' : 'All your mailboxes in one list. Read mail, reply, and turn resumes into candidates.'}
+    <PageHeader title="Inbox" eyebrow="Mail"
       actions={<>
         <Button icon={<RefreshCw size={15} />} disabled={loading || busy} onClick={refresh}>Refresh</Button>
         {admin && <Button icon={<Settings2 size={15} />} disabled={busy} onClick={() => setManaging(true)}>Mailboxes</Button>}
