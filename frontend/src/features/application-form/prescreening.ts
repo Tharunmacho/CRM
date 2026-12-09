@@ -7,7 +7,7 @@
 import type { StageRow } from './process-stages'
 
 export type PrescreenState = 'not_started' | 'in_progress' | 'declined' | 'rejected' | 'on_job'
-export type PrescreenAction = 'save' | 'decline' | 'reject' | 'forward'
+export type PrescreenAction = 'save' | 'decline' | 'reject' | 'reopen' | 'forward'
 
 /** What GET /candidates/{id}/prescreen answers. */
 export interface PrescreenInfo {
@@ -31,8 +31,8 @@ export function prescreenChip(state: PrescreenState): { label: string; tone: 'id
 
 /** One line under the title that says where the candidate is. */
 export function prescreenLine(state: PrescreenState): string {
-  if (state === 'declined') return 'The candidate said no. They are on the Declined tab of the Tasks page. Record a Yes call to bring them back.'
-  if (state === 'rejected') return 'The candidate was rejected. They are on the Rejected tab of the Tasks page. Record a Yes call to bring them back.'
+  if (state === 'declined') return 'The candidate is on the Declined tab of Tasks.'
+  if (state === 'rejected') return 'The candidate is on the Rejected tab of Tasks.'
   if (state === 'in_progress') return 'Feedback is saved. Decline, reject, or move the candidate to the next stage when you are ready.'
   return 'Prescreening needs no client or job. Decline, reject, or move the candidate to the next stage.'
 }
@@ -67,6 +67,7 @@ export function prescreenBody(action: PrescreenAction, feedback: string, orderId
 export function prescreenFailure(message: string | undefined | null, action: PrescreenAction): string {
   const text = (message ?? '').trim()
   if (text && !/^(failed to fetch|network|load failed|request failed)/i.test(text)) return text
+  if (action === 'reopen') return 'The candidate could not be reopened. Check the connection and try again.'
   return action === 'forward' ? 'The candidate could not be moved to the next stage. Check the connection and try again.' : 'This could not be saved. Check the connection and try again.'
 }
 

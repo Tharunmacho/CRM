@@ -1,4 +1,4 @@
-import { ArrowRight, Save, ThumbsDown, UserX } from 'lucide-react'
+import { ArrowRight, RotateCcw, Save, ThumbsDown, UserX } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '@/shared/api/client'
 import { cn } from '@/shared/lib/cn'
@@ -43,10 +43,13 @@ export function PrescreeningPanel({ candidateId, canWork, clients, onChanged, on
   const [busy, setBusy] = useState<PrescreenAction | null>(null)
   const [error, setError] = useState('')
   const typed = useRef(false)   // the box holds words the person typed: a live read never overwrites them
+  const readSequence = useRef(0)
 
   const load = useCallback(async () => {
+    const sequence = ++readSequence.current
     try {
       const next = await api.get<PrescreenInfo>(`/candidates/${encodeURIComponent(candidateId)}/prescreen`)
+      if (sequence !== readSequence.current) return
       setInfo(next)
       onState?.(next.state)
       if (!typed.current) setFeedback(next.feedback)
@@ -101,16 +104,19 @@ export function PrescreeningPanel({ candidateId, canWork, clients, onChanged, on
             {busy === 'save' ? 'Saving…' : 'Save feedback'}
           </Button>
         </details>
-        <div className="af-prescreen-actions">
+        {!decided && <div className="af-prescreen-actions">
           <Button icon={<UserX className="h-4 w-4" />} disabled={!writable || Boolean(busy)} onClick={() => { setReason(feedback); setClosing('decline') }}>Not interested (decline)</Button>
           <Button icon={<ThumbsDown className="h-4 w-4" />} disabled={!writable || Boolean(busy)} onClick={() => { setReason(feedback); setClosing('reject') }}>Reject (not suitable)</Button>
-        </div>
+        </div>}
       </div>
 
       <div className="af-prescreen-forward">
-        <Button icon={<ArrowRight className="h-4 w-4" />} disabled={!writable || Boolean(busy) || decided}
-          aria-haspopup="dialog" onClick={() => setForwardOpen(true)}>Move to next stage</Button>
-        {decided && <p className="af-prescreen-why" role="status">Record a Yes call first to bring this candidate back.</p>}
+        {decided
+          ? <Button variant="primary" icon={<RotateCcw />} disabled={!writable || Boolean(busy)} onClick={() => void send('reopen', '')}>
+            {busy === 'reopen' ? 'Reopening…' : 'Reopen candidate'}
+          </Button>
+          : <Button icon={<ArrowRight />} disabled={!writable || Boolean(busy)}
+            aria-haspopup="dialog" onClick={() => setForwardOpen(true)}>Move to next stage</Button>}
       </div>
 
       <Dialog open={forwardOpen} onClose={() => { if (!busy) setForwardOpen(false) }} width="sm" title="Move to next stage"

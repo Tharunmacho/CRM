@@ -15,6 +15,7 @@ test('Prescreening needs no client or job: save, decline and reject bodies never
     assert.deepEqual(pre.prescreenBody(action, '  spoke to him  ', 'order-1'), { action, feedback: 'spoke to him' }, action)
   }
   assert.deepEqual(pre.prescreenBody('decline', '   '), { action: 'decline' }, 'a reason is optional')
+  assert.deepEqual(pre.prescreenBody('reopen', '', 'order-1'), { action: 'reopen' })
 })
 
 test('only "move to next stage" carries the job, and it is blocked until client and job are there (client + job from stage 2)', () => {
@@ -78,7 +79,9 @@ test('the form shows the Prescreening panel when there is no job, wires "Move to
   assert.doesNotMatch(form, /Choose a job to begin/, 'the dead-end "choose a job to begin" box is gone')
   const panel = await read('features/application-form/components/prescreening-panel.tsx')
   assert.match(panel, /\/prescreen`/, 'every action goes through the one prescreen endpoint')
-  for (const text of ['Save feedback', 'Not interested (decline)', 'Reject (not suitable)', 'Move to next stage']) assert.ok(panel.includes(text), text)
+  for (const text of ['Save feedback', 'Not interested (decline)', 'Reject (not suitable)', 'Move to next stage', 'Reopen candidate']) assert.ok(panel.includes(text), text)
+  assert.match(panel, /onClick=\{\(\) => void send\('reopen', ''\)\}/)
+  assert.doesNotMatch(panel, /Record a Yes call/)
   assert.match(panel, /forwardBlocker\(\{ clientId, orderId, feedback \}\)/, 'Move to next stage is disabled until client and job are there')
   assert.match(panel, /onClick=\{\(\) => setForwardOpen\(true\)\}>Move to next stage/)
   const forwardDialog = panel.match(/<Dialog open=\{forwardOpen\}[\s\S]*?<\/Dialog>/)[0]

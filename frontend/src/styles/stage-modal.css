@@ -61,7 +61,7 @@
 .sm-head .sr.is-numbered { gap: 6px; }
 .sm-head .sr.is-numbered .sr-seg { height: 30px; border-radius: 8px; }
 
-.sm-head-foot { display: flex; align-items: center; padding: 8px 24px; border-top: 1px solid var(--border-faint); background: var(--tint-1); }
+.sm-head-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 24px; border-top: 1px solid var(--border-faint); background: var(--tint-1); }
 .sm-record-toggle { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; font-size: 13.5px; font-weight: 500; color: var(--text-muted); cursor: pointer; transition: color .14s, background-color .14s; }
 .sm-record-toggle:hover { background: var(--tint-2); color: var(--primary); }
 .sm-record-toggle svg:last-child { transition: transform .18s; }

@@ -29,7 +29,6 @@ import {
   STAGES,
   TOTAL_STAGES,
   closureLabels,
-  closureTab,
   fieldVisible,
   isPendingReply,
   stageByNo,
@@ -213,7 +212,9 @@ export function StageModal({
     >
       <div className="sm">
         <div className="sm-wrap">
-          <ApplicationHeader app={app} effective={effective} />
+          <ApplicationHeader app={app} effective={effective} reopenAction={canReopenApplication(app.status, canWork) &&
+            <ReopenApplication app={app} stageTitle={stageByNo(app.currentStage).title} disabled={!owner?.active || pending || reopening}
+              onRecorded={onStageRecorded} onDone={onStageChanged} />} />
 
           <ol className="sm-timeline" aria-label="Recruitment stages">
             {STAGES.map(stage => {
@@ -244,9 +245,6 @@ export function StageModal({
                       <ReopenStage inMenu app={app} stage={stage.no} disabled={!owner?.active || pending || reopening}
                         onBusyChange={setReopening} beforeReopen={() => !dirty || window.confirm('Discard unsaved stage changes?')}
                         onStageChanged={() => { onStageRecorded?.(); onStageChanged?.() }} />}
-                    {stage.no === app.currentStage && closureTab(app.closureReason) === 'Declined' && canReopenApplication(app.status, canWork) &&
-                      <ReopenApplication app={app} inMenu stageTitle={stage.title} disabled={!owner?.active || pending || reopening}
-                        onRecorded={onStageRecorded} onDone={onStageChanged} />}
                   </div>
                 </div>
                 {latest && !current && <div id={`sm-history-${stage.no}`} hidden={selectedHistory !== stage.no}>
@@ -343,7 +341,7 @@ function ReopenedNote({ record, reopenings }: { record: StageRecord; reopenings:
   return <p className="sm-reopened-note">{lead}: {record.reopenedReason || found?.reason}</p>
 }
 
-function ApplicationHeader({ app, effective }: { app: Application; effective: StageRecord[] }) {
+function ApplicationHeader({ app, effective, reopenAction }: { app: Application; effective: StageRecord[]; reopenAction?: ReactNode }) {
   const store = useStore()
   const cand = store.candidate(app.candidateId)!
   const order = store.order(app.orderId)!
@@ -391,6 +389,7 @@ function ApplicationHeader({ app, effective }: { app: Application; effective: St
         </div>
         <div className="sm-head-foot">
           <ApplicationFormButton size="sm" variant="primary" candidateId={cand.id} orderId={order.id} />
+          {reopenAction}
         </div>
       </header>
     </>
