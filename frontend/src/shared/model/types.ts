@@ -65,6 +65,13 @@ export type CandidateStatus =
 
 export type Source = 'email' | 'whatsapp' | 'walk_in' | 'referral' | 'other'
 
+/**
+ * Where a candidate's job title came from. The server works it out in this order: the job they prefer, the most recent job of
+ * their work experience, the resume, the e-mail or WhatsApp message the resume came with, the skills. `manual` is a title staff
+ * typed: automatic updates never replace it.
+ */
+export type JobTitleSource = 'preferred' | 'experience' | 'resume' | 'email' | 'whatsapp' | 'skills' | 'manual'
+
 export interface FileVersion {
   id: string
   name: string
@@ -106,7 +113,11 @@ export interface Candidate {
   passportIssue?: string
   passportExpiry?: string
   passportPlace?: string
+  /** The jobs the candidate prefers ("Job preferred"). */
   designations: string[]
+  /** The candidate's one job title (head chef, CDP and commis read as Chef); null when nothing names a job. Absent on an older server. */
+  jobTitle?: string | null
+  jobTitleSource?: JobTitleSource | null
   totalExperience: number
   gulfExperience: number
   skills: string[]
