@@ -19,10 +19,12 @@ test('the Data Bank and Matched candidates tables use the blue header theme (the
   assert.match(await read('features/candidates/components/db-table.tsx'), /import '@\/styles\/candidate-tables\.css'/)
 })
 
-test('Matched candidates is a fit table: no sideways scroll, the least important columns hide first, no flags', async () => {
+test('Matched candidates is a fit table: the least important columns hide first, then it scrolls sideways at their least widths; no flags', async () => {
   const screen = await read('screens/workflow/mapped-candidates.tsx')
-  assert.match(screen, /<DbTable[\s\S]*?\sfit\s/)
-  assert.match(screen, /fitColumns\(allColumns, boxWidth, columnChoices\)/)
+  assert.match(screen, /<DbTable[\s\S]*?\sfit=\{!fit\.wide\}\s+overflow=\{!fit\.fits\}\s+serialStart=\{page \* PAGE_SIZE\}/)
+  // the room S.No takes is kept out of the columns' share before they are chosen
+  assert.match(screen, /const SERIAL_ROOM = leadingWidth\(\{ serial: true \}\)/)
+  assert.match(screen, /fitColumns\(allColumns, boxWidth, columnChoices, SERIAL_ROOM\)/)
   assert.doesNotMatch(screen, /sticky: '/, 'nothing is pinned: the table fits')
   assert.doesNotMatch(screen, /CountryFlag/, 'no country flags')
   for (const key of ['source', 'mapped', 'passport', 'order']) assert.match(screen, new RegExp(`key: '${key}'[^\\n]*optional: \\d+`), `${key} can be hidden to fit`)

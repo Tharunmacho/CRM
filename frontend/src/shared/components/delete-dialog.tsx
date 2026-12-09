@@ -138,7 +138,7 @@ export function DeleteRecordDialog({
           ) : (
             <p>Nothing else is linked to this {word}. We also check saved documents before deleting.</p>
           )}
-          {orders.length > 0 && <p className="text-xs text-ink-500">Candidates themselves stay in the Data Bank.</p>}
+          {orders.length > 0 && <p className="text-xs text-ink-500">The candidates themselves are not deleted.</p>}
         </div>
       )}
       {error && <p role="alert" className="mt-4 rounded-control bg-stamp-50 p-3 text-sm text-stamp-700">{error}</p>}

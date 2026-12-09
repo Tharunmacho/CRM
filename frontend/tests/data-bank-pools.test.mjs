@@ -97,27 +97,35 @@ test('the unassign confirmation names the recruiter and what follows; the toast 
   assert.deepEqual(pools.unassignMessage({ unassigned: 0, alreadyUnassigned: 1, refused: [] }), { text: 'Nobody was changed. 1 candidate had no recruiter already.', tone: 'warn' })
 })
 
-test('the Travel filter reads yes / no from a link and anything else as no filter', () => {
-  assert.equal(pools.parseTravel('yes'), 'yes')
-  assert.equal(pools.parseTravel('no'), 'no')
-  for (const stale of ['', 'YES', 'travelled', 'true', null, undefined]) assert.equal(pools.parseTravel(stale), '')
-  assert.deepEqual(pools.TRAVEL_CHOICES, [['', 'Any travel'], ['yes', 'Travelled'], ['no', 'Not travelled']])
+test('an old Data Bank link with a travel filter: travelled opens the Travelled page, any other value is dropped', () => {
+  assert.equal(pools.travelLinkTarget('?travelled=yes'), '/travelled')
+  assert.equal(pools.travelLinkTarget('?travelled=yes&staff=u1'), '/travelled')
+  assert.equal(pools.travelLinkTarget('?travelled=no&staff=u1&pool=unassigned'), '/data-bank?staff=u1&pool=unassigned')
+  assert.equal(pools.travelLinkTarget('?travelled='), '/data-bank')
+  for (const plain of ['', '?staff=u1', '?pool=needs_review']) assert.equal(pools.travelLinkTarget(plain), null)
+  assert.equal('parseTravel' in pools, false)
+  assert.equal('TRAVEL_CHOICES' in pools, false)
 })
 
-test('the Travel filter counts as one active filter and is optional for older callers', () => {
+test('a pool link opens its pool; the old "No order yet" link opens the whole Data Bank (that is all it holds now)', () => {
+  for (const pool of ['not_interested', 'unassigned', 'needs_review']) assert.equal(pools.poolFromLink(pool), pool)
+  for (const stale of ['unmapped', 'all', '', 'UNASSIGNED', null, undefined]) assert.equal(pools.poolFromLink(stale), 'all')
+})
+
+test('the filter count covers the column filters, staff, skills and coverage', () => {
   assert.equal(pools.activeFilterCount({}, '', [], 'all'), 0)
-  assert.equal(pools.activeFilterCount({}, '', [], 'all', ''), 0)
-  assert.equal(pools.activeFilterCount({}, '', [], 'all', 'yes'), 1)
-  assert.equal(pools.activeFilterCount({ stage: '11' }, 'staff-1', ['welder'], 'all', 'no'), 4)
+  assert.equal(pools.activeFilterCount({ stage: '11', order: ' ' }, 'staff-1', ['welder'], 'missing'), 4)
 })
 
-test('the Data Bank sends Travel to the list and the Excel export, keeps it in the link and clears it with the other filters', async () => {
+test('the Data Bank asks the server for its own scope everywhere: list, Excel, skill counts; no travel filter is left', async () => {
   const page = await readFile(new URL('../src/screens/candidates/data-bank.tsx', import.meta.url), 'utf8')
-  assert.match(page, /parseTravel\(searchParams\.get\('travelled'\)\)/)
-  assert.match(page, /if \(travelled\) params\.set\('travelled', travelled\)/)
-  // list and export are built from the same query string, so Export Excel honours the filter like every other one
+  assert.match(page, /const params = new URLSearchParams\(\{ bank: 'true', /)
+  assert.match(page, /const facetParams = new URLSearchParams\(\{ bank: 'true', pool, /)
+  // list and export are built from the same query string, so the Excel file holds exactly the filtered Data Bank
   assert.match(page, /`\/candidates\?\$\{filterQuery\}&page=/)
   assert.match(page, /\/api\/candidates\/export\?\$\{filterQuery\}/)
-  assert.match(page, /resetFilters = \(\) => \{[^\n]*clearLinkFilters\(\['staff', 'travelled'\]\)/)
-  assert.match(page, /onTravel=\{changeTravel\}/)
+  assert.match(page, /export default function DataBankRoute\(\) \{[\s\S]*?const target = travelLinkTarget\(location\.search\)\s*return target \? <Navigate to=\{target\} replace \/> : <DataBankPage \/>/)
+  assert.match(page, /useState<DataBankPool>\(\(\) => poolFromLink\(searchParams\.get\('pool'\)\)\)/)
+  assert.match(page, /resetFilters = \(\) => \{[^\n]*changeStaff\(''\) \}/)
+  assert.doesNotMatch(page, /\.get\('travelled'\)|\.set\('travelled'|onTravel|parseTravel|'unmapped'/)
 })

@@ -1,15 +1,23 @@
 import { isAdminLevel } from '@/shared/model/role-labels'
-/** Data Bank pools and the wording around candidates that are still waiting for a recruiter. */
+/**
+ * Data Bank pools and the wording around candidates that are still waiting for a recruiter. The Data Bank holds only candidates
+ * with no job in progress and no flight (never mapped, unmapped, declined, rejected or moved off a job): mapping a candidate takes
+ * them out, closing that job puts them back. So there is no "No order yet" pool: the whole bank is that.
+ */
 
-export type DataBankPool = 'all' | 'unmapped' | 'not_interested' | 'unassigned' | 'needs_review'
+export type DataBankPool = 'all' | 'not_interested' | 'unassigned' | 'needs_review'
 
+/** What GET /candidates/pool-counts answers: each pool of the Data Bank (`all` = the whole bank, the Resumes card). */
 export interface PoolCounts {
   all: number
-  unmapped: number
   not_interested: number
   unassigned: number
   needs_review: number
 }
+
+/** A pool named in a link (the dashboard, the staff screen); an old `?pool=unmapped` link, or any other, opens the whole Data Bank. */
+export const poolFromLink = (raw: string | null | undefined): DataBankPool =>
+  raw === 'needs_review' || raw === 'unassigned' || raw === 'not_interested' ? raw : 'all'
 
 export interface AssignWaitingResult {
   assigned: number
@@ -19,7 +27,8 @@ export interface AssignWaitingResult {
 
 /**
  * The eleven PRD columns, in order, each with the server filter key it filters on
- * (`owner` is filtered through the dedicated `staff` id parameter instead).
+ * (`owner` is filtered through the dedicated `staff` id parameter instead). In the Data Bank `order` and `stage` are the LAST job a
+ * candidate was mapped to and the stage it ended at (nobody in the bank is on a job).
  */
 export const PRD_COLUMNS = [
   { key: 'name', label: 'Name' },
@@ -29,32 +38,36 @@ export const PRD_COLUMNS = [
   { key: 'passport', label: 'Passport' },
   { key: 'source', label: 'Source' },
   { key: 'owner', label: 'Recruiter' },
-  { key: 'order', label: 'Order' },
-  { key: 'stage', label: 'Stage' },
+  { key: 'order', label: 'Last job' },
+  { key: 'stage', label: 'Last stage' },
   { key: 'status', label: 'Status' },
   { key: 'added', label: 'Date added' },
 ] as const
 
 /**
- * The Travel filter: `yes` = travelled (has a deployed placement, the same rule as the Travelled report and the owner of a
- * Traveller ID), `no` = not travelled, '' = both. It is the server's `travelled` query parameter and the page's `travelled` link parameter.
+ * Where an old Data Bank link with a travel filter goes now: travelled candidates are never in the Data Bank (they have their own
+ * Travelled page), so `?travelled=yes` opens that page and any other travel value is simply dropped. Null when the link has none.
  */
-export type TravelFilter = '' | 'yes' | 'no'
-export const TRAVEL_CHOICES: [TravelFilter, string][] = [['', 'Any travel'], ['yes', 'Travelled'], ['no', 'Not travelled']]
+export function travelLinkTarget(search: string): string | null {
+  const params = new URLSearchParams(search)
+  const travelled = params.get('travelled')
+  if (travelled === null) return null
+  if (travelled === 'yes') return '/travelled'
+  params.delete('travelled')
+  const rest = params.toString()
+  return rest ? `/data-bank?${rest}` : '/data-bank'
+}
 
-/** Anything that is not exactly `yes` or `no` (a stale or hand-edited link) reads as no filter. */
-export const parseTravel = (raw: string | null | undefined): TravelFilter => (raw === 'yes' || raw === 'no' ? raw : '')
-
-/** How many of the filter controls currently narrow the list (column filters, staff, skills, coverage, travel). */
-export function activeFilterCount(columnFilters: Record<string, string>, staff: string, skills: string[], skillStatus: string, travel: TravelFilter = ''): number {
+/** How many of the filter controls currently narrow the list (column filters, staff, skills, coverage). */
+export function activeFilterCount(columnFilters: Record<string, string>, staff: string, skills: string[], skillStatus: string): number {
   const columns = Object.entries(columnFilters).filter(([key, value]) => key !== 'owner' && value.trim()).length
-  return columns + (staff ? 1 : 0) + skills.length + (skillStatus !== 'all' ? 1 : 0) + (travel ? 1 : 0)
+  return columns + (staff ? 1 : 0) + skills.length + (skillStatus !== 'all' ? 1 : 0)
 }
 
 /** What the Assigned-to column shows when a candidate has no recruiter (the server filters on this label too). */
 export const NEEDS_ASSIGNMENT_LABEL = 'Needs assignment'
 
-/** What an empty recruiter reads as in a table or card. Muted, never a name. */
+/** What an empty recruiter reads as in a table. Muted, never a name. */
 export const NOT_ASSIGNED_LABEL = 'Not assigned'
 
 export const ownerLabel = (name?: string | null): string => name?.trim() || NOT_ASSIGNED_LABEL

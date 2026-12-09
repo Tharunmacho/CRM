@@ -7,7 +7,8 @@
  *   - a header cell and its cells share ONE left edge (8px padding); everything is left-aligned (the experience answers and the dates too);
  *   - rows of at least 60px that grow with a second or third line, every cell vertically centred; names, jobs, places, recruiters and statuses
  *     WRAP at spaces (an ellipsis is only for a long e-mail or a free-text answer, the whole text is the tooltip);
- *   - the row's controls (arrow, tick box, "..." menu, Upload / Convert) are 36px; the WhatsApp and copy icons sit on the phone line;
+ *   - the row's controls (arrow, tick box, "..." menu, Upload / Convert) are 36px at every width; the WhatsApp and copy icons sit on the phone line;
+ *   - S.No (DbTable) comes right after the arrow and the tick box, which have a column of their own;
  *   - chips are 24px tall.
  * Rules carry :root:root so they beat the shared grid skin (data-bank-v2.css, db-fit.css), which the Data Bank still uses.
  */
@@ -21,7 +22,6 @@
 :root:root .ld .db-tbl.is-grid.is-fit thead th :is(button, svg, .db-th-label) { color: inherit; }
 /* the shared compact skin (db-fit.css) tightens padding and height; the lead sheet keeps one geometry in both spacings */
 :root:root .ld .db-box.is-compact .db-tbl.is-grid.is-fit thead th { padding: 0 8px; font-size: 11.5px; }
-:root:root .ld .db-box.is-compact .db-tbl.is-grid.is-fit thead th.is-select { padding-left: 28px; }
 :root:root .ld .db-box.is-compact .db-tbl.is-grid.is-fit tbody td { height: 60px; padding: 8px; }
 /* the sort button fills the cell: the label (never wrapped, never cut: the column is wide enough) and the caret that is always shown */
 .ld .db-tbl.is-fit thead th .db-th-sort { display: flex; align-items: center; justify-content: center; width: 100%; min-width: 0; padding: 0; font-size: inherit; font-weight: inherit; letter-spacing: inherit; text-transform: inherit; white-space: nowrap; color: inherit; }
@@ -31,10 +31,8 @@
 .ld .db-tbl.is-fit thead th .db-th-caret.is-idle { opacity: .72; }
 .ld .db-tbl.is-fit thead th .db-th-sort.is-on .db-th-caret.is-idle, .ld .db-tbl.is-fit thead th:hover .db-th-caret.is-idle { opacity: 1; }
 .ld .db-tbl.is-fit thead th .db-th-sort:focus-visible { outline: 2px solid var(--on-primary); outline-offset: 3px; border-radius: 4px; }
-/* the actions column has no heading of its own (its cells are the arrow, the tick box and the menu): the word stays for screen readers and the tooltip */
-:root:root .ld .db-tbl.is-grid.is-fit[aria-label='Leads'] thead th:first-child:not(.is-select) { font-size: 0; }   /* only the lead list: Campaigns and Uploads keep their first heading (Campaign, File) */
-/* the select-all box sits exactly over the row boxes (it skips the width of the row arrow) */
-:root:root .ld .db-tbl.is-grid.is-fit thead th.is-select { overflow: visible; padding-left: 28px; padding-right: 0; text-align: left; }
+/* the lead list's Actions column holds only the "..." menu, too narrow for its heading: the word stays for screen readers and the tooltip */
+:root:root .ld .db-tbl.is-grid thead th.ld-col-actions { font-size: 0; }
 .ld .db-tbl.is-fit thead th .custom-checkbox { border-color: var(--on-primary); }
 .ld .db-tbl.is-fit thead th .custom-checkbox:checked, .ld .db-tbl.is-fit thead th .custom-checkbox:indeterminate { border-color: var(--on-primary); background-color: var(--on-primary); }
 .ld .db-tbl.is-fit thead th .custom-checkbox::after { background-color: var(--primary); }
@@ -47,7 +45,6 @@
 :root:root .ld .db-tbl.is-grid.is-fit tbody td.is-center { padding-inline: 8px; text-align: center; }
 :root:root .ld .db-tbl.is-grid.is-fit tbody td.is-left { padding-inline: 8px; text-align: left; }
 :root:root .ld .db-tbl.is-grid.is-fit tbody tr.db-xrow > td { height: auto; padding: 0; overflow: visible; border-right: 0; }
-:root:root .ld .db-tbl.is-grid.is-fit tbody td.is-select { overflow: visible; }
 
 /* every cell centres (headings too); only a cell of long free text (a custom question answer, a registry field) reads from the left */
 .ld .db-tbl.is-fit .db-2l { align-items: center; gap: 2px; text-align: center; }
@@ -65,7 +62,6 @@
 /* Name / age / phone: name (and the age beside it) over the phone line */
 .ld .db-tbl.is-fit .ld-identity { width: 100%; gap: 3px; }
 .ld .ld-identity-top { display: flex; align-items: baseline; justify-content: center; flex-wrap: wrap; gap: 0 6px; width: 100%; min-width: 0; }
-.ld .ld-card .ld-identity-top { justify-content: flex-start; }
 .ld .ld-identity-top .ld-identity-name { flex: 0 1 auto; min-width: 0; width: auto; }
 .ld .ld-identity-age { flex: none; font-size: 12px; font-weight: 500; line-height: 18px; white-space: nowrap; color: var(--text-muted); }
 .ld .db-tbl.is-fit .ld-identity-phone { display: flex; align-items: center; justify-content: center; flex-wrap: nowrap; gap: 2px; width: 100%; min-width: 0; height: 24px; }
@@ -80,7 +76,6 @@
 .ld .db-tbl.is-fit .ld-statown { align-items: center; gap: 2px; width: 100%; text-align: center; }
 .ld .db-tbl.is-fit .ld-statown-btn { margin: 0; padding: 2px 0; }
 .ld .ld-statline { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0 8px; width: 100%; min-width: 0; }
-.ld .ld-card .ld-statline { justify-content: flex-start; }
 .ld .ld-statline > .db-tone { flex: 0 1 auto; min-width: 0; }
 .ld .ld-statline > small.ld-follow { flex: 0 1 auto; min-width: 0; }
 
@@ -101,13 +96,13 @@
 .ld .db-tbl.is-fit .ld-camp { text-align: center; }
 .ld .db-tbl.is-fit .ld-camp-text small { display: block; overflow: visible; overflow-wrap: break-word; text-overflow: clip; white-space: normal; line-height: 16px; }
 
-/* First cell: arrow, tick box and "..." menu, each a 36px target, centred on the row */
+/* The arrow and the tick box (their own column before S.No), then the "..." menu: each a 36px target, centred on the row. They keep 36px at
+   every width (the 44px phone and tablet rule is for the page's own controls): the columns are worked out from them. */
 .ld .db-tbl.is-fit .db-selcell { display: flex; align-items: center; justify-content: center; gap: 0; max-width: none; }
 .ld .db-tbl.is-fit .db-selcell .db-expand { width: 20px; height: 36px; margin-right: 0; border-radius: 8px; }
-.ld .db-tbl.is-fit .db-selcell > label, .ld .db-tbl.is-fit thead th.is-select > label { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 36px; height: 36px; cursor: pointer; }
-.ld .db-tbl.is-fit .db-selcell > label .custom-checkbox, .ld .db-tbl.is-fit thead th.is-select > label .custom-checkbox { margin: 0; }
-.ld .db-tbl.is-fit .db-selcell .db-acts { justify-content: center; }
-.ld .db-tbl.is-fit :is(.db-menu-trigger, .db-act) { width: 36px; min-width: 36px; height: 36px; }
+.ld .db-tbl.is-fit .db-selcell > label { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 36px; height: 36px; cursor: pointer; }
+.ld .db-tbl.is-fit .db-selcell > label .custom-checkbox { margin: 0; }
+:root:root:root .ld .db-tbl.is-fit tbody tr:not(.db-xrow) > td :is(.db-menu-trigger, .db-act) { width: 36px; min-width: 36px; height: 36px; min-height: 36px; }
 .ld .db-tbl.is-fit .ld-acts { gap: 0; }
 
 /* the search takes the room the tools leave, so its placeholder reads whole */
@@ -116,34 +111,9 @@
 /* ---------- Toolbar: the hidden-columns pill replaces the sentence that used to sit above the table ---------- */
 .ld-hidden-pill { display: inline-flex; flex: none; align-items: center; box-sizing: border-box; height: 24px; padding: 0 9px; border-radius: 999px; background: var(--tint-2); font-size: 11.5px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: help; color: var(--text-muted); }
 
-/* ---------- Phones and small tablets: rows are cards; the tools stack and every control is a 44px target ---------- */
+/* ---------- Phones and small tablets: the table keeps its look and scrolls sideways (DbTable overflow); the tools stack ---------- */
 @media (max-width: 767px) {
   .ld .db-panel-tools { flex-wrap: wrap; }
   .ld .db-panel-tools .db-search { flex: 1 1 100%; }
   .ld .db-panel-tools .db-sort { flex: 1 1 0; width: auto; min-width: 0; }
-  .ld .ld-card .ld-identity-phone { flex-wrap: nowrap; height: auto; min-height: 44px; }
-  .ld .ld-card .ld-identity-phone :is(.db-wa, .ld-copy) { width: 44px; height: 44px; }
-  .ld .ld-card .ld-identity-phone > .ident { flex: 0 0 auto; overflow: visible; text-overflow: clip; white-space: nowrap; }
-  .ld .ld-card .ld-upload, .ld .ld-card .ld-experience-answer { min-height: 44px; }
-  .ld .ld-card .db-2l { align-items: flex-start; text-align: left; }
-  .ld .ld-card .ld-experience-cell { justify-content: flex-start; }
-  .ld .ld-card .ld-experience-answer { padding: 0; justify-content: flex-start; }
-}
-
-/* ---------- Cards (the box is under 900px, or the person chose the card view): one thin 6px border, left-aligned, words wrap ---------- */
-.ld .ld-card .db-2l { align-items: flex-start; text-align: left; }
-.ld .ld-card .db-mini-meta dd :is(.db-ellip, .ld-camp-name, .ld-camp-text small, .ld-poscountry small) { display: block; overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: break-word; }
-.ld .ld-card .ld-camp { justify-content: flex-start; }
-.ld .ld-card .ld-camp-text { align-items: flex-start; text-align: left; }
-
-@media (max-width: 480px) {
-  .ld .ld-card .ld-identity-phone {
-    max-width: 100%;
-    flex-wrap: wrap;
-  }
-  .ld .ld-card .ld-identity-phone > .ident {
-    max-width: 100%;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
 }

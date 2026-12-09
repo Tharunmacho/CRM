@@ -10,7 +10,7 @@
  *   header controls (sort buttons, carets, the select-all box) inherit the header colour so they read white on the blue.
  * Applies to EVERY grid DbTable (Data Bank, Matched candidates, the Lead sheet and its upload preview). The Lead sheet adds its own cell rules
  * in leads-table.css. Imported by db-table.tsx; :root:root:root beats the older grid rules (db-fit.css, data-bank-table.css, data-bank-v2.css).
- * Tokens only, so dark mode follows. Below 900px the Data Bank, Lead sheet and Matched candidates show labelled cards (no table), so none of this applies there.
+ * Tokens only, so dark mode follows. There are no cards: a table narrower than its columns scrolls sideways inside its frame, with the same look.
  */
 :root:root:root .db-tbl.is-grid thead th {
   box-sizing: border-box; height: 44px; padding: 0 8px; overflow: hidden; text-overflow: clip; vertical-align: middle; text-align: center; white-space: nowrap; overflow-wrap: normal;
@@ -40,11 +40,11 @@
 :root:root:root .db-tbl.is-grid :is(th, td).is-right { padding-left: 8px; }
 :root:root:root .db-tbl.is-grid :is(th, td).is-select { padding-left: 8px; padding-right: 8px; }
 :root:root:root .db-tbl.is-grid :is(th.db-th-check, td.db-td-check) { padding: 0 !important; text-align: center; }
+/* S.No (DbTable `serialStart`): first after the tick box, the Tasks S NO look: centred, the row number in muted 12.5px tabular figures */
+:root:root:root .db-tbl.is-grid thead th.db-th-serial { text-align: center; }
+:root:root:root .db-tbl.is-grid tbody tr:not(.db-xrow) > td.db-td-serial { font-size: 12.5px; font-weight: 500; font-variant-numeric: tabular-nums; line-height: 18px; white-space: nowrap; color: var(--text-muted); }
 /* no zebra: every row is the card colour (the Tasks look); an open or ticked row is tinted */
 :root:root:root .db-tbl.is-grid tbody tr:not(.db-xrow) > td { background: var(--bg-card); }
 :root:root:root .db-tbl.is-grid tbody tr.is-open:not(.db-xrow) > td { background: color-mix(in srgb, var(--primary) 5%, var(--bg-card)); }
 :root:root:root .db-tbl.is-grid tbody tr.is-selected:not(.db-xrow) > td { background: color-mix(in srgb, var(--primary) 9%, var(--bg-card)); }
 :root:root:root .db-tbl.is-grid tbody tr:not(.db-xrow):hover > td { background: color-mix(in srgb, var(--primary) 5%, var(--bg-card)); }
-
-/* ---------- Cards (Data Bank, Lead sheet, Matched candidates on a phone or in the card view): one thin border with the table's small corner curve ---------- */
-:root:root:root .db-mini { border-width: var(--table-line-width, 1px); border-radius: var(--table-frame-radius, 6px); }

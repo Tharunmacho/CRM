@@ -3,22 +3,29 @@ import { RefreshCw } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { liveInterval } from '@/shared/state/live'
 import { EmptyState } from '@/shared/ui/display'
-import { Button, Select } from '@/shared/ui/primitives'
-import { DbTable, useElementWidth, type DbColumn } from '@/features/candidates/components/db-table'
+import { Button } from '@/shared/ui/primitives'
+import { ExcelButton } from '@/shared/ui/excel-button'
+import { SERIAL_HEADER, excelFileName, excelTable, type ExcelTable } from '@/shared/lib/excel-table'
+import { DbTable, leadingWidth, useElementWidth, type DbColumn } from '@/features/candidates/components/db-table'
 import { fitColumns } from '@/features/candidates/components/column-fit'
 import { leadExtrasApi } from '../lead-extras-api'
 import {
-  CAMPAIGN_SORTS, barFill, campaignFilterFor, campaignName, emptyCampaigns, isCampaignSort, pctText, platformShares, rowId, tableRows, topText, uploadAgo,
+  CAMPAIGN_EXCEL_COLUMNS, barFill, campaignFilterFor, campaignName, emptyCampaigns, isCampaignSort, pctText, platformShares, rowId, tableRows, topText, uploadAgo,
   type CampaignRow, type CampaignSortKey, type CampaignStat, type CampaignsResponse,
 } from '../campaigns-model'
 import { LeadsSkeleton } from './leads-skeleton'
 import '@/styles/lead-extras.css'
 
-/** Below this box width the table gives way to cards. The table drops its least important columns first, so it still reads at 700px. */
-const TABLE_MIN_WIDTH = 640
-const SORT_LABEL: Record<CampaignSortKey, string> = {
-  campaign: 'Campaign name', leads: 'Leads', newToday: 'New today', last7Days: 'New in 7 days', assignedPct: 'Assigned %', contactedPct: 'Contacted %',
-  interested: 'Interested', resumeReceived: 'Resume received', converted: 'Converted', conversionRate: 'Conversion rate', lastUploadAt: 'Last upload',
+/** Room the table keeps for the expand arrow and S.No before it chooses its columns. */
+const LEADING = leadingWidth({ serial: true, expandable: true })
+/** The Total row closes the table and takes no S.No. */
+const isTotal = (row: CampaignRow) => Boolean(row.isTotal)
+
+/** The rows as on screen (their order, the Total row last) with every column of the sheet; S.No numbers the campaigns only. */
+export function campaignsExcel(rows: CampaignRow[]): ExcelTable {
+  const table = excelTable(excelFileName('Lead campaigns'), CAMPAIGN_EXCEL_COLUMNS, rows, 'Campaigns')
+  let number = 0
+  return { ...table, columns: [SERIAL_HEADER, ...table.columns], rows: table.rows.map((cells, index) => [isTotal(rows[index]) ? '' : ++number, ...cells]) }
 }
 
 const Num = ({ value, sub }: { value: number; sub?: string }) => (
@@ -99,31 +106,6 @@ function Expanded({ row }: { row: CampaignRow }) {
   )
 }
 
-function CampaignCard({ row, onPick }: { row: CampaignRow; onPick: (row: CampaignRow) => void }) {
-  const pick = campaignFilterFor(row)
-  return (
-    <li className={cn('lc-card', row.isTotal && 'is-total')}>
-      <div className="lc-card-head">
-        <strong>{row.isTotal ? 'Total' : campaignName(row)}</strong>
-        <span className="lc-card-leads tnum">{row.leads.toLocaleString()}<small>leads</small></span>
-      </div>
-      <dl>
-        <div><dt>New today</dt><dd className="tnum">{row.newToday.toLocaleString()}</dd></div>
-        <div><dt>Assigned</dt><dd className="tnum">{pctText(row.assignedPct)}</dd></div>
-        <div><dt>Contacted</dt><dd className="tnum">{pctText(row.contactedPct)}</dd></div>
-        <div><dt>Interested</dt><dd className="tnum">{row.interested.toLocaleString()}</dd></div>
-        <div><dt>Resume in</dt><dd className="tnum">{row.resumeReceived.toLocaleString()}</dd></div>
-        <div><dt>Converted</dt><dd className="tnum">{row.converted.toLocaleString()}</dd></div>
-      </dl>
-      <span className="lc-meter" role="img" aria-label={`Conversion ${pctText(row.conversionRate)}`}><i style={{ width: `${barFill(row.conversionRate)}%` }} /></span>
-      <div className="lc-card-foot">
-        <small>{row.isTotal ? `${pctText(row.conversionRate)} converted` : `${pctText(row.conversionRate)} converted · last upload ${uploadAgo(row.lastUploadAt)}`}</small>
-        {pick && <Button variant="secondary" size="sm" onClick={() => onPick(row)}>Show leads</Button>}
-      </div>
-    </li>
-  )
-}
-
 interface Props {
   /** Switch to the Leads tab filtered by this campaign. */
   onPickCampaign: (campaign: string) => void
@@ -134,8 +116,9 @@ interface Props {
 }
 
 /**
- * Campaigns tab: one row per ad campaign with its counts, rates and a conversion bar, a total row, sortable columns, a row per form
- * under the arrow, cards on narrow widths. Clicking a campaign opens the Leads tab filtered by it. Staff see only their own leads.
+ * Campaigns tab: one row per ad campaign with its counts, rates and a conversion bar, a total row, sortable columns and a row per form
+ * under the arrow. Always a table: on a narrow screen it hides its least important columns, then scrolls sideways. Clicking a campaign
+ * opens the Leads tab filtered by it. Staff see only their own leads. Excel holds every campaign with every column.
  */
 export function CampaignsTab({ onPickCampaign, refreshKey = 0, canAdmin = false, onManageUploads }: Props) {
   const [data, setData] = useState<CampaignsResponse | null>(null)
@@ -167,9 +150,8 @@ export function CampaignsTab({ onPickCampaign, refreshKey = 0, canAdmin = false,
 
   const rows = useMemo(() => (data ? tableRows(data.items, data.total, sort.key, sort.dir) : []), [data, sort])
   const columns = useMemo(() => campaignColumns(), [])
-  const fit = useMemo(() => fitColumns(columns, boxWidth, {}), [columns, boxWidth])
+  const fit = useMemo(() => fitColumns(columns, boxWidth, {}, LEADING), [columns, boxWidth])
   const shown = useMemo(() => columns.filter((column) => fit.keys.includes(column.key)), [columns, fit])
-  const cards = boxWidth > 0 && boxWidth < TABLE_MIN_WIDTH
   const pick = (row: CampaignRow) => { const target = campaignFilterFor(row); if (target) onPickCampaign(target.campaign) }
   const toggle = (id: string) => setExpanded((current) => (current.includes(id) ? current.filter((value) => value !== id) : [...current, id]))
   const onSort = (key: string) => { if (isCampaignSort(key)) setSort((current) => ({ key, dir: current.key === key && current.dir === 'desc' ? 'asc' : 'desc' })) }
@@ -177,18 +159,12 @@ export function CampaignsTab({ onPickCampaign, refreshKey = 0, canAdmin = false,
 
   let body
   if (error && !data) body = <EmptyState title="We could not load the campaigns" description={error} action={<Button variant="primary" onClick={() => { setLoading(true); void load() }}>Try again</Button>} />
-  else if (loading && !data) body = <LeadsSkeleton rows={6} columns={cards ? 3 : 8} label="Loading campaigns…" />
+  else if (loading && !data) body = <LeadsSkeleton rows={6} columns={8} label="Loading campaigns…" />
   else if (!data || data.items.length === 0) { const text = emptyCampaigns(data?.scope); body = <EmptyState title={text.title} description={text.description} /> }
-  else if (cards) {
-    body = (
-      <ul className="lc-cards" aria-label="Campaigns">
-        {rows.map((row) => <CampaignCard key={rowId(row)} row={row} onPick={pick} />)}
-      </ul>
-    )
-  } else {
+  else {
     body = (
       <DbTable<CampaignRow>
-        variant="grid" fit expandedIds={expanded} onToggleExpand={toggle} renderExpanded={(row) => <Expanded row={row} />}
+        variant="grid" fit overflow={!fit.fits} serialStart={0} unnumbered={isTotal} expandedIds={expanded} onToggleExpand={toggle} renderExpanded={(row) => <Expanded row={row} />}
         label="Campaigns" rows={rows} columns={shown} rowKey={rowId} onRowClick={pick}
         rowClassName={(row) => cn(row.isTotal && 'lc-total')}
         sort={sort} onSort={onSort}
@@ -205,11 +181,7 @@ export function CampaignsTab({ onPickCampaign, refreshKey = 0, canAdmin = false,
         </p>
         <div className="lc-tools flex-wrap min-w-0 max-w-full">
           {canAdmin && onManageUploads && <Button variant="secondary" onClick={onManageUploads}>Manage uploads</Button>}
-          {cards && (
-            <Select aria-label="Sort campaigns by" value={`${sort.key}:${sort.dir}`} onChange={(event) => { const [key, dir] = event.target.value.split(':'); if (isCampaignSort(key)) setSort({ key, dir: dir as 'asc' | 'desc' }) }}>
-              {CAMPAIGN_SORTS.flatMap((key) => [<option key={`${key}:desc`} value={`${key}:desc`}>{SORT_LABEL[key]} (high to low)</option>, <option key={`${key}:asc`} value={`${key}:asc`}>{SORT_LABEL[key]} (low to high)</option>])}
-            </Select>
-          )}
+          <ExcelButton table={() => campaignsExcel(rows)} disabled={rows.length === 0} />
           <button type="button" className="db-refresh" title="Refresh the campaigns" aria-label="Refresh the campaigns" onClick={() => { setLoading(true); void load() }}><RefreshCw size={15} /></button>
         </div>
       </div>

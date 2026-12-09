@@ -1,13 +1,46 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Download, FileSpreadsheet, Eye, Loader2, Trash2 } from 'lucide-react'
 import { liveInterval } from '@/shared/state/live'
+import { useOptionalStore } from '@/shared/state/crm-store'
+import { downloadTableExcel } from '@/shared/api/table-excel'
+import { excelFileName, excelTable, type ExcelColumn } from '@/shared/lib/excel-table'
 import { EmptyState } from '@/shared/ui/display'
 import { Button } from '@/shared/ui/primitives'
-import { DbTable, useElementWidth, type DbColumn } from '@/features/candidates/components/db-table'
+import { DbTable, leadingWidth, useElementWidth, type DbColumn } from '@/features/candidates/components/db-table'
+import { fitColumns } from '@/features/candidates/components/column-fit'
 import { Pager } from '@/features/candidates/components/db-parts'
 import { downloadBatchReport, leadApi, type UploadDeletionResult } from '../lead-api'
 import { createdParts, formatBytes, type LeadBatch } from '../lead-model'
 import { DeleteUploadDialog } from './delete-upload-dialog'
+
+/** Room the table keeps for S.No before its own columns. */
+const SERIAL_ROOM = leadingWidth({ serial: true })
+/** The most uploads one request may ask for (the API's page size limit). */
+const EXCEL_PAGE = 100
+
+/** The Uploads sheet: every upload with the figures the table shows (Excel adds S.No in front). */
+export const UPLOAD_EXCEL_COLUMNS: ExcelColumn<LeadBatch>[] = [
+  { header: 'File', value: (b) => b.fileName },
+  { header: 'Size', value: (b) => (b.fileSize ? formatBytes(b.fileSize) : '') },
+  { header: 'Format', value: (b) => b.format?.toUpperCase() },
+  { header: 'Campaign', value: (b) => b.campaignLabel },
+  { header: 'Uploaded by', value: (b) => b.uploadedByName },
+  { header: 'Uploaded', value: (b) => new Date(b.createdAt) },
+  { header: 'Rows', value: (b) => b.rowsTotal },
+  { header: 'New', value: (b) => b.rowsNew },
+  { header: 'Duplicates', value: (b) => b.rowsDuplicate },
+  { header: 'Invalid', value: (b) => b.rowsInvalid },
+]
+
+/** Every upload in the list's order, not just the page on screen. */
+async function allUploads(): Promise<LeadBatch[]> {
+  const items: LeadBatch[] = []
+  for (let page = 0; ; page += 1) {
+    const result = await leadApi.batches(page, EXCEL_PAGE)
+    items.push(...result.items)
+    if (result.items.length < EXCEL_PAGE || items.length >= result.total) return items
+  }
+}
 
 interface Props {
   supervisor: boolean
@@ -19,8 +52,12 @@ interface Props {
   onDeleted: (result: UploadDeletionResult) => void
 }
 
-/** Every upload: which file, who uploaded it, when, and how many leads were new, duplicates or invalid. */
+/**
+ * Every upload: which file, who uploaded it, when, and how many leads were new, duplicates or invalid. Always a table: when its
+ * columns do not fit the box (a phone, a narrow window) it scrolls sideways. Excel holds every upload, not only this page.
+ */
 export function ImportHistory({ supervisor, canAdmin, onViewBatch, refreshKey, onUpload, onDeleted }: Props) {
+  const store = useOptionalStore()
   const [data, setData] = useState<{ items: LeadBatch[]; total: number } | null>(null)
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(20)
@@ -28,6 +65,7 @@ export function ImportHistory({ supervisor, canAdmin, onViewBatch, refreshKey, o
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState('')
   const [deleting, setDeleting] = useState<LeadBatch | null>(null)
+  const [exporting, setExporting] = useState(false)
   const [boxRef, boxWidth] = useElementWidth<HTMLDivElement>()
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -55,6 +93,17 @@ export function ImportHistory({ supervisor, canAdmin, onViewBatch, refreshKey, o
   const report = async (batch: LeadBatch) => {
     setBusyId(batch.id); setError('')
     try { await downloadBatchReport(batch.id) } catch (e) { setError(e instanceof Error ? e.message : 'We could not make the report.') } finally { setBusyId('') }
+  }
+
+  const excel = async () => {
+    setExporting(true)
+    try {
+      await downloadTableExcel(excelTable(excelFileName('Lead uploads'), UPLOAD_EXCEL_COLUMNS, await allUploads(), 'Uploads'))
+    } catch (e) {
+      store?.notify(e instanceof Error && e.message ? e.message : 'The Excel file could not be created. Please try again.', 'warn')
+    } finally {
+      setExporting(false)
+    }
   }
 
   const actions = (batch: LeadBatch) => <span className="ld-batch-acts">
@@ -87,20 +136,21 @@ export function ImportHistory({ supervisor, canAdmin, onViewBatch, refreshKey, o
     },
   ]
 
+  const fit = fitColumns(columns, boxWidth, {}, SERIAL_ROOM)
+
   let content
   if (loading && !data) content = <p role="status" className="ld-loading">Loading uploads…</p>
   else if (error && !data) content = <EmptyState title="We could not load the uploads" description={error} action={<Button variant="primary" onClick={() => void load()}>Try again</Button>} />
   else if (!data || data.items.length === 0) content = <EmptyState title="No uploads yet" action={onUpload ? <Button variant="primary" onClick={onUpload}>Upload leads</Button> : undefined} />
   else content = <>
+    <div className="lc-bar">
+      <p className="lc-sum" role="status"><strong>{data.total.toLocaleString()}</strong> {data.total === 1 ? 'upload' : 'uploads'}</p>
+      <div className="lc-tools">
+        <Button variant="secondary" icon={<Download aria-hidden="true" />} disabled={exporting} aria-busy={exporting || undefined} onClick={() => void excel()}>{exporting ? 'Preparing Excel…' : 'Excel'}</Button>
+      </div>
+    </div>
     {error && <p role="alert" className="db-alert">{error}</p>}
-    {boxWidth > 0 && boxWidth < 800 ? <ul className="ld-upload-cards" aria-label="Uploads">
-      {data.items.map(batch => <li key={batch.id}>
-        <h3>{batch.fileName}</h3>
-        <p>{batch.uploadedByName || 'Recruiter'} · {new Date(batch.createdAt).toLocaleDateString()}</p>
-        <dl><div><dt>New leads</dt><dd>{batch.rowsNew.toLocaleString()}</dd></div><div><dt>Duplicates</dt><dd>{batch.rowsDuplicate.toLocaleString()}</dd></div><div><dt>Invalid</dt><dd>{batch.rowsInvalid.toLocaleString()}</dd></div></dl>
-        {actions(batch)}
-      </li>)}
-    </ul> : <div className="db-box ld-batches"><DbTable<LeadBatch> variant="grid" fit label="Uploads" rows={data.items} columns={columns} rowKey={batch => batch.id} /></div>}
+    <div className="db-box ld-batches"><DbTable<LeadBatch> variant="grid" fit overflow={!fit.fits} serialStart={page * pageSize} label="Uploads" rows={data.items} columns={columns} rowKey={batch => batch.id} /></div>
     <Pager page={page} pageSize={pageSize} total={data.total} noun="uploads" onPage={setPage} onPageSize={size => { setPageSize(size); setPage(0) }} />
   </>
   return (

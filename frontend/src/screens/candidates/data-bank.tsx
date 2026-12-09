@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { cn } from '@/shared/lib/cn'
 import { ChevronsDownUp, ChevronsUpDown, Download, RefreshCw, Search, UserCog, UserMinus, UserPlus } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
@@ -13,26 +13,25 @@ import { Button, Select } from '@/shared/ui/primitives'
 import { useSkillFacets } from '@/features/candidates/use-skill-facets'
 import { ReassignCandidatesDialog } from '@/features/staff/reassign-candidates-dialog'
 import { UnassignCandidatesDialog } from '@/features/staff/unassign-candidates-dialog'
-import { StageModal } from '@/features/workflow/components/stage-modal'
 import { bankColumnChoices, bankContext, dataBankColumns, formOrderId } from '@/features/candidates/components/data-bank-columns'
 import { applicationFormHref } from '@/features/application-form/form-model'
 import { DataBankExpanded } from '@/features/candidates/components/data-bank-expanded'
-import { BANK_GROUPS } from '@/features/candidates/data-bank-fields'
+import { BANK_GROUPS, type BankCandidate } from '@/features/candidates/data-bank-fields'
+import { inDataBank } from '@/features/candidates/data-bank-assignment'
 import { useFormOptions } from '@/features/form-options/use-form-options'
 import { DataBankFilters } from '@/features/candidates/components/data-bank-filters'
-import { DataBankCards } from '@/features/candidates/components/data-bank-cards'
 import { DataBankStats } from '@/features/candidates/components/data-bank-stats'
 import { poolAfterCardPress, statCards } from '@/features/candidates/data-bank-stats'
 import { CandidateEditDialog } from '@/features/candidates/components/candidate-edit-dialog'
-import { DbTable, useElementWidth } from '@/features/candidates/components/db-table'
+import { DbTable, leadingWidth, useElementWidth } from '@/features/candidates/components/db-table'
 import { fitColumns } from '@/features/candidates/components/column-fit'
 import { ColumnMenu, useColumnChoices } from '@/features/candidates/components/column-menu'
-import { Pager, ViewToggle, readView, saveView, type DbView } from '@/features/candidates/components/db-parts'
+import { Pager } from '@/features/candidates/components/db-parts'
 import { normalizeSearch } from '@/features/candidates/data-bank-search'
 import { ALL_CANDIDATES_LABEL, MY_NEW_LABEL, SHOW_ALL_LABEL, countLine, myNewEmptyCopy, startsOnMyNew } from '@/features/candidates/data-bank-scope'
 import {
-  activeFilterCount, assignWaitingLabel, assignWaitingMessage, canAssignWaiting, canUnassignCandidate, emptyPoolCopy, parseTravel, poolCountsPath,
-  type AssignWaitingResult, type DataBankPool, type PoolCounts, type TravelFilter,
+  activeFilterCount, assignWaitingLabel, assignWaitingMessage, canAssignWaiting, canUnassignCandidate, emptyPoolCopy, poolCountsPath, poolFromLink, travelLinkTarget,
+  type AssignWaitingResult, type DataBankPool, type PoolCounts,
 } from '@/features/candidates/data-bank-pools'
 import '@/styles/data-bank-v2.css'
 import '@/styles/data-bank-top.css'
@@ -44,9 +43,9 @@ const SORT_OPTIONS: [string, string][] = [
   ['assigned:desc', 'Recently assigned first'],
   ['added:desc', 'Newest first'], ['added:asc', 'Oldest first'], ['name:asc', 'Name A–Z'], ['name:desc', 'Name Z–A'],
   ['phone:asc', 'Phone number'], ['job_title:asc', 'Job title A–Z'], ['experience:desc', 'Most experience'], ['experience:asc', 'Least experience'],
-  ['passport:desc', 'Passport saved first'], ['source:asc', 'Source'], ['owner:asc', 'Recruiter'], ['order:asc', 'Order'],
+  ['passport:desc', 'Passport saved first'], ['source:asc', 'Source'], ['owner:asc', 'Recruiter'], ['order:asc', 'Last job A–Z'],
   ['country:asc', 'Preferred country'], ['service:asc', 'Service charges'], ['interest:asc', 'Interest level'],
-  ['stage:desc', 'Latest stage first'], ['stage:asc', 'Earliest stage first'], ['status:asc', 'Status'],
+  ['stage:desc', 'Last stage: highest first'], ['stage:asc', 'Last stage: lowest first'], ['status:asc', 'Status'],
 ]
 
 /** Short, so results follow the typing. Only typing (search text, column filters) waits; page, sort, pool and the first load go at once. */
@@ -56,10 +55,18 @@ const LIVE_RELOAD_DEBOUNCE_MS = 500
 /** Poll while the live stream is down (while it is up the safety net is slower, see live.ts). */
 const LIVE_RELOAD_POLL_MS = 30_000
 
-/** Below this box width (a window of a window under 1100px wide) the candidates read as cards; above it the one table always fits. */
-const DATA_BANK_TABLE_MIN_WIDTH = 900
+/**
+ * The Data Bank: every candidate with no job in progress and no flight (never mapped, or unmapped, declined, rejected or moved off
+ * their last job). Mapping a candidate to a job takes them out; ending that job puts them back. Travelled candidates have their own
+ * page, so an old link with `?travelled=yes` goes there (any other travel value is dropped from the link).
+ */
+export default function DataBankRoute() {
+  const location = useLocation()
+  const target = travelLinkTarget(location.search)
+  return target ? <Navigate to={target} replace /> : <DataBankPage />
+}
 
-export default function DataBankPage() {
+function DataBankPage() {
   const store = useStore()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -71,26 +78,11 @@ export default function DataBankPage() {
     else next.delete('staff')
     return next
   })
-  // Travel (any / travelled / not travelled) lives in the link like the staff filter, so a refresh or a shared link keeps it.
-  const travelled = parseTravel(searchParams.get('travelled'))
-  const changeTravel = (travel: TravelFilter) => setSearchParams(previous => {
-    const next = new URLSearchParams(previous)
-    if (travel) next.set('travelled', travel)
-    else next.delete('travelled')
-    return next
-  })
-  // Two link parameters cleared in ONE update (router updates in the same tick do not stack).
-  const clearLinkFilters = (keys: string[]) => setSearchParams(previous => {
-    const next = new URLSearchParams(previous)
-    keys.forEach(key => next.delete(key))
-    return next
-  })
   const [query, setQuery] = useState('')
-  const [pool, setPool] = useState<DataBankPool>(() => { const wanted = searchParams.get('pool'); return wanted === 'needs_review' || wanted === 'unassigned' ? wanted : 'all' })
+  const [pool, setPool] = useState<DataBankPool>(() => poolFromLink(searchParams.get('pool')))
   const [selected, setSelected] = useState<string[]>([])
   const [reassigning, setReassigning] = useState<string[] | null>(null)
   const [unassigning, setUnassigning] = useState<string[] | null>(null)
-  const [openStage, setOpenStage] = useState<string | null>(null)
   const [skills, setSkills] = useState<string[]>([])
   const [skillMode, setSkillMode] = useState<'all' | 'any'>('all')
   const [skillStatus, setSkillStatus] = useState('all')
@@ -101,7 +93,6 @@ export default function DataBankPage() {
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>(() => (mineNew ? { key: 'assigned', dir: 'desc' } : { key: 'new_first', dir: 'desc' }))
   const [columnFilters, setColumnFilters] = useState<Record<string, string>>({})
   const [moreOpen, setMoreOpen] = useState(false)
-  const [view, setView] = useState<DbView>(() => readView('data-bank'))
   const [pageSize, setPageSize] = useState(20)
   const [boxRef, boxWidth] = useElementWidth<HTMLDivElement>()
   const [savedColumnChoices, setColumnChoices] = useColumnChoices('data-bank')
@@ -109,7 +100,8 @@ export default function DataBankPage() {
   const [expanded, setExpanded] = useState<string[]>([])
   const { options: formOptions } = useFormOptions()
   const [editing, setEditing] = useState<Candidate | null>(null)
-  const [snapshot, setSnapshot] = useState<{ items: Candidate[]; total: number; page: number; scope: string } | null>(null)
+  // `size` is the page size the snapshot was read with, so S.No stays right while a new page size loads.
+  const [snapshot, setSnapshot] = useState<{ items: BankCandidate[]; total: number; page: number; size: number; scope: string } | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [exporting, setExporting] = useState(false)
@@ -136,25 +128,29 @@ export default function DataBankPage() {
   }, [staffScopeKey])
   const directoryReady = directoryRead?.key === staffScopeKey && !directoryRead.error
   // The list, the pool counts and the skill facets are the server's answers and do not wait for this: it only fills the
-  // recruiter names (and stage chips), which show a placeholder meanwhile.
+  // recruiter names, which show a placeholder meanwhile.
   const directoryError = directoryRead?.key === staffScopeKey ? directoryRead.error : ''
-  const ownedCandidates = useMemo(() => store.candidates.filter(candidate => !staffFilter || candidate.ownerId === staffFilter), [store.candidates, staffFilter])
-  const showMyNew = () => { setMineNew(true); setPool('all'); clearLinkFilters(['staff', 'travelled']); setSort({ key: 'assigned', dir: 'desc' }) }
+  // Only for the counts' fallback (the server's counts are unavailable): the loaded candidates the Data Bank holds, like the server's rule.
+  const bankCandidates = useMemo(
+    () => store.candidates.filter(candidate => (!staffFilter || candidate.ownerId === staffFilter) && inDataBank(store.applicationsFor(candidate.id))),
+    [store.candidates, store.applicationsFor, staffFilter],
+  )
+  const showMyNew = () => { setMineNew(true); setPool('all'); changeStaff(''); setSort({ key: 'assigned', dir: 'desc' }) }
   const showAll = () => { setMineNew(false); setSort(current => (current.key === 'assigned' ? { key: 'new_first', dir: 'desc' } : current)) }
   // Any choice that names another list (a pool card, a recruiter) leaves "my new candidates" instead of silently emptying it.
-  useEffect(() => { if (mineNew && (staffFilter || pool !== 'all' || travelled)) showAll() }, [staffFilter, pool, travelled])  // eslint-disable-line react-hooks/exhaustive-deps
-  const facetParams = new URLSearchParams({ pool, ...(mineNew ? { staff: store.me.id } : staffFilter ? { staff: staffFilter } : {}) }).toString()
+  useEffect(() => { if (mineNew && (staffFilter || pool !== 'all')) showAll() }, [staffFilter, pool])  // eslint-disable-line react-hooks/exhaustive-deps
+  // `bank=true`: the server's Data Bank rule (no job in progress, no flight) for the list, its skill facets and its Excel file.
+  const facetParams = new URLSearchParams({ bank: 'true', pool, ...(mineNew ? { staff: store.me.id } : staffFilter ? { staff: staffFilter } : {}) }).toString()
   const coverage = useSkillFacets(facetParams, `${refreshToken}:${reload.n}`)
-  const filterCount = activeFilterCount(columnFilters, staffFilter, skills, skillStatus, travelled)
+  const filterCount = activeFilterCount(columnFilters, staffFilter, skills, skillStatus)
   const hasFilters = filterCount > 0 || Boolean(query.trim()) || pool !== 'all'
   const setColumnFilter = (key: string, value: string) => setColumnFilters(previous => ({ ...previous, [key]: value }))
-  const resetFilters = () => { setQuery(''); setPool('all'); setSkills([]); setSkillStatus('all'); setSkillMode('all'); setColumnFilters({}); clearLinkFilters(['staff', 'travelled']) }
+  const resetFilters = () => { setQuery(''); setPool('all'); setSkills([]); setSkillStatus('all'); setSkillMode('all'); setColumnFilters({}); changeStaff('') }
 
   const searched = normalizeSearch(query)
-  const params = new URLSearchParams({ q: searched, pool, skill_mode: skillMode, missing_skills: String(skillStatus === 'missing'), column_filters: JSON.stringify(columnFilters), sort: sort.key, direction: sort.dir })
+  const params = new URLSearchParams({ bank: 'true', q: searched, pool, skill_mode: skillMode, missing_skills: String(skillStatus === 'missing'), column_filters: JSON.stringify(columnFilters), sort: sort.key, direction: sort.dir })
   if (mineNew) params.set('mine_new', 'true')
   else if (staffFilter) params.set('staff', staffFilter)
-  if (travelled) params.set('travelled', travelled)
   skills.forEach(skill => params.append('skills', skill))
   const filterQuery = params.toString()
   // Keep showing the previous page while a new search loads, so the list never blinks empty and the filters keep their place.
@@ -181,8 +177,8 @@ export default function DataBankPage() {
     if (!quiet) { setLoading(true); setLoadError('') }
     const load = () => {
       meta.typing = false
-      api.get<{ items: Candidate[]; total: number; page: number }>(`/candidates?${filterQuery}&page=${page}&page_size=${pageSize}`, { signal: controller.signal })
-        .then(data => { if (!controller.signal.aborted) setSnapshot({ ...data, scope: filterQuery }) })
+      api.get<{ items: BankCandidate[]; total: number; page: number }>(`/candidates?${filterQuery}&page=${page}&page_size=${pageSize}`, { signal: controller.signal })
+        .then(data => { if (!controller.signal.aborted) setSnapshot({ ...data, size: pageSize, scope: filterQuery }) })
         .catch(error => {
           if (controller.signal.aborted) return
           // An open browser can receive the new screen before its API is updated.
@@ -208,12 +204,15 @@ export default function DataBankPage() {
   const reassignOne = useCallback((candidate: Candidate) => { setMutationError(''); setReassigning([candidate.id]) }, [])
   const directoryPending = !directoryReady && !directoryError
   const allColumns = useMemo(
-    () => dataBankColumns({ store, onOpen: openCandidate, onReassign: reassignOne, onEdit: setEditing, onOpenStage: setOpenStage, options: formOptions, directoryPending }),
+    () => dataBankColumns({ store, onOpen: openCandidate, onReassign: reassignOne, onEdit: setEditing, options: formOptions, directoryPending }),
     [store, openCandidate, reassignOne, formOptions, directoryPending],
   )
   const fieldContext = useMemo(() => bankContext(store, formOptions), [store, formOptions])
   const toggleExpand = useCallback((id: string) => setExpanded(current => (current.includes(id) ? current.filter(value => value !== id) : [...current, id])), [])
-  const fit = useMemo(() => fitColumns(allColumns, boxWidth, { ...columnChoices, source: true }), [allColumns, boxWidth, columnChoices])
+  const selectable = store.can('reassign')
+  // The arrow, the checkbox and S.No take their room first; the columns share what is left.
+  const reserved = leadingWidth({ serial: true, selectable, expandable: true })
+  const fit = useMemo(() => fitColumns(allColumns, boxWidth, { ...columnChoices, source: true }, reserved), [allColumns, boxWidth, columnChoices, reserved])
   const columns = useMemo(() => allColumns.filter((column) => fit.keys.includes(column.key)), [allColumns, fit])
   const countsScope = `${staffFilter}:${refreshToken}`
   useEffect(() => {
@@ -225,7 +224,6 @@ export default function DataBankPage() {
     return () => controller.abort()
   }, [countsScope, reload.n])
   const counts = poolCounts?.scope === countsScope ? poolCounts.counts : null
-  const changeView = (next: DbView) => { setView(next); saveView('data-bank', next) }
   const assignWaiting = async () => {
     if (assigningWaiting) return
     setAssigningWaiting(true); setMutationError('')
@@ -254,12 +252,11 @@ export default function DataBankPage() {
   // A hidden selection must not be reassigned after changing the talent pool.
   useEffect(() => { setSelected([]) }, [query, pool, skills, skillMode, skillStatus, page, pageSize])
 
-  // The grid table scrolls sideways (actions and WhatsApp pinned); narrower than GRID_TABLE_MIN_WIDTH the same candidates read as stacked cards.
-  const forceCards = boxWidth > 0 && (boxWidth < DATA_BANK_TABLE_MIN_WIDTH || !fit.fits)   // cards when even the required columns would not fit: never a cut word, never a sideways scroll
-  const showCards = forceCards || view === 'cards'
+  // Always a table. It fits the box (the least wanted columns hide first, every field stays in the expanded row); when even the
+  // required columns do not fit (a phone, a narrow window) it keeps their least widths and scrolls sideways instead.
   const allOpen = rows.length > 0 && rows.every(row => expanded.includes(row.id))
-  const cards = statCards({ all: counts?.all ?? ownedCandidates.length, unassigned: counts?.unassigned ?? ownedCandidates.filter((candidate) => !candidate.ownerId).length }, pool, store.me.role)
-  const onFile = counts?.all ?? ownedCandidates.length
+  const cards = statCards({ all: counts?.all ?? bankCandidates.length, unassigned: counts?.unassigned ?? bankCandidates.filter((candidate) => !candidate.ownerId).length }, pool, store.me.role)
+  const onFile = counts?.all ?? bankCandidates.length
   const total = result?.total ?? 0
   const loaded = result
   const failure = loadError
@@ -352,8 +349,6 @@ export default function DataBankPage() {
           onPool={setPool}
           staff={staffFilter}
           onStaff={changeStaff}
-          travel={travelled}
-          onTravel={changeTravel}
           users={store.users}
           skills={skills}
           onSkills={setSkills}
@@ -370,24 +365,19 @@ export default function DataBankPage() {
 
         <div className="dbt-subbar">
           <p className="dbt-count tnum" role="status">{searching && !loaded ? 'Searching…' : `${countLine(mineNew, total, onFile)}${busy ? ' · updating…' : ''}`}</p>
-          {!forceCards && (
-            <div className="dbt-subtools">
-              {!showCards && <>
-                <button type="button" className="db-refresh" title={allOpen ? 'Collapse every row' : 'Expand every row to see all fields'} aria-label={allOpen ? 'Collapse all rows' : 'Expand all rows'} onClick={() => setExpanded(allOpen ? [] : rows.map(row => row.id))}>{allOpen ? <ChevronsDownUp size={15} /> : <ChevronsUpDown size={15} />}</button>
-                <ColumnMenu columns={allColumns.filter((column) => column.key !== 'actions' && column.key !== 'source')} groups={BANK_GROUPS} shown={fit.keys} choices={columnChoices} onChange={setColumnChoices} hidden={fit.hidden} />
-              </>}
-              <ViewToggle view={view} onChange={changeView} />
-            </div>
-          )}
+          <div className="dbt-subtools">
+            {!fit.wide && <button type="button" className="db-refresh" title={allOpen ? 'Collapse every row' : 'Expand every row to see all fields'} aria-label={allOpen ? 'Collapse all rows' : 'Expand all rows'} onClick={() => setExpanded(allOpen ? [] : rows.map(row => row.id))}>{allOpen ? <ChevronsDownUp size={15} /> : <ChevronsUpDown size={15} />}</button>}
+            <ColumnMenu columns={allColumns.filter((column) => column.key !== 'actions' && column.key !== 'source')} groups={BANK_GROUPS} shown={fit.keys} choices={columnChoices} onChange={setColumnChoices} hidden={fit.hidden} />
+          </div>
         </div>
 
         <div ref={boxRef} className={cn('db-box', fit.compact && 'is-compact', busy && loaded && 'is-busy')} aria-busy={busy || undefined}>
-          {rows.length === 0 ? emptyState : showCards ? (
-            <DataBankCards rows={rows} store={store} onOpen={openCandidate} onReassign={reassignOne} onEdit={setEditing} onOpenStage={setOpenStage} />
-          ) : (
+          {rows.length === 0 ? emptyState : (
             <DbTable
               variant="grid"
               fit={!fit.wide}
+              overflow={!fit.fits}
+              serialStart={result ? result.page * result.size : 0}
               expandedIds={expanded}
               onToggleExpand={toggleExpand}
               renderExpanded={(candidate) => <DataBankExpanded candidate={candidate} store={store} context={fieldContext} onOpen={openCandidate} onReassign={reassignOne} onEdit={setEditing} />}
@@ -395,7 +385,7 @@ export default function DataBankPage() {
               rows={rows}
               columns={columns}
               rowKey={(c) => c.id}
-              selectable={store.can('reassign')}
+              selectable={selectable}
               selected={selected}
               onSelectedChange={setSelected}
               onRowClick={openCandidate}
@@ -410,7 +400,6 @@ export default function DataBankPage() {
       {reassigning && <ReassignCandidatesDialog candidateIds={reassigning} onClose={() => setReassigning(null)} onSaved={() => { setSelected([]); reloadPage() }} />}
       {unassigning && <UnassignCandidatesDialog candidateIds={unassigning} onClose={() => setUnassigning(null)} onSaved={() => { setSelected([]); setRefreshToken(value => value + 1) }} />}
       {editing && <CandidateEditDialog candidate={editing} onClose={() => setEditing(null)} onSaved={() => reloadPage()} />}
-      <StageModal applicationId={openStage} open={!!openStage} onClose={() => setOpenStage(null)} />
     </div>
   )
 }

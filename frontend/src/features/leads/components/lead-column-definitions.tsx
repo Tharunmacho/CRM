@@ -12,7 +12,7 @@ import {
  * content in full; the table shares what is left over. Actions and Created keep their original left positions. Name, age and contact share one cell, followed by the job,
  * education, India/abroad/total experience and location. Workflow fields follow those facts.
  * When the minimums do not add up the table first tightens its spacing, then hides the columns with the highest `optional`
- * number; the Columns menu, the expandable row, the drawer and the cards still show every field. The rest of the sheet's
+ * number; the Columns menu, the expandable row and the drawer still show every field. The rest of the sheet's
  * fields (see lead-fields.ts) and its custom questions (`extras`) are columns that start switched off.
  */
 /** The three experience headings are shortened so every heading stays on one line; the full name is the header's tooltip. */
@@ -28,12 +28,13 @@ export const BOLD_LETTER_PX = 8
 export const CELL_PADDING_PX = 16 + 1
 export const WORD_COLUMN_MIN = LONGEST_WORD_LETTERS * BOLD_LETTER_PX + CELL_PADDING_PX
 
+/** The Actions cell: the 36px "..." menu and the cell's 8px sides (the arrow, the tick box and S.No have columns of their own before it). */
+export const LEAD_ACTIONS_WIDTH = 36 + 2 * 8
+
 export function leadColumns(context: LeadColumnContext, extras: ExtraColumn[] = []): DbColumn<Lead>[] {
   const h = LEAD_HEADINGS
-  /** Only an admin or MD ticks rows (bulk actions), so only their first column has room for the tick box. */
-  const ticks = context.me ? context.me.role !== 'staff' : true
   const core: DbColumn<Lead>[] = [
-    { key: 'actions', header: h.actions, width: ticks ? 108 : 72, align: 'center', sticky: 'start', render: (l) => <LeadActions lead={l} context={context} /> },
+    { key: 'actions', header: h.actions, width: LEAD_ACTIONS_WIDTH, align: 'center', className: 'ld-col-actions', sticky: 'start', render: (l) => <LeadActions lead={l} context={context} /> },
     { key: 'created', header: h.created, sortKey: 'created', width: 88, sticky: 'start', group: 'Workflow', render: (l) => <CreatedCell lead={l} /> },
     { key: 'uploaded', header: h.uploaded, sortKey: 'uploaded', width: 92, sticky: 'start', optional: 12, group: 'Workflow', render: (l) => <UploadedCell lead={l} /> },
     { key: 'name', header: LEAD_SHORT_HEADINGS.name, headerTitle: h.name, sortKey: 'name', width: 162, align: 'center', className: 'ld-col-name', group: 'Person', sticky: 'start', render: (l) => <NameCell lead={l} /> },

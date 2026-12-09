@@ -26,7 +26,7 @@ interface Props {
 
 /**
  * "Columns" button with a searchable, grouped checklist of every column, "Show all", "Default" and "Fit to screen", the
- * table density, and the opt-in wide table. Unchecked columns are still in the expandable row, the drawer and the cards.
+ * table density, and the opt-in wide table. Unchecked columns are still in the expandable row and the drawer.
  */
 export function ColumnMenu({ columns, shown, choices, onChange, hidden = 0, groups = [] }: Props) {
   const [open, setOpen] = useState(false)

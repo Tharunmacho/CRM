@@ -31,46 +31,38 @@ new Function('exports', 'React', 'StatusDot', 'candidateReviewIssues', statusJs)
   ({ tone, title, children }) => React.createElement('span', { 'data-tone': tone, title }, children), candidateReviewIssues)
 const renderStatus = candidate => renderToStaticMarkup(React.createElement(status.StatusText, { candidate: { name: 'Test Candidate', ownerId: 'recruiter', ...candidate } }))
 
-// Render the real shared assignment cells used by table rows, cards and the field registry.
+// The real form-navigation helper and field context of the table rows, the expanded row and the field registry.
 const placementSource = columnTree.statements.filter(statement =>
-  ts.isFunctionDeclaration(statement) && ['bankContext', 'formOrderId', 'StageCell'].includes(statement.name?.text),
+  ts.isFunctionDeclaration(statement) && ['bankContext', 'formOrderId'].includes(statement.name?.text),
 ).map(statement => statement.getText(columnTree)).join('\n')
 const placementJs = ts.transpileModule(placementSource, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React },
 }).outputText
 const placement = {}
-new Function('exports', 'React', 'bankApplication', 'bankFormApplication', 'stageByNo', 'StageChip', 'Dash', 'homeDigits', 'formatPhone', placementJs)(
-  placement, React, assignment.bankApplication, assignment.bankFormApplication,
-  stage => ({ title: stage === 13 ? 'Deployed' : `Stage ${stage}` }),
-  ({ stage }) => React.createElement('span', { 'data-stage': stage }, `Stage ${stage}`),
-  () => React.createElement('span', { 'aria-label': 'None' }, 'None'),
-  () => '91', (value) => value ?? '',
+new Function('exports', 'React', 'bankFormApplication', 'homeDigits', 'formatPhone', placementJs)(
+  placement, React, assignment.bankFormApplication, () => '91', (value) => value ?? '',
 )
 const placementStore = applications => ({
   applicationsFor: () => applications,
   activeApplicationFor: () => { throw new Error('Display must include deployed placements') },
   orderLabel: orderId => `Job ${orderId}`,
 })
+const job = (id, status, createdAt, orderId = id) => ({ id, orderId, currentStage: 3, status, createdAt })
 
-test('deployed stage, order fields and form navigation agree in Data Bank', () => {
-  const candidate = { id: 'candidate-deployed' }
-  const deployed = { id: 'deployment', orderId: 'assigned', currentStage: 13, status: 'deployed', createdAt: '2026-10-01T00:00:00Z' }
-  const store = placementStore([deployed])
-  assert.deepEqual(placement.bankContext(store).application(candidate.id), { stage: 'Deployed', order: 'Job assigned' })
-  assert.equal(placement.formOrderId(store, candidate.id), 'assigned')
-  const opened = []
-  const cell = placement.StageCell({ candidate, store, onOpenStage: id => opened.push(id) })
-  const html = renderToStaticMarkup(cell)
-  assert.match(html, /data-stage="13"/)
-  assert.match(html, /See the 13 stages for Job assigned/)
-  cell.props.onClick({ stopPropagation() {} })
-  assert.deepEqual(opened, ['deployment'])
+test('the application form opens on the last job: the one in progress or flown, else the latest closed one', () => {
+  assert.equal(placement.formOrderId(placementStore([job('deployment', 'deployed', '2026-10-01T00:00:00Z', 'assigned')]), 'c'), 'assigned')
+  const ended = [job('first', 'closed', '2026-09-01T00:00:00Z'), job('second', 'closed', '2026-10-01T00:00:00Z')]
+  assert.equal(placement.formOrderId(placementStore(ended), 'c'), 'second', 'a Data Bank candidate keeps their history one click away')
+  assert.equal(placement.formOrderId(placementStore([]), 'c'), undefined)
 })
 
-test('a candidate with no current or deployed placement keeps blank stage and order fields', () => {
-  const store = placementStore([{ id: 'closed', orderId: 'past', currentStage: 3, status: 'closed', createdAt: '2026-10-01T00:00:00Z' }])
-  assert.equal(placement.bankContext(store).application('candidate'), null)
-  assert.match(renderToStaticMarkup(placement.StageCell({ candidate: { id: 'candidate' }, store })), /aria-label="None"/)
+test('a candidate is in the Data Bank while no job is in progress and they have not flown, whatever ended before', () => {
+  assert.equal(assignment.inDataBank([]), true, 'never mapped')
+  assert.equal(assignment.inDataBank([job('a', 'closed', '2026-09-01T00:00:00Z')]), true, 'unmapped, declined, rejected or moved off')
+  assert.equal(assignment.inDataBank([job('a', 'closed', '2026-09-01T00:00:00Z'), job('b', 'active', '2026-10-01T00:00:00Z')]), false, 'mapped again')
+  assert.equal(assignment.inDataBank([job('a', 'deployed', '2026-09-01T00:00:00Z')]), false, 'travelled')
+  // The browser no longer works out a placement for a row: Last job and Outcome come with the row from the server.
+  assert.equal('application' in placement.bankContext(placementStore([])), false)
 })
 
 test('the Status cell is only the status chip, never a profile-issue link', () => {
@@ -111,7 +103,7 @@ test('fixing a field removes that reason; explicit profile review remains pendin
 
 test('the Data Bank lists the eleven PRD columns in the specified order', () => {
   assert.deepEqual(pools.PRD_COLUMNS.map((column) => column.label), [
-    'Name', 'Phone', 'Job title', 'Experience', 'Passport', 'Source', 'Recruiter', 'Order', 'Stage', 'Status', 'Date added',
+    'Name', 'Phone', 'Job title', 'Experience', 'Passport', 'Source', 'Recruiter', 'Last job', 'Last stage', 'Status', 'Date added',
   ])
 })
 

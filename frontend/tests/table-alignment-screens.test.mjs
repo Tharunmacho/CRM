@@ -5,8 +5,8 @@ import test from 'node:test'
 /*
  * The per-screen tables of the candidate and operations screens follow the Tasks table: every heading AND every cell is CENTRED (numbers
  * too), vertically centred, words wrap at spaces, and the columns size to what they hold. The documented exceptions (long free text such as a
- * file name, a custom-question answer, a caption) read from the left in their CELLS only; their headings stay centred. Cards (below a table's
- * fit width) keep their left labels.
+ * file name, a custom-question answer, a caption) read from the left in their CELLS only; their headings stay centred. There are no cards: a
+ * table narrower than its required columns keeps this look and scrolls sideways.
  */
 const read = (relative) => readFile(new URL(`../src/${relative}`, import.meta.url), 'utf8')
 const rules = (css, selector) => css.split('\n').filter((line) => line.includes(selector))
@@ -36,22 +36,23 @@ test('Data Bank: every column is centred, the row buttons and the Actions headin
   assert.match(defs, /align: 'left' as const, optional: 20 \+ index/, 'registry fields are free text: they read from the left')
   const css = await read('styles/data-bank-table.css')
   assert.match(css, /\.db-tbl\.is-grid\.is-bank :is\(th, td\) \{ text-align: center; \}/)
-  assert.match(css, /\.db-tbl\.is-bank \.db-selcell > :is\(\.db-th-plain, \.db-acts\.is-grid\) \{ flex: 1 1 auto;/)
+  // the row buttons sit centred in their own fixed column (the arrow, the checkbox and S.No have columns of their own)
+  assert.match(css, /\.db-tbl\.is-bank \.db-acts\.is-grid \{ flex-wrap: nowrap; justify-content: center;/)
   assert.match(css, /\.dbt-sub\.is-email \{ max-width: 100%; min-width: 0; \}/)
   assert.match(css, /\.db-tbl\.is-bank \.db-owner \{ justify-content: center;/)
-  // the cards and the job groups keep their left labels
-  assert.match(css, /:is\(\.db-tbl\.is-bank, \.dbp-row, \.db-mini\) \.db-owner \{[^}]*justify-content: flex-start;/)
+  // the job groups keep their left labels
+  assert.match(css, /:is\(\.db-tbl\.is-bank, \.dbp-row\) \.db-owner \{[^}]*justify-content: flex-start;/)
   const screen = await read('screens/candidates/data-bank.tsx')
-  assert.match(screen, /boxWidth < DATA_BANK_TABLE_MIN_WIDTH \|\| !fit\.fits/, 'cards as soon as the required columns cannot fit: a word is never cut')
+  assert.match(screen, /fit=\{!fit\.wide\}\s+overflow=\{!fit\.fits\}/, 'when the required columns cannot fit, the table scrolls sideways at their least widths: a word is never cut')
 })
 
-test('the fit mechanism reports whether the required columns fit, and the three fit screens turn to cards when they do not', async () => {
+test('the fit mechanism reports whether the required columns fit, and the fit screens scroll sideways when they do not', async () => {
   const fit = await read('features/candidates/components/column-fit.ts')
   assert.match(fit, /fits: boolean/)
   assert.equal([...fit.matchAll(/fits: true/g)].length, 3)
   assert.equal([...fit.matchAll(/fits: false/g)].length, 1)
-  for (const screen of ['screens/leads/leads.tsx', 'screens/candidates/data-bank.tsx', 'screens/workflow/mapped-candidates.tsx']) {
-    assert.match(await read(screen), /!fit\.fits/, screen)
+  for (const screen of ['screens/leads/leads.tsx', 'screens/candidates/data-bank.tsx', 'screens/workflow/mapped-candidates.tsx', 'features/leads/components/campaigns-tab.tsx', 'features/leads/components/import-history.tsx']) {
+    assert.match(await read(screen), /overflow=\{!fit\.fits\}/, screen)
   }
 })
 
@@ -64,7 +65,8 @@ test('Lead sheet: heading, name block, phone line, status, resume and experience
   assert.match(css, /\.ld-statown \{[^}]*align-items: center;[^}]*text-align: center;/)
   assert.match(css, /\.ld-experience-cell \{ display: flex; justify-content: center;/)
   assert.match(css, /\.ld-resume \{[^}]*align-items: center;/)
-  assert.match(css, /thead th\.is-select \{[^}]*text-align: left;/, 'the select-all box sits over the row boxes')
+  // the arrow and the tick box share one centred column before S.No, the select-all box over the row boxes
+  assert.match(css, /\.ld \.db-tbl\.is-fit \.db-selcell \{ display: flex; align-items: center; justify-content: center;/)
   assert.match(css, /\.db-th-caret \{ position: absolute;/)
   const leads = await read('styles/leads.css')
   assert.match(leads, /thead th\.ld-col-name \{ text-align: center; \}/)
@@ -134,5 +136,5 @@ test('free-text exceptions are left in the cell only, and the other form and lis
   const extras = await read('styles/lead-extras.css')
   assert.match(extras, /\.lc-name \{[^}]*justify-items: center;[^}]*text-align: center;/)
   assert.match(extras, /\.lc-forms th, \.lc-forms td \{[^}]*text-align: center;/)
-  assert.deepEqual(rules(extras, 'text-align: right').filter((line) => !line.includes('.lc-card-leads')), [], 'only a card line keeps a right edge')
+  assert.deepEqual(rules(extras, 'text-align: right'), [], 'no Campaigns line keeps a right edge (there are no campaign cards)')
 })

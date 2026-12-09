@@ -12,12 +12,16 @@ test('a candidate with no job can be declined or rejected from the Tasks row men
   assert.match(table, /<CallDialog open=\{!!calling\}[^\n]*initialInterested=\{calling\?\.interested \?\? ''\}/)
 })
 
-test('the call dialog offers Rejected, says no client or job is needed, and never says the candidate goes back to the Data Bank', async () => {
+// The Data Bank holds the candidates with no job in progress and no flight: mapping takes a candidate out, and an ended job (unmapped,
+// declined, rejected, moved off) puts them back. So "back in the Data Bank" is true now, and "stays in the Data Bank" never is.
+const STAYS_IN_THE_BANK = /stays? in the Data Bank|remains? in the Data Bank|still in the Data Bank/
+
+test('the call dialog offers Rejected, says no client or job is needed, and never says the candidate stays in the Data Bank', async () => {
   const dialog = await src('features/candidates/components/call-dialog.tsx')
   assert.match(dialog, /value: 'rejected', label: 'Rejected \(not suitable\)'/)
   assert.match(dialog, /No client or job is needed here/)
-  for (const file of ['features/candidates/components/call-dialog.tsx', 'shared/state/crm-store.tsx', 'features/workflow/components/stage-modal-body.tsx', 'features/jobs/components/delete-job-dialog.tsx']) {
-    assert.doesNotMatch(await src(file), /go(es)? back to the Data Bank|back in the Data Bank|stays in the Data Bank/, file)
+  for (const file of ['features/candidates/components/call-dialog.tsx', 'shared/state/crm-store.tsx', 'features/workflow/components/stage-modal-body.tsx', 'features/jobs/components/delete-job-dialog.tsx', 'shared/components/delete-dialog.tsx']) {
+    assert.doesNotMatch(await src(file), STAYS_IN_THE_BANK, file)
   }
 })
 
@@ -43,11 +47,10 @@ const sources = async (dir = new URL('../src/', import.meta.url)) => {
   return found
 }
 
-test('no screen anywhere tells people a rejected, declined or removed candidate "goes back to the Data Bank" (they stay visible on their tab and in All)', async () => {
+test('no screen anywhere says a candidate "stays in the Data Bank": a mapped one has left it, an ended job puts them back', async () => {
   const offenders = []
   for (const file of await sources()) {
-    const text = await readFile(file, 'utf8')
-    if (/go(es)? back to the Data Bank|moved back to the Data Bank|back in the Data Bank|returns? to the Data Bank/.test(text)) offenders.push(file.pathname.split('/src/')[1])
+    if (STAYS_IN_THE_BANK.test(await readFile(file, 'utf8'))) offenders.push(file.pathname.split('/src/')[1])
   }
-  assert.deepEqual(offenders, [], 'the outcome phrase is gone from every file (delete-user / delete-dialog talk about ownership, not outcomes)')
+  assert.deepEqual(offenders, [], 'deleting a job or a client says the candidates are not deleted, never where they are listed')
 })

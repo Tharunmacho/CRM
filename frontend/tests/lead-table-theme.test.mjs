@@ -107,14 +107,20 @@ test('a cell never holds more than two data lines in the Name and Assigned-to co
   assert.match(owner, /ld-statline/, 'the status and the follow-up share one line')
 })
 
-test('phones: cards keep 44px targets and the filters stack', () => {
-  assert.match(css, /@media \(max-width: 767px\)[\s\S]*\.ld-card \.ld-identity-phone \{ flex-wrap: nowrap; height: auto; min-height: 44px/)
+test('phones: the table keeps its look and its 36px row controls and scrolls sideways; the filters stack', () => {
+  assert.match(css, /@media \(max-width: 767px\) \{\s*\.ld \.db-panel-tools \{ flex-wrap: wrap; \}/)
   assert.match(css, /\.ld \.db-panel-tools \.db-search \{ flex: 1 1 100%/)
+  // the page's 44px touch rule never widens a row control past the column worked out for it
+  assert.match(css, /:root:root:root \.ld \.db-tbl\.is-fit tbody tr:not\(\.db-xrow\) > td :is\(\.db-menu-trigger, \.db-act\) \{ width: 36px; min-width: 36px; height: 36px; min-height: 36px; \}/)
+  assert.doesNotMatch(css, /\.ld-card|\.db-mini/)
+  assert.match(screen, /fit=\{!fit\.wide\} overflow=\{!fit\.fits\}/)
+  assert.doesNotMatch(screen, /LeadCards|ViewToggle|forceCards|showCards|TABLE_MIN_WIDTH/)
 })
 
-test('the actions column has no visible heading and the cards drop empty rows', async () => {
-  assert.match(css, /\[aria-label='Leads'\] thead th:first-child:not\(\.is-select\) \{ font-size: 0; \}/)
-  const cards = await read('../src/features/leads/components/lead-cards.tsx')
-  assert.match(cards, /\{lead\.countryInterest\?\.trim\(\) && /)
-  assert.doesNotMatch(cards, /: '–'\}<\/dd>/, 'no dash-only Follow-up / Country rows')
+test('S.No follows the arrow and tick box; the Actions column (the "..." menu only) has no visible heading', () => {
+  assert.match(screen, /serialStart=\{\(data\.page\?\.page \?\? page\) \* \(data\.page\?\.pageSize \?\? pageSize\)\}/, 'numbers run on across pages')
+  assert.match(screen, /const reserved = leadingWidth\(\{ serial: true, selectable: supervisor, expandable: true \}\)/)
+  assert.match(definitions, /export const LEAD_ACTIONS_WIDTH = 36 \+ 2 \* 8/)
+  assert.match(definitions, /key: 'actions', header: h\.actions, width: LEAD_ACTIONS_WIDTH, align: 'center', className: 'ld-col-actions', sticky: 'start'/)
+  assert.match(css, /:root:root \.ld \.db-tbl\.is-grid thead th\.ld-col-actions \{ font-size: 0; \}/)
 })
