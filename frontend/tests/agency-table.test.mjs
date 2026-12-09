@@ -67,12 +67,16 @@ test('agencyPayloadFor sends the saved agency unchanged except for the Active ma
   assert.equal(on.notes, 'n')
 })
 
-test('the Clients and Agencies directory tables opt in to S.No', async () => {
+test('Clients, Agencies and Jobs tables opt in to S.No', async () => {
   const screen = await read('src/screens/clients/clients.tsx')
   for (const directory of ['ops-clients', 'ops-agencies']) {
     const table = screen.split(directory + '"><DataTable')[1]?.split('/>')[0]
     assert.match(table, /\bserial\b/, directory)
   }
+  const jobs = await read('src/screens/jobs/jobs.tsx')
+  assert.match(jobs, /ops-jobs"><DataTable\b[^>]*\bserial\b/)
+  const order = await read('src/screens/jobs/order-detail.tsx')
+  assert.match(order, /<DataTable\b[^>]*\bserial\b[^>]*rows=\{visibleApps\}/)
 })
 
 test('S.No numbers displayed rows across pages and keeps loading cells aligned', async () => {

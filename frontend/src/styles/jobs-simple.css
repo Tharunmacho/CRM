@@ -132,4 +132,11 @@
 
 /* Below the width where the table turns into cards, the page scrolls as a whole (no second scroll box inside it). */
 @media (max-width: 1279px) { .jobs-simple .js-jobs-table .ui-table-scroll.is-sticky { max-height: none !important; overflow-y: visible; } }
+
+@media (max-width: 1279px) {
+  .ops-jobs .ui-data-table.ui-table-stack-1280 tbody tr > td.is-index:first-child { grid-column: auto; }
+  .ops-jobs .ui-data-table.ui-table-stack-1280 tbody tr > td.is-index:first-child::before { display: block; }
+  .ops-jobs .ui-data-table.ui-table-stack-1280 tbody tr > td.is-index + td { order: -1; grid-column: 1 / -1; }
+  .ops-jobs .ui-data-table.ui-table-stack-1280 tbody tr > td.is-index + td::before { display: none; }
+}
 @media (max-width: 1023px), (pointer: coarse) { .jobs-simple .js-picker.is-compact .js-trigger { height: 44px; min-height: 44px; } }

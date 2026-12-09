@@ -372,6 +372,7 @@ export default function OrderDetailPage() {
         ) : (
           <DataTable
             stackBelow={1024}
+            serial
             rows={visibleApps}
             columns={matchedColumns}
             rowKey={(a) => a.id}
