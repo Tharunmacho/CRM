@@ -128,7 +128,9 @@ a.staff-perf-stat:hover { background: var(--tint-1); }
   .staff-skeleton-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .staff-head-actions { width: 100%; justify-content: space-between; }
 }
-.staff-directory-workspace .ui-data-table .ui-badge { white-space: normal; max-width: 100%; line-height: 1.3; }
+:root:root .staff-directory-workspace .ui-data-table td[data-label='New candidates'] .ui-badge {
+  max-width: 100%; max-height: none; padding: 3px 6px; white-space: normal; line-height: 1.4;
+}
 @media (max-width: 1279px) {
   .staff-directory-workspace .ui-table-stack-1280 tbody td[data-label='Employee'] { justify-content: flex-start; padding-bottom: 10px; border-bottom: var(--table-line-width) solid var(--table-line); margin-bottom: 4px; }
   .staff-directory-workspace .ui-table-stack-1280 tbody td[data-label='Employee']::before { display: none; }

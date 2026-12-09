@@ -41,6 +41,18 @@ test('New job: step 1 is the job title only, step 2 the clients; no other field 
     'step 2 starts on the client search or the first client that can be ticked, not on the close button')
 })
 
+test('the desktop title step reserves its suggestions row when blur closes the list', async () => {
+  const css = await read('styles/jobs-simple.css')
+  assert.match(css, /@media screen and \(min-width: 761px\) \{\s*#new-job-title \.js-combo \{ grid-template-rows: auto min\(208px, 30dvh\); \}\s*#new-job-title \.js-combo-list \{[^}]*max-height: 100%; \}/)
+  assert.match(css, /\.jobs-simple \.js-combo-list \{[^}]*overflow-y: auto;/)
+  const dialog = await read('features/jobs/components/job-dialogs.tsx')
+  assert.match(dialog, /type="submit" form="new-job-title">Continue<\/Button>/)
+  const picker = await read('features/jobs/components/search-select.tsx')
+  const combo = picker.slice(picker.indexOf('export function ComboInput('), picker.indexOf('const splitSkill'))
+  assert.match(combo, /role="combobox" aria-expanded=\{visible\} aria-controls=\{visible \? listId : undefined\}/)
+  assert.match(combo, /\{visible && <ul id=\{listId\} role="listbox"/)
+})
+
 test('the job page edits the job in place: ?edit=1 opens the form, and the matched candidates are a table with Excel', async () => {
   const detail = await read('screens/jobs/order-detail.tsx')
   assert.match(detail, /useState\(\(\) => params\.get\('edit'\) === '1' && store\.can\('manage_records'\)\)/)

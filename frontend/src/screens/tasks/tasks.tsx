@@ -33,10 +33,10 @@ type SortKey = 'due' | 'newest' | 'candidate' | 'owner'
 
 const PAGE_SIZE = 20
 const COLUMNS = [
-  { key: 'candidate', header: 'Candidate', width: 17 },
+  { key: 'candidate', header: 'Candidate', width: 14.5 },
   { key: 'order', header: 'Order', width: 13 },
   { key: 'stage', header: 'Stage', width: 12 },
-  { key: 'owner', header: 'Assigned to', width: 9 },
+  { key: 'owner', header: 'Assigned to', width: 11.5 },
   { key: 'created', header: 'Created', width: 7 },
   { key: 'due', header: 'Due', width: 7 },
   { key: 'remaining', header: 'Time left', width: 12 },

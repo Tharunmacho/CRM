@@ -95,6 +95,12 @@
 .jobs-simple .js-chevron { flex: none; color: var(--text-muted); }
 .jobs-simple .js-combo-list { max-height: 208px; margin: 0; padding: 6px; overflow-y: auto; list-style: none; border: 1px solid var(--border-main); border-radius: 12px; background: var(--bg-card); }
 
+/* The list closes on blur, before a footer button receives its click. Reserve its row in the desktop title step. */
+@media screen and (min-width: 761px) {
+  #new-job-title .js-combo { grid-template-rows: auto min(208px, 30dvh); }
+  #new-job-title .js-combo-list { align-self: start; box-sizing: border-box; max-height: 100%; }
+}
+
 /* ---------- The dialog's boxes share one height and one look, so every row lines up ---------- */
 .jobs-simple .js-fields :is(.ui-input, .custom-select-trigger, .date-picker-trigger) { height: 44px; min-height: 44px; }
 .jobs-simple .js-fields :is(.js-control, .js-trigger) { background: var(--tint-1); }
