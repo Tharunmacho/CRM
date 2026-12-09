@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { build } from 'esbuild'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import ts from 'typescript'
 
 function moduleUrl(source) {
@@ -195,6 +200,31 @@ test('the profile page builds its wa.me link with the agency calling code, like 
   assert.match(screen, /import \{ waDigits \} from '@\/shared\/lib\/phone'/)
   assert.match(screen, /waDigits\(contact\.value, home\)/)
   assert.doesNotMatch(screen, /wa\.me\/\$\{contact\.value\.replace/)
+})
+
+test('candidate profile shows the selected section and keeps every other panel hidden', async () => {
+  const src = fileURLToPath(new URL('../src/', import.meta.url))
+  const bundle = await build({
+    entryPoints: [fileURLToPath(new URL('../src/features/candidates/components/profile-sections.tsx', import.meta.url))],
+    alias: { '@': src }, bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic',
+    external: ['react', 'react-dom', 'react/jsx-runtime', 'react-router-dom', 'lucide-react'],
+    loader: { '.css': 'empty' }, logLevel: 'silent',
+  })
+  const module = { exports: {} }
+  new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports)
+  const { CandidateSections, ProfileTabContext, TabGroup } = module.exports
+  const cand = candidate()
+  const model = buildProfileModel(cand, veris, fmt)
+  for (const id of ['documents', 'details', 'experience', 'passport', 'recruitment']) {
+    const html = renderToStaticMarkup(React.createElement(ProfileTabContext.Provider, { value: `profile-${id}` },
+      React.createElement(TabGroup, { id: 'documents', label: 'Documents' }, 'Document fixture'),
+      React.createElement(CandidateSections, { cand, model, ocr: veris }),
+      React.createElement(TabGroup, { id: 'recruitment', label: 'Recruitment' }, 'Recruitment fixture'),
+    ))
+    const panels = [...html.matchAll(/<section id="profile-([^"]+)"[^>]*>/g)]
+    assert.deepEqual(panels.filter(([tag]) => !tag.includes('hidden=""')).map(([, panel]) => panel), [id])
+    assert.match(html, /id="profile-details"[\s\S]*?Work profile and source[\s\S]*?<\/section>/)
+  }
 })
 
 test('the job title leads the profile with where it came from; the jobs preferred keep their own line', () => {

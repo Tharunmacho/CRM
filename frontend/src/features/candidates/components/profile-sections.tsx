@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import { Award, BookUser, Briefcase, FileText, FolderKanban, GraduationCap, Info, Sparkles, Trophy, UserRound, Wallet } from 'lucide-react'
 import type { Candidate } from '@/shared/model/types'
 import { dateLabel, money } from '@/shared/lib/format'
@@ -12,19 +12,22 @@ import { sourceDetailLabel } from '../activity'
 
 export type { CandidateOcr, ResumeOcr } from './ocr-types'
 
-/**
- * A tab's worth of cards. The page reads `data-profile-tab` from the DOM to build the tab bar,
- * so a group whose cards all had nothing to show (an empty element) gets no tab and takes no space.
- */
-function TabGroup({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+export const ProfileTabContext = createContext('profile-documents')
+
+export function TabGroup({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+  const panelId = `profile-${id}`
+  const active = useContext(ProfileTabContext)
   return (
-    <div
-      id={`profile-${id}`}
+    <section
+      id={panelId}
       data-profile-tab={label}
-      className="flex min-w-0 scroll-mt-32 flex-col gap-4 empty:hidden"
+      role="tabpanel"
+      aria-label={label}
+      hidden={active !== panelId}
+      className="cp-group"
     >
       {children}
-    </div>
+    </section>
   )
 }
 
@@ -70,11 +73,10 @@ export function CandidateSections({
             <ProfileRows rows={model.details} />
           </ProfileCard>
         )}
+        <ProfileCard title="Work profile and source" icon={<Wallet size={18} />}>
+          <FactGrid facts={workProfileFacts(cand)} />
+        </ProfileCard>
       </TabGroup>
-      {/* A card of its own (not inside the Details group), so the page can place it beside the other cards. */}
-      <ProfileCard title="Work profile and source" icon={<Wallet size={18} />} meta="Work abroad, the salary they want, and how they found us">
-        <FactGrid facts={workProfileFacts(cand)} />
-      </ProfileCard>
 
       <TabGroup id="summary" label="Summary">
         {model.summary && (
