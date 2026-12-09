@@ -195,6 +195,51 @@ def test_endpoints_take_the_bank_flag_and_pool_counts_stay_one_statement(bank):
     assert len(seen) == 1 and counts['all'] == 6 and 'unmapped' not in counts
 
 
+def test_directory_reads_use_the_authenticated_owner_before_filters_and_aggregation(bank):
+    bank.add(m.User(id='md', name='Director', email='md@example.test', role=m.Role.manager))
+    private_title = 'Orbital Fixture Auditor'
+    add(bank, 'mine', owner_id='asha', skills=['Rigging'], job_title='Welder', job_title_source='manual',
+        resume_text=f'Previously an {private_title}.')
+    add(bank, 'theirs', owner_id='bala', skills=['Inspection'], job_title=private_title, job_title_source='manual')
+    add(bank, 'unowned', owner_id=None, skills=['Painting'])
+    bank.commit()
+    admin, md, asha, bala = [make_client(bank, who) for who in ('admin', 'md', 'asha', 'bala')]
+    root = '/api/candidates'
+    for supervisor in (admin, md):
+        assert supervisor.get(root + '/pool-counts').json()['all'] == 3
+        assert supervisor.get(root + '/pool-counts', params={'staff': 'bala'}).json()['all'] == 1
+        assert supervisor.get(root + '/job-title-summary').json()['total'] == 3
+        assert private_title in supervisor.get(root + '/job-title-options').json()['titles']
+        assert [row['id'] for row in supervisor.get(root, params={'staff': 'bala'}).json()['items']] == ['theirs']
+
+    for params in ({}, {'staff': 'bala'}, {'bank': 'true', 'bank_context': 'true', 'staff': 'bala'}):
+        response = asha.get(root, params=params)
+        assert response.headers["cache-control"] == "private, no-store"
+        listing = response.json()
+        assert listing['total'] == 1 and [row['id'] for row in listing['items']] == ['mine']
+        counts = asha.get(root + '/pool-counts', params=params).json()
+        assert (counts['all'], counts['unassigned']) == (1, 0)
+        assert asha.get(root + '/position-groups', params=params).json()['resumes'] == 1
+        assert asha.get(root + '/job-title-summary', params=params).json() == {
+            'rows': [{'title': 'Welder', 'count': 1}], 'others': 0, 'total': 1}
+        facets = asha.get(root + '/skill-facets', params=params).json()
+        assert (facets['total'], [skill['label'] for skill in facets['skills']]) == (1, ['Rigging'])
+        sheet = sheet_rows(asha.get(root + '/export', params=params).content)
+        assert [row[sheet[0].index('Name')] for row in sheet[1:]] == ['mine']
+
+    for bank_flag in ('bank', 'bank_context'):
+        # Mixed-mode requests retain bank ownership even when the matching flag is also present.
+        facets = asha.get(root + '/skill-facets', params={bank_flag: 'true', 'matchable': 'true', 'staff': 'bala'}).json()
+        assert facets['total'] == 1 and facets['skills'][0]['label'] == 'Rigging'
+
+    # Another recruiter's custom title cannot change how Asha's own resume text is searched.
+    params = {'bank': 'true', 'bank_context': 'true', 'q': private_title}
+    assert [row['id'] for row in asha.get(root, params=params).json()['items']] == ['mine']
+    assert [row['id'] for row in bala.get(root, params=params).json()['items']] == ['theirs']
+    assert private_title not in asha.get(root + '/job-title-options').json()['titles']
+    assert private_title in bala.get(root + '/job-title-options').json()['titles']
+
+
 def test_real_closures_put_candidates_back_and_the_tasks_search_still_finds_mapped_ones(desk):
     """Through the real stage endpoints: c0 declined the offer (stage 5), c1 was rejected at the interview (stage 4), c2 travelled,
     c3 was unmapped, c4 is on the job (moved to stage 3 here); ravi's c10 declined too."""

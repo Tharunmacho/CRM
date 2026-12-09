@@ -88,6 +88,8 @@ class Search:
     rank: bool = False
     # Only the Data Bank search box interprets a single known job title as an exact title query.
     bank_context: bool = False
+    # Visibility boundary for stored custom titles, independent of a supervisor's optional recruiter filter.
+    title_owner: str | None = None
 
 
 # Where a searched row matched, by tier: every term on the candidate's own identity (name, phone/WhatsApp, email, passport), every term
@@ -187,10 +189,12 @@ def pool_predicates():
     }
 
 
-def stored_bank_title(key, bank):
+def stored_bank_title(key, bank, title_owner):
     """Recognize custom titles before applying staff, pool or other optional filters."""
     known = aliased(Candidate, name="known_title")
     titles = select(1).select_from(known).where(normalized(known.job_title) == key)
+    if title_owner is not None:
+        titles = titles.where(known.owner_id == title_owner)
     if bank:
         titles = titles.where(in_data_bank(known))
     return titles.correlate(None).exists()
@@ -374,7 +378,7 @@ def search_statement(filters: Search, lead=(), *, include_last_placement=False):
         if key in CATALOGUE_TITLE_KEYS:
             query = query.where(exact_title)
         else:
-            query = query.where(or_(exact_title, and_(~stored_bank_title(key, filters.bank), term_matches(term))))
+            query = query.where(or_(exact_title, and_(~stored_bank_title(key, filters.bank, filters.title_owner), term_matches(term))))
     else:
         for term in terms:
             query = query.where(term_matches(term))

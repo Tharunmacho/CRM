@@ -20,7 +20,7 @@ from app.core import roles
 from app.core.deps import require_admin_level, require_role
 from app.core.roles import (ADMIN_LEVEL_ROLES, ROLE_LABELS, ROLE_ORDER, is_admin_level, is_real_admin, parse_role, role_label)
 from app.core.security import SESSION_COOKIE, hash_password
-from app.db.models import Base, Role, Session as LoginSession, User
+from app.db.models import Base, Candidate, Role, Session as LoginSession, Source, User
 from app.db.session import get_db
 from test_database_naming import _guard_test_url
 
@@ -126,10 +126,9 @@ ADMIN_ONLY = [
     # lead status templates: anybody signed in adds one, only admin/MD changes or deletes
     ("PATCH", "/api/lead-status-templates/none", {}),
     ("DELETE", "/api/lead-status-templates/none", None),
-    # candidate merge / delete / export / assign-waiting
+    # candidate merge / delete / assign-waiting
     ("POST", "/api/candidates/a/merge-into/b", {}),
     ("DELETE", "/api/candidates/none", None),
-    ("GET", "/api/candidates/export", None),
     ("POST", "/api/candidates/assign-waiting", None),
     # the one-off sweep of the Data Bank
     ("POST", "/api/candidates/resort", {}),
@@ -212,6 +211,22 @@ def test_admin_and_md_pass_the_gate_and_staff_are_refused(matrix_env, method, pa
     assert staff.status_code == 403, f"staff reached {method} {path}: {staff.status_code}"
     assert admin.status_code not in (401, 403), f"admin refused {method} {path}: {admin.status_code} {admin.text[:200]}"
     assert md.status_code not in (401, 403), f"MD refused {method} {path}: {md.status_code} {md.text[:200]}"
+
+
+def test_data_bank_export_includes_only_the_candidates_visible_to_each_role(matrix_env):
+    from test_data_bank_scope import sheet_rows
+
+    with matrix_env.factory() as db:
+        db.add_all([
+            Candidate(id="own", ref="CND-1", name="Assigned", phone="9000000001", source=Source.walk_in, owner_id="staff"),
+            Candidate(id="waiting", ref="CND-2", name="Waiting", phone="9000000002", source=Source.walk_in),
+        ])
+        db.commit()
+    for actor, expected in (("admin", {"Assigned", "Waiting"}), ("md", {"Assigned", "Waiting"}), ("staff", {"Assigned"})):
+        response = call(matrix_env, actor, "GET", "/api/candidates/export", None)
+        assert response.status_code == 200, (actor, response.status_code)
+        header, *rows = sheet_rows(response.content)
+        assert {row[header.index("Name")] for row in rows} == expected
 
 
 def test_md_gets_exactly_the_answer_an_admin_gets_on_reads(matrix_env):

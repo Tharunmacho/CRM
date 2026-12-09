@@ -119,13 +119,15 @@ test('the filter count covers the column filters, staff, skills and coverage', (
 
 test('the Data Bank asks the server for its own scope everywhere: list, Excel, skill counts; no travel filter is left', async () => {
   const page = await readFile(new URL('../src/screens/candidates/data-bank.tsx', import.meta.url), 'utf8')
-  assert.match(page, /bankQueries\(\{\s*query, pool, staff: mineNew \? store\.me\.id : staffFilter, mineNew, columnFilters/)
+  assert.match(page, /const staffFilter = recruiter \? store\.me\.id : requestedStaff/)
+  assert.match(page, /bankQueries\(\{\s*query, pool, staff: staffFilter, mineNew, columnFilters/)
   assert.match(page, /useSkillFacets\(facetParams,/)
   // list and export are built from the same query string, so the Excel file holds exactly the filtered Data Bank
   assert.match(page, /`\/candidates\?\$\{filterQuery\}&page=/)
   assert.match(page, /\/api\/candidates\/export\?\$\{filterQuery\}/)
   assert.match(page, /export default function DataBankRoute\(\) \{[\s\S]*?const target = travelLinkTarget\(location\.search\)\s*return target \? <Navigate to=\{target\} replace \/> : <DataBankPage \/>/)
-  assert.match(page, /const pool = poolFromLink\(searchParams\.get\('pool'\)\)/)
+  assert.match(page, /const requestedPool = poolFromLink\(searchParams\.get\('pool'\)\)/)
+  assert.match(page, /const pool = recruiter && requestedPool === 'unassigned' \? 'all' : requestedPool/)
   assert.match(page, /resetFilters = \(\) => \{[^\n]*changeScope\('', mineNew \? null : 'all'\) \}/)
   assert.doesNotMatch(page, /\.get\('travelled'\)|\.set\('travelled'|onTravel|parseTravel|'unmapped'/)
 })

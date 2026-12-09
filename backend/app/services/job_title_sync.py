@@ -297,14 +297,16 @@ def set_title(db: Session, candidate, raw: Any) -> bool:
     return True
 
 
-def title_options(db: Session) -> list[str]:
+def title_options(db: Session, owner: str | None = None) -> list[str]:
     """The catalogue titles and every title in use, once each ignoring case (the catalogue's spelling first, then the spelling
     most candidates have), A to Z."""
     from app.db.models import Candidate
-    used = db.scalars(select(Candidate.job_title).where(Candidate.job_title.is_not(None)).group_by(Candidate.job_title)
-                      .order_by(func.count().desc(), Candidate.job_title)).all()
+    used = select(Candidate.job_title).where(Candidate.job_title.is_not(None))
+    if owner is not None:
+        used = used.where(Candidate.owner_id == owner)
+    titles = db.scalars(used.group_by(Candidate.job_title).order_by(func.count().desc(), Candidate.job_title)).all()
     chosen: dict[str, str] = {}
-    for title in (*job_titles.TITLES, *used):
+    for title in (*job_titles.TITLES, *titles):
         if isinstance(title, str) and title.strip():
             chosen.setdefault(title.strip().casefold(), title.strip())
     return sorted(chosen.values(), key=lambda title: (title.casefold(), title))

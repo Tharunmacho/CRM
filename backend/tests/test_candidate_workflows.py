@@ -313,9 +313,9 @@ def test_bounded_search_exact_skills_no_skills_and_fulltext(db):
     assert search_candidates(db, Search(skills=['CNC', 'welding'], skill_mode='any'), 0, 2)['total'] == 2
     assert search_candidates(db, Search(missing_skills=True), 0, 2)['items'][0]['id'] == 'c2'
     assert search_candidates(db, Search(q='hydraulic specialist'), 0, 2)['items'][0]['id'] == 'c3'
-    response = make_client(db, 'a').get('/api/candidates?page_size=2&page=1&sort=name&direction=asc')
+    response = make_client(db, 'b').get('/api/candidates?page_size=2&page=1&sort=name&direction=asc')
     assert response.status_code == 200 and response.json()['total'] == 4
-    assert [r['id'] for r in response.json()['items']] == ['c2', 'c3']  # Staff sees every candidate.
+    assert [r['id'] for r in response.json()['items']] == ['c2', 'c3']
     assert make_client(db).get('/api/candidates?page_size=101').status_code == 422
 
 
@@ -325,7 +325,7 @@ def test_column_filters_export_parity_and_recruiter_scope(db):
                            skills=['Welding'] if index < 2 else [], total_experience=4, owner_id='b'))
     db.commit()
     url = '/api/candidates?skills=welding&column_filters={"experience":"4","source":"Email"}&page_size=1'
-    listing = make_client(db, 'a').get(url)
+    listing = make_client(db, 'b').get(url)
     assert listing.status_code == 200 and listing.json()['total'] == 2
     # Every role may download; a recruiter's file holds only their own candidates, whatever the query asks for.
     own = make_client(db, 'b').get('/api/candidates/export?staff=a')

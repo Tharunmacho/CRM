@@ -44,8 +44,8 @@ def test_skill_groups_count_people_once_and_preserve_exact_trade_names(desk):
     response = make_client(desk, 'a').get('/api/candidates/skill-facets')
     assert response.status_code == 200, response.text
     data = response.json()
-    assert (data['total'], data['recorded'], data['missing']) == (4, 2, 2)
-    assert {row['key']: row['count'] for row in data['skills']} == {'cnc': 2, 'tig': 2, 'javascript': 1}
+    assert (data['total'], data['recorded'], data['missing']) == (3, 1, 2)
+    assert {row['key']: row['count'] for row in data['skills']} == {'cnc': 1, 'tig': 1, 'javascript': 1}
     # Facet counts and exact filtered list include the same people, not substrings.
     for facet in data['skills']:
         listing = make_client(desk, 'a').get('/api/candidates', params={'skills': facet['key']}).json()

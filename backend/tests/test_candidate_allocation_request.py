@@ -2,7 +2,6 @@
 
 Isolated PostgreSQL only; every name and number here is synthetic."""
 from datetime import datetime, timedelta, timezone
-import re
 from types import SimpleNamespace
 
 from fastapi import FastAPI
@@ -88,10 +87,11 @@ def test_a_reassignment_moves_a_candidate_to_the_top_of_my_new_view(env):
     assert ids(listing(env, mine_new="true", sort="assigned", direction="desc")) == ["old", "fresh", "mid"]
 
 
-def test_the_full_data_bank_is_one_parameter_away_and_unchanged(env):
-    assert set(ids(listing(env))) == EVERYONE
-    assert listing(env)["total"] == 6
-    assert set(ids(listing(env, sort="added", direction="desc"))) == EVERYONE
+def test_all_candidates_includes_my_worked_candidates_and_stays_owner_scoped(env):
+    owned = {"old", "mid", "fresh", "worked"}
+    assert set(ids(listing(env))) == owned
+    assert listing(env)["total"] == len(owned)
+    assert set(ids(listing(env, staff="b", sort="added", direction="desc"))) == owned
 
 
 def test_my_new_view_always_means_the_signed_in_person_whatever_staff_is_sent(env):
@@ -106,7 +106,7 @@ def test_admin_without_the_flag_is_exactly_as_before(env):
 
 
 def test_the_assigned_sort_is_accepted_and_unknown_sorts_are_still_refused(env):
-    assert len(ids(listing(env, sort="assigned", direction="asc"))) == 6
+    assert len(ids(listing(env, sort="assigned", direction="asc"))) == 4
     assert env.client.get("/api/candidates", params={"sort": "nonsense"}).status_code == 422
 
 
@@ -129,8 +129,7 @@ def test_a_staff_request_notifies_every_active_admin_and_md_and_is_audited(env):
     assert [row.user_id for row in rows] == ["admin", "admin2", "manager"]  # the MD is admin-level; not the inactive admin or the requester
     assert all(row.title == "A recruiter is asking for a candidate" and row.link_to == "/candidates/theirs/application" and not row.read
                for row in rows)
-    # The label carries the Care India ID (allocated on insert) and the CND reference.
-    assert re.search(r"Asha asked you to assign Person theirs \(CI-\d{3}\) to them\.", rows[0].detail)
+    assert rows[0].detail.startswith("Asha asked you to assign Person theirs to them. ")
     assert "The candidate is with Ravi now." in rows[0].detail
     [entry] = requests_logged(env, "theirs")
     assert entry.actor_id == "a" and entry.entity_type == "candidate" and entry.target == "Person theirs"

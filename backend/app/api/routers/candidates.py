@@ -85,29 +85,29 @@ def candidate_filters(q: str = Query(default="", max_length=500), pool: Pool = "
     if len(skills) > 50 or any(len(skill) > 200 for skill in skills):
         raise HTTPException(422, "Select at most 50 skills of at most 200 characters each.")
     if mine_new:
-        # "My new candidates": the ones assigned to the signed-in person that are still New. A view, not a permission:
-        # leaving the flag out shows the whole shared Data Bank exactly as before.
+        # "My new candidates" further narrows the signed-in person's list to fresh assignments.
         return Search(q, pool, skills, skill_mode, missing_skills, column_filters, sort, direction, user.id, fresh=True, order_id=position_id, travelled=travelled or "", bank=bank)
-    # `bank`: the Data Bank screen's own list (no job in progress, never travelled, see Search.bank); without it the search covers everyone.
+    # `bank` controls placement eligibility. Each route applies its own authorization scope.
     return Search(q, pool, skills, skill_mode, missing_skills, column_filters, sort, direction, staff or None, order_id=position_id, travelled=travelled or "", bank=bank)
 
 
-def bank_filters(filters: Search = Depends(candidate_filters), bank_context: bool = False):
-    return replace(filters, bank_context=bank_context)
+def bank_staff(user: User, requested: str | None = None) -> str | None:
+    return (requested or None) if is_admin_level(user) else user.id
 
 
-# The Data Bank summaries (pool sizes, skill facets, position groups) are the same for every signed-in user - the bank is
-# shared - and they only change when a candidate, placement, order or recruiter does. They are kept for up to a minute
-# and dropped the moment one of those commits (see services/response_cache.py).
+def bank_filters(filters: Search = Depends(candidate_filters), bank_context: bool = False, user: User = Depends(current_user)):
+    return replace(filters, bank_context=bank_context, staff=bank_staff(user, filters.staff), title_owner=bank_staff(user))
+
+
+# Bank responses are cached by effective scope and invalidated when their records change.
 BANK_TOPICS = ("candidates", "applications", "orders", "designations", "companies", "clients", "users")
 BANK_SECONDS = 60
 
 
 @router.get("")
-def candidate_list(filters: Search = Depends(bank_filters), page: int = Query(default=0, ge=0), page_size: int = Query(default=20, ge=1, le=100),
+def candidate_list(response: Response, filters: Search = Depends(bank_filters), page: int = Query(default=0, ge=0), page_size: int = Query(default=20, ge=1, le=100),
                    db: Session = Depends(get_db), user: User = Depends(current_user)):
-    # The bank is shared by every signed-in user and the answer depends only on the search, so it is kept for a few seconds
-    # (and dropped by any candidate, placement, order or recruiter commit): paging back, a second tab and a refresh are free.
+    response.headers["Cache-Control"] = "private, no-store"
     return cached(("candidate-list", scope_of(db), repr(filters), page, page_size), BANK_TOPICS, 15,
                   lambda: search_candidates(db, replace(filters, rank=True), page, page_size))
 
@@ -121,11 +121,7 @@ def candidate_position_groups(response: Response, filters: Search = Depends(bank
 
 
 @router.get("/export")
-def candidate_export(filters: Search = Depends(bank_filters), db: Session = Depends(get_db), user: User = Depends(current_user)):
-    # Every signed-in role may download; a recruiter's file holds only their own candidates whatever the query says
-    # (Admin and MD get the whole filtered bank), as the Lead sheet export does.
-    if not is_admin_level(user):
-        filters.staff = user.id
+def candidate_export(filters: Search = Depends(bank_filters), db: Session = Depends(get_db)):
     # The same order as the screen: a typed search lists identity matches, then other details, then resume-only matches.
     return Response(export_candidates(db, replace(filters, rank=True)), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": 'attachment; filename="candidate-data-bank.xlsx"', "Cache-Control": "private, no-store"})
@@ -137,8 +133,9 @@ def skill_facets(response: Response, filters: Search = Depends(bank_filters), ma
                  db: Session = Depends(get_db), user: User = Depends(current_user)):
     response.headers["Cache-Control"] = "private, no-store"
     if not filters.bank_context or matchable:
-        # Legacy facets use the requested recruiter even when mine_new was also supplied.
-        filters = Search(pool=filters.pool, staff=staff or None, matchable=matchable, bank=filters.bank)
+        # Matching has its own eligibility and recruiter filter. A bank request always uses the directory's ownership rule.
+        owner = (staff or None) if matchable and not (filters.bank or filters.bank_context) else bank_staff(user, staff)
+        filters = Search(pool=filters.pool, staff=owner, matchable=matchable, bank=filters.bank)
     return cached(("skill-facets", scope_of(db), repr(filters)), BANK_TOPICS, BANK_SECONDS, lambda: candidate_skill_facets(db, filters))
 
 
@@ -161,7 +158,8 @@ def candidate_pool_counts(response: Response, staff: str | None = Query(default=
     """Size of every Data Bank pool, so a tab or summary card can show a count and a
     supervisor can see how many candidates are still waiting for a recruiter."""
     response.headers["Cache-Control"] = "private, no-store"
-    return cached(("pool-counts", scope_of(db), staff or None), BANK_TOPICS, BANK_SECONDS, lambda: pool_counts(db, staff or None))
+    owner = bank_staff(user, staff)
+    return cached(("pool-counts", scope_of(db), owner), BANK_TOPICS, BANK_SECONDS, lambda: pool_counts(db, owner))
 
 
 @router.get("/job-title-summary")
@@ -175,9 +173,10 @@ def candidate_job_title_summary(response: Response, filters: Search = Depends(ba
 
 @router.get("/job-title-options")
 def job_title_options(response: Response, db: Session = Depends(get_db), user: User = Depends(current_user)):
-    """The job titles to offer while typing one: every catalogue title and every title in use, once each ignoring case, A to Z."""
+    """Catalogue titles and titles used by candidates in the caller's directory."""
     response.headers["Cache-Control"] = "private, no-store"
-    return cached(("job-title-options", scope_of(db)), BANK_TOPICS, BANK_SECONDS, lambda: {"titles": job_title_sync.title_options(db)})
+    owner = bank_staff(user)
+    return cached(("job-title-options", scope_of(db), owner), BANK_TOPICS, BANK_SECONDS, lambda: {"titles": job_title_sync.title_options(db, owner)})
 
 
 @router.post("/assign-waiting")

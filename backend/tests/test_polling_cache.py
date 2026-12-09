@@ -176,10 +176,10 @@ def test_whatsapp_health_is_admin_only_kept_and_current(intake, api):
 
 # ---------------------------------------------------------------- Data Bank summaries, form options
 
-def test_data_bank_summaries_are_shared_kept_and_follow_candidate_changes(intake, api):
+def test_data_bank_summaries_are_cached_by_effective_owner_and_follow_candidate_changes(intake, api):
     with intake.sessions() as db:
         db.add_all([
-            Candidate(id="one", ref="CND-1", name="One", phone="9000000001", source=Source.walk_in, skills=["TIG welding"]),
+            Candidate(id="one", ref="CND-1", name="One", phone="9000000001", source=Source.walk_in, owner_id="poll-staff", skills=["TIG welding"]),
             Candidate(id="two", ref="CND-2", name="Two", phone="9000000002", source=Source.walk_in, skills=["Forklift"]),
         ])
         db.commit()
@@ -192,10 +192,19 @@ def test_data_bank_summaries_are_shared_kept_and_follow_candidate_changes(intake
         _, statements = statements_for(intake, api, path)
         assert_select_budget(statements, 1)  # kept: only the sign-in check
 
-    api.as_user("poll-staff")  # the bank is shared by every signed-in role, so the same answer
+    api.as_user("poll-manager")
     assert api.get("/api/candidates/position-groups").json() == groups
     assert api.get("/api/candidates/pool-counts").json() == counts
     assert api.get("/api/candidates/skill-facets").json() == facets
+
+    api.as_user("poll-staff")
+    assert api.get("/api/candidates/position-groups").json()["resumes"] == 1
+    assert api.get("/api/candidates/pool-counts").json()["all"] == 1
+    assert api.get("/api/candidates/skill-facets").json()["total"] == 1
+    for path in ("/api/candidates/pool-counts", "/api/candidates/skill-facets", "/api/candidates/position-groups"):
+        _, statements = statements_for(intake, api, path, params={"staff": "poll-manager"})
+        assert_select_budget(statements, 1)  # a forged staff id resolves to the same owned cache entry
+    api.as_user("admin")
 
     with intake.sessions() as db:
         db.add(Candidate(id="three", ref="CND-3", name="Three", phone="9000000003", source=Source.walk_in, skills=["PLC"]))
@@ -282,6 +291,7 @@ def test_data_bank_list_is_one_statement_with_its_total_and_is_kept_briefly(inta
     cache.clear()
     first = api.get("/api/candidates?page=0&page_size=10").json()
     kept, statements = statements_for(intake, api, "/api/candidates?page=0&page_size=10")
+    assert kept.headers["cache-control"] == "private, no-store"
     assert kept.json() == first == body
     assert_select_budget(statements, 1)
     with intake.sessions() as db:

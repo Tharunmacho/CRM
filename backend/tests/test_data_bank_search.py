@@ -158,7 +158,7 @@ def test_exact_bank_titles_preserve_other_searches_and_caller_scopes(titled_peop
 
 def test_exact_bank_title_list_facets_groups_and_excel(titled_people):
     db = titled_people
-    api = make_client(db, 'asha')
+    api = make_client(db, 'admin')
     params = {'bank_context': 'true', 'q': ' Cook ', 'sort': 'name', 'direction': 'asc'}
     for page, identifier in ((0, 'ada'), (1, 'ben'), (8, 'ben')):
         result = api.get('/api/candidates', params={**params, 'page': page, 'page_size': 1}).json()
@@ -167,6 +167,7 @@ def test_exact_bank_title_list_facets_groups_and_excel(titled_people):
     facets = api.get('/api/candidates/skill-facets', params=params).json()
     assert (facets['total'], {row['key'] for row in facets['skills']}) == (2, {'grill', 'pastry'})
 
+    api = make_client(db, 'asha')
     mine = {**params, 'mine_new': 'true', 'staff': 'bala', 'travelled': 'no', 'column_filters': '{"status":"new"}'}
     facets = api.get('/api/candidates/skill-facets', params=mine).json()
     assert (facets['total'], facets['skills']) == (1, [{'key': 'grill', 'label': 'Grill', 'count': 1}])
@@ -181,12 +182,12 @@ def test_exact_bank_title_list_facets_groups_and_excel(titled_people):
     assert [row[rows[0].index('Name')] for row in rows[1:]] == ['ada']
     matching = api.get('/api/candidates/matching', params={**params, 'order_id': 'o-1'}).json()
     assert {row['id'] for row in matching['items']} == {'ada', 'ben', 'cara', 'dev'}
-    assert api.get('/api/candidates/skill-facets', params={**params, 'matchable': 'true'}).json()['total'] == 5
+    assert api.get('/api/candidates/skill-facets', params={'matchable': 'true'}).json()['total'] == 5
 
 
-def test_legacy_and_matching_facets_keep_explicit_staff_even_when_mine_new_is_sent(titled_people):
-    api = make_client(titled_people, 'asha')
-    for mode in ({}, {'matchable': 'true', 'bank_context': 'true'}):
+def test_admin_legacy_facets_and_recruiter_matching_facets_keep_explicit_staff_even_with_mine_new(titled_people):
+    for role, mode in [('admin', {}), ('asha', {'matchable': 'true'})]:
+        api = make_client(titled_people, role)
         params = {**mode, 'mine_new': 'true', 'q': 'Cook'}
         response = api.get('/api/candidates/skill-facets', params={**params, 'staff': 'bala'})
         assert response.status_code == 200, response.text
@@ -381,9 +382,9 @@ def test_agency_search_matches_form_assignment_without_treating_import_provenanc
 
 def test_endpoints_serve_the_search_and_groups_without_breaking_order_matching(people):
     client = make_client(people, 'asha')
-    listing = client.get('/api/candidates', params={'q': 'Ravi, AGENCIES', 'position_id': 'o-2'})
+    listing = client.get('/api/candidates', params={'q': 'Ravi, Suresh', 'position_id': 'o-1'})
     assert listing.status_code == 200, listing.text
-    assert [row['id'] for row in listing.json()['items']] == ['ravi-b']
+    assert [row['id'] for row in listing.json()['items']] == ['ravi-a']
     groups = client.get('/api/candidates/position-groups', params={'q': 'ravi, suresh'})
     assert groups.status_code == 200, groups.text
     assert groups.headers['cache-control'] == 'private, no-store'
@@ -471,9 +472,9 @@ def test_travelled_filter_endpoints_and_export_follow_it(bank):
                     for row in ElementTree.fromstring(archive.read('xl/worksheets/sheet1.xml')).findall('{*}sheetData/{*}row')]
         assert {row[rows[0].index('Name')] for row in rows[1:]} == expected
     assert admin.get('/api/candidates', params={'travelled': 'maybe'}).status_code == 422
-    # Staff see the whole shared bank, so the filter is open to them too.
+    # This recruiter owns none of the travellers.
     staff = make_client(bank, 'bala').get('/api/candidates', params={'travelled': 'yes', 'page_size': 50})
-    assert {row['id'] for row in staff.json()['items']} == flown
+    assert staff.json()['total'] == 0 and staff.json()['items'] == []
 
 
 def test_search_does_not_find_a_candidate_by_any_generated_id(bank):
