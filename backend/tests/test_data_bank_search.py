@@ -124,6 +124,97 @@ def test_search_pages_and_counts_stay_correct(people):
     assert search_candidates(people, Search(q='ravi, kumar'), 1, 1)['items'][0]['id'] != page['items'][0]['id']
 
 
+@pytest.fixture
+def titled_people(bank):
+    add(bank, 'ada', job_title='Cook', job_title_source='manual', skills=['Grill'])
+    add(bank, 'ben', job_title='COOK', job_title_source='manual', owner_id='bala', skills=['Pastry'])
+    add(bank, 'cara', job_title='Chef', job_title_source='manual', resume_text='Previous cook and banquet work.')
+    add(bank, 'dev', job_title='Event Organiser', job_title_source='manual', phone='+91 87654 32109',
+        resume_text='Managed a banquet with the cook, driver and design engineer.')
+    add(bank, 'ellis', job_title='  Design   Engineer ', job_title_source='manual', owner_id='bala')
+    bank.commit()
+    return bank
+
+
+def test_exact_bank_titles_preserve_other_searches_and_caller_scopes(titled_people):
+    from sqlalchemy import select
+    from app.api.routers.daily_work import _search_predicates
+
+    db = titled_people
+    cooks = {'ada', 'ben'}
+    broad = cooks | {'cara', 'dev'}
+    assert ids(db, ' COOk ', bank_context=True) == cooks
+    assert ids(db, ' design  ENGINEER ', bank_context=True) == {'ellis'}
+    assert ids(db, 'Design Engineer', bank_context=True, staff='asha') == set()
+    assert ids(db, 'Driver', bank_context=True) == set()  # catalogue title mentioned only in a resume
+    assert ids(db, 'Cook', bank_context=True, column_filters='{"job_title":"Chef"}') == set()
+    assert ids(db, 'banquet', bank_context=True) == {'cara', 'dev'}
+    assert ids(db, '87654 32109', bank_context=True) == {'dev'}
+    assert ids(db, 'dev', bank_context=True) == {'dev'}
+    assert ids(db, 'Cook, banquet', bank_context=True) == {'cara', 'dev'}
+    assert ids(db, 'Cook') == broad
+    assert set(db.scalars(select(m.Candidate.id).where(*_search_predicates('Cook')))) == broad
+
+
+def test_exact_bank_title_list_facets_groups_and_excel(titled_people):
+    db = titled_people
+    api = make_client(db, 'asha')
+    params = {'bank_context': 'true', 'q': ' Cook ', 'sort': 'name', 'direction': 'asc'}
+    for page, identifier in ((0, 'ada'), (1, 'ben'), (8, 'ben')):
+        result = api.get('/api/candidates', params={**params, 'page': page, 'page_size': 1}).json()
+        assert (result['total'], result['page'], [row['id'] for row in result['items']]) == (2, min(page, 1), [identifier])
+    assert api.get('/api/candidates/position-groups', params=params).json()['resumes'] == 2
+    facets = api.get('/api/candidates/skill-facets', params=params).json()
+    assert (facets['total'], {row['key'] for row in facets['skills']}) == (2, {'grill', 'pastry'})
+
+    mine = {**params, 'mine_new': 'true', 'staff': 'bala', 'travelled': 'no', 'column_filters': '{"status":"new"}'}
+    facets = api.get('/api/candidates/skill-facets', params=mine).json()
+    assert (facets['total'], facets['skills']) == (1, [{'key': 'grill', 'label': 'Grill', 'count': 1}])
+    for excluded in ({'travelled': 'yes'}, {'column_filters': '{"name":"ben"}'}, {'pool': 'unassigned'}):
+        assert api.get('/api/candidates/skill-facets', params={**mine, **excluded}).json()['total'] == 0
+
+    export = api.get('/api/candidates/export', params={**params, 'staff': 'bala'})
+    assert export.status_code == 200, export.text
+    with ZipFile(BytesIO(export.content)) as archive:
+        rows = [[''.join(cell.itertext()) for cell in row.findall('{*}c')]
+                for row in ElementTree.fromstring(archive.read('xl/worksheets/sheet1.xml')).findall('{*}sheetData/{*}row')]
+    assert [row[rows[0].index('Name')] for row in rows[1:]] == ['ada']
+    matching = api.get('/api/candidates/matching', params={**params, 'order_id': 'o-1'}).json()
+    assert {row['id'] for row in matching['items']} == {'ada', 'ben', 'cara', 'dev'}
+    assert api.get('/api/candidates/skill-facets', params={**params, 'matchable': 'true'}).json()['total'] == 5
+
+
+def test_exact_title_on_the_merged_bank_respects_membership_ranking_summary_and_export(titled_people):
+    from test_data_bank_scope import sheet_rows
+
+    db = titled_people
+    map_to(db, 'ben', 'o-1', 2)
+    add(db, 'offshore', job_title='Offshore Coordinator', job_title_source='manual')
+    map_to(db, 'offshore', 'o-2', 2)
+    add(db, 'historic', job_title='Chef', job_title_source='manual', resume_text='Assisted an offshore coordinator.')
+    db.commit()
+    api = make_client(db, 'admin')
+    scope = {'bank': 'true', 'bank_context': 'true', 'q': 'Cook'}
+    listed = api.get('/api/candidates', params=scope).json()
+    assert [(row['id'], row['matchedIn']) for row in listed['items']] == [('ada', 'details')]
+    assert api.get('/api/candidates/job-title-summary', params=scope).json() == {
+        'rows': [{'title': 'Cook', 'count': 1}], 'others': 0, 'total': 1}
+    assert api.get('/api/candidates/position-groups', params=scope).json()['resumes'] == 1
+    facets = api.get('/api/candidates/skill-facets', params=scope).json()
+    assert (facets['total'], facets['skills']) == (1, [{'key': 'grill', 'label': 'Grill', 'count': 1}])
+    sheet = sheet_rows(api.get('/api/candidates/export', params=scope).content)
+    assert [row[sheet[0].index('Name')] for row in sheet[1:]] == ['ada']
+    assert api.get('/api/candidates/job-title-summary', params={**scope, 'pool': 'unassigned'}).json()['total'] == 0
+
+    def matches(q):
+        items = api.get('/api/candidates', params={**scope, 'q': q}).json()['items']
+        return [(row['id'], row['matchedIn']) for row in items]
+
+    assert matches('Design Engineer') == [('ellis', 'details')]  # irregular stored spacing still counts as a detail
+    assert matches('Offshore Coordinator') == [('historic', 'resume')]  # the only stored title belongs to a mapped candidate
+    assert ids(db, 'Offshore Coordinator', bank_context=True) == {'offshore'}
+
+
 def test_default_new_candidates_first_orders_the_entire_result_before_paging(bank):
     # The default preset is simply whoever was added last, whatever their status (an imported candidate is not at
     # "New" yet must be on top), ordered across the entire result before paging.

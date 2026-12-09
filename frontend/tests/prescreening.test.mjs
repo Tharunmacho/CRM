@@ -80,6 +80,12 @@ test('the form shows the Prescreening panel when there is no job, wires "Move to
   assert.match(panel, /\/prescreen`/, 'every action goes through the one prescreen endpoint')
   for (const text of ['Save feedback', 'Not interested (decline)', 'Reject (not suitable)', 'Move to next stage']) assert.ok(panel.includes(text), text)
   assert.match(panel, /forwardBlocker\(\{ clientId, orderId, feedback \}\)/, 'Move to next stage is disabled until client and job are there')
+  assert.match(panel, /onClick=\{\(\) => setForwardOpen\(true\)\}>Move to next stage/)
+  const forwardDialog = panel.match(/<Dialog open=\{forwardOpen\}[\s\S]*?<\/Dialog>/)[0]
+  assert.match(forwardDialog, /id="af-prescreen-client"/)
+  assert.match(forwardDialog, /id="af-prescreen-job"[^>]*aria-label="Vacancy"/)
+  assert.match(forwardDialog, /disabled=\{!writable \|\| Boolean\(busy\) \|\| Boolean\(blocker\) \|\| decided\}/)
+  assert.equal(panel.slice(0, panel.indexOf(forwardDialog)).includes('id="af-prescreen-job"'), false)
   assert.match(panel, /liveInterval\(load, 20_000, \['candidates', 'applications', 'tasks'\]/, 'a colleague\'s change shows without a refresh')
   assert.match(panel, /typed\.current/, 'a live read never overwrites what the person is typing')
   assert.doesNotMatch(panel, /Data Bank/)

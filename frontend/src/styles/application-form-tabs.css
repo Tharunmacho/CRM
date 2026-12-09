@@ -158,18 +158,20 @@
 .af .af-assign-card { padding: 24px; }
 .af .af-assign-card > .af-sh { padding: 0 0 16px; background: transparent; border-radius: 0; border-bottom: 1px solid var(--border-faint); }
 .af .af-assign-card > .af-assign { padding: 0; gap: 16px 12px; }
-.af .af-assign-field { gap: 4px; }
-.af .af-assign-label { height: 20px; min-height: 20px; font-size: 12.5px; font-weight: 600; line-height: 20px; color: var(--text-muted); }
-.af .af-assign-label label { color: inherit; }
-.af .af-assign-saving { font-size: 11.5px; }
-/* Client and Job once the placement is past prescreening: the same 40px control, locked, with a small lock. */
-.af .af-assign-locked { display: flex; align-items: center; gap: 8px; min-height: 40px; margin: 0; padding: 8px 12px; border: 1px solid var(--border-main); border-radius: 8px; background: var(--tint-2); color: var(--text-main); font-size: 14px; font-weight: 500; line-height: 20px; cursor: not-allowed; }
-.af .af-assign-locked svg { flex: none; width: 16px; height: 16px; color: var(--text-muted); }
-.af .af-assign-locked span { min-width: 0; overflow-wrap: anywhere; }
-.af .af-assign-lock { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; grid-column: 1 / -1; padding: 12px 16px; border: 1px solid var(--border-main); border-radius: 8px; background: var(--tint-1); color: var(--text-muted); }
-.af .af-assign-lock > svg { flex: none; width: 16px; height: 16px; }
-.af .af-assign-lock p { flex: 1 1 280px; min-width: 0; margin: 0; font-size: 13px; line-height: 20px; }
-.af .af-assign-value { min-height: 40px; padding: 0; overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; font-size: 14px; font-weight: 500; }
+:is(.af, .af-vacancy-chooser) .af-assign-field { gap: 4px; }
+:is(.af, .af-vacancy-chooser) .af-assign-label { height: 20px; min-height: 20px; font-size: 12.5px; font-weight: 600; line-height: 20px; color: var(--text-muted); }
+:is(.af, .af-vacancy-chooser) .af-assign-label label { color: inherit; }
+:is(.af, .af-vacancy-chooser) .af-assign-saving { font-size: 11.5px; }
+.af-vacancy-chooser .af-assign-field { display: grid; min-width: 0; }
+.af-vacancy-chooser .af-assign-label { display: flex; align-items: center; gap: 8px; }
+/* Client and vacancy once the placement is past prescreening: the same 40px control, locked, with a small lock. */
+:is(.af, .af-vacancy-chooser) .af-assign-locked { display: flex; align-items: center; gap: 8px; min-height: 40px; margin: 0; padding: 8px 12px; border: 1px solid var(--border-main); border-radius: 8px; background: var(--tint-2); color: var(--text-main); font-size: 14px; font-weight: 500; line-height: 20px; cursor: not-allowed; }
+:is(.af, .af-vacancy-chooser) .af-assign-locked svg { flex: none; width: 16px; height: 16px; color: var(--text-muted); }
+:is(.af, .af-vacancy-chooser) .af-assign-locked span { min-width: 0; overflow-wrap: anywhere; }
+:is(.af, .af-vacancy-chooser) .af-assign-lock { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; grid-column: 1 / -1; padding: 12px 16px; border: 1px solid var(--border-main); border-radius: 8px; background: var(--tint-1); color: var(--text-muted); }
+:is(.af, .af-vacancy-chooser) .af-assign-lock > svg { flex: none; width: 16px; height: 16px; }
+:is(.af, .af-vacancy-chooser) .af-assign-lock p { flex: 1 1 280px; min-width: 0; margin: 0; font-size: 13px; line-height: 20px; }
+:is(.af, .af-vacancy-chooser) .af-assign-value { min-height: 40px; padding: 0; overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; font-size: 14px; font-weight: 500; }
 .af .af-stage-control { min-height: 40px; padding: 0 12px; border-radius: 8px; }
 .af .af-stage-control-name { font-size: 14px; }
 .af .af-stage-manual { font-size: 11.5px; }

@@ -119,8 +119,8 @@ test('the filter count covers the column filters, staff, skills and coverage', (
 
 test('the Data Bank asks the server for its own scope everywhere: list, Excel, skill counts; no travel filter is left', async () => {
   const page = await readFile(new URL('../src/screens/candidates/data-bank.tsx', import.meta.url), 'utf8')
-  assert.match(page, /const params = new URLSearchParams\(\{ bank: 'true', /)
-  assert.match(page, /const facetParams = new URLSearchParams\(\{ bank: 'true', pool, /)
+  assert.match(page, /bankQueries\(\{\s*query, pool, staff: mineNew \? store\.me\.id : staffFilter, mineNew, columnFilters/)
+  assert.match(page, /useSkillFacets\(facetParams,/)
   // list and export are built from the same query string, so the Excel file holds exactly the filtered Data Bank
   assert.match(page, /`\/candidates\?\$\{filterQuery\}&page=/)
   assert.match(page, /\/api\/candidates\/export\?\$\{filterQuery\}/)

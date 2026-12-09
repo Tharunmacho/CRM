@@ -87,6 +87,8 @@ export default function ApplicationFormPage() {
   const [busyKinds, setBusyKinds] = useState<DocumentKind[]>([])
   const [previewOpen, setPreviewOpen] = useState(false)
   const [unmapOpen, setUnmapOpen] = useState(false)
+  const [vacancyClientId, setVacancyClientId] = useState<string | null>(null)
+  useEffect(() => setVacancyClientId(null), [id, applicationId, orderId])
   const [unmapSaving, setUnmapSaving] = useState(false)
   const [unmapError, setUnmapError] = useState('')
   const fillRef = useRef<HTMLDivElement>(null)
@@ -222,6 +224,7 @@ export default function ApplicationFormPage() {
     if (field === 'job' && !leaveStage()) return
     const saved = await state.changeAssignment(field, change)
     if (!saved) return
+    if (field === 'job') setVacancyClientId(null)
     if (field === 'job' || field === 'recruiter') {
       // The new placement is on the server already; the stage panel shows "Loading the stages…" and re-reads by itself until it appears.
       // Nothing here blocks the person or asks for a manual Refresh: a failed re-read is retried quietly in the background.
@@ -321,14 +324,15 @@ export default function ApplicationFormPage() {
               {state.reading && <p className="af-banner is-reading" role="status"><Loader2 className="animate-spin" aria-hidden="true" /><span>Reading documents… The details fill in by themselves as each file is read.</span></p>}
               {shownWarnings.length > 0 && <ul className="af-banner is-warn" role="status">{shownWarnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}
               {feedback && <StageClockBar feedback={feedback} actions={feedbackActions} canWrite={feedback.canWrite} />}
-              <ContextStrip form={form} clock={feedback?.supported ? feedback.stageClock : null} commencement={draft?.extras[COMMENCEMENT_PATH]} onOpen={() => selectTab('overview')} />
+              <ContextStrip form={form} clock={feedback?.supported ? feedback.stageClock : null} commencement={draft?.extras[COMMENCEMENT_PATH]}
+                onOpen={() => { selectTab('overview'); setVacancyClientId(form.assignment.client?.id ?? '') }} />
               <FormTabs tabs={tabs} active={activeTab} badges={badges} onSelect={(next) => selectTab(next)} />
               {/* Every panel stays mounted (hidden when another section is chosen), so typing, uploads and readings carry on while a recruiter moves between sections. */}
               <div className="af-pane" id="af-pane-overview" role="tabpanel" aria-labelledby="af-tab-overview" hidden={!here('overview')}>
                 <div className="af-card af-assign-card" id="af-assignment">
                   <SectionHeader compact icon={<Building2 />} id="af-assignment-title" title="Client and recruitment details" />
-                  <AssignmentBar assignment={form.assignment} saving={state.assignmentSaving} errors={state.assignmentErrors} onChange={(field, change) => void changeAssignment(field, change)} applications={form.applications} activeApplicationId={form.application?.id ?? ''} canManageJobs={isAdminLevel(me.role)} pickersLocked={pickersLocked(application?.currentStage, application?.status)} onUnmap={canWork && store.can('map_candidates') && application ? () => { if (!leaveStage()) return; setUnmapError(''); setUnmapOpen(true) } : undefined} onSwitchApplication={(applicationId) => { if (leaveStage()) navigate(applicationFormHref(id, null, applicationId), { replace: true }) }}
-                    sourceDetail={form.candidate.sourceDetail || candidate?.sourceDetail}
+                  <AssignmentBar assignment={form.assignment} saving={state.assignmentSaving} errors={state.assignmentErrors} onChange={(field, change) => void changeAssignment(field, change)} applications={form.applications} activeApplicationId={form.application?.id ?? ''} canManageJobs={isAdminLevel(me.role)} pickersLocked={pickersLocked(application?.currentStage, application?.status)} onUnmap={canWork && store.can('map_candidates') && application ? () => { if (!leaveStage()) return; setVacancyClientId(null); setUnmapError(''); setUnmapOpen(true) } : undefined} onSwitchApplication={(applicationId) => { if (leaveStage()) { setVacancyClientId(null); navigate(applicationFormHref(id, null, applicationId), { replace: true }) } }}
+                    vacancyClientId={vacancyClientId} onChooseClient={setVacancyClientId}
                     jobTitleControl={<CandidateJobTitleField key={form.candidate.id} candidate={form.candidate} onSave={state.saveJobTitle} />}
                     stageControl={<><StageControl form={form} canOpen={Boolean(application) && !stageBusy} onOpen={selectStage} /><CommencementField ctx={ctx.fill} canWork={canWork} /></>} />
                   <div className="af-stage-workbench">

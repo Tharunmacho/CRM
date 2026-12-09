@@ -62,10 +62,11 @@ test('the exact job title filter: a title in double quotes, "" for no title; any
 })
 
 test('the summary asks with the list\'s own search and filters, including the job title filter and ignoring sort', () => {
-  const list = new URLSearchParams({ bank: 'true', q: 'kerala', pool: 'unassigned', skill_mode: 'all', missing_skills: 'false',
+  const list = new URLSearchParams({ bank: 'true', bank_context: 'true', q: 'kerala', pool: 'unassigned', skill_mode: 'all', missing_skills: 'false',
     column_filters: JSON.stringify({ job_title: '"Chef"', source: 'Email' }), sort: 'name', direction: 'asc', staff: 'asha' })
   list.append('skills', 'tig welding'); list.append('skills', 'forklift')
   const asked = new URLSearchParams(summaryQuery(list.toString()))
+  assert.equal(asked.get('bank_context'), 'true')
   assert.equal(asked.has('sort') || asked.has('direction'), false)
   assert.deepEqual(JSON.parse(asked.get('column_filters')), { job_title: '"Chef"', source: 'Email' })
   assert.deepEqual([asked.get('bank'), asked.get('q'), asked.get('pool'), asked.get('staff'), asked.getAll('skills')], ['true', 'kerala', 'unassigned', 'asha', ['tig welding', 'forklift']])

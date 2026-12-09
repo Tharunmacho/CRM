@@ -155,14 +155,16 @@ test('the Data Bank keeps the job title beside the name at desktop and phone wid
   assert.equal(pageFit(columns, 1240).keys.includes('agent'), true)
 })
 
-test('the Job title cell: a worked-out title has a quiet sparkle with its source; a preferred or staff title has none; none is a dash', () => {
+test('the Job title cell: the title is text, automatic sources remain accessible, and a missing title has a fallback', () => {
   const worked = renderTitle({ jobTitle: 'Welder', jobTitleSource: 'experience' })
   assert.match(worked, /<span class="dbt-title" title="Welder · Worked out from the most recent job in the work experience"><span class="dbt-main">Welder<\/span>/)
-  assert.match(worked, /<svg[^>]*class="[^"]*dbt-title-hint[^"]*"[^>]*aria-hidden="true"/)
+  assert.doesNotMatch(worked, /<svg\b/)
   assert.match(worked, /<span class="sr-only">Worked out from the most recent job in the work experience<\/span>/)
   for (const [source, note] of [['resume', 'Worked out from the resume'], ['email', 'Worked out from the email the resume came with'],
     ['whatsapp', 'Worked out from the WhatsApp message the resume came with'], ['skills', 'Worked out from the skills']]) {
-    assert.match(renderTitle({ jobTitle: 'Cook', jobTitleSource: source }), new RegExp(`<span class="sr-only">${note}</span>`))
+    const title = renderTitle({ jobTitle: 'Cook', jobTitleSource: source })
+    assert.doesNotMatch(title, /<svg\b/)
+    assert.match(title, new RegExp(`<span class="sr-only">${note}</span>`))
   }
   for (const source of ['preferred', 'manual']) {
     const html = renderTitle({ jobTitle: ' Chef ', jobTitleSource: source })
@@ -195,6 +197,7 @@ test('the fitted table shows the searchable title once, beside the name or above
         const html = renderBankTable(width, separate ? {} : { jobTitle: false },
           { jobTitle: 'Welder', jobTitleSource: source }, ['weld', 'ravi', 'P123'])
         assert.match(html, /<table\b/)
+        assert.doesNotMatch(html, /lucide-sparkles|dbt-title-hint/)
         assert.equal(html.includes('>Job title</'), separate)
         const name = html.indexOf('>Ravi</mark>')
         const passport = html.indexOf('>P123</mark>')
@@ -237,5 +240,7 @@ test('the expanded row shows the job title with the same cell', () => {
   const expanded = renderToStaticMarkup(React.createElement(StaticRouter, null,
     React.createElement(DataBankExpanded, { candidate: { ...candidate, jobTitle: 'Welder', jobTitleSource: 'resume', designations: ['Fitter'], languages: [], skills: [] }, store, context: bankContext(store), ...handlers })))
   assert.match(expanded, /<dt title="Job title">Job title<\/dt><dd title="Welder"><span class="dbt-title" title="Welder · Worked out from the resume">/)
+  const titleRow = expanded.match(/<dt title="Job title">[\s\S]*?<\/dd>/)[0]
+  assert.doesNotMatch(titleRow, /<svg\b/)
   assert.match(expanded, /<dt title="Job preferred">Job preferred<\/dt><dd title="Fitter">Fitter<\/dd>/)
 })

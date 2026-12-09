@@ -15,6 +15,7 @@ from app.db.models import Application, ApplicationStatus, Attachment, AuditEntry
 from app.domain.stages import STAGES, TOTAL_STAGES, stage_by_no
 from app.services import agency_settings
 from app.services.candidate_identity import normalize_phone, normalized_labels
+from app.services.job_titles import TITLES
 from app.services.daily_work import DECLINE_CLOSURES, NOT_OUTCOMES
 from app.services.phone_format import format_phone
 from app.services.agency_display import agency_display_expression
@@ -32,6 +33,7 @@ SOURCE_LABELS = {"email": "Email", "whatsapp": "WhatsApp", "walk_in": "Walk-in",
 SERVICE_CHARGE_ORDER = ("agreed", "pending", "declined", "not_discussed")
 INTEREST_ORDER = ("more_interested", "interested", "somewhat_interested", "not_interested")
 MAX_SEARCH_TERMS = 10
+CATALOGUE_TITLE_KEYS = frozenset(title.lower() for title in TITLES)
 ISO_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -83,6 +85,8 @@ class Search:
     # The candidate list and its Excel (the Data Bank, Mapped): a typed search is ordered in three tiers before the chosen sort, and each
     # row says where it matched (see MATCHED_IN). Off for every other caller (Tasks, matching, the summaries), which stay as they were.
     rank: bool = False
+    # Only the Data Bank search box interprets a single known job title as an exact title query.
+    bank_context: bool = False
 
 
 # Where a searched row matched, by tier: every term on the candidate's own identity (name, phone/WhatsApp, email, passport), every term
@@ -159,6 +163,16 @@ def search_terms(q: str) -> list[str]:
     if len(terms) > MAX_SEARCH_TERMS:
         raise HTTPException(422, f"Use at most {MAX_SEARCH_TERMS} search words separated by commas.")
     return terms
+
+
+def stored_bank_title(key, bank):
+    """Recognize custom titles before applying staff, pool or other optional filters."""
+    known = aliased(Candidate, name="known_title")
+    titles = select(1).select_from(known).where(normalized(known.job_title) == key)
+    if bank:
+        placed = select(1).where(Application.candidate_id == known.id, Application.status.in_(("active", "deployed")))
+        titles = titles.where(~placed.correlate(known).exists())
+    return titles.correlate(None).exists()
 
 
 def displayed_applications():
@@ -283,9 +297,11 @@ def search_statement(filters: Search, lead=(), *, include_last_placement=False):
         identity, details, resume = term_clauses(term)
         return or_(*identity, *details, resume)
 
-    def term_tier(term: str):
+    def term_tier(term: str, exact_title=None):
         """1 when this term matches the candidate's identity, 2 another detail, 3 only the resume (the same clauses as term_matches)."""
         identity, details, _ = term_clauses(term)
+        if exact_title is not None:
+            details.append(exact_title)
         return case((or_(*identity), 1), (or_(*details), 2), else_=3)
     if filters.staff:
         query = query.where(Candidate.owner_id == filters.staff)
@@ -330,12 +346,22 @@ def search_statement(filters: Search, lead=(), *, include_last_placement=False):
         raise HTTPException(422, "We do not recognise this candidate list.")
     # "ravi, agent kumar": every comma-separated term must match somewhere in the same candidate.
     terms = search_terms(filters.q)
-    for term in terms:
-        query = query.where(term_matches(term))
+    exact_title = None
+    if filters.bank_context and len(terms) == 1:
+        term = terms[0]
+        key = normalized_labels([term])[0].lower()
+        exact_title = normalized(Candidate.job_title) == key
+        if key in CATALOGUE_TITLE_KEYS:
+            query = query.where(exact_title)
+        else:
+            query = query.where(or_(exact_title, and_(~stored_bank_title(key, filters.bank), term_matches(term))))
+    else:
+        for term in terms:
+            query = query.where(term_matches(term))
     lead = list(lead)
     if filters.rank and terms:
         # A row is as far down as its worst term: tier 1 only when every term is an identity match, tier 3 once any needed the resume.
-        tiers = [term_tier(term) for term in terms]
+        tiers = [term_tier(term, exact_title) for term in terms]
         tier = tiers[0] if len(tiers) == 1 else func.greatest(*tiers)
         query = query.add_columns(tier.label("match_tier"))
         lead.insert(0, tier)

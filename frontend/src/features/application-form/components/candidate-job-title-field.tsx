@@ -13,7 +13,7 @@ export function CandidateJobTitleField({ candidate, onSave }: { candidate: Candi
   const note = jobTitleNote(jobTitleSource)
   return (
     <div className="af-assign-field" data-assign="job-title">
-      <div className="af-assign-label"><label htmlFor="af-candidate-job-title">Job title</label></div>
+      <div className="af-assign-label"><label htmlFor="af-candidate-job-title">Job</label></div>
       {canEdit
         ? <TitleEditor title={jobTitle} source={jobTitleSource} onSave={onSave} />
         : <p className="af-assign-value" id="af-candidate-job-title">{jobTitle || REVIEW_JOB_TITLE}</p>}

@@ -127,7 +127,7 @@ test('cards use 24px padding, the site tokens and no colour of their own; the pa
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/)
 })
 
-test('a locked placement shows Client and Job as locked values with ONE helper line and the existing Unmap flow', async () => {
+test('the vacancy chooser shows locked placement details and the existing Unmap flow', async () => {
   const bar = await src('features/application-form/components/assignment-bar.tsx')
   assert.match(bar, /const locked = editJob && pickersLocked/)
   assert.match(bar, /className="af-assign-locked"/)

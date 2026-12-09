@@ -3,11 +3,8 @@
  * dialog's note. Tokens only, so the light and dark themes follow.
  */
 
-/* Data Bank: the title, then a quiet sparkle when the server worked it out. The sparkle is smaller than the text line, so a row
-   with it is exactly as tall as a row without it; the title wraps at spaces like the other cells. */
-.dbt-title { display: flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; }
+.dbt-title { display: flex; min-width: 0; max-width: 100%; }
 .dbt-title > .dbt-main { min-width: 0; }
-.dbt-title-hint { flex: none; width: 12px; height: 12px; color: var(--text-light); }
 /* the table centres every cell (data-bank-table.css); the cards and the expanded row read from the left */
 .db-tbl.is-bank td > .dbt-title { justify-content: center; }
 

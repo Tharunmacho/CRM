@@ -108,7 +108,7 @@ def test_the_list_endpoint_is_tiered_and_still_one_statement(intake, api, monkey
         db.execute(text("UPDATE crm_candidates SET resume_tsv = to_tsvector('simple', resume_text)"))
         db.commit()
     monkeypatch.setenv('CRM_RESPONSE_CACHE', '0')
-    response, statements = statements_for(intake, api, '/api/candidates', params={'bank': 'true', 'q': 'rajesh', 'sort': 'name', 'direction': 'asc'})
+    response, statements = statements_for(intake, api, '/api/candidates', params={'bank': 'true', 'bank_context': 'true', 'q': 'rajesh', 'sort': 'name', 'direction': 'asc'})
     assert response.status_code == 200, response.text
     assert [(row['id'], row['matchedIn']) for row in response.json()['items']] == [('by-name', 'identity'), ('by-resume', 'resume')]
     assert response.json()['total'] == 2
