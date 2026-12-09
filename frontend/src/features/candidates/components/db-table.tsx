@@ -49,11 +49,11 @@ interface Props<T> {
    */
   variant?: 'classic' | 'grid'
   /**
-   * Grid only. Fit-to-screen: one table that is always exactly as wide as its box. Widths are shares, never minimums; nothing is
-   * pinned and there is no sideways scroll. The row checkbox moves into the first column's cell, so the caller picks the columns
-   * that fit (column-fit.ts) and the rest are reachable from the Columns menu, the drawer and the cards.
+   * Grid only. Share the available width among the visible columns and keep selection controls inside a data column.
    */
   fit?: boolean
+  /** Keep the fitted grid's column widths and scroll inside its box when the required columns exceed the available space. */
+  overflow?: boolean
   /** Zero-based offset of this page's first row in the filtered list. */
   serialStart?: number
   /** Put expand and selection controls in this column alongside its content. */
@@ -166,8 +166,9 @@ export const DbRow = memo(DbRowView) as typeof DbRowView
  * One grid for header and body. Classic: fixed layout, equal cell padding, no inner horizontal scroll, long values truncate
  * in their own cell. Grid: see `variant`. Rows are keyboard-focusable and open on Enter or Space when `onRowClick` is set.
  */
-export function DbTable<T>({ rows, columns, rowKey, onRowClick, sort, onSort, selectable, selected = [], onSelectedChange, rowClassName, label, variant = 'classic', fit = false, serialStart, controlsColumn, expandedIds, onToggleExpand, renderExpanded }: Props<T>) {
+export function DbTable<T>({ rows, columns, rowKey, onRowClick, sort, onSort, selectable, selected = [], onSelectedChange, rowClassName, label, variant = 'classic', fit = false, overflow = false, serialStart, controlsColumn, expandedIds, onToggleExpand, renderExpanded }: Props<T>) {
   const grid = variant === 'grid'
+  const scrollColumns = grid && (!fit || overflow)
   // A fit table whose columns all state their alignment (the Data Bank, the Lead sheet) is a flush table: header and cells share one padding and one alignment (centred; 'left' only for long free text).
   const flush = grid && fit && columns.length > 0 && columns.every(column => column.align !== undefined)
   const namedControls = controlsColumn !== undefined && columns.some(column => column.key === controlsColumn)
@@ -239,11 +240,11 @@ export function DbTable<T>({ rows, columns, rowKey, onRowClick, sort, onSort, se
   const clickable = !!onRowClick
 
   const table = (
-    <table className={cn('db-tbl', grid && 'is-grid', fit && grid && 'is-fit', flush && 'is-bank')} aria-label={label} style={grid && !fit ? { minWidth: total } : undefined}>
+    <table className={cn('db-tbl', grid && 'is-grid', fit && grid && 'is-fit', fit && scrollColumns && 'is-overflow', flush && 'is-bank')} aria-label={label} style={scrollColumns ? { minWidth: total } : undefined}>
       <colgroup>
         {selectable && !merged && <col style={{ width: grid ? checkWidth : share(checkWidth) }} />}
         {serialStart !== undefined && <col style={{ width: grid ? SERIAL_WIDTH : share(SERIAL_WIDTH) }} />}
-        {columns.map(column => <col key={column.key} style={{ width: grid && !fit ? column.width : fitWidth(column) }} />)}
+        {columns.map(column => <col key={column.key} style={{ width: scrollColumns ? column.width : fitWidth(column) }} />)}
       </colgroup>
       <thead>
         <tr>

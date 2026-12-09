@@ -48,8 +48,6 @@
 .ld-seg .db-seg-btn { width: auto; min-width: 0; height: 32px; padding: 0 12px; font-size: 13px; font-weight: 500; line-height: 1; white-space: nowrap; }
 .db-tbl tbody tr.is-fresh > td { background: color-mix(in srgb, var(--success-ink) 11%, var(--bg-card)); animation: ld-fresh 8s ease-out 1; }
 @keyframes ld-fresh { 0% { box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--success-ink) 12%, transparent); } 100% { box-shadow: inset 0 0 0 9999px transparent; } }
-.ld-card.is-fresh { border-color: var(--success-edge); background: color-mix(in srgb, var(--success-ink) 8%, var(--bg-card)); }
-.ld-card.is-late { border-color: var(--error-edge); }
 .ld-late-text { color: var(--error-ink) !important; font-weight: 600; }
 .db-menu { width: max-content; min-width: 176px; max-width: 260px; }
 .db-menu-item { white-space: nowrap; }
@@ -76,12 +74,6 @@
 :root:root .ld .db-tbl.is-grid.is-fit thead th { white-space: normal; }
 .ld .db-tbl.is-fit .db-th-label { white-space: normal; line-height: 1.3; }
 .ld-experience-cell .ld-experience-answer small { display: block; white-space: normal; overflow-wrap: normal; text-overflow: clip; overflow: visible; }
-.ld-card .ld-identity { margin-bottom: 5px; }
-.ld-card .db-mini-head > .db-tone { flex: none; white-space: nowrap; }
-.ld-card .ld-experience-answer { text-align: left; align-items: flex-start; }
-.ld-card .db-mini-meta { grid-template-columns: minmax(0, 1fr); }
-.ld-card .db-mini-meta > div { display: grid; grid-template-columns: minmax(0, 112px) minmax(0, 1fr); align-items: baseline; gap: 12px; }
-.ld-card .db-mini-meta dt { font-size: 12px; line-height: 1.4; letter-spacing: 0; text-transform: none; }
 .ld-position { display: block; max-width: 100%; overflow: hidden; overflow-wrap: normal; word-break: normal; text-overflow: ellipsis; line-height: 1.35; font-weight: 600; color: var(--text-main); }
 .ld-line { display: inline-flex; align-items: center; justify-content: center; gap: 4px; max-width: 100%; min-width: 0; }
 .ld-copy { display: inline-grid; flex: none; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 5px; background: transparent; color: var(--text-light); cursor: pointer; }
@@ -277,14 +269,6 @@
 .ld-tl-body time { margin-left: 8px; font-size: 12px; color: var(--text-muted); }
 .ld-tl-text { margin-top: 2px !important; line-height: 1.5; color: var(--text-muted); overflow-wrap: anywhere; }
 
-/* ---------- Cards (narrow screens) ---------- */
-.ld-card-who { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
-.ld-card-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; color: var(--text-main); }
-.ld-card-sub { display: block; font-size: 12.5px; color: var(--text-muted); }
-.ld-card .db-mini-meta dd { white-space: normal; overflow-wrap: anywhere; }
-.ld-card .db-mini-meta dd .db-cpills { justify-content: flex-start; }
-.ld-card .db-acts { justify-content: flex-start; flex-wrap: wrap; }
-
 @media (max-width: 1279px) {
   .ld-filters .db-filterbar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ld-counts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -400,7 +384,6 @@
   .ld-tabs button { min-height: 44px; padding-inline: 12px; }
   .ld-toast { left: 12px; right: 12px; bottom: 12px; max-width: none; }
   .ld-gate-go { height: 44px; }
-  .ld-card .db-mini-meta > div { grid-template-columns: minmax(0, 96px) minmax(0, 1fr); gap: 10px; }
 }
 @media (max-width: 640px), (pointer: coarse) {
   .ld-outcome { min-height: 44px; }

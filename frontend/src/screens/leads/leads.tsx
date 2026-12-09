@@ -7,15 +7,14 @@ import { useStore } from '@/shared/state/crm-store'
 import { EmptyState, PageHeader, Panel } from '@/shared/ui/display'
 import { Button, Select } from '@/shared/ui/primitives'
 import { DbTable, SERIAL_WIDTH, useElementWidth } from '@/features/candidates/components/db-table'
-import { CHOICE_COMPACT, fitColumns } from '@/features/candidates/components/column-fit'
+import { fitColumns } from '@/features/candidates/components/column-fit'
 import { ColumnMenu, useColumnChoices } from '@/features/candidates/components/column-menu'
-import { KpiCards, Pager, ViewToggle, readView, saveView, type DbView } from '@/features/candidates/components/db-parts'
+import { KpiCards, Pager } from '@/features/candidates/components/db-parts'
 import { LeadExpanded, ownerNameOf } from '@/features/leads/components/lead-columns'
 import { leadColumns } from '@/features/leads/components/lead-column-definitions'
 import { workBlock, type LeadColumnContext } from '@/features/leads/components/lead-actions'
 import { FIELD_GROUPS } from '@/features/leads/lead-fields'
 import { ownersLine } from '@/features/leads/lead-bulk-model'
-import { LeadCards } from '@/features/leads/components/lead-cards'
 import { LeadFiltersBar } from '@/features/leads/components/lead-filters'
 import { StatusManageDialog } from '@/features/leads/components/status-manage-dialog'
 import { GateBanner } from '@/features/leads/components/gate-banner'
@@ -57,8 +56,6 @@ const DATE_FIELD_KEY = 'crm-leads-date-field'
 /** The remembered Dates choice (session only); storage can be blocked, so it falls back to Uploaded. */
 const readDateField = (): DateField => { try { return window.sessionStorage.getItem(DATE_FIELD_KEY) === 'created' ? 'created' : 'uploaded' } catch { return 'uploaded' } }
 const saveDateField = (value: DateField) => { try { window.sessionStorage.setItem(DATE_FIELD_KEY, value) } catch { /* the choice just is not remembered */ } }
-/** Below this box width (a window of a window under 1100px wide) the leads read as cards; above it the one table always fits. */
-const TABLE_MIN_WIDTH = 900
 
 export default function LeadsPage() {
   const store = useStore()
@@ -76,7 +73,6 @@ export default function LeadsPage() {
   const [pageSize, setPageSizeState] = useState(() => readPageSize(VIEW_SCOPE) ?? defaultPageSize(typeof window === 'undefined' ? 900 : window.innerHeight))
   const setPageSize = (size: number) => { setPageSizeState(size); savePageSize(VIEW_SCOPE, size) }
   const [tab, setTab] = useState<Tab>('leads')
-  const [view, setView] = useState<DbView>(() => readView(VIEW_SCOPE))
   const [moreOpen, setMoreOpen] = useState(false)
   const [uploading, setUploading] = useState(location.pathname.endsWith('/import'))
   const [open, setOpen] = useState<Lead | null>(null)
@@ -223,11 +219,8 @@ export default function LeadsPage() {
   const rows = data.page?.items ?? []
   const serialStart = (data.page?.page ?? page) * (data.page?.pageSize ?? pageSize)
   const total = data.page?.total ?? 0
-  const forceCards = boxWidth > 0 && (boxWidth < TABLE_MIN_WIDTH || !fit.fits)   // cards when even the required columns would not fit: never a cut word, never a sideways scroll
-  const showCards = forceCards || view === 'cards'
   const card = activeCard(filters)
   const pickCard = (next: LeadCard) => patchFilters({ followUp: '', ...(card === 'follow_ups' ? { assigned: '' } : {}), ...(next === 'follow_ups' && card !== 'follow_ups' ? { ...cardFilters('follow_ups'), assigned: 'me' } : card === next && next !== 'total' ? cardFilters('total') : cardFilters(next)) })
-  const changeView = (next: DbView) => { setView(next); saveView(VIEW_SCOPE, next) }
   const busy = data.loading || data.stale
   const slowFilter = useDelayedFlag(data.loading && data.stale, SKELETON_GRACE_MS)
   const listState = listView({ loading: data.loading, stale: data.stale, hasPage: Boolean(data.page), error: data.error, rows: rows.length, slow: slowFilter })
@@ -301,11 +294,8 @@ export default function LeadsPage() {
                   {LEAD_SORTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </Select>
                 <button type="button" className="db-refresh" title="Refresh the list" aria-label="Refresh the list" onClick={refreshAll}><RefreshCw size={15} /></button>
-                {!showCards && <>
-                  <button type="button" className="db-refresh" title={allOpen ? 'Collapse every row' : 'Expand every row to see all fields'} aria-label={allOpen ? 'Collapse all rows' : 'Expand all rows'} onClick={() => setExpanded(allOpen ? [] : rows.map((row) => row.id))}>{allOpen ? <ChevronsDownUp size={15} /> : <ChevronsUpDown size={15} />}</button>
-                  <ColumnMenu columns={menuColumns} groups={FIELD_GROUPS} hidden={fit.hidden} shown={shownKeys} choices={choices} onChange={setChoices} />
-                </>}
-                {!forceCards && <ViewToggle view={view} onChange={changeView} />}
+                <button type="button" className="db-refresh" title={allOpen ? 'Collapse every row' : 'Expand every row to see all fields'} aria-label={allOpen ? 'Collapse all rows' : 'Expand all rows'} onClick={() => setExpanded(allOpen ? [] : rows.map((row) => row.id))}>{allOpen ? <ChevronsDownUp size={15} /> : <ChevronsUpDown size={15} />}</button>
+                <ColumnMenu columns={menuColumns} groups={FIELD_GROUPS} hidden={fit.hidden} shown={shownKeys} choices={choices} onChange={setChoices} />
               </div>
             </div>
             <LeadFiltersBar filters={filters} facets={data.facets} users={store.users} meId={me.id} canAssign={canAssign} onChange={patchFilters}
@@ -314,12 +304,10 @@ export default function LeadsPage() {
             {bulk.bar}
             <div ref={boxRef} className={cn('db-box', fit.compact && 'is-compact', busy && rows.length > 0 && 'is-busy')} aria-busy={busy || undefined}>
               <SafeBoundary what="the lead table" resetKey={data.page} onRetry={refreshAll}>
-              {listState === 'skeleton' ? <LeadsSkeleton rows={skeletonRows(pageSize)} columns={showCards ? 3 : 7} /> : rows.length === 0 ? emptyState : showCards ? (
-                <LeadCards rows={rows} serialStart={serialStart} context={context} onOpen={setOpen} selectable={supervisor} selected={bulk.selectedIds} onSelect={bulk.onSelectedChange} freshBatch={fresh} />
-              ) : (
+              {listState === 'skeleton' ? <LeadsSkeleton rows={skeletonRows(pageSize)} columns={7} /> : rows.length === 0 ? emptyState : (
                 <DbTable<Lead>
                   serialStart={serialStart} controlsColumn="actions"
-                  variant="grid" fit={!fit.wide} expandedIds={expanded} onToggleExpand={toggleExpand} renderExpanded={(lead) => <LeadExpanded lead={lead} extras={extras} context={context} />} label="Leads" rows={rows} columns={columns} rowKey={(l) => l.id}
+                  variant="grid" fit={!fit.wide} overflow={!fit.fits} expandedIds={expanded} onToggleExpand={toggleExpand} renderExpanded={(lead) => <LeadExpanded lead={lead} extras={extras} context={context} />} label="Leads" rows={rows} columns={columns} rowKey={(l) => l.id}
                   selectable={supervisor} selected={bulk.selectedIds} onSelectedChange={bulk.onSelectedChange} onRowClick={setOpen}
                   rowClassName={(l) => cn(fresh && l.batchId === fresh && 'is-fresh')}
                   sort={sort} onSort={(key) => setSort((current) => ({ key, dir: current.key === key && current.dir === 'asc' ? 'desc' : 'asc' }))}

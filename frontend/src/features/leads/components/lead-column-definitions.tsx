@@ -8,12 +8,8 @@ import {
 } from './lead-columns'
 
 /**
- * The Lead sheet table: one table that always fits its box (DbTable `fit`). Widths are the least a column needs to show its
- * content in full; the table shares what is left over. Actions stay at the right edge. Name, age and contact share one cell, followed by the job,
- * education, India/abroad/total experience and location. Workflow fields follow those facts.
- * When the minimums do not add up the table first tightens its spacing, then hides the columns with the highest `optional`
- * number; the Columns menu, the expandable row, the drawer and the cards still show every field. The rest of the sheet's
- * fields (see lead-fields.ts) and its custom questions (`extras`) are columns that start switched off.
+ * The Lead Sheet hides optional columns as its box narrows and scrolls when the required columns exceed it.
+ * Staff can select additional columns or expand a row to see all fields, including custom questions.
  */
 /** The three experience headings are shortened so every heading stays on one line; the full name is the header's tooltip. */
 export const LEAD_SHORT_HEADINGS = { name: 'Name', experienceIndia: 'India exp.', experienceAbroad: 'Abroad exp.', experience: 'Total exp.' } as const

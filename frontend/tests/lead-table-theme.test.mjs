@@ -107,14 +107,14 @@ test('a cell never holds more than two data lines in the Name and Assigned-to co
   assert.match(owner, /ld-statline/, 'the status and the follow-up share one line')
 })
 
-test('phones: cards keep 44px targets and the filters stack', () => {
-  assert.match(css, /@media \(max-width: 767px\)[\s\S]*\.ld-card \.ld-identity-phone \{ flex-wrap: nowrap; height: auto; min-height: 44px/)
+test('phone table controls keep 44px target height and the search stacks', () => {
+  assert.match(css, /@media \(max-width: 767px\)[\s\S]*\.db-selcell :is\(\.db-expand, label, \.db-menu-trigger\) \{ min-height: 44px/)
   assert.match(css, /\.ld \.db-panel-tools \.db-search \{ flex: 1 1 100%/)
 })
 
-test('the first Lead Sheet heading stays visible and the cards drop empty rows', async () => {
+test('the first heading stays visible and an overflowing grid scrolls inside its own wrapper', async () => {
   assert.doesNotMatch(css, /th:first-child[^{]*\{[^}]*font-size: 0;/)
-  const cards = await read('../src/features/leads/components/lead-cards.tsx')
-  assert.match(cards, /\{lead\.countryInterest\?\.trim\(\) && /)
-  assert.doesNotMatch(cards, /: '–'\}<\/dd>/, 'no dash-only Follow-up / Country rows')
+  const fit = await read('../src/styles/db-fit.css')
+  assert.match(fit, /\.db-scroll:has\(> \.db-tbl\.is-fit\.is-overflow\) \{ overflow-x: auto; \}/)
+  assert.doesNotMatch(css, /\.ld-card\b/)
 })

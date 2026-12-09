@@ -82,7 +82,7 @@ test('essential supplied facts stay at desktop widths; the least important colum
     for (const key of ['contact', 'state', 'profile']) assert.equal(result.keys.includes(key), false, `${key} should begin off`)
     // nothing is ever narrower than its stated width: the shown columns add up to no more than the box
     const total = result.keys.reduce((sum, key) => sum + columns.find(column => column.key === key).width, 0)
-    assert.equal(result.fits, width !== 900, `the 900px box falls back to cards, desktop boxes fit at ${width}px`)
+    assert.equal(result.fits, width !== 900, `the required columns scroll in the 900px box and fit desktop boxes at ${width}px`)
     assert.equal(result.fits, total <= available - fit.FIT_GUTTER)
   }
   for (const key of requested) assert.ok(fit.fitColumns(columns, 1450).keys.includes(key) || key === 'education', `${key} is shown at 1450px`)

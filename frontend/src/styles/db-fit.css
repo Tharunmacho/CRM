@@ -1,10 +1,11 @@
 /*
- * Fit-to-screen grid table (DbTable variant="grid" fit): one table exactly as wide as its box, no sideways scroll, nothing
- * pinned. Column widths are shares (colgroup percentages); text wraps at word boundaries only; every header and cell is centred
+ * Fitted grids share the box width by default. When the caller enables overflow, columns keep their widths and the
+ * wrapper scrolls horizontally. Text wraps at word boundaries only; every header and cell is centred
  * and vertically centred; the sort caret hangs beside the label so the label stays centred. Used by the Lead sheet and the
  * Data Bank list. Rules carry :root:root so they beat the shared grid skin (data-bank-v2.css, skin.css).
  */
 .db-scroll:has(> .db-tbl.is-fit) { overflow-x: hidden; }
+.db-scroll:has(> .db-tbl.is-fit.is-overflow) { overflow-x: auto; }
 :root:root .db-tbl.is-grid.is-fit { width: 100%; min-width: 0; table-layout: fixed; font-size: 13px; line-height: 18px; }
 :root:root .db-tbl.is-grid.is-fit thead th { height: 46px; padding: 6px 10px; overflow: visible; font-size: 13px; font-weight: 700; line-height: 16px; text-align: center; vertical-align: middle; white-space: nowrap; color: var(--text-main); }
 :root:root .db-tbl.is-grid.is-fit tbody td { height: 76px; padding: 8px 10px; overflow: hidden; text-align: center; vertical-align: middle; }
