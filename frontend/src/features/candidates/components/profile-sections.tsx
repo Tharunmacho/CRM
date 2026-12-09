@@ -12,7 +12,7 @@ import { sourceDetailLabel } from '../activity'
 
 export type { CandidateOcr, ResumeOcr } from './ocr-types'
 
-export const ProfileTabContext = createContext('profile-documents')
+export const ProfileTabContext = createContext('profile-details')
 
 export function TabGroup({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   const panelId = `profile-${id}`

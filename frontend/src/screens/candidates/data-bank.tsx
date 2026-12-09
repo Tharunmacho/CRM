@@ -147,7 +147,7 @@ function DataBankPage() {
     skills, skillMode, missingSkills: skillStatus === 'missing', sort,
   })
   const mark = useMemo(() => candidateSearchMarker(searchTerms(searched)), [searched])
-  const coverage = useSkillFacets(facetParams, `${refreshToken}:${reload.n}`, true, SEARCH_DELAY_MS)
+  const coverage = useSkillFacets(facetParams, `${refreshToken}:${reload.n}`, moreOpen || skills.length > 0, SEARCH_DELAY_MS)
   // The total opens the entire current selection. A title narrows it to that row.
   const pickJobTitle = (row: SummaryRow) => {
     if (row.kind !== 'total') setColumnFilters(previous => ({ ...previous, job_title: row.filter }))

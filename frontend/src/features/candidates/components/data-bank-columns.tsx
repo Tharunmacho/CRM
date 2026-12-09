@@ -148,7 +148,7 @@ export function RowActions({ candidate, store, onOpen, onReassign, onEdit }: Han
   const items: RowMenuItem[] = [
     { label: 'Open profile', icon: FileSearch, onSelect: () => navigate(`/candidates/${candidate.id}`) },
   ]
-  if (store.can('reassign')) items.push({ label: candidate.ownerId ? 'Reassign to another recruiter' : 'Assign to a recruiter', icon: UserCheck, onSelect: () => onReassign(candidate) })
+  if (store.can('reassign')) items.push({ label: candidate.ownerId ? 'Reassign recruiter' : 'Assign recruiter', icon: UserCheck, onSelect: () => onReassign(candidate) })
   if (canUnassignCandidate(store.me.role, candidate.ownerId)) items.push({ label: 'Make unassigned', icon: UserMinus, onSelect: () => setUnassigning(true) })
   items.push({ label: 'Edit profile', icon: Pencil, onSelect: () => onEdit(candidate), disabledReason: refusal ?? undefined })
   return (

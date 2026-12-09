@@ -29,7 +29,9 @@ const LIST = [
   client('Charlie Test', { active: false, status: 'idle', openings: 0, inProcess: 0, country: 'Qatar' }),
 ]
 
-test('status tabs: Active is everything with something open (stalled included), Stalled is the quiet part, All is everyone', () => {
+test('Needs follow-up narrows Active clients to those without recent activity', () => {
+  assert.equal(m.STATUS_WORDS.stalled, 'Needs follow-up')
+  assert.equal(m.STATUS_TABS.find(tab => tab.key === 'stalled').label, m.STATUS_WORDS.stalled)
   assert.deepEqual(m.filterClients(LIST, 'all', '').map((c) => c.name), ['Alpha Test', 'Bravo Test', 'Charlie Test'])
   assert.deepEqual(m.filterClients(LIST, 'active', '').map((c) => c.name), ['Alpha Test', 'Bravo Test'])
   assert.deepEqual(m.filterClients(LIST, 'stalled', '').map((c) => c.name), ['Bravo Test'])

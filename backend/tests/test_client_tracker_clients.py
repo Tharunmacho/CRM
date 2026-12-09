@@ -15,7 +15,8 @@ from sqlalchemy import text, event
 from sqlalchemy.orm import sessionmaker
 
 from app.db.models import (
-    Application, ApplicationStatus, Candidate, Client, ClosureReason, Company, Designation, Order, OrderStatus, Role, Source, User,
+    Application, ApplicationStage, ApplicationStatus, Candidate, CandidateStatus, Client, ClosureReason, Company, Designation,
+    Order, OrderStatus, Role, Source, User,
 )
 from test_database_naming import _migrate, schema_database
 
@@ -138,6 +139,49 @@ def test_a_bulk_edit_does_not_make_a_stalled_client_look_active(env):
     assert after["status"] == "stalled" and after["lastActivity"] == before["lastActivity"]   # nothing HAPPENED to it: still stalled, same last activity
 
 
+def test_last_activity_counts_all_owned_placements_and_only_unreopened_stage_completions(env):
+    mapped = OLD + timedelta(days=1)
+    completed = RECENT + timedelta(hours=1)
+    later_stage = RECENT + timedelta(hours=2)
+    closed = RECENT + timedelta(hours=3)
+    reopened = RECENT + timedelta(hours=4)
+    with env.sessions() as db:
+        db.get(Application, "app-eli").created_at = mapped
+        db.get(Application, "app-dee").closed_at = closed
+        db.get(Candidate, "c-ben").status = CandidateStatus.not_interested
+        for person, stage, at, reason in [
+            ("fay", 1, completed, None),      # deployed placement
+            ("ben", 1, later_stage, ""),      # hidden from the placement list, still counts for activity
+            ("ben", 2, reopened, "redo"),
+            ("dee", 1, reopened, "redo"),     # closed placement with only a reopened stage
+            ("eli", 1, reopened, "redo"),     # has neither a closure date nor a qualifying stage
+        ]:
+            db.add(ApplicationStage(application_id=f"app-{person}", stage=stage, completed_at=at, reopened_reason=reason))
+        db.commit()
+
+    rows = named(get(env))
+    assert rows["Alpha Test"]["lastActivity"] == closed.isoformat()
+    assert rows["Bravo Test"]["lastActivity"] == mapped.isoformat()
+    assert rows["Charlie =Test"]["lastActivity"] == completed.isoformat()
+    assert rows["Delta Test"]["lastActivity"] == OLD.isoformat()  # no placement at all
+    env.actor = SimpleNamespace(id="staff", role=Role.staff)
+    assert named(get(env))["Alpha Test"]["lastActivity"] == later_stage.isoformat()
+
+
+def test_cached_clients_ignore_unrelated_events_and_refresh_after_a_stage_completion(env, monkeypatch):
+    from app.services import response_cache
+
+    monkeypatch.setenv("CRM_RESPONSE_CACHE", "force")
+    before = get(env)
+    response_cache.bump(("tasks", "attendance", "reports"))
+    assert get(env) == before
+    with env.sessions() as db:
+        db.add(ApplicationStage(application_id="app-eli", stage=1, completed_at=RECENT))
+        db.commit()
+    refreshed = named(get(env))["Bravo Test"]
+    assert refreshed["lastActivity"] == RECENT.isoformat() and refreshed["status"] == "active"
+
+
 def test_the_cards_add_up_the_clients(env):
     summary = get(env)["summary"]
     assert summary == {"clients": 5, "activeClients": 3, "stalledClients": 2, "idleClients": 2, "openOrders": 4, "openings": 7, "inProcess": 4,
@@ -174,6 +218,7 @@ def test_the_excel_file_carries_the_clients_the_screen_shows(env):
     assert "Ben Person" in second and "Waiting for signed offer" in second and "Dee Person" not in second
     stalled, orders = sheets(status="stalled")
     assert "Bravo Test" in stalled and "Echo Test" in stalled and "Alpha Test" not in stalled and "Alpha Test" not in orders
+    assert "Needs follow-up" in stalled and "Stalled" not in stalled
     by_country, orders = sheets(q=" uAe ", status="stalled")
     for sheet in (by_country, orders):
         assert "Bravo Test" in sheet and "Echo Test" in sheet and "Alpha Test" not in sheet

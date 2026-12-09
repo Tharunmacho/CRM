@@ -17,6 +17,7 @@ import '@/styles/touch-targets.css'
 type View = 'clients' | 'sheet'
 const VIEWS: readonly { key: View; label: string }[] = [{ key: 'clients', label: 'By client' }, { key: 'sheet', label: 'Placement sheet' }]
 const NO_CLIENTS: ClientsResult['clients'] = []
+const CLIENT_TOPICS = ['applications', 'candidates', 'orders', 'companies', 'designations'] as const
 
 /**
  * Client tracker, read from the management side. Four summary cards (openings left, candidates in process, placed, fill rate), then one of two views of the same data: "By client" (a line per client that opens to its orders and the candidates by stage, with
@@ -33,7 +34,7 @@ export function ClientTrackerReport() {
   const [tab, setTab] = useState<StatusTab>('all')
   const [query, setQuery] = useState('')
   const [exporting, setExporting] = useState(false)
-  const { data, error, refresh, refreshing } = useReportData<ClientsResult>('/reports/client-tracker/clients', store.me.id, '', ['reports', 'tasks'])
+  const { data, error, refresh, refreshing } = useReportData<ClientsResult>('/reports/client-tracker/clients', store.me.id, '', CLIENT_TOPICS)
 
   const all = data?.clients ?? NO_CLIENTS
   const shown = useMemo(() => filterClients(all, tab, query), [all, tab, query])

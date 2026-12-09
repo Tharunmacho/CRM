@@ -166,8 +166,8 @@ export function locationLines(lead: Pick<Lead, 'city' | 'state'>): { first: stri
 export const EXTRA_PREFIX = 'x:'
 export const extraKeyOf = (columnKey: string) => (columnKey.startsWith(EXTRA_PREFIX) ? columnKey.slice(EXTRA_PREFIX.length) : null)
 
-/** `&extra=key` for every switched-on question column (the server returns just those answers with each lead). */
-export const extraQuery = (keys: string[]) => keys.map((key) => `&extra=${encodeURIComponent(key)}`).join('')
+/** The lead list API accepts up to 12 explicit question keys or one wildcard for a wider table. */
+export const extraQuery = (keys: string[]) => (keys.length > 12 ? ['*'] : keys).map((key) => `&extra=${encodeURIComponent(key)}`).join('')
 
 /** The text a question column shows for one lead; '' when the lead has no answer. */
 export const extraAnswer = (lead: Pick<Lead, 'extra'>, key: string) => {

@@ -70,7 +70,7 @@ _DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
 
 # What the rows are built from; a change to any of them drops the kept answer at once.
-TOPICS = ("applications", "candidates", "orders", "companies", "designations", "reference_agencies", "tasks", "reports", "settings")
+TOPICS = ("applications", "candidates", "orders", "companies", "designations", "reference_agencies", "tasks", "settings")
 SECONDS = 30
 
 

@@ -33,12 +33,12 @@ from app.services.response_cache import cached, scope_of
 
 STALLED_DAYS = 14
 SECONDS = 30
-TOPICS = ("applications", "candidates", "orders", "companies", "designations", "tasks", "reports")
+TOPICS = ("applications", "candidates", "orders", "companies", "designations")
 SHEET_CLIENTS = "Clients"
 SHEET_ORDERS = "Orders and candidates"
 CLIENT_COLUMNS = ("Client", "Country", "Status", "Orders", "Open orders", "Openings", "In process", "Placed", "Fill rate %", "Last activity")
 ORDER_COLUMNS = ("Client", "Position", "Country", "Order status", "Openings", "Placed", "Open", "Candidate", "Stage")
-WIDTHS_CLIENTS = [30, 14, 11, 9, 12, 10, 11, 9, 11, 18]
+WIDTHS_CLIENTS = [30, 14, 20, 9, 12, 10, 11, 9, 11, 18]
 WIDTHS_ORDERS = [30, 26, 14, 12, 10, 9, 8, 30, 32]
 
 _ORDER_OPEN = ("open", "on_hold")
@@ -57,22 +57,28 @@ def _read(db: Session, user: User, now: datetime) -> dict:
     orders = (select(Order.id, Order.openings, Order.status, Order.country, Order.deadline, Order.created_at, Order.updated_at,
                      Company.id, Company.name, Company.country, Designation.title)
               .select_from(Order).join(Company, Company.id == Order.company_id).join(Designation, Designation.id == Order.designation_id))
-    placements = (select(Application.id, Application.order_id, Application.current_stage, Application.status, Application.updated_at,
+    placements = (select(Application.id, Application.order_id, Application.current_stage, Application.status,
                          Candidate.id, Candidate.name)
                   .select_from(Application).join(Candidate, Candidate.id == Application.candidate_id)
                   .where(or_(Application.status == ApplicationStatus.deployed,
                              (Application.status == ApplicationStatus.active) & (Candidate.status != CandidateStatus.not_interested))))
-    # A placement "moved" when something HAPPENED to it: it was mapped, a stage was completed, or it was closed. Never its `updated_at`: a bulk edit or an
-    # import touches that column of every row, and made a client nobody had worked for weeks read "last activity today" and never "stalled".
-    last_stage = (select(func.max(ApplicationStage.completed_at))
-                  .where(ApplicationStage.application_id == Application.id, or_(ApplicationStage.reopened_reason.is_(None), ApplicationStage.reopened_reason == ""))
-                  .correlate(Application).scalar_subquery())
-    event = func.greatest(Application.created_at, func.coalesce(last_stage, Application.created_at), func.coalesce(Application.closed_at, Application.created_at))
-    moved = select(Application.order_id, func.max(event)).group_by(Application.order_id)
+    # Every placement contributes its mapping and closure dates, even if it has no completed stage left.
+    # Bulk edits touch updated_at without recording activity. PostgreSQL GREATEST ignores missing event dates.
+    completed_stage = ((ApplicationStage.application_id == Application.id)
+                       & or_(ApplicationStage.reopened_reason.is_(None), ApplicationStage.reopened_reason == ""))
+    last_stage = func.max(ApplicationStage.completed_at)
+    moved = select(Application.order_id).select_from(Application)
     if staff:
         orders = orders.where(Order.id.in_(own))
         placements = placements.where(Application.owner_id == user.id)
         moved = moved.where(Application.owner_id == user.id)
+        # Look up stages by placement for a recruiter's subset; a whole-table stage scan can cost more.
+        per_placement = select(last_stage).where(completed_stage).correlate(Application).scalar_subquery()
+        last_stage = func.max(per_placement)
+    else:
+        moved = moved.outerjoin(ApplicationStage, completed_stage)
+    last_event = func.greatest(func.max(Application.created_at), func.max(Application.closed_at), last_stage)
+    moved = moved.add_columns(last_event).group_by(Application.order_id)
     order_rows, placement_rows, moved_rows = parallel_reads(
         db, lambda s: s.execute(orders).all(), lambda s: s.execute(placements).all(), lambda s: s.execute(moved).all())
     return build(order_rows, placement_rows, moved_rows, now)
@@ -88,7 +94,7 @@ def build(order_rows, placement_rows, moved_rows, now: datetime) -> dict:
     """Pure: the rows the three reads return, in; the clients, their orders and the totals, out."""
     moved = {order_id: _aware(at) for order_id, at in moved_rows}
     by_order: dict[str, list[dict]] = {}
-    for app_id, order_id, stage_no, status, _updated, candidate_id, name in placement_rows:
+    for app_id, order_id, stage_no, status, candidate_id, name in placement_rows:
         travelled = getattr(status, "value", status) == "deployed"
         by_order.setdefault(order_id, []).append({
             "applicationId": app_id, "candidateId": candidate_id, "name": _text(name), "stageNo": stage_no,
@@ -173,7 +179,8 @@ def xlsx_bytes(clients: list[dict]) -> bytes:
     first = [list(CLIENT_COLUMNS)]
     for c in clients:
         at = datetime.fromisoformat(c["lastActivity"]) if c["lastActivity"] else None
-        first.append([_cell(v) for v in (c["name"], c["country"], c["status"].title(), c["orderCount"], c["openOrders"], c["openings"],
+        status = "Needs follow-up" if c["status"] == "stalled" else c["status"].title()
+        first.append([_cell(v) for v in (c["name"], c["country"], status, c["orderCount"], c["openOrders"], c["openings"],
                                         c["inProcess"], c["placed"], c["fillRate"] if c["fillRate"] is not None else "", at)])
     second = [list(ORDER_COLUMNS)]
     for c in clients:

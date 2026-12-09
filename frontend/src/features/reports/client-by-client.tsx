@@ -12,7 +12,7 @@ import '@/styles/report-mgmt-tabs.css'
 import '@/styles/client-tracker.css'
 
 const DASH = <span className="rm-dash" aria-label="none">{'–'}</span>
-const widths = [86, 98, 104, 84, 142, 132, 104]
+const widths = [86, 98, 104, 84, 142, 132, 140]
 
 /**
  * The by-client table: a row per client (orders, openings still to fill, candidates in process, placed, fill rate, last activity, status). A client
@@ -42,6 +42,7 @@ export function ClientsPanel({ clients, all, tab, onTab, query, onQuery, today, 
   const counts = tabCounts(all)
   const toggle = (id: string) => setOpen((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next })
   const narrowed = tab !== 'all' || query.trim() !== ''
+  const followUpRule = `Has openings left or candidates in process, with no recorded activity in the last ${stalledDays} days.`
   return <section className="rm-panel cm" aria-label="Clients" aria-busy={loading || refreshing || undefined}>
     <div className="rm-head">
       <div><h2><Building2 size={16} aria-hidden="true" /> Clients</h2></div>
@@ -50,7 +51,7 @@ export function ClientsPanel({ clients, all, tab, onTab, query, onQuery, today, 
     <div className="rm-toolbar">
       <SearchInput className="rm-search" value={query} onChange={onQuery} placeholder="Search client, country, order or position" />
       <div className="rm-tabs" role="tablist" aria-label="Client status">
-        {STATUS_TABS.map((entry) => <button key={entry.key} type="button" role="tab" aria-selected={tab === entry.key} className={cn('rm-tab', tab === entry.key && 'is-on')} onClick={() => onTab(entry.key)}>
+        {STATUS_TABS.map((entry) => <button key={entry.key} type="button" role="tab" aria-selected={tab === entry.key} title={entry.key === 'stalled' ? followUpRule : undefined} className={cn('rm-tab', tab === entry.key && 'is-on')} onClick={() => onTab(entry.key)}>
           {entry.label}<span className="rm-tab-count">{counts[entry.key]}</span>
         </button>)}
       </div>
@@ -65,7 +66,7 @@ export function ClientsPanel({ clients, all, tab, onTab, query, onQuery, today, 
     {loading && !all.length ? <div className="rm-state"><p role="status">Loading the clients…</p></div>
       : error && !all.length ? <div className="rm-state"><TriangleAlert size={22} aria-hidden="true" /><p role="alert" className="rm-state-title">{error}</p><p>It will try again by itself, or press Refresh.</p></div>
         : !all.length ? <div className="rm-state" role="status"><p className="rm-state-title">No clients yet</p><p>Clients appear here once an order is placed for them.</p></div>
-          : !clients.length ? <div className="rm-state" role="status"><p className="rm-state-title">No clients match</p><p>{tab === 'stalled' ? `No active client has been quiet for ${stalledDays} days.` : 'Change the search or the tab.'}</p></div>
+          : !clients.length ? <div className="rm-state" role="status"><p className="rm-state-title">{tab === 'stalled' && !query.trim() ? 'No clients need follow-up' : 'No clients match'}</p></div>
             : <div className="rm-scroll" role="region" aria-label="Clients table, scroll sideways for more columns" tabIndex={0}>
               <table className="rm-table cm-table" aria-label="Clients">
                 <colgroup><SerialCol /><col className="cm-col-client" />{widths.map((width, i) => <col key={i} style={{ width: width + 'px' }} />)}</colgroup>
@@ -102,7 +103,7 @@ export function ClientsPanel({ clients, all, tab, onTab, query, onQuery, today, 
                         <td data-label="Fill rate" className="tnum">{client.fillRate == null ? DASH : <span className="cm-rate"><strong>{rateText(client.fillRate)}</strong>
                           <span className="cm-meter" role="meter" aria-label={`${client.name} fill rate`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={client.fillRate}><i style={{ width: `${Math.min(100, client.fillRate)}%` }} /></span></span>}</td>
                         <td data-label="Last activity" title={last ?? undefined}><span className={cn('cm-two', client.stalled && 'is-warn')}><strong>{activityText(last, today)}</strong></span></td>
-                        <td data-label="Status"><span className={cn('rm-pill', `tone-${STATUS_TONE[client.status]}`)}>{STATUS_WORDS[client.status]}</span></td>
+                        <td data-label="Status"><span className={cn('rm-pill', `tone-${STATUS_TONE[client.status]}`)} title={client.stalled ? followUpRule : undefined}>{STATUS_WORDS[client.status]}</span></td>
                       </tr>
                       {expanded && <tr className="cm-detail" id={detailId}><td colSpan={widths.length + 2}><OrderDetail client={client} /></td></tr>}
                     </Fragment>

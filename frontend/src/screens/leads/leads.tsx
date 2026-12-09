@@ -38,7 +38,7 @@ import { downloadLeadExport, gateFromRefusal, leadApi, uploadLeadResume, type Up
 import { useLeadData } from '@/features/leads/use-leads'
 import { gateState, publishGate, type LeadGate } from '@/features/leads/lead-gate'
 import {
-  EMPTY_FILTERS, LEAD_SORTS, NEW_CARD_DETAIL, NEW_CARD_LABEL, activeCard, activeLeadFilterCount, buildLeadQuery, cardFilters, columnsQuery, isSupervisor, summaryScope,
+  EMPTY_FILTERS, LEAD_SORTS, NEW_CARD_DETAIL, NEW_CARD_LABEL, activeCard, activeLeadFilterCount, buildLeadQuery, cardFilters, columnsQuery, extraKeyOf, extraQuery, isSupervisor, summaryScope,
   type DateField, type ExtraColumn, type Lead, type LeadCard, type LeadFilters,
 } from '@/features/leads/lead-model'
 import { PAGE_SIZES, defaultPageSize, readPageSize, savePageSize } from '@/features/candidates/pager-model'
@@ -96,8 +96,8 @@ export default function LeadsPage() {
 
   const query = useMemo(() => buildLeadQuery(filters, sort), [filters, sort])
   const [extras, setExtras] = useState<ExtraColumn[]>([])
-  /** Load the custom answers so selected question columns can display them. */
-  const listQuery = `${query}&extra=*`
+  const questionKeys = Object.keys(choices).filter(key => choices[key]).map(extraKeyOf).filter(key => key !== null)
+  const listQuery = query + extraQuery(questionKeys)
   const data = useLeadData({ query: listQuery, page, pageSize, scope: summaryScope(filters), enabled: true })
   const { summary } = data
 

@@ -32,8 +32,10 @@ export interface ClientsSummary {
 }
 export interface ClientsResult { summary: ClientsSummary; clients: ClientLine[]; generatedAt: string }
 
-export const STATUS_TABS: readonly { key: StatusTab; label: string }[] = [{ key: 'all', label: 'All' }, { key: 'active', label: 'Active' }, { key: 'stalled', label: 'Stalled' }]
-export const STATUS_WORDS: Record<ClientStatus, string> = { active: 'Active', stalled: 'Stalled', idle: 'Idle' }
+export const STATUS_WORDS: Record<ClientStatus, string> = { active: 'Active', stalled: 'Needs follow-up', idle: 'Idle' }
+export const STATUS_TABS: readonly { key: StatusTab; label: string }[] = [
+  { key: 'all', label: 'All' }, { key: 'active', label: STATUS_WORDS.active }, { key: 'stalled', label: STATUS_WORDS.stalled },
+]
 export const STATUS_TONE: Record<ClientStatus, 'green' | 'amber' | 'neutral'> = { active: 'green', stalled: 'amber', idle: 'neutral' }
 export const ORDER_STATUS_WORDS: Record<string, string> = { open: 'Open', on_hold: 'On hold', filled: 'Filled', closed: 'Closed' }
 

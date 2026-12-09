@@ -1,8 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, ChevronDown, Download, FileText, GitBranch, History, Link2, Mail, MapPin, MessageCircle, Pencil, Phone, PhoneCall, Trash2, Unlink, UserCog, UserMinus, UserPlus, ListChecks, Lock } from 'lucide-react'
-import { cn } from '@/shared/lib/cn'
-import { dateLabel, dateTimeLabel, money, smartTime } from '@/shared/lib/format'
+import { ArrowLeft, Download, FileText, Link2, Mail, MapPin, MessageCircle, Pencil, Phone, Trash2, UserPlus, ListChecks, Lock } from 'lucide-react'
+import { dateLabel, money } from '@/shared/lib/format'
 import { newestFileVersions } from '@/shared/lib/document-files'
 import { useStore } from '@/shared/state/crm-store'
 import { WorkspaceLoading } from '@/shared/ui/page-loading'
@@ -11,35 +10,27 @@ import { waDigits } from '@/shared/lib/phone'
 import { live } from '@/shared/state/live'
 import { api } from '@/shared/api/client'
 import type { Candidate } from '@/shared/model/types'
-import { closureLabels, stageByNo } from '@/shared/workflow/stages'
-import { Badge, EmptyState, Panel, StatusPill, type Tone } from '@/shared/ui/display'
-import { RecordIdentity } from '@/shared/ui/workspace'
+import { Badge, EmptyState, Panel, StatusPill } from '@/shared/ui/display'
 import { Tabs } from '@/shared/ui/overlay'
 import { Button } from '@/shared/ui/primitives'
 import { FileLink } from '@/shared/ui/file-drop'
-import { Dialog } from '@/shared/ui/overlay'
 import { StageModal } from '@/features/workflow/components/stage-modal'
 import { ApplicationFormButton } from '@/features/application-form/components/application-form-button'
 import { extractFormDocuments } from '@/features/application-form/form-api'
 import { PersonAvatar } from '@/features/workflow/components/person-avatar'
 import { StageCaption, StageRail } from '@/features/workflow/components/stage-rail'
-import { CallDialog } from '@/features/candidates/components/call-dialog'
 import { MapToOrderDialog } from '@/features/candidates/components/map-dialog'
 import { CandidateSections, ProfileTabContext, TabGroup, type CandidateOcr } from '@/features/candidates/components/profile-sections'
 import { ProfileCard } from '@/features/candidates/components/fact-section'
 import { CandidateEditDialog } from '@/features/candidates/components/candidate-edit-dialog'
 import { candidateReviewIssues } from '@/features/candidates/candidate-review'
-import { CandidateAssignmentHistory } from '@/features/candidates/components/assignment-history'
-import { buildProfileModel, SOURCE_LABEL, type ContactChip, type ProfileFormat } from '@/features/candidates/profile-view'
+import { buildProfileModel, type ContactChip, type ProfileFormat } from '@/features/candidates/profile-view'
 import { loadApplicationForm } from '@/features/application-form/form-api'
-import { buildActivity, type ActivityTone } from '@/features/candidates/activity'
 import { passportExpiryNotice } from '@/features/candidates/passport-expiry'
 import { EmailEvidenceHistory } from '@/features/inbox/email-evidence-history'
 import { CandidateIntakeEvidence } from '@/features/candidates/components/candidate-intake-evidence'
 import { DocumentList } from '@/features/candidates/components/profile-documents'
 import { ReassignCandidatesDialog } from '@/features/staff/reassign-candidates-dialog'
-import { UnassignCandidatesDialog } from '@/features/staff/unassign-candidates-dialog'
-import { canUnassignCandidate } from '@/features/candidates/data-bank-pools'
 import { canDeleteCandidate, linkedConversationId, mapToOrderBlocker } from '@/features/candidates/profile-actions'
 import { canWorkCandidate, workRefusal } from '@/features/candidates/candidate-access'
 import { DeleteCandidateDialog } from '@/features/candidates/components/delete-candidate-dialog'
@@ -47,7 +38,6 @@ import { conversationHref } from '@/features/whatsapp/chat-types'
 import { LeadOriginBadge } from '@/features/leads/components/lead-origin-badge'
 import '@/styles/candidate-v2.css'
 import '@/styles/candidate-ids.css'
-import { callAnswerWords } from '@/features/candidates/call-outcome'
 
 const FORMAT: ProfileFormat = { money: (amount) => money(amount), date: (value) => dateLabel(value) }
 
@@ -76,7 +66,7 @@ function useProfileTabs(root: RefObject<HTMLElement>) {
   const anchor = location.hash.slice(1)
   const linkedTab = tabs.find(({ id }) => id === anchor || id === `profile-${anchor}`)
   const selectedTab = selection?.key === location.key ? tabs.find(({ id }) => id === selection.id) : undefined
-  const active = (selectedTab ?? linkedTab ?? tabs[0])?.id ?? 'profile-documents'
+  const active = (selectedTab ?? linkedTab ?? tabs[0])?.id ?? 'profile-details'
 
   useLayoutEffect(() => {
     if (!selectedTab) return
@@ -118,10 +108,6 @@ function ContactChips({ contacts }: { contacts: ContactChip[] }) {
   )
 }
 
-const APP_TONE = { active: 'navy', deployed: 'green', closed: 'stamp' } as const satisfies Record<string, Tone>
-const APP_STATUS_LABEL = { active: 'Active', deployed: 'Deployed', closed: 'Closed' } as const
-const ACTIVITY_TONE: Record<ActivityTone, string> = { ok: 'is-ok', warn: 'is-warn', bad: 'is-bad', info: 'is-info', plain: '' }
-
 /* ---------------------------------------------------------------------- Page */
 
 export default function CandidateProfilePage() {
@@ -131,15 +117,10 @@ export default function CandidateProfilePage() {
   const cand = store.candidates.find((c) => c.id === id)
 
   const [openApp, setOpenApp] = useState<string | null>(null)
-  const [calling, setCalling] = useState(false)
   const [mapping, setMapping] = useState(false)
   const [editing, setEditing] = useState(false)
   const [reassigning, setReassigning] = useState(false)
-  const [unassigning, setUnassigning] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const [unmapping, setUnmapping] = useState<string | null>(null)
-  const [unmapSaving, setUnmapSaving] = useState(false)
-  const [unmapError, setUnmapError] = useState('')
   const [whatsappConversation, setWhatsappConversation] = useState<{ candidateId: string; conversationId: string } | null>(null)
   const refresh = useRef({ ensureFresh: store.ensureFresh, refresh: store.refresh })
   refresh.current = { ensureFresh: store.ensureFresh, refresh: store.refresh }
@@ -150,7 +131,7 @@ export default function CandidateProfilePage() {
     if (!store.workspaceLoaded) return
     let live = true
     setLoadedId(null); setLoadError('')
-    setOpenApp(null); setCalling(false); setMapping(false); setEditing(false); setReassigning(false); setUnassigning(false); setDeleting(false); setUnmapping(null)
+    setOpenApp(null); setMapping(false); setEditing(false); setReassigning(false); setDeleting(false)
     const request = retry ? refresh.current.refresh({ keepCurrent: true }) : refresh.current.ensureFresh()
     request.then(() => {
       if (live) setLoadedId(id ?? null)
@@ -198,7 +179,7 @@ export default function CandidateProfilePage() {
   useEffect(() => { setOcr({}); setFullText(null) }, [id])
   // Live updates already refresh `cand` underneath an open form without touching what was typed (each dialog keeps
   // its own state). If a change from the server altered this candidate while a dialog is open, say so once.
-  const dialogOpen = editing || calling || mapping || reassigning || unassigning || deleting || openApp !== null || unmapping !== null
+  const dialogOpen = editing || mapping || reassigning || deleting || openApp !== null
   const dialogOpenRef = useRef(dialogOpen)
   dialogOpenRef.current = dialogOpen
   const liveChangeAt = useRef(0)
@@ -230,6 +211,10 @@ export default function CandidateProfilePage() {
   const model = useMemo(() => (profileCandidate ? buildProfileModel(profileCandidate, ocr, FORMAT) : null), [profileCandidate, ocr])
   const bodyRef = useRef<HTMLDivElement>(null)
   const { tabs, active: activeTab, select: selectTab } = useProfileTabs(bodyRef)
+  const [openedDocumentsFor, setOpenedDocumentsFor] = useState<string | null>(null)
+  useEffect(() => {
+    if (id && activeTab === 'profile-documents') setOpenedDocumentsFor(id)
+  }, [id, activeTab])
 
   if (!store.workspaceLoaded) return <WorkspaceLoading error={store.workspaceError} onRetry={store.retryWorkspace} variant="detail" />
 
@@ -256,7 +241,6 @@ export default function CandidateProfilePage() {
   const readOnlyReason = workRefusal(store.me, cand, owner?.name)
   const canAssign = store.can('reassign')
   const ownerActive = !!cand.ownerId && !!store.user(cand.ownerId)?.active
-  const initialTask = store.tasks.find(task => task.candidateId === cand.id && task.kind === 'initial_call' && !task.completedAt && !task.cancelledAt)
   const profileDocuments = fullText?.id === id ? fullText.documents : cand.documents
   const resumeFile = newestFileVersions(profileDocuments.find(document => document.key === 'resume')?.versions ?? [])[0]
 
@@ -265,26 +249,18 @@ export default function CandidateProfilePage() {
   const mapBlocker = readOnlyReason ?? mapToOrderBlocker(cand, ownerActive)
   const mapButton = !active && !deployed && (
     <span title={mapBlocker ?? undefined} className="inline-flex">
-      <Button variant={primary === 'map' ? 'primary' : 'secondary'} icon={<Link2 />} disabled={!ownerActive || !canWork} aria-describedby={mapBlocker && apps.length === 0 ? 'map-blocker' : undefined} onClick={() => setMapping(true)}>
+      <Button variant={primary === 'map' ? 'primary' : 'secondary'} icon={<Link2 />} disabled={!ownerActive || !canWork} onClick={() => setMapping(true)}>
         Match to an order
       </Button>
     </span>
   )
   const conversationId = whatsappConversation?.candidateId === cand.id ? whatsappConversation.conversationId : ''
   const photo = newestFileVersions(profileDocuments.find(document => document.key === 'photo')?.versions ?? [])[0]
-  const unmapApp = apps.find((a) => a.id === unmapping)
   const pipelineLast = apps.length ? apps[apps.length - 1] : undefined
   const expiry = passportExpiryNotice(cand.passportExpiry)
   // The application the header's stage rail follows: the live one, else the most recent.
   const tracked = active ?? pipelineLast
   const trackedReached = tracked ? [...new Set(tracked.stages.filter(record => !record.reopenedReason).map(record => record.stage))] : undefined
-  const activity = buildActivity(cand, apps, {
-    stageTitle: (no) => stageByNo(no).title,
-    closureLabel: (reason) => closureLabels[reason],
-    orderLabel: (orderId) => store.orderLabel(orderId),
-    userName: (userId) => (userId ? store.user(userId)?.name || 'Former team member' : ''),
-    sourceLabel: (source) => SOURCE_LABEL[source] ?? source,
-  })
 
   return (
     <div className="cp">
@@ -299,7 +275,7 @@ export default function CandidateProfilePage() {
               {model.designation && <p className="cp-sub">{model.designation}</p>}
               <div className="cp-pills">
                 {cand.status !== 'needs_review' && <StatusPill status={cand.status} />}
-                {candidateReviewIssues(cand).map(issue => <span key={issue.key} title={issue.action}><Badge tone="amber" variant="dot">{issue.label}</Badge></span>)}
+                {candidateReviewIssues(cand).filter(issue => issue.key !== 'phone').map(issue => <span key={issue.key} title={issue.action}><Badge tone="amber" variant="dot">{issue.label}</Badge></span>)}
                 {expiry && <Badge tone={expiry.tone === 'expired' ? 'stamp' : 'amber'} variant="dot">{expiry.text}</Badge>}
               </div>
             </div>
@@ -342,6 +318,7 @@ export default function CandidateProfilePage() {
       </div>
 
       <ProfileTabContext.Provider value={activeTab}><div ref={bodyRef} className="cp-grid">
+        <CandidateSections cand={{ ...displayCandidate, resumeText: fullText?.id === id ? fullText.text : '' }} model={model} ocr={ocr} canViewFullIdNumbers={store.can('work_any_candidate')} />
         <TabGroup id="documents" label="Documents">
           <ProfileCard title="Documents" icon={<FileText size={17} />}>
             <div className="cp-docs">
@@ -369,8 +346,10 @@ export default function CandidateProfilePage() {
                   }
                 } : undefined}
               />
-              <EmailEvidenceHistory candidateId={cand.id} />
-              <CandidateIntakeEvidence candidateId={cand.id} />
+              {(activeTab === 'profile-documents' || openedDocumentsFor === cand.id) && <>
+                <EmailEvidenceHistory candidateId={cand.id} />
+                <CandidateIntakeEvidence candidateId={cand.id} />
+              </>}
             </div>
           </ProfileCard>
           {evidenceLoading && <p role="status" className="cp-note">Loading documents…</p>}
@@ -381,154 +360,14 @@ export default function CandidateProfilePage() {
             </Panel>
           )}
         </TabGroup>
-        <CandidateSections cand={{ ...displayCandidate, resumeText: fullText?.id === id ? fullText.text : '' }} model={model} ocr={ocr} canViewFullIdNumbers={store.can('work_any_candidate')} />
-        <TabGroup id="recruitment" label="Recruitment">
-          {(apps.length > 0 || !deployed) && <ProfileCard title="Recruitment pipeline" icon={<GitBranch size={17} />}>
-            {apps.length === 0 ? (
-              <div>
-                <p className="cp-empty-title">Not matched to any order</p>
-                {!deployed && mapBlocker && <p id="map-blocker" role="note" className="cp-warn-text">{mapBlocker}</p>}
-              </div>
-            ) : (
-              <ul className="cp-apps">
-                {apps.map((a) => {
-                  const order = store.order(a.orderId)
-                  return (
-                    <li key={a.id} className={cn('cp-app', `is-${a.status}`)}>
-                      <button type="button" onClick={() => setOpenApp(a.id)} className="cp-app-open" aria-label={`Open ${store.orderLabel(a.orderId)}, ${APP_STATUS_LABEL[a.status]}, stage ${a.currentStage}`}>
-                        <span className="cp-app-top">
-                          <span className="cp-app-copy">
-                            <b title={store.orderLabel(a.orderId)}>{store.orderLabel(a.orderId)}</b>
-                            <span>{a.closureReason ? closureLabels[a.closureReason] : (order?.country || 'Order')}</span>
-                          </span>
-                          <Badge tone={APP_TONE[a.status]} variant="dot">{APP_STATUS_LABEL[a.status]}</Badge>
-                        </span>
-                        <StageRail status={a.status} currentStage={a.currentStage} reached={[...new Set(a.stages.filter(record => !record.reopenedReason).map(record => record.stage))]} />
-                        <span className="cp-app-foot">
-                          <StageCaption no={a.currentStage} status={a.status} />
-                          <span className="cp-app-when">{dateTimeLabel(a.updatedAt)}</span>
-                        </span>
-                      </button>
-                      {a.status === 'active' && store.can('map_candidates') && canWork && (
-                        <div className="cp-app-actions">
-                          <Button size="sm" variant="dangerGhost" icon={<Unlink />} onClick={() => { setUnmapError(''); setUnmapping(a.id) }}>Remove from this order</Button>
-                        </div>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </ProfileCard>}
-
-          <div className="cp-recruitment-meta">
-          {(cand.callOutcome || !deployed) && <ProfileCard
-            title="Initial call"
-            icon={<PhoneCall size={17} />}
-            meta={initialTask?.dueAt ? `Due ${dateTimeLabel(initialTask.dueAt)}` : undefined}
-            action={
-              canWork && (
-                <div className="cp-call-actions"><Button size="sm" variant="secondary" icon={<PhoneCall />} onClick={() => setCalling(true)}>
-                  {cand.callOutcome ? 'Update' : 'Record'}
-                </Button>{initialTask && <Button size="sm" onClick={() => navigate(`/tasks?task=${encodeURIComponent(initialTask.id)}`)}>Open task</Button>}</div>
-              )
-            }
-          >
-            {cand.callOutcome ? (
-              <>
-                <div className="cp-call-result">
-                  <Badge tone={cand.callOutcome.called ? 'navy' : 'amber'} variant="dot">Called: {cand.callOutcome.called ? 'Yes' : 'No'}</Badge>
-                  <Badge tone={callAnswerWords(cand.callOutcome.interested).tone} variant="dot">
-                    {callAnswerWords(cand.callOutcome.interested).badge}
-                  </Badge>
-                  <span className="cp-when">{smartTime(cand.callOutcome.recordedAt)}</span>
-                </div>
-                {cand.callOutcome.remarks && <p className="cp-call-note">{cand.callOutcome.remarks}</p>}
-              </>
-            ) : (
-              <p className="cp-empty-text is-plain">
-                No call recorded.
-              </p>
-            )}
-          </ProfileCard>}
-
-          <ProfileCard
-            title="Recruiter"
-            icon={<UserCog size={17} />}
-            action={canAssign && <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" onClick={() => setReassigning(true)}>{cand.ownerId ? 'Reassign' : 'Assign'}</Button>
-              {canUnassignCandidate(store.me.role, cand.ownerId) && <Button size="sm" variant="secondary" icon={<UserMinus />} onClick={() => setUnassigning(true)}>Make unassigned</Button>}
-            </div>}
-          >
-            <div className="cp-owner">
-              {owner ? <RecordIdentity name={owner.name} /> : <RecordIdentity name="Not assigned" icon={UserCog} />}
-              <CandidateAssignmentHistory candidateId={cand.id} />
-            </div>
-          </ProfileCard>
-          </div>
-        </TabGroup>
-
-        {activity.length > 0 && <TabGroup id="activity" label="Activity">
-          <ActivityCard events={activity} />
-        </TabGroup>}
       </div></ProfileTabContext.Provider>
 
-      <CallDialog open={calling} onClose={() => setCalling(false)} candidateId={cand.id} />
       {editing && <CandidateEditDialog candidate={cand} onClose={() => setEditing(false)} />}
       {deleting && <DeleteCandidateDialog open candidateId={cand.id} name={cand.name} onClose={() => setDeleting(false)}
         onDeleted={() => { navigate('/data-bank', { replace: true }) }} />}
       {mapping && <MapToOrderDialog open onClose={() => setMapping(false)} candidateId={cand.id} />}
-      {unassigning && <UnassignCandidatesDialog candidateIds={[cand.id]} onClose={() => setUnassigning(false)} />}
       {reassigning && <ReassignCandidatesDialog candidateIds={[cand.id]} onClose={() => setReassigning(false)} description={cand.ownerId ? 'Change the recruiter responsible for this candidate and their open tasks.' : 'Choose a recruiter. Once assigned, the initial call task starts.'} />}
-      <Dialog
-        open={!!unmapApp}
-        onClose={() => { if (!unmapSaving) setUnmapping(null) }}
-        title="Remove from this order?"
-        description={unmapApp ? `${cand.name} will be taken off ${store.orderLabel(unmapApp.orderId)}.` : undefined}
-        footer={<>
-          <Button variant="ghost" disabled={unmapSaving} onClick={() => setUnmapping(null)}>Keep on this order</Button>
-          <Button variant="danger" disabled={unmapSaving} onClick={async () => {
-            if (!unmapApp || unmapSaving) return
-            setUnmapSaving(true); setUnmapError('')
-            try { await store.unmap(unmapApp.id); setUnmapping(null) }
-            catch (cause) { setUnmapError(cause instanceof Error ? cause.message : 'We could not remove the candidate from the order. Please try again.') }
-            finally { setUnmapSaving(false) }
-          }}>{unmapSaving ? 'Removing…' : 'Remove from order'}</Button>
-        </>}
-      >
-        {unmapApp && <div className="cp-unmap">
-          <div className="cp-unmap-route"><StageRail status={unmapApp.status} currentStage={unmapApp.currentStage} reached={[...new Set(unmapApp.stages.filter(record => !record.reopenedReason).map(record => record.stage))]} /><StageCaption no={unmapApp.currentStage} status={unmapApp.status} /></div>
-          <p className="text-sm leading-6 text-ink-600">This match is closed because the candidate was removed from the order. Its open tasks are cancelled and the candidate is back on the Tasks list, ready to be matched to another order (that starts again at stage 1).</p>
-        </div>}
-        {unmapError && <p role="alert" className="mt-3 text-sm text-stamp-700">{unmapError}</p>}
-      </Dialog>
       <StageModal applicationId={openApp} open={!!openApp} onClose={() => setOpenApp(null)} />
     </div>
-  )
-}
-
-function ActivityCard({ events }: { events: ReturnType<typeof buildActivity> }) {
-  const [all, setAll] = useState(false)
-  const shown = all ? events : events.slice(0, 6)
-  return (
-    <ProfileCard title="Activity" icon={<History size={17} />}>
-      <ol className="cp-activity">
-        {shown.map((event) => (
-          <li key={event.id} className={ACTIVITY_TONE[event.tone]}>
-            <span className="cp-act-dot" aria-hidden="true" />
-            <div className="cp-act-body">
-              <p className="cp-act-title">{event.title}</p>
-              {event.detail && <p className="cp-act-detail">{event.detail}</p>}
-              <p className="cp-act-meta">{[event.by, dateTimeLabel(event.at)].filter(Boolean).join(' · ')}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
-      {events.length > 6 && (
-        <Button size="sm" className="cp-act-more" icon={<ChevronDown className={cn('transition-transform', all && 'rotate-180')} />} aria-expanded={all} onClick={() => setAll((value) => !value)}>
-          {all ? 'Show less' : 'Show all'}
-        </Button>
-      )}
-    </ProfileCard>
   )
 }

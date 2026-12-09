@@ -121,7 +121,7 @@ test('the Data Bank asks the server for its own scope everywhere: list, Excel, s
   const page = await readFile(new URL('../src/screens/candidates/data-bank.tsx', import.meta.url), 'utf8')
   assert.match(page, /const staffFilter = recruiter \? store\.me\.id : requestedStaff/)
   assert.match(page, /bankQueries\(\{\s*query, pool, staff: staffFilter, mineNew, columnFilters/)
-  assert.match(page, /useSkillFacets\(facetParams,/)
+  assert.match(page, /useSkillFacets\(facetParams, .*moreOpen \|\| skills\.length > 0/)
   // list and export are built from the same query string, so the Excel file holds exactly the filtered Data Bank
   assert.match(page, /`\/candidates\?\$\{filterQuery\}&page=/)
   assert.match(page, /\/api\/candidates\/export\?\$\{filterQuery\}/)

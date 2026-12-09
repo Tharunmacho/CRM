@@ -227,25 +227,33 @@ export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] 
   const [at, setAt] = useState({ top: 0, left: 0 })
   const trigger = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
-  /* The menu is as tall and wide as its labels need (44px rows on touch screens): once drawn, nudge it back inside the window so no item is ever cut off. */
   useLayoutEffect(() => {
-    if (!open || !menu.current) return
-    const rect = menu.current.getBoundingClientRect()
-    const left = Math.max(8, Math.min(at.left, window.innerWidth - 8 - rect.width))
-    const top = Math.max(8, Math.min(at.top, window.innerHeight - 8 - rect.height))
-    if (left !== at.left || top !== at.top) setAt({ top, left })
-  }, [open, at.left, at.top])
+    if (!open || !menu.current || !trigger.current) return
+    const anchor = trigger.current.getBoundingClientRect()
+    const { width, height } = menu.current.getBoundingClientRect()
+    const below = window.innerHeight - anchor.bottom
+    const preferredTop = below < height + 12 && anchor.top > below
+      ? anchor.top - height - 4
+      : anchor.bottom + 4
+    setAt({
+      left: Math.max(8, Math.min(anchor.right - width, window.innerWidth - width - 8)),
+      top: Math.max(8, Math.min(preferredTop, window.innerHeight - height - 8)),
+    })
+  }, [open, items.length])
   useEffect(() => {
     if (!open) return
     const close = () => setOpen(false)
+    const onScroll = (event: Event) => {
+      if (!(event.target instanceof Node && menu.current?.contains(event.target))) close()
+    }
     const onKey = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') { setOpen(false); trigger.current?.focus() } }
     const onDown = (event: MouseEvent) => { if (!(event.target as HTMLElement).closest('.db-menu, .db-menu-trigger')) setOpen(false) }
-    window.addEventListener('scroll', close, true)
+    window.addEventListener('scroll', onScroll, true)
     window.addEventListener('resize', close)
     window.addEventListener('keydown', onKey)
     window.addEventListener('mousedown', onDown)
     return () => {
-      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('scroll', onScroll, true)
       window.removeEventListener('resize', close)
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('mousedown', onDown)
@@ -257,9 +265,6 @@ export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] 
       <button ref={trigger} type="button" className="db-menu-trigger" title={label} aria-label={label} aria-haspopup="menu" aria-expanded={open}
         onClick={(event) => {
           event.stopPropagation()
-          const box = event.currentTarget.getBoundingClientRect()
-          const height = items.length * 38 + 12
-          setAt({ top: box.bottom + height + 8 > window.innerHeight ? Math.max(8, box.top - height - 4) : box.bottom + 4, left: Math.max(8, box.right - 176) })
           setOpen(value => !value)
         }}>
         <MoreHorizontal size={16} />
