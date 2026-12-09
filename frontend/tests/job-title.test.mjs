@@ -27,7 +27,7 @@ test('a worked-out title says where it came from; the preferred job needs no not
   assert.equal(title.jobTitleNote(null), '')
   assert.equal(title.jobTitleNote(undefined, 'cell'), '')
   assert.equal(title.jobTitleNote('something new'), '')
-  assert.equal(title.NO_JOB_TITLE, 'No job title found in the profile, resume or message')
+  assert.equal(title.NO_JOB_TITLE, 'Review the resume and enter the job title in the candidate edit form')
 })
 
 test('jobTitle is sent only when the title changed: unchanged stays out, a new title is staff\'s own, empty or "Use automatic" is null', () => {

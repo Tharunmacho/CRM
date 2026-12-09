@@ -7,7 +7,7 @@
  */
 import type { Candidate } from '@/shared/model/types'
 import type { CandidateOcr } from './components/ocr-types'
-import { jobTitleNote, normalizeJobTitle } from './job-title'
+import { REVIEW_JOB_TITLE, fromResumeIntake, jobTitleNote, normalizeJobTitle } from './job-title'
 import { humanDate, monthIndex, primaryDocument } from './ocr-view'
 
 export type RowKind = 'text' | 'ident' | 'email' | 'link' | 'list'
@@ -212,7 +212,8 @@ export function buildProfileModel(cand: Candidate, ocr: CandidateOcr | null | un
   const sourceClaim = (key: keyof NonNullable<typeof cand.sourceClaims>) => clean(cand.sourceClaims?.[key])
   const preferred = sourceClaim('jobApplied') || cand.designations.map(clean).filter(Boolean).join(', ')
   const jobTitle = normalizeJobTitle(cand.jobTitle)
-  const designation = jobTitle || preferred || clean(r?.designation)
+  const reviewTitle = cand.jobTitle === null && fromResumeIntake(cand)
+  const designation = reviewTitle ? '' : jobTitle || preferred || clean(r?.designation)
   const email = clean(cand.email) || clean(contact?.emails?.[0])
   const whatsapp = clean(cand.whatsapp) || clean(contact?.whatsapp)
   const phone = clean(cand.phone)
@@ -250,12 +251,12 @@ export function buildProfileModel(cand: Candidate, ocr: CandidateOcr | null | un
 
   // Same order as the Veris dashboard: identity and role first, then how to reach them. The job title says where it came from;
   // the jobs they prefer keep their own line (an older server sends no title, and its Job title line already shows them).
-  const titleRow = row('Job title', designation)
+  const titleRow = row('Job title', reviewTitle ? REVIEW_JOB_TITLE : designation)
   const titleNote = jobTitle ? jobTitleNote(cand.jobTitleSource, 'line') : ''
   const details = present([
     row('Name', cand.name),
     titleRow && titleNote ? { ...titleRow, note: titleNote } : titleRow,
-    jobTitle ? row('Job preferred', preferred) : null,
+    (jobTitle || reviewTitle) ? row('Job preferred', preferred) : null,
     row('Industry', industry),
     row('Highest qualification', qualification),
     row('Total experience', totalExperience),

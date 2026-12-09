@@ -213,8 +213,10 @@ test('the job title leads the profile with where it came from; the jobs preferre
   const claimed = buildProfileModel(candidate({ jobTitle: 'Electrician', jobTitleSource: 'resume', sourceClaims: { jobApplied: 'E&I Technician' } }), veris, fmt)
   assert.equal(claimed.designation, 'Electrician')
   assert.equal(row(claimed.details, 'Job preferred').value, 'E&I Technician')
-  // None found: no title line and no invented note; nothing preferred means no Job preferred line either.
-  const none = buildProfileModel(candidate({ jobTitle: null, jobTitleSource: null }), {}, fmt)
-  assert.deepEqual(none.details.map((r) => r.label), ['Name', 'Phone'])
-  assert.equal(none.designation, '')
+  for (const source of ['email', 'whatsapp']) {
+    const needsReview = buildProfileModel(candidate({ source, jobTitle: null, designations: ['Driver'] }), {}, fmt)
+    assert.equal(row(needsReview.details, 'Job title').value, 'Review job title')
+    assert.equal(row(needsReview.details, 'Job preferred').value, 'Driver')
+    assert.equal(needsReview.designation, '')
+  }
 })

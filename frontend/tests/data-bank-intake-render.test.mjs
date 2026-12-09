@@ -189,7 +189,10 @@ test('the Job title cell: a worked-out title has a quiet sparkle with its source
     assert.equal(html, '<span class="dbt-title" title="Chef"><span class="dbt-main">Chef</span></span>')
   }
   const empty = renderTitle({ jobTitle: null, jobTitleSource: null })
-  assert.equal(empty, '<span class="db-muted" title="No job title found in the profile, resume or message"><span aria-hidden="true">–</span><span class="sr-only">No job title found in the profile, resume or message</span></span>')
+  assert.equal(empty, '<span class="db-muted" title="Review the resume and enter the job title in the candidate edit form"><span aria-hidden="true">–</span><span class="sr-only">Review the resume and enter the job title in the candidate edit form</span></span>')
+  for (const source of ['email', 'whatsapp']) {
+    assert.match(renderTitle({ source, jobTitle: null }), />Review job title</)
+  }
   assert.equal(renderTitle({}), empty, 'an older server without the field reads the same')
   assert.equal(renderTitle({ jobTitle: '   ', jobTitleSource: 'manual' }), empty)
 })

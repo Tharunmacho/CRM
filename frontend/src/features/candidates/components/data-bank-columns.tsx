@@ -24,7 +24,7 @@ import { workRefusal } from '@/features/candidates/candidate-access'
 import { BANK_FIELD_DEFS, DEFAULT_COLUMN_FIELDS, FIELD_PREFIX, type BankContext, type BankFieldDef } from '@/features/candidates/data-bank-fields'
 import { bankApplication, bankFormApplication } from '@/features/candidates/data-bank-assignment'
 import { BANK_TABLE_COLUMNS, PLACEHOLDER_NAME, agentLabel, bankColumnWidth, candidateSubline, isPlaceholderName, sourceProvenance } from '@/features/candidates/data-bank-table'
-import { NO_JOB_TITLE, jobTitleNote, normalizeJobTitle } from '@/features/candidates/job-title'
+import { NO_JOB_TITLE, REVIEW_JOB_TITLE, fromResumeIntake, jobTitleNote, normalizeJobTitle } from '@/features/candidates/job-title'
 import '@/styles/data-bank-table.css'
 import '@/styles/candidate-ids.css'
 import '@/styles/job-title.css'
@@ -259,7 +259,7 @@ export function AgentLine({ candidate, mark = plain }: CellProps) {
  */
 export function JobTitleText({ candidate, mark = plain }: CellProps) {
   const title = normalizeJobTitle(candidate.jobTitle)
-  if (!title && candidate.source === "email") return <span className="db-muted" title={NO_JOB_TITLE}>Review job title</span>
+  if (!title && fromResumeIntake(candidate)) return <span className="db-muted" title={NO_JOB_TITLE}>{REVIEW_JOB_TITLE}</span>
   if (!title) return <span className="db-muted" title={NO_JOB_TITLE}><span aria-hidden="true">–</span><span className="sr-only">{NO_JOB_TITLE}</span></span>
   const note = jobTitleNote(candidate.jobTitleSource, 'cell')
   return (
