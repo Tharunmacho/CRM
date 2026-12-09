@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, ChevronDown, Download, FileText, GitBranch, History, Link2, Mail, MapPin, MessageCircle, Pencil, Phone, PhoneCall, Trash2, Unlink, UserCog, UserMinus, UserPlus, ListChecks, Lock } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { dateLabel, dateTimeLabel, money, smartTime } from '@/shared/lib/format'
-import { DOCUMENT_HELP, newestFileVersions } from '@/shared/lib/document-files'
+import { newestFileVersions } from '@/shared/lib/document-files'
 import { useStore } from '@/shared/state/crm-store'
 import { homeDigits } from '@/shared/lib/agency'
 import { waDigits } from '@/shared/lib/phone'
@@ -47,7 +47,6 @@ import { LeadOriginBadge } from '@/features/leads/components/lead-origin-badge'
 import '@/styles/candidate-v2.css'
 import '@/styles/candidate-ids.css'
 import { callAnswerWords } from '@/features/candidates/call-outcome'
-import { roleLabel } from '@/shared/model/role-labels'
 
 const FORMAT: ProfileFormat = { money: (amount) => money(amount), date: (value) => dateLabel(value) }
 
@@ -267,9 +266,7 @@ export default function CandidateProfilePage() {
   const expiry = passportExpiryNotice(cand.passportExpiry)
   // The application the header's stage rail follows: the live one, else the most recent.
   const tracked = active ?? pipelineLast
-  const trackedOrder = tracked ? store.order(tracked.orderId) : undefined
   const trackedReached = tracked ? [...new Set(tracked.stages.filter(record => !record.reopenedReason).map(record => record.stage))] : undefined
-  const ownerRole = owner ? roleLabel(owner.role) : ''
   const activity = buildActivity(cand, apps, {
     stageTitle: (no) => stageByNo(no).title,
     closureLabel: (reason) => closureLabels[reason],
@@ -288,7 +285,7 @@ export default function CandidateProfilePage() {
             <PersonAvatar name={cand.name} photoUrl={photo?.url} size={72} />
             <div className="cp-id-copy">
               <h1>{cand.name}</h1>
-              {(model.designation || model.meta.length > 0) && <p className="cp-sub">{[model.designation, ...model.meta].filter(Boolean).join(' · ')}</p>}
+              {model.designation && <p className="cp-sub">{model.designation}</p>}
               <div className="cp-pills">
                 {cand.status !== 'needs_review' && <StatusPill status={cand.status} />}
                 {candidateReviewIssues(cand).map(issue => <span key={issue.key} title={issue.action}><Badge tone="amber" variant="dot">{issue.label}</Badge></span>)}
@@ -325,7 +322,7 @@ export default function CandidateProfilePage() {
         )}
       </header>
 
-      {readOnlyReason && <p role="note" className="cp-readonly"><Lock className="h-4 w-4" aria-hidden="true" /><span>{readOnlyReason} You can look at everything here, but you cannot change it.</span></p>}
+      {readOnlyReason && <p role="note" className="cp-readonly"><Lock className="h-4 w-4" aria-hidden="true" /><span>{readOnlyReason}</span></p>}
 
       <div className="cp-tabs">
         <nav aria-label="Profile sections">
@@ -335,7 +332,7 @@ export default function CandidateProfilePage() {
 
       <ProfileTabContext.Provider value={activeTab}><div ref={bodyRef} className="cp-grid">
         <TabGroup id="documents" label="Documents">
-          <ProfileCard title="Documents" icon={<FileText size={17} />} meta={canWork ? DOCUMENT_HELP : undefined}>
+          <ProfileCard title="Documents" icon={<FileText size={17} />}>
             <div className="cp-docs">
               <DocumentList
                 documents={profileDocuments}
@@ -375,7 +372,7 @@ export default function CandidateProfilePage() {
         </TabGroup>
         <CandidateSections cand={{ ...displayCandidate, resumeText: fullText?.id === id ? fullText.text : '' }} model={model} ocr={ocr} canViewFullIdNumbers={store.can('work_any_candidate')} />
         <TabGroup id="recruitment" label="Recruitment">
-          {(apps.length > 0 || !deployed) && <ProfileCard title="Recruitment pipeline" icon={<GitBranch size={17} />} meta={apps.length ? `${apps.length} ${apps.length === 1 ? 'order' : 'orders'}` : undefined}>
+          {(apps.length > 0 || !deployed) && <ProfileCard title="Recruitment pipeline" icon={<GitBranch size={17} />}>
             {apps.length === 0 ? (
               <div>
                 <p className="cp-empty-title">Not matched to any order</p>
@@ -445,7 +442,6 @@ export default function CandidateProfilePage() {
           </ProfileCard>}
 
           <ProfileCard
-           
             title="Recruiter"
             icon={<UserCog size={17} />}
             action={canAssign && <div className="flex flex-wrap items-center gap-2">
@@ -454,7 +450,7 @@ export default function CandidateProfilePage() {
             </div>}
           >
             <div className="cp-owner">
-              {owner ? <RecordIdentity name={owner.name} detail={ownerRole} /> : <RecordIdentity name="Not assigned" detail="Choose a recruiter to start the initial call" icon={UserCog} />}
+              {owner ? <RecordIdentity name={owner.name} /> : <RecordIdentity name="Not assigned" icon={UserCog} />}
               <CandidateAssignmentHistory candidateId={cand.id} />
             </div>
           </ProfileCard>
