@@ -46,6 +46,7 @@ const SORT_OPTIONS: [string, string][] = [
   ['added:desc', 'Newest first'], ['added:asc', 'Oldest first'], ['name:asc', 'Name A–Z'], ['name:desc', 'Name Z–A'],
   ['phone:asc', 'Phone number'], ['job_title:asc', 'Job title A–Z'], ['experience:desc', 'Most experience'], ['experience:asc', 'Least experience'],
   ['passport:desc', 'Passport saved first'], ['source:asc', 'Source'], ['owner:asc', 'Recruiter'], ['order:asc', 'Last job A–Z'],
+  ['last_client:asc', 'Last client A–Z'],
   ['country:asc', 'Preferred country'], ['service:asc', 'Service charges'], ['interest:asc', 'Interest level'],
   ['stage:desc', 'Last stage: highest first'], ['stage:asc', 'Last stage: lowest first'], ['status:asc', 'Status'],
 ]

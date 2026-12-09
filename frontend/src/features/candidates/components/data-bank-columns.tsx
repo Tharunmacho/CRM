@@ -352,9 +352,9 @@ export function dataBankColumns({ store, onOpen, onReassign, onEdit, options, di
     key: 'country', group: 'Screening', header: 'Preferred country', sortKey: 'country', width: 130, align: 'center', optional: 10, off: true,
     render: (c) => <CountryPills value={c.countryPreference} />,
   }
-  // The rest of the registry: columns that start switched off (Columns menu); every field is also in the expanded row.
+  // Show the last client when space permits. The other registry fields are available in Columns and the expanded row.
   const fields: DbColumn<BankCandidate>[] = BANK_FIELD_DEFS.filter((field) => field.inColumns && !DEFAULT_COLUMN_FIELDS.has(field.id)).map((field, index) => ({
-    key: `${FIELD_PREFIX}${field.id}`, header: field.label, sortKey: field.sortKey, group: field.group, width: field.width, align: 'left' as const, optional: 20 + index, off: true,
+    key: `${FIELD_PREFIX}${field.id}`, header: field.label, sortKey: field.sortKey, group: field.group, width: field.width, align: 'left' as const, optional: 20 + index, off: field.id !== 'lastClient',
     render: (c: BankCandidate) => <FieldCell candidate={c} field={field} context={context} />,
   }))
   // The row buttons stay the FIRST column (right after the expand arrow, the checkbox and S.No) whatever the person switches on.

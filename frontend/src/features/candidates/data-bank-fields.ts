@@ -23,6 +23,7 @@ export const EMPTY_VALUE = '–'
  */
 export interface LastPlacement {
   job: string
+  client?: string | null
   outcome: string
   kind: 'unmapped' | 'changed_job' | 'not_interested' | 'declined' | 'rejected' | 'closed'
 }
@@ -132,6 +133,7 @@ export const BANK_FIELD_DEFS: readonly BankFieldDef[] = [
   { id: 'agent', label: 'Agency', group: 'Workflow', width: 130, inColumns: true, value: (c, x) => x.agent(c) },
   { id: 'source', label: 'Source', group: 'Workflow', width: 90, sortKey: 'source', inColumns: true, value: (c, x) => x.sourceLabel(c.source, c.sourceDetail) },
   // The last job and how it ended (the server sorts and filters 'order' and 'stage' on that same last placement in the bank)
+  { id: 'lastClient', label: 'Last client', group: 'Workflow', width: 160, sortKey: 'last_client', inColumns: true, value: (c) => text(c.lastPlacement?.client) },
   { id: 'lastJob', label: 'Last job', group: 'Workflow', width: 190, sortKey: 'order', inColumns: true, emptyTitle: NEVER_MAPPED, value: (c) => text(c.lastPlacement?.job) },
   { id: 'outcome', label: 'Outcome', group: 'Workflow', width: 150, sortKey: 'stage', inColumns: true, emptyTitle: NEVER_MAPPED, value: (c) => text(c.lastPlacement?.outcome) },
   { id: 'status', label: 'Status', group: 'Workflow', width: 110, sortKey: 'status', inColumns: true, value: (c, x) => x.statusLabel(c) },

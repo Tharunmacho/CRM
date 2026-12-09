@@ -33,7 +33,7 @@ const renderSource = change => renderToStaticMarkup(React.createElement(SourceLi
 test('the default inventory columns show Source instead of Stage and keep allocation fields optional', () => {
   const columns = dataBankColumns({ store, ...handlers })
   assert.deepEqual(columns.filter(column => !column.off).map(column => column.header),
-    ['Actions', 'Candidate', 'Job title', 'Contact', 'Source', 'Agency', 'Recruiter', 'Status'])
+    ['Actions', 'Candidate', 'Job title', 'Contact', 'Source', 'Agency', 'Recruiter', 'Status', 'Last client'])
   const source = columns.find(column => column.key === 'source')
   assert.equal(source.optional, undefined)
   assert.equal(source.sortKey, 'source')
@@ -57,7 +57,9 @@ test('source cells show all intake channels and only human provenance for Other'
 test('Last job and Outcome show the last placement and how it ended; never mapped is a dash that says so', () => {
   const columns = dataBankColumns({ store, ...handlers })
   const cell = (key, change) => renderToStaticMarkup(React.createElement(StaticRouter, null, columns.find(column => column.key === key).render({ ...candidate, ...change })))
-  const declined = { lastPlacement: { job: 'Welder · Al Noor Contracting', outcome: 'Declined at 5 · Offer letter', kind: 'declined' } }
+  const declined = { lastPlacement: { client: 'Gulf Recruitment', job: 'Welder · Al Noor Contracting', outcome: 'Declined at 5 · Offer letter', kind: 'declined' } }
+  assert.match(cell('f:lastClient', declined), />Gulf Recruitment</)
+  assert.doesNotMatch(cell('f:lastClient', { lastPlacement: null }), /Gulf Recruitment/)
   assert.equal(columns.find(column => column.key === 'f:lastJob').header, 'Last job')
   assert.equal(columns.find(column => column.key === 'f:outcome').header, 'Outcome')
   assert.match(cell('f:lastJob', declined), /title="Welder · Al Noor Contracting">Welder · Al Noor Contracting</)

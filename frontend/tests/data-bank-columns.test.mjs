@@ -101,9 +101,9 @@ test('fixing a field removes that reason; explicit profile review remains pendin
   assert.deepEqual(candidateReviewIssues({ ...candidate, phone: '9876543210', needsReview: false }), [])
 })
 
-test('the Data Bank lists the eleven PRD columns in the specified order', () => {
+test('the Data Bank lists the recruitment filters in display order', () => {
   assert.deepEqual(pools.PRD_COLUMNS.map((column) => column.label), [
-    'Name', 'Phone', 'Job title', 'Experience', 'Passport', 'Source', 'Recruiter', 'Last job', 'Last stage', 'Status', 'Date added',
+    'Name', 'Phone', 'Job title', 'Experience', 'Passport', 'Source', 'Recruiter', 'Last job', 'Last client', 'Last stage', 'Status', 'Date added',
   ])
 })
 

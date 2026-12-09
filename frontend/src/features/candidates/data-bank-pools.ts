@@ -26,7 +26,7 @@ export interface AssignWaitingResult {
 }
 
 /**
- * The eleven PRD columns, in order, each with the server filter key it filters on
+ * Data Bank filter labels in display order, each with its server key
  * (`owner` is filtered through the dedicated `staff` id parameter instead). In the Data Bank `order` and `stage` are the LAST job a
  * candidate was mapped to and the stage it ended at (nobody in the bank is on a job).
  */
@@ -39,6 +39,7 @@ export const PRD_COLUMNS = [
   { key: 'source', label: 'Source' },
   { key: 'owner', label: 'Recruiter' },
   { key: 'order', label: 'Last job' },
+  { key: 'last_client', label: 'Last client' },
   { key: 'stage', label: 'Last stage' },
   { key: 'status', label: 'Status' },
   { key: 'added', label: 'Date added' },
