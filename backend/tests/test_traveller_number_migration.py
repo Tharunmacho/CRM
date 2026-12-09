@@ -13,9 +13,7 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import sessionmaker
 
-from app.db.models import Candidate
 from test_database_naming import _migrate, schema_database  # noqa: F401
 
 PREVIOUS = "0056_stage_order_google_review"
@@ -131,10 +129,11 @@ def test_running_the_migration_body_again_changes_nothing(schema_database):
     _migrate(engine, PREVIOUS)
     seed(engine)
     _migrate(engine, "0057_traveller_number_format")
-    with sessionmaker(bind=engine)() as db:                           # a traveller who joined AFTER the conversion (numbered the way the old code did)
-        db.add(Candidate(id="newcomer", ref="CND-AAA", name="newcomer", phone="9000077777", source="walk_in", traveller_id="CI 12"))
-        db.execute(text("UPDATE crm_traveller_id_counters SET last_serial = 12 WHERE series = 'GLOBAL'"))
-        db.commit()
+    # Use the columns present at revision 0057 to add a traveller after the conversion.
+    with engine.begin() as connection:
+        execute(connection, "INSERT INTO crm_candidates (id, ref, name, phone, source, traveller_id) "
+                            "VALUES ('newcomer', 'CND-AAA', 'newcomer', '9000077777', 'walk_in', 'CI 12')")
+        execute(connection, "UPDATE crm_traveller_id_counters SET last_serial = 12 WHERE series = 'GLOBAL'")
     before = numbers(engine)
     assert before["newcomer"] == "CI 12"
     migration = module()
