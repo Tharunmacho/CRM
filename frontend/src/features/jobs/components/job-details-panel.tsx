@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Briefcase, CalendarDays, ListChecks, MapPin, Pencil, UserCheck } from 'lucide-react'
 import { api, ApiError } from '@/shared/api/client'
-import type { Designation, Order } from '@/shared/model/types'
+import type { Order } from '@/shared/model/types'
 import { useStore } from '@/shared/state/crm-store'
 import { activeCurrencies, currencyChoices, currencyLabel } from '@/shared/lib/agency'
 import { cn } from '@/shared/lib/cn'
@@ -24,8 +24,8 @@ import { canonicalCountry, countryOptions } from '@/features/jobs/country-option
 import { defaultCurrencyFor } from '@/features/jobs/country-currency'
 import { isOverdue } from '@/features/jobs/order-meta'
 import {
-  buildClientOptions, buildJobPayload, decideTitle, formOfJob, jobErrorsFromApi, planDesignation, sameJobForm, sharedTitleNote, skillSuggestions, statusBlocked,
-  titleKey, validateJob, withTitle, type JobFieldErrors, type JobForm,
+  buildClientOptions, decideTitle, formOfJob, jobDetailsBody, jobErrorsFromApi, sameJobForm, sharedTitleNote, skillSuggestions, statusBlocked,
+  validateJob, withTitle, type JobFieldErrors, type JobForm,
 } from '@/features/jobs/job-form'
 import '@/styles/jobs-simple.css'
 import '@/styles/job-details.css'
@@ -69,8 +69,8 @@ export function JobDetailsPanel({ order, editing, fresh, onEdit, onDone }: { ord
   const [confirm, setConfirm] = useState<{ leaveTo?: string } | null>(null)
   const [showErrors, setShowErrors] = useState(0)
   const [followedCountry, setFollowedCountry] = useState('')
-  // Titles this form already added (title key -> id), so a second try after a failed save never adds a copy.
-  const created = useRef(new Map<string, string>())
+  // Keep the values the editor actually opened, including during background workspace refreshes.
+  const baseline = useRef({ order, form: saved, designations: store.designations })
   // The saved title whose requirements are showing, so choosing another title swaps them and typing a new one clears them.
   const shownFor = useRef(order.designationId)
   // The currency follows the country only while it is a default: on a job just created, until a currency is picked by hand.
@@ -80,21 +80,23 @@ export function JobDetailsPanel({ order, editing, fresh, onEdit, onDone }: { ord
   // Out of edit mode the form mirrors what is saved (and follows changes saved elsewhere); the next edit starts from it.
   useEffect(() => {
     if (editing) return
+    baseline.current = { order, form: saved, designations: store.designations }
     setForm(saved); setErrors({}); setGeneral(''); setFollowedCountry('')
     shownFor.current = order.designationId
     currencyTouched.current = !fresh
-  }, [editing, saved, order.designationId, fresh])
+  }, [editing, saved, order, store.designations, fresh])
 
   const history = store.applications.filter((application) => application.orderId === order.id)
   const counts = { deployed: history.filter((application) => application.status === 'deployed').length, active: history.filter((application) => application.status === 'active').length }
   const locked = history.length > 0
-  const dirty = editing && !sameJobForm(form, saved)
+  const dirty = editing && !sameJobForm(form, baseline.current.form)
   const options = useMemo(() => buildClientOptions({ clients: store.clients, companies: store.companies, orders: store.orders, keepCompanyId: order.companyId }),
     [store.clients, store.companies, store.orders, order.companyId])
-  const titles = useMemo(() => store.designations.map((item) => item.title), [store.designations])
+  const available = editing ? baseline.current.designations : store.designations
+  const titles = useMemo(() => available.map((item) => item.title), [available])
   const skillChoices = useMemo(() => skillSuggestions(store.designations), [store.designations])
   const offeredCurrencies = useMemo(() => activeCurrencies(store.settings.currencies).map((item) => item.code), [store.settings.currencies])
-  const pick = decideTitle(form.title, store.designations, created.current)
+  const pick = decideTitle(form.title, available, baseline.current.order.designationId)
   // Every job that would share the requirements once saved: the title's jobs, counting this one once.
   const sharing = pick.kind === 'existing' ? store.orders.filter((item) => item.designationId === pick.id && item.id !== order.id).length + 1 : 1
 
@@ -132,7 +134,7 @@ export function JobDetailsPanel({ order, editing, fresh, onEdit, onDone }: { ord
     if (follow) clearError('currency')
   }
   const setTitle = (value: string) => {
-    const next = withTitle(form, value, store.designations, created.current, shownFor.current)
+    const next = withTitle(form, value, available, baseline.current.order.designationId, shownFor.current)
     shownFor.current = next.shown
     setForm(next.form)
     clearError('title')
@@ -154,33 +156,15 @@ export function JobDetailsPanel({ order, editing, fresh, onEdit, onDone }: { ord
     if (Object.keys(found).length > 0) { setShowErrors((n) => n + 1); return }
     if (typed.country !== form.country) setForm(typed)
     setSaving(true)
-    let stage: 'title' | 'job' = 'title'
     try {
-      // The job title comes first: a new title is created with the requirements typed, a saved title whose requirements changed is updated.
-      const plan = planDesignation(typed, store.designations, created.current)
-      let designationId = ''
-      if (plan.kind === 'use') designationId = plan.id
-      else if (plan.kind === 'create') {
-        const record = await api.post<Designation>('/designations', plan.body)
-        created.current.set(titleKey(plan.body.title), record.id)
-        designationId = record.id
-      } else if (plan.kind === 'update') {
-        await api.put<Designation>('/designations/' + plan.id, plan.body)
-        designationId = plan.id
-      }
-      if (!designationId) { setErrors({ title: 'Enter or choose the job title.' }); setShowErrors((n) => n + 1); return }
-      stage = 'job'
-      await api.put<Order>('/orders/' + order.id, buildJobPayload(typed, designationId))
+      const payload = jobDetailsBody(typed, available, baseline.current.order)
+      await api.put<Order>('/orders/' + order.id + '/job-details', payload)
       await refreshMasterData(store, 'Job saved')
       if (store.isCurrentSession()) onDone()
     } catch (err) {
       const mapped = jobErrorsFromApi(err instanceof ApiError ? err.detail : undefined, err instanceof Error ? err.message : '')
-      // A problem with the title step that belongs to no box is shown on the title.
-      if (stage === 'title' && Object.keys(mapped.fields).length === 0) setErrors({ title: mapped.general || 'We could not save this job title. Please try again.' })
-      else {
-        setErrors(mapped.fields)
-        setGeneral(mapped.general || (Object.keys(mapped.fields).length > 0 ? '' : 'We could not save the job. Please try again.'))
-      }
+      setErrors(mapped.fields)
+      setGeneral(mapped.general || (Object.keys(mapped.fields).length > 0 ? '' : 'We could not save the job. Please try again.'))
       setShowErrors((n) => n + 1)
     } finally { setSaving(false) }
   }

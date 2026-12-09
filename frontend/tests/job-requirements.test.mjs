@@ -37,30 +37,30 @@ test('requirements are compared ignoring skill case and order', () => {
   assert.equal(f.sameRequirements(reqOf('d1'), { ...same, description: 'Other' }), false)
 })
 
-test('saving a saved title unchanged just uses it', () => {
-  const form = { title: 'welder (6g)', ...reqOf('d1') }
-  assert.deepEqual(f.planDesignation(form, designations), { kind: 'use', id: 'd1' })
+const expectedOrder = { id: 'order', designationId: 'd1' }
+const form = { ...f.emptyJobForm('co1', 'AED'), title: 'welder (6g)', ...reqOf('d1') }
+
+test('editing only order terms leaves shared requirements out of the request', () => {
+  const payload = f.jobDetailsBody({ ...form, salary: '1500' }, designations, expectedOrder)
+  assert.deepEqual(payload.expectedOrder, expectedOrder)
+  assert.equal(payload.order.designationId, 'd1')
+  assert.equal(payload.order.salary, 1500)
+  assert.equal(Object.hasOwn(payload, 'requirements'), false)
 })
 
-test('changing the requirements of a saved title updates that title with the full body', () => {
-  const form = { title: 'WELDER (6G)', skills: ['TIG', 'MIG', ' Rigging '], minExperience: '5', description: ' New text ' }
-  assert.deepEqual(f.planDesignation(form, designations), {
-    kind: 'update', id: 'd1',
-    body: { title: 'Welder (6G)', category: 'Trades', description: 'New text', requiredSkills: ['TIG', 'MIG', 'Rigging'], minExperience: 5 },
-  })
+test('editing shared requirements sends the values shown when editing began', () => {
+  const payload = f.jobDetailsBody({ ...form, skills: ['TIG', ' Rigging '], minExperience: '5', description: ' New text ' }, designations, expectedOrder)
+  assert.deepEqual(payload.requirements, { description: 'New text', requiredSkills: ['TIG', 'Rigging'], minExperience: 5 })
+  assert.deepEqual(payload.expectedRequirements, { description: 'Pipe welding', requiredSkills: ['TIG', 'MIG'], minExperience: 3 })
+  assert.equal(payload.order.designationId, 'd1')
 })
 
-test('a new title is created with the requirements typed', () => {
-  const form = { title: '  Tower   Crane Operator ', skills: ['Crane'], minExperience: '2', description: '' }
-  assert.deepEqual(f.planDesignation(form, designations), {
-    kind: 'create', body: { title: 'Tower Crane Operator', category: null, description: '', requiredSkills: ['Crane'], minExperience: 2 },
-  })
-  assert.deepEqual(f.planDesignation({ ...form, title: '  ' }, designations), { kind: 'none' })
-})
-
-test('a title added by this dialog is used on the next try, not added again', () => {
-  const created = new Map([['tower crane operator', 'd9']])
-  assert.deepEqual(f.planDesignation({ title: 'Tower Crane Operator', skills: [], minExperience: '0', description: '' }, designations, created), { kind: 'use', id: 'd9' })
+test('a new title and its requirements travel with the order', () => {
+  const payload = f.jobDetailsBody({ ...form, title: '  Tower   Crane Operator ', skills: ['Crane'] }, designations, expectedOrder)
+  assert.equal(payload.title, 'Tower Crane Operator')
+  assert.equal(payload.order.designationId, undefined)
+  assert.equal(payload.expectedRequirements, undefined)
+  assert.deepEqual(payload.requirements.requiredSkills, ['Crane'])
 })
 
 test('minimum experience and skills are validated', () => {
@@ -80,7 +80,7 @@ test('a new job has no inherited title requirements', () => {
 
 test('server errors on the requirements land on their boxes', () => {
   const a = f.jobErrorsFromApi([
-    { loc: ['body', 'requiredSkills'], msg: 'List should have at most 100 items' },
+    { loc: ['body', 'requirements', 'requiredSkills', 0], msg: 'List should have at most 100 items' },
     { loc: ['body', 'minExperience'], msg: 'Input should be less than or equal to 60' },
     { loc: ['body', 'title'], msg: 'String should have at least 1 character' },
   ])

@@ -3,6 +3,7 @@
  * the job-title decision (use a saved title or add a new one), validation, the request body and the mapping of server errors to
  * the right box. No React, so they are unit tested.
  */
+import type { Order } from '@/shared/model/types'
 import { clientOptionLabel } from '@/features/clients/client-label'
 import { filterByText } from './job-search'
 
@@ -21,18 +22,14 @@ export type TitleDecision =
   | { kind: 'existing'; id: string; title: string }
   | { kind: 'new'; title: string }
 
-/**
- * What to do with the typed job title: nothing typed, a title that is already saved (use its id, never add a copy), or a new one to
- * create first. `created` holds titles this dialog already added (title key -> id) so a second try after a failed save reuses them.
- */
-export function decideTitle(typed: string, designations: { id: string; title: string }[], created?: ReadonlyMap<string, string>): TitleDecision {
+/** With duplicate saved titles, editing a job keeps the designation it already references. */
+export function decideTitle(typed: string, designations: { id: string; title: string }[], preferredId?: string): TitleDecision {
   const title = cleanTitle(typed)
   if (!title) return { kind: 'empty' }
   const key = titleKey(title)
-  const saved = designations.find((item) => titleKey(item.title) === key)
+  const matches = designations.filter((item) => titleKey(item.title) === key)
+  const saved = matches.find((item) => item.id === preferredId) ?? matches[0]
   if (saved) return { kind: 'existing', id: saved.id, title: saved.title }
-  const made = created?.get(key)
-  if (made) return { kind: 'existing', id: made, title }
   return { kind: 'new', title }
 }
 
@@ -171,8 +168,8 @@ export function validateJob(form: JobForm, counts: JobCounts = { deployed: 0, ac
   return errors
 }
 
-/** Body for POST /orders and PUT /orders/:id (the server still calls a job an order). */
-export function buildJobPayload(form: JobForm, designationId: string) {
+/** The order-specific fields sent by the job details form. */
+export function buildJobPayload(form: JobForm, designationId: string | undefined) {
   const salary = form.salary.trim()
   return {
     companyId: form.companyId,
@@ -242,8 +239,8 @@ export function statusBlocked(status: string, counts: JobCounts, openings: strin
  * not saved clears them (a new title starts empty), and typing on within the same title keeps what is there. `shown` is the saved
  * title whose requirements are showing ('' for none); its new value comes back with the draft.
  */
-export function withTitle(form: JobForm, typed: string, designations: DesignationLike[], created: ReadonlyMap<string, string> | undefined, shown: string): { form: JobForm; shown: string } {
-  const pick = decideTitle(typed, designations, created)
+export function withTitle(form: JobForm, typed: string, designations: DesignationLike[], preferredId: string | undefined, shown: string): { form: JobForm; shown: string } {
+  const pick = decideTitle(typed, designations, preferredId)
   const saved = pick.kind === 'existing' ? designations.find((item) => item.id === pick.id) : undefined
   const next = { ...form, title: typed }
   if (saved && saved.id !== shown) Object.assign(next, requirementsOf(saved))
@@ -293,7 +290,7 @@ export function jobErrorsFromApi(detail: unknown, fallback = ''): { fields: JobF
     for (const item of detail) {
       const message = typeof item?.msg === 'string' ? item.msg : ''
       if (!message) continue
-      const loc: unknown[] = Array.isArray(item.loc) ? item.loc.filter((part: unknown) => part !== 'body') : []
+      const loc: unknown[] = Array.isArray(item.loc) ? item.loc.filter((part: unknown) => part !== 'body' && part !== 'order' && part !== 'requirements') : []
       const key = typeof loc[0] === 'string' ? FIELD_OF[loc[0].toLowerCase()] : undefined
       if (key) { if (!fields[key]) fields[key] = sentence(message.replace(/^value error, /i, '')) }
       else general.push(sentence(message.replace(/^value error, /i, '')))
@@ -353,32 +350,27 @@ export function skillSuggestions(designations: { requiredSkills?: string[] }[]):
   return [...counts.values()].sort((a, b) => b.count - a.count || a.text.localeCompare(b.text)).map((entry) => entry.text)
 }
 
-/** Body for POST /designations and PUT /designations/:id: the same fields the old job-title dialog sent. */
-export function designationBody(title: string, category: string | null | undefined, form: Requirements) {
+/** Only the fields shared by jobs with this designation. */
+export function requirementValues(form: Requirements) {
   return {
-    title,
-    category: category ?? null,
     description: form.description.trim(),
     requiredSkills: cleanSkills(form.skills),
     minExperience: Number(form.minExperience),
   }
 }
 
-export type DesignationPlan =
-  | { kind: 'none' }
-  | { kind: 'use'; id: string }
-  | { kind: 'create'; body: ReturnType<typeof designationBody> }
-  | { kind: 'update'; id: string; body: ReturnType<typeof designationBody> }
-
-/**
- * What saving does about the job title, before the job itself is saved: nothing typed, use the saved title as it is, create a new title
- * with the requirements typed, or update the saved title because its requirements were changed (that applies to every job with the title).
- */
-export function planDesignation(form: Pick<JobForm, 'title' | 'skills' | 'minExperience' | 'description'>, designations: DesignationLike[], created?: ReadonlyMap<string, string>): DesignationPlan {
-  const pick = decideTitle(form.title, designations, created)
-  if (pick.kind === 'empty') return { kind: 'none' }
-  if (pick.kind === 'new') return { kind: 'create', body: designationBody(pick.title, null, form) }
-  const saved = designations.find((item) => item.id === pick.id)
-  if (!saved || sameRequirements(requirementsOf(saved), form)) return { kind: 'use', id: pick.id }
-  return { kind: 'update', id: saved.id, body: designationBody(saved.title, saved.category, form) }
+export function jobDetailsBody(form: JobForm, designations: DesignationLike[], expectedOrder: Order) {
+  const pick = decideTitle(form.title, designations, expectedOrder.designationId)
+  const designationId = pick.kind === 'existing' ? pick.id : undefined
+  const saved = designations.find((item) => item.id === designationId)
+  const baseline = requirementsOf(saved)
+  const body = { title: cleanTitle(form.title), order: buildJobPayload(form, designationId), expectedOrder }
+  if (sameRequirements(baseline, form)) return body
+  return {
+    ...body,
+    requirements: requirementValues(form),
+    expectedRequirements: saved && {
+      description: saved.description ?? '', requiredSkills: saved.requiredSkills ?? [], minExperience: saved.minExperience ?? 0,
+    },
+  }
 }

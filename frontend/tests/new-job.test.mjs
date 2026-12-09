@@ -56,11 +56,10 @@ test('the line under the title says whether the title is saved and who uses it, 
   assert.equal(f.titleHint('Rigger', [{ id: 'r', title: 'Rigger', clients: 1 }]), 'A saved job title. 1 client has a job with it.')
 })
 
-test('every saved record of the same title counts, and a title made by this dialog joins them', () => {
+test('every saved record of the same title counts', () => {
   assert.deepEqual([...f.sameTitleIds(' COOK', designations)].sort(), ['d2', 'd3'])
   assert.deepEqual([...f.sameTitleIds('', designations)], [])
   assert.deepEqual([...f.sameTitleIds('Pipe fitter', designations)], [])
-  assert.deepEqual([...f.sameTitleIds('pipe  fitter', designations, new Map([['pipe fitter', 'd9']]))], ['d9'])
 })
 
 test('step 2: a client with an open or on-hold job of this title is taken; a filled or closed one does not stop a new job', () => {
@@ -92,12 +91,15 @@ test('a client is described by its contact and country', () => {
 test('a new job starts with one opening, the client\'s place, and the currency of its country when the agency offers it', () => {
   const codes = { 'United Arab Emirates': 'AE', Qatar: 'QA', India: 'IN' }
   const defaults = { offered: ['AED', 'INR'], fallback: 'INR', codeOf: (country) => codes[country] ?? null, properCountry: (typed) => (typed === 'UAE' ? 'United Arab Emirates' : typed) }
-  assert.deepEqual(f.newJobBody(option('co1', 'Gulf Build', { country: 'UAE', city: '  Dubai   Marina ' }), 'd1', defaults), {
-    companyId: 'co1', designationId: 'd1', openings: 1, country: 'United Arab Emirates', city: 'Dubai Marina', currency: 'AED', status: 'open',
+  const title = { kind: 'existing', title: 'Welder', id: 'd1' }
+  assert.deepEqual(f.newJobBody(option('co1', 'Gulf Build', { country: 'UAE', city: '  Dubai   Marina ' }), title, defaults), {
+    title: 'Welder', order: { companyId: 'co1', designationId: 'd1', openings: 1, country: 'United Arab Emirates', city: 'Dubai Marina', currency: 'AED', status: 'open' },
   })
-  assert.equal(f.newJobBody(option('co4', 'Doha Hotels', { country: 'Qatar' }), 'd1', defaults).currency, 'INR', 'QAR is not offered: the agency default')
-  const blank = f.newJobBody(option('co2', 'Kerala Foods'), 'd1', defaults)
-  assert.deepEqual([blank.country, blank.city, blank.currency], ['', '', 'INR'])
+  assert.equal(f.newJobBody(option('co4', 'Doha Hotels', { country: 'Qatar' }), title, defaults).order.currency, 'INR', 'QAR is not offered: the agency default')
+  const blank = f.newJobBody(option('co2', 'Kerala Foods'), { kind: 'new', title: 'Cook' }, defaults)
+  assert.equal(blank.title, 'Cook')
+  assert.equal(blank.order.designationId, undefined)
+  assert.deepEqual([blank.order.country, blank.order.city, blank.order.currency], ['', '', 'INR'])
 })
 
 test('jobs are created a few at a time, every result comes back in order and a failure never stops the rest', async () => {

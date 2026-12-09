@@ -24,9 +24,9 @@ test('a title that is not saved is new, with its spaces collapsed, and an empty 
   assert.deepEqual(f.decideTitle('', []), { kind: 'empty' })
 })
 
-test('a title this dialog already added is reused on the next try, never added twice', () => {
-  const created = new Map([['tower crane operator', 'd9']])
-  assert.deepEqual(f.decideTitle('Tower crane  operator', designations, created), { kind: 'existing', id: 'd9', title: 'Tower crane operator' })
+test('editing keeps the job’s own designation when legacy titles match', () => {
+  const duplicates = [...designations, { id: 'other', title: 'COOK' }]
+  assert.deepEqual(f.decideTitle('Cook', duplicates, 'other'), { kind: 'existing', id: 'other', title: 'COOK' })
   assert.equal(f.cleanTitle(' a   b '), 'a b')
   assert.equal(f.titleKey(' A   B '), 'a b')
 })
@@ -168,7 +168,7 @@ test('job eligibility notes retain phrases and ranges independently from shared 
   assert.equal(payload.genderRequirement, 'Any gender')
   assert.equal(payload.educationRequirement, 'Diploma in catering\nFood safety training')
   assert.equal(payload.interviewDate, '2026-12-10')
-  assert.equal(Object.hasOwn(f.designationBody('Cook', null, form), 'ageRequirement'), false)
+  assert.equal(Object.hasOwn(f.requirementValues(form), 'ageRequirement'), false)
   const cleared = f.buildJobPayload({ ...form, ageRequirement: '', genderRequirement: ' ', educationRequirement: '' }, 'd2')
   assert.deepEqual([cleared.ageRequirement, cleared.genderRequirement, cleared.educationRequirement], [null, null, null])
   const errors = f.validateJob({ ...form, ageRequirement: 'x'.repeat(121), genderRequirement: 'x'.repeat(121), educationRequirement: 'x'.repeat(2001) })
@@ -187,7 +187,7 @@ test('server validation for job eligibility points to the matching optional fiel
 
 test('server errors land on the right box', () => {
   const unprocessable = [
-    { loc: ['body', 'openings'], msg: 'Input should be greater than or equal to 1' },
+    { loc: ['body', 'order', 'openings'], msg: 'Input should be greater than or equal to 1' },
     { loc: ['body', 'designationId'], msg: 'Field required' },
     { loc: ['body', 'interviewDate'], msg: 'Value error, The interview date must be on or before the order deadline' },
     { loc: ['body', 'surprise'], msg: 'Something else' },

@@ -3,7 +3,7 @@
  * to one or more clients, each getting its own job with plain defaults. The requirements are filled in afterwards on each job's
  * own page. No React, so they are unit tested.
  */
-import { cleanTitle, titleKey, type ClientOption } from './job-form'
+import { cleanTitle, titleKey, type ClientOption, type TitleDecision } from './job-form'
 import { defaultCurrencyFor } from './country-currency'
 
 /* ------------------------------------------------------------------ step 1 */
@@ -58,12 +58,9 @@ export function titleHint(typed: string, choices: readonly TitleChoice[]): strin
 }
 
 /** Every saved title that is the same job title as `typed` (case and spacing aside): old records can hold more than one. */
-export function sameTitleIds(typed: string, designations: readonly { id: string; title: string }[], created?: ReadonlyMap<string, string>): Set<string> {
+export function sameTitleIds(typed: string, designations: readonly { id: string; title: string }[]): Set<string> {
   const key = titleKey(typed)
-  const ids = new Set(key ? designations.filter((item) => titleKey(item.title) === key).map((item) => item.id) : [])
-  const made = key ? created?.get(key) : undefined
-  if (made) ids.add(made)
-  return ids
+  return new Set(key ? designations.filter((item) => titleKey(item.title) === key).map((item) => item.id) : [])
 }
 
 /* ------------------------------------------------------------------ step 2 */
@@ -110,18 +107,21 @@ type CodeOf = (country: string | null | undefined) => string | null
  */
 export function newJobBody(
   option: Pick<ClientOption, 'companyId' | 'country' | 'city'>,
-  designationId: string,
+  title: Exclude<TitleDecision, { kind: 'empty' }>,
   defaults: { offered: readonly string[]; fallback: string; codeOf: CodeOf; properCountry: (typed: string) => string },
 ) {
   const country = defaults.properCountry(option.country ?? '')
   return {
-    companyId: option.companyId,
-    designationId,
-    openings: 1,
-    country,
-    city: (option.city ?? '').replace(/\s+/g, ' ').trim(),
-    currency: (country && defaultCurrencyFor(country, defaults.codeOf, defaults.offered)) || defaults.fallback,
-    status: 'open' as const,
+    title: title.title,
+    order: {
+      companyId: option.companyId,
+      designationId: title.kind === 'existing' ? title.id : undefined,
+      openings: 1,
+      country,
+      city: (option.city ?? '').replace(/\s+/g, ' ').trim(),
+      currency: (country && defaultCurrencyFor(country, defaults.codeOf, defaults.offered)) || defaults.fallback,
+      status: 'open' as const,
+    },
   }
 }
 
