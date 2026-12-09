@@ -6,7 +6,7 @@ import json
 from app.db import models as m
 from app.db.models import Candidate, Source
 from app.services import response_cache as cache
-from app.services.candidate_search import Search, export_candidates, job_title_summary, search_candidates, summary_search
+from app.services.candidate_search import Search, export_candidates, job_title_summary, search_candidates
 from test_bootstrap_performance import assert_select_budget
 from test_data_bank_scope import sheet_rows
 from test_data_bank_search import add, bank, map_to  # noqa: F401  (bank is a fixture)
@@ -54,17 +54,15 @@ def test_resumes_are_counted_per_title_within_the_bank_most_first_then_a_to_z(ba
     assert everyone['rows'][0] == {'title': 'Chef', 'count': 4} and {'title': 'Welder', 'count': 2} in everyone['rows'] and everyone['total'] == 11
 
 
-def test_the_summary_follows_the_search_scope_and_filters_but_not_its_own_job_title_filter(bank):
+def test_the_summary_follows_the_search_scope_and_every_column_filter(bank):
     seed(bank)
     assert summary(bank, staff='bala') == {'rows': [{'title': 'Chef', 'count': 1}, {'title': 'Pastry Chef', 'count': 1}], 'others': 1, 'total': 3}
     assert summary(bank, column_filters=json.dumps({'source': 'email'})) == {'rows': [{'title': 'Chef', 'count': 1}], 'others': 0, 'total': 1}
     assert summary(bank, q='pastry')['rows'] == [{'title': 'Pastry Chef', 'count': 1}]
-    # A job title filter narrows the list, never the summary (it is where a title is picked): contains or exact, alone or with others.
-    assert listed(bank, column_filters=by_title('chef')) == {'chef-1', 'chef-2', 'chef-3', 'pastry'}
-    for column_filter in ('chef', '"Chef"', '""'):
-        assert summary(bank, column_filters=by_title(column_filter)) == BANK_SUMMARY
-    assert summary(bank, column_filters=json.dumps({'job_title': '"Welder"', 'source': 'email'})) == summary(bank, column_filters=json.dumps({'source': 'email'}))
-    assert summary_search(Search(bank=True, sort='name', column_filters=json.dumps({'job_title': 'chef', 'source': 'walk'}))) == Search(bank=True, column_filters='{"source": "walk"}')
+    for term, count in [('chef', 4), ('"Chef"', 3), ('""', 3), ('"Driver"', 0)]:
+        filters = dict(column_filters=by_title(term))
+        assert summary(bank, **filters)['total'] == len(listed(bank, **filters)) == count
+    assert summary(bank, column_filters=json.dumps({'job_title': '"Welder"', 'source': 'email'})) == {'rows': [], 'others': 0, 'total': 0}
 
 
 def test_a_quoted_title_lists_exactly_the_candidates_its_summary_row_counts(bank):
@@ -99,11 +97,14 @@ def test_the_endpoint_is_one_statement_kept_briefly_and_follows_candidate_change
     monkeypatch.setenv('CRM_RESPONSE_CACHE', 'force')
     cache.clear()
     first = api.get(path, params=bank_only).json()
-    # Kept: the same search again, or the list's click on a title (the summary ignores that filter), is only the sign-in check.
-    for params in (bank_only, {**bank_only, 'column_filters': json.dumps({'job_title': '"Cook"'})}):
-        kept, statements = statements_for(intake, api, path, params=params)
-        assert kept.json() == first
-        assert_select_budget(statements, 1)
+    kept, statements = statements_for(intake, api, path, params=bank_only)
+    assert kept.json() == first
+    assert_select_budget(statements, 1)
+    filtered = {**bank_only, 'column_filters': by_title('"Cook"')}
+    assert api.get(path, params=filtered).json() == {'rows': [{'title': 'Cook', 'count': 3}], 'others': 0, 'total': 3}
+    kept, statements = statements_for(intake, api, path, params=filtered)
+    assert kept.json()['total'] == 3
+    assert_select_budget(statements, 1)
     with intake.sessions() as db:
         db.add(Candidate(id='c-new', ref='CND-N', name='New', phone='9000099999', source=Source.walk_in, job_title='Cook', job_title_source='manual'))
         db.commit()

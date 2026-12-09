@@ -425,18 +425,8 @@ def position_groups(db, filters: Search):
 
 
 def summary_search(filters: Search) -> Search:
-    """The search the Job title summary counts: the list's own, minus the job title filter (the summary is where a title is picked,
-    so every title stays in it) and the sort (counts have no order). Column filters that do not parse are passed on as they are, for
-    search_statement to refuse in its usual words."""
-    column_filters = filters.column_filters
-    try:
-        parsed = json.loads(column_filters)
-    except (ValueError, TypeError):
-        parsed = None
-    if isinstance(parsed, dict) and "job_title" in parsed:
-        parsed.pop("job_title")
-        column_filters = json.dumps(parsed, sort_keys=True)
-    return replace(filters, column_filters=column_filters, sort="new_first", direction="desc")
+    """Group every candidate matching the current list filters, independently of the list sort."""
+    return replace(filters, sort="new_first", direction="desc", rank=False)
 
 
 def job_title_summary(db, filters: Search) -> dict:

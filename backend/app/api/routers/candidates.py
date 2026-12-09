@@ -161,8 +161,7 @@ def candidate_pool_counts(response: Response, staff: str | None = Query(default=
 @router.get("/job-title-summary")
 def candidate_job_title_summary(response: Response, filters: Search = Depends(candidate_filters),
                                 db: Session = Depends(get_db), user: User = Depends(current_user)):
-    """The Job Title-wise Resume Summary: resumes per job title for the list's own search (its job title filter left out), Others and
-    the total. Kept and dropped like the list, keyed on the search it counts, so a click on a title (which filters the list) reuses it."""
+    """Count the filtered list per job title, including untitled candidates in Others."""
     response.headers["Cache-Control"] = "private, no-store"
     search = summary_search(filters)
     return cached(("job-title-summary", scope_of(db), repr(search)), BANK_TOPICS, 15, lambda: job_title_summary(db, search))

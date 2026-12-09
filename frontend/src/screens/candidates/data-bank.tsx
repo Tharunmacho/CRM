@@ -156,9 +156,9 @@ function DataBankPage() {
   else if (staffFilter) params.set('staff', staffFilter)
   skills.forEach(skill => params.append('skills', skill))
   const filterQuery = params.toString()
-  // A row of the Job title summary lists exactly its candidates: its title in quotes (exact), "" for Others, nothing for Total.
+  // The total opens the entire current selection. A title narrows it to that row.
   const pickJobTitle = (row: SummaryRow) => {
-    setColumnFilters(previous => { const next = { ...previous }; if (row.filter) next.job_title = row.filter; else delete next.job_title; return next })
+    if (row.kind !== 'total') setColumnFilters(previous => ({ ...previous, job_title: row.filter }))
     setSummaryOpen(false)
   }
   // Keep showing the previous page while a new search loads, so the list never blinks empty and the filters keep their place.

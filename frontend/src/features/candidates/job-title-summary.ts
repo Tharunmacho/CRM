@@ -53,18 +53,11 @@ export function isCurrentRow(row: SummaryRow, filter: string | undefined): boole
   return row.kind === 'others' ? exact === '' : exact !== '' && exact.toLowerCase() === row.title.toLowerCase()
 }
 
-/**
- * The list's query as the summary reads it: the same search and filters, without the sort (counts have no order) and without the
- * job title filter (the summary is where a title is picked), so neither a new sort nor a click on a title asks the server again.
- * `column_filters` is always the page's own JSON.stringify of its filters.
- */
+/** Keep the list filters, including job title. Sorting changes row order only. */
 export function summaryQuery(listQuery: string): string {
   const params = new URLSearchParams(listQuery)
   params.delete('sort')
   params.delete('direction')
-  const filters = JSON.parse(params.get('column_filters') || '{}') as Record<string, string>
-  delete filters.job_title
-  params.set('column_filters', JSON.stringify(filters))
   return params.toString()
 }
 

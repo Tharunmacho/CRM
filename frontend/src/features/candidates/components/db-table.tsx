@@ -37,6 +37,7 @@ interface Props<T> {
   columns: DbColumn<T>[]
   rowKey: (row: T) => string
   onRowClick?: (row: T) => void
+  canOpenRow?: (row: T) => boolean
   sort?: { key: string; dir: 'asc' | 'desc' } | null
   onSort?: (key: string) => void
   selectable?: boolean
@@ -166,7 +167,7 @@ function DbRowView<T>({ row, id, number, selected, open, extraClass, columns, la
   const tick = <Checkbox checked={selected} aria-label="Select this row" onChange={() => onToggleSelect(id)} />
   return (
     <tr className={cn(clickable && 'is-clickable', selected && 'is-selected', open && 'is-open', extraClass)}
-      onClick={() => onRowClick(row)}
+      onClick={clickable ? () => onRowClick(row) : undefined}
       tabIndex={clickable ? 0 : undefined}
       onKeyDown={event => { if (clickable && event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onRowClick(row) } }}>
       {controls && (
@@ -197,7 +198,7 @@ export const DbRow = memo(DbRowView) as typeof DbRowView
  * One grid for header and body. Classic: fixed layout, equal cell padding, no inner horizontal scroll, long values truncate
  * in their own cell. Grid: see `variant`. Rows are keyboard-focusable and open on Enter or Space when `onRowClick` is set.
  */
-export function DbTable<T>({ rows, columns, rowKey, onRowClick, sort, onSort, selectable, selected = [], onSelectedChange, rowClassName, label, variant = 'classic', fit = false, overflow = false, expandedIds, onToggleExpand, renderExpanded, serialStart, unnumbered }: Props<T>) {
+export function DbTable<T>({ rows, columns, rowKey, onRowClick, canOpenRow, sort, onSort, selectable, selected = [], onSelectedChange, rowClassName, label, variant = 'classic', fit = false, overflow = false, expandedIds, onToggleExpand, renderExpanded, serialStart, unnumbered }: Props<T>) {
   const grid = variant === 'grid'
   // A grid table whose columns keep their stated pixels: the scrolling (not fit) table, or a fit table wider than its box.
   const spill = grid && (!fit || overflow)
@@ -327,7 +328,7 @@ export function DbTable<T>({ rows, columns, rowKey, onRowClick, sort, onSort, se
           const open = expandable && !!expandedIds?.includes(id)
           return [
             <DbRow key={id} row={row} id={id} number={numbers[index]} selected={selectedSet.has(id)} open={open} extraClass={rowClassName?.(row)} columns={columns} layout={layout}
-              clickable={clickable} onRowClick={clickRow} onToggleExpand={toggleExpand} onToggleSelect={toggleSelect} />,
+              clickable={clickable && (canOpenRow?.(row) ?? true)} onRowClick={clickRow} onToggleExpand={toggleExpand} onToggleSelect={toggleSelect} />,
             open ? (
               <tr key={`${id}:more`} className="db-xrow">
                 <td colSpan={columns.length + (controls ? 1 : 0) + (serial ? 1 : 0)}>{renderExpanded!(row)}</td>

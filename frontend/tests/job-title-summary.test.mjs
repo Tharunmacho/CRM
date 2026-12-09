@@ -61,17 +61,19 @@ test('the exact job title filter: a title in double quotes, "" for no title; any
   assert.equal(isCurrentRow(total, undefined), false)
 })
 
-test('the summary asks with the list\'s own search and filters, without its sort and its job title filter', () => {
+test('the summary asks with the list\'s own search and filters, including the job title filter and ignoring sort', () => {
   const list = new URLSearchParams({ bank: 'true', q: 'kerala', pool: 'unassigned', skill_mode: 'all', missing_skills: 'false',
     column_filters: JSON.stringify({ job_title: '"Chef"', source: 'Email' }), sort: 'name', direction: 'asc', staff: 'asha' })
   list.append('skills', 'tig welding'); list.append('skills', 'forklift')
   const asked = new URLSearchParams(summaryQuery(list.toString()))
   assert.equal(asked.has('sort') || asked.has('direction'), false)
-  assert.deepEqual(JSON.parse(asked.get('column_filters')), { source: 'Email' })
+  assert.deepEqual(JSON.parse(asked.get('column_filters')), { job_title: '"Chef"', source: 'Email' })
   assert.deepEqual([asked.get('bank'), asked.get('q'), asked.get('pool'), asked.get('staff'), asked.getAll('skills')], ['true', 'kerala', 'unassigned', 'asha', ['tig welding', 'forklift']])
-  // A click on a title or a new sort asks nothing new: the same query either way.
-  const picked = new URLSearchParams(list); picked.set('column_filters', JSON.stringify({ source: 'Email' })); picked.set('sort', 'added')
+  const picked = new URLSearchParams(list)
+  picked.set('sort', 'added')
   assert.equal(summaryQuery(picked.toString()), summaryQuery(list.toString()))
+  picked.set('column_filters', JSON.stringify({ source: 'Email' }))
+  assert.notEqual(summaryQuery(picked.toString()), summaryQuery(list.toString()))
 })
 
 test('Excel: the rows as on screen, S.No for the titles and Others, the bold Total last without one', () => {
@@ -96,7 +98,7 @@ test('the table: the CRM grid with S.No, the titles as links, Others numbered, T
   assert.match(html, /<tr class="is-clickable jts-current" tabindex="0">.*?>Electrician</)
   assert.match(html, /<span class="jts-title is-link" title="List the candidates with exactly this job title">Chef<\/span>/)
   assert.match(html, /<span class="jts-title" title="List the candidates with no job title">Others<\/span>/)
-  assert.match(html, /<span class="jts-title" title="List every candidate again \(no job title filter\)">Total<\/span>/)
+  assert.match(html, /<span class="jts-title" title="List all candidates in this summary">Total<\/span>/)
   assert.match(html, /<span class="jts-count tnum">23<\/span>/)
   // centred like every CRM table; the count column keeps its width so the title takes the rest
   assert.deepEqual(SUMMARY_COLUMNS.map((column) => [column.key, column.align, Boolean(column.fixed)]), [['title', 'center', false], ['count', 'center', true]])
@@ -106,7 +108,7 @@ test('the drawer follows the Data Bank: its toolbar opens it, a row sets the job
   const page = await read('screens/candidates/data-bank.tsx')
   assert.match(page, /<Button variant="secondary" className="dbt-summary" icon=\{<ListOrdered aria-hidden="true" \/>\} aria-haspopup="dialog" onClick=\{\(\) => setSummaryOpen\(true\)\}>Job title summary<\/Button>/)
   assert.match(page, /<JobTitleSummaryDrawer open=\{summaryOpen\} query=\{summaryQuery\(filterQuery\)\} version=\{`\$\{refreshToken\}:\$\{reload\.n\}`\} current=\{columnFilters\.job_title\}/)
-  assert.match(page, /if \(row\.filter\) next\.job_title = row\.filter; else delete next\.job_title/)
+  assert.match(page, /if \(row\.kind !== 'total'\) setColumnFilters/)
   const drawer = await read('features/candidates/components/job-title-summary-drawer.tsx')
   assert.match(drawer, /<ExcelButton table=\{\(\) => summaryExcel\(rows\)\} disabled=\{!data \|\| data\.total === 0\} \/>/)
   assert.match(drawer, /<Sheet open=\{open\} onClose=\{onClose\} title="Job title summary"/)

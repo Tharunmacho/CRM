@@ -18,7 +18,7 @@ const isTotal = (row: SummaryRow) => row.kind === 'total'
 const ROW_HINT: Record<SummaryRow['kind'], string> = {
   title: 'List the candidates with exactly this job title',
   others: 'List the candidates with no job title',
-  total: 'List every candidate again (no job title filter)',
+  total: 'List all candidates in this summary',
 }
 
 /** Job title: a usual title on one line, longer ones wrap at spaces. Total resumes: its heading in full, fixed, so the title takes the rest. */
@@ -35,7 +35,7 @@ export function JobTitleSummaryTable({ rows, current, onPick }: { rows: SummaryR
     <div ref={boxRef} className="db-box jts-box">
       <DbTable<SummaryRow>
         variant="grid" fit overflow={!fit.fits} serialStart={0} unnumbered={isTotal}
-        label="Job title summary" rows={rows} columns={SUMMARY_COLUMNS} rowKey={(row) => row.key} onRowClick={onPick}
+        label="Job title summary" rows={rows} columns={SUMMARY_COLUMNS} rowKey={(row) => row.key} onRowClick={onPick} canOpenRow={row => row.count > 0}
         rowClassName={(row) => cn(isTotal(row) && 'jts-total', isCurrentRow(row, current) && 'jts-current')}
       />
     </div>
@@ -44,7 +44,7 @@ export function JobTitleSummaryTable({ rows, current, onPick }: { rows: SummaryR
 
 interface Props {
   open: boolean
-  /** The Data Bank list's query through summaryQuery(): its search and filters, without the sort and the job title filter. */
+  /** The Data Bank list's query through summaryQuery(): its search and filters, without the sort. */
   query: string
   /** Changes when the Data Bank reloads (a live event, Refresh): an open summary counts again. */
   version: string
