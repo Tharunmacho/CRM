@@ -9,6 +9,16 @@ export function startsOnMyNew(role: string | undefined, staffParam: string | nul
   return role === 'staff' && !staffParam && !poolParam
 }
 
+/** An explicit pool (including "all") opens the shared list. Clearing both parameters restores the staff default. */
+export function bankScopeParams(previous: URLSearchParams, staff: string, pool: string | null): URLSearchParams {
+  const next = new URLSearchParams(previous)
+  if (staff) next.set('staff', staff)
+  else next.delete('staff')
+  if (pool) next.set('pool', pool)
+  else next.delete('pool')
+  return next
+}
+
 export const MY_NEW_LABEL = 'My new candidates'
 export const ALL_CANDIDATES_LABEL = 'All candidates'
 export const SHOW_ALL_LABEL = 'Show all candidates'

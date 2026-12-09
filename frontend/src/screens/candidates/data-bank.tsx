@@ -30,7 +30,7 @@ import { fitColumns } from '@/features/candidates/components/column-fit'
 import { ColumnMenu, useColumnChoices } from '@/features/candidates/components/column-menu'
 import { Pager } from '@/features/candidates/components/db-parts'
 import { bankQueries, searchTerms } from '@/features/candidates/data-bank-search'
-import { ALL_CANDIDATES_LABEL, MY_NEW_LABEL, SHOW_ALL_LABEL, countLine, myNewEmptyCopy, startsOnMyNew } from '@/features/candidates/data-bank-scope'
+import { ALL_CANDIDATES_LABEL, MY_NEW_LABEL, SHOW_ALL_LABEL, bankScopeParams, countLine, myNewEmptyCopy, startsOnMyNew } from '@/features/candidates/data-bank-scope'
 import {
   activeFilterCount, assignWaitingLabel, assignWaitingMessage, canAssignWaiting, canUnassignCandidate, emptyPoolCopy, poolCountsPath, poolFromLink, travelLinkTarget,
   type AssignWaitingResult, type DataBankPool, type PoolCounts,
@@ -75,14 +75,11 @@ function DataBankPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   // Every staff user sees every candidate (PRD), so the staff filter is open to all roles.
   const staffFilter = searchParams.get('staff') || ''
-  const changeStaff = (staff: string) => setSearchParams(previous => {
-    const next = new URLSearchParams(previous)
-    if (staff) next.set('staff', staff)
-    else next.delete('staff')
-    return next
-  })
+  const pool = poolFromLink(searchParams.get('pool'))
+  const changeScope = (staff: string, nextPool: DataBankPool | null) => setSearchParams(previous => bankScopeParams(previous, staff, nextPool))
+  const changeStaff = (staff: string) => changeScope(staff, pool)
+  const setPool = (nextPool: DataBankPool) => changeScope(staffFilter, nextPool)
   const [query, setQuery] = useState('')
-  const [pool, setPool] = useState<DataBankPool>(() => poolFromLink(searchParams.get('pool')))
   const [selected, setSelected] = useState<string[]>([])
   const [reassigning, setReassigning] = useState<string[] | null>(null)
   const [unassigning, setUnassigning] = useState<string[] | null>(null)
@@ -92,8 +89,9 @@ function DataBankPage() {
   const [page, setPage] = useState(0)
   // Staff open on their own new candidates (newest assignment first); one click shows the whole Data Bank. A link that names a
   // recruiter or a pool (the dashboard, the staff screen) is a deliberate request for that list, so it opens as before.
-  const [mineNew, setMineNew] = useState(() => startsOnMyNew(store.me.role, searchParams.get('staff'), searchParams.get('pool')))
-  const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>(() => (mineNew ? { key: 'assigned', dir: 'desc' } : { key: 'new_first', dir: 'desc' }))
+  const mineNew = startsOnMyNew(store.me.role, staffFilter, searchParams.get('pool'))
+  const [chosenSort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' } | null>(null)
+  const sort = chosenSort ?? { key: mineNew ? 'assigned' : 'new_first', dir: 'desc' as const }
   const [columnFilters, setColumnFilters] = useState<Record<string, string>>({})
   const [moreOpen, setMoreOpen] = useState(false)
   const [summaryOpen, setSummaryOpen] = useState(false)
@@ -117,7 +115,7 @@ function DataBankPage() {
   // `silent` reloads (live events, the safety poll) keep the table as it is instead of dimming it and disabling the buttons.
   const [reload, setReload] = useState({ n: 0, silent: false })
   const reloadPage = useCallback((silent = false) => setReload(current => ({ n: current.n + 1, silent })), [])
-  useEffect(() => liveInterval(() => reloadPage(true), LIVE_RELOAD_POLL_MS, ['candidates', 'users'], { debounceMs: LIVE_RELOAD_DEBOUNCE_MS, safetyMs: LIVE_RELOAD_POLL_MS }), [reloadPage])
+  useEffect(() => liveInterval(() => reloadPage(true), LIVE_RELOAD_POLL_MS, ['candidates', 'applications', 'users'], { debounceMs: LIVE_RELOAD_DEBOUNCE_MS, safetyMs: LIVE_RELOAD_POLL_MS }), [reloadPage])
   const refreshRef = useRef({ ensureFresh: store.ensureFresh, refresh: store.refresh })
   refreshRef.current = { ensureFresh: store.ensureFresh, refresh: store.refresh }
   const staffScopeKey = `${store.me.id}:${staffFilter}:${refreshToken}`
@@ -139,14 +137,12 @@ function DataBankPage() {
     () => store.candidates.filter(candidate => (!staffFilter || candidate.ownerId === staffFilter) && inDataBank(store.applicationsFor(candidate.id))),
     [store.candidates, store.applicationsFor, staffFilter],
   )
-  const showMyNew = () => { setMineNew(true); setPool('all'); changeStaff(''); setSort({ key: 'assigned', dir: 'desc' }) }
-  const showAll = () => { setMineNew(false); setSort(current => (current.key === 'assigned' ? { key: 'new_first', dir: 'desc' } : current)) }
-  // Any choice that names another list (a pool card, a recruiter) leaves "my new candidates" instead of silently emptying it.
-  useEffect(() => { if (mineNew && (staffFilter || pool !== 'all')) showAll() }, [staffFilter, pool])  // eslint-disable-line react-hooks/exhaustive-deps
+  const showMyNew = () => { changeScope('', null); setSort(null) }
+  const showAll = () => { setPool('all'); if (sort.key === 'assigned') setSort(null) }
   const filterCount = activeFilterCount(columnFilters, staffFilter, skills, skillStatus)
   const hasFilters = filterCount > 0 || Boolean(query.trim()) || pool !== 'all'
   const setColumnFilter = (key: string, value: string) => setColumnFilters(previous => ({ ...previous, [key]: value }))
-  const resetFilters = () => { setQuery(''); setPool('all'); setSkills([]); setSkillStatus('all'); setSkillMode('all'); setColumnFilters({}); changeStaff('') }
+  const resetFilters = () => { setQuery(''); setSkills([]); setSkillStatus('all'); setSkillMode('all'); setColumnFilters({}); changeScope('', mineNew ? null : 'all') }
 
   const { searched, facetParams, filterQuery } = bankQueries({
     query, pool, staff: mineNew ? store.me.id : staffFilter, mineNew, columnFilters,
@@ -261,8 +257,11 @@ function DataBankPage() {
   // Always a table. It fits the box (the least wanted columns hide first, every field stays in the expanded row); when even the
   // required columns do not fit (a phone, a narrow window) it keeps their least widths and scrolls sideways instead.
   const allOpen = rows.length > 0 && rows.every(row => expanded.includes(row.id))
-  const cards = statCards({ all: counts?.all ?? bankCandidates.length, unassigned: counts?.unassigned ?? bankCandidates.filter((candidate) => !candidate.ownerId).length }, pool, store.me.role)
   const onFile = counts?.all ?? bankCandidates.length
+  const cards = statCards({
+    all: onFile, declined: counts?.declined, rejected: counts?.rejected,
+    unassigned: counts?.unassigned ?? bankCandidates.filter(candidate => !candidate.ownerId).length,
+  }, mineNew ? null : pool)
   const total = result?.total ?? 0
   const loaded = result
   const failure = loadError
@@ -322,8 +321,7 @@ function DataBankPage() {
       {mutationError && failure && !loaded && <p role="alert" className="db-alert">{mutationError}</p>}
       {directoryError && <p role="alert" className="db-alert">{directoryError} Recruiter names and stages may be out of date. <Button size="sm" onClick={() => setRefreshToken(value => value + 1)}>Try again</Button></p>}
 
-      {/* The pool counts are for the whole bank (or one recruiter); in "My new candidates" they would disagree with the list, so the cards wait for All candidates. */}
-      {!mineNew && <DataBankStats cards={cards} onPress={card => setPool(current => poolAfterCardPress(current, card))} />}
+      <DataBankStats cards={cards} onPress={card => setPool(poolAfterCardPress(pool, card))} />
 
       <Panel flush className="db-panel">
         {store.me.role === 'staff' && (
@@ -397,7 +395,7 @@ function DataBankPage() {
               onSelectedChange={setSelected}
               onRowClick={openCandidate}
               sort={sort}
-              onSort={(key) => setSort(current => ({ key, dir: current.key === key && current.dir === 'asc' ? 'desc' : 'asc' }))}
+              onSort={(key) => setSort({ key, dir: sort.key === key && sort.dir === 'asc' ? 'desc' : 'asc' })}
             />
           )}
         </div>

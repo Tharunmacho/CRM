@@ -70,7 +70,7 @@ def test_pool_counts_is_one_statement(workspace):
     with workspace() as db, statements_of(db.get_bind()) as seen:
         counts = pool_counts(db)
     assert len(seen) == 1 and seen[0].upper().startswith("SELECT")
-    assert set(counts) == {"all", "not_interested", "unassigned", "needs_review"}
+    assert set(counts) == {"all", "declined", "rejected", "not_interested", "unassigned", "needs_review"}
     assert counts["all"] == 1  # the fixture's single candidate
 
 

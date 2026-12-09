@@ -20,6 +20,18 @@ test('only staff open on their own new candidates, and only when the link names 
   assert.equal(scope.startsOnMyNew(undefined, null, null), false)
 })
 
+test('dashboard links and pool changes retain recruiter scope, and staff can return to My new', () => {
+  const before = new URLSearchParams('staff=a&pool=declined&from=dashboard')
+  const selected = scope.bankScopeParams(before, 'a', 'rejected')
+  assert.equal(selected.toString(), 'staff=a&pool=rejected&from=dashboard')
+  assert.equal(before.get('pool'), 'declined')
+  const all = scope.bankScopeParams(selected, '', 'all')
+  assert.equal(scope.startsOnMyNew('staff', all.get('staff'), all.get('pool')), false)
+  const mine = scope.bankScopeParams(all, '', null)
+  assert.equal(scope.startsOnMyNew('staff', mine.get('staff'), mine.get('pool')), true)
+  assert.equal(mine.toString(), 'from=dashboard')
+})
+
 test('the count line reads as my new candidates, or as the whole bank exactly as before', () => {
   assert.equal(scope.countLine(false, 20, 140), 'Showing 20 of 140 candidates')
   assert.equal(scope.countLine(true, 1, 140), 'Showing 1 new candidate assigned to you')

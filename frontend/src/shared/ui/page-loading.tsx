@@ -85,9 +85,10 @@ export function PageLoading({ fullScreen = false, onRetry, retryLabel = 'Retry c
   const agency = useAgency()
   const { theme } = useTheme()
   useEffect(() => {
+    if (slow) return
     const timer = window.setTimeout(() => setSlow(true), 6_000)
     return () => window.clearTimeout(timer)
-  }, [])
+  }, [slow])
   if (!fullScreen) return slow && onRetry
     ? <SnapshotState title="Still opening this page" error={SLOW_NOTE} onRetry={onRetry} retryLabel={retryLabel} />
     : <PageSkeleton />
@@ -99,7 +100,7 @@ export function PageLoading({ fullScreen = false, onRetry, retryLabel = 'Retry c
         </span>
         <div className="splash-track" aria-hidden="true"><span /></div>
         <p className={`splash-note ${slow ? 'is-visible' : ''}`}>{slow ? SLOW_NOTE :' '}</p>
-        {slow && onRetry && <button type="button" className="workspace-loading-retry" onClick={onRetry}>{retryLabel}</button>}
+        {slow && onRetry && <button type="button" className="workspace-loading-retry" onClick={() => { setSlow(false); onRetry() }}>{retryLabel}</button>}
       </div>
     </div>
   )

@@ -1,40 +1,35 @@
 import { useMemo, useState, type CSSProperties } from 'react'
+import { Link } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
-import { INTAKE_SOURCES, SOURCE_KEYS, colourOf, number, plural } from '@/features/dashboard/components/intake-model'
-import { PERIODS, pipelineCounts, inWindow, periodStart, type Period } from '@/features/dashboard/metrics'
+import { INTAKE_SOURCES, colourOf, number } from '@/features/dashboard/components/intake-model'
+import { PERIODS, bankChartCounts, type BankArrival, type Period } from '@/features/dashboard/metrics'
 
-interface Arrival { addedAt: string; source: string; status?: string; needsReview?: boolean }
 interface Slice { key: string; label: string; color: string; value: number }
 
-/** Referral and anything else the screen does not name is grouped under "Direct", so the parts always add up. */
-const sourceKey = (source: string) => (SOURCE_KEYS.includes(source) ? source : 'walk_in')
 const percent = (part: number, total: number) => (total ? Math.round(part / total * 100) : 0)
 
-/** Where a candidate stands. The colours are the dashboard's own hues; every slice is also named in text. */
-const STATUSES = [
-  { key: 'new', label: 'New', color: 'var(--ds-blue)' },
-  { key: 'in_process', label: 'In process', color: 'var(--ds-violet)' },
-  { key: 'deployed', label: 'Deployed', color: 'var(--ds-green)' },
+const ASSIGNMENTS = [
+  { key: 'assigned', label: 'Assigned', color: 'var(--ds-violet)' },
+  { key: 'unassigned', label: 'Unassigned', color: 'var(--ds-amber)' },
 ] as const
 
 const SIZE = 240, STROKE = 20, RADIUS = (SIZE - STROKE) / 2 - 6, CIRCUMFERENCE = 2 * Math.PI * RADIUS
 
-/** A round chart of the shares. Each arc is a slice; the centre shows the total, or the slice under the pointer. */
-function Donut({ title, unit, slices, visible, hover, onHover }: { title: string; unit: [string, string]; slices: Slice[]; visible: string[]; hover: string | null; onHover: (key: string | null) => void }) {
+/** The centre shows the whole period's total even when the legend hides or highlights a slice. */
+function Donut({ title, total, slices, visible, hover, onHover }: { title: string; total: number; slices: Slice[]; visible: string[]; hover: string | null; onHover: (key: string | null) => void }) {
   const parts = slices.filter(slice => visible.includes(slice.key) && slice.value > 0)
-  const total = parts.reduce((sum, slice) => sum + slice.value, 0)
+  const visibleTotal = parts.reduce((sum, slice) => sum + slice.value, 0)
   const many = parts.length > 1
   // Rounded ends reach half a stroke beyond each arc, so the gap between arcs is a stroke wide plus a little air.
   const gap = many ? STROKE + 5 : 0
   let offset = 0
-  const active = hover ? slices.find(slice => slice.key === hover && visible.includes(slice.key)) : undefined
   return <div className="sg-donut">
     <svg viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label={`${title}: ${slices.map(slice => `${slice.label} ${slice.value}`).join(', ')}.`} onMouseLeave={() => onHover(null)}>
       <circle cx={SIZE / 2} cy={SIZE / 2} r={RADIUS} className="sg-ring" strokeWidth={STROKE} />
       <circle cx={SIZE / 2} cy={SIZE / 2} r={RADIUS - STROKE / 2 - 8} className="sg-disc" />
       <g transform={`rotate(-90 ${SIZE / 2} ${SIZE / 2})`}>
         {parts.map(slice => {
-          const length = slice.value / total * CIRCUMFERENCE
+          const length = slice.value / visibleTotal * CIRCUMFERENCE
           const start = offset
           offset += length
           // A tiny share still shows as a dot; the arc starts half a gap in so the round caps do not touch.
@@ -47,15 +42,15 @@ function Donut({ title, unit, slices, visible, hover, onHover }: { title: string
       </g>
     </svg>
     <div className="sg-centre" aria-hidden="true">
-      <b>{number(active ? active.value : total)}</b>
-      <span>{active ? `${active.label} · ${percent(active.value, total)}%` : total === 1 ? unit[0] : unit[1]}</span>
+      <b>{number(total)}</b>
+      <span>{total === 1 ? 'candidate' : 'candidates'}</span>
     </div>
   </div>
 }
 
 /** One round graph with its legend: a count and a share per slice. The names show or hide a slice. */
-function RoundCard({ title, tone, unit, slices, empty, openLabel, onOpen }: {
-  title: string; subtitle: string; tone: string; unit: [string, string]; slices: Slice[]; empty: string; openLabel: string; onOpen: () => void
+function RoundCard({ title, tone, slices, bankPath }: {
+  title: string; tone: string; slices: Slice[]; bankPath: string
 }) {
   const [off, setOff] = useState<string[]>([])
   const [hover, setHover] = useState<string | null>(null)
@@ -66,7 +61,7 @@ function RoundCard({ title, tone, unit, slices, empty, openLabel, onOpen }: {
   const top = slices.reduce((best, slice) => (slice.value > best.value ? slice : best), slices[0])
   return <section className={`sg-card ${tone}`} aria-label={title}>
     <div className="sg-body">
-      <Donut title={title} unit={unit} slices={slices} visible={visible} hover={hover} onHover={setHover} />
+      <Donut title={title} total={all} slices={slices} visible={visible} hover={hover} onHover={setHover} />
       <ul className="sg-list" aria-label={`Show or hide a slice of ${title}`}>{slices.map(slice => {
         const on = visible.includes(slice.key)
         return <li key={slice.key}>
@@ -82,44 +77,25 @@ function RoundCard({ title, tone, unit, slices, empty, openLabel, onOpen }: {
       })}</ul>
     </div>
     <footer className="sg-foot">
-      <p className="sg-insight">{all === 0 ? empty : <><b>{top.label}</b> is the largest: {number(top.value)} ({percent(top.value, all)}%).{shown < all ? ` Showing ${number(shown)} of ${number(all)}.` : ''}</>}</p>
-      <button type="button" className="sg-open" onClick={onOpen}>{openLabel}<ArrowRight size={15} /></button>
+      <p className="sg-insight">{all === 0 ? 'No candidates in this period yet.' : <><b>{top.label}</b> is the largest: {number(top.value)} ({percent(top.value, all)}%).{shown < all ? ` Showing ${number(shown)} of ${number(all)}.` : ''}</>}</p>
+      <Link className="sg-open" to={bankPath}>Open Data Bank<ArrowRight size={15} /></Link>
     </footer>
   </section>
 }
 
-/**
- * The dashboard's round graphs, over one chosen period: where candidates came from (Email, WhatsApp, Direct) and where
- * they stand (New, In process, Deployed). Everything is computed from the candidates already
- * loaded, so the graphs follow the workspace live.
- */
-export function DashboardGraphs({ candidates, onOpen }: { candidates: Arrival[]; onOpen: () => void }) {
+export function DashboardGraphs({ candidates, bankPath }: { candidates: BankArrival[]; bankPath: string }) {
   const [period, setPeriod] = useState<Period>('year')
-  const { sources, statuses, all } = useMemo(() => {
-    const end = Date.now()
-    const pool = inWindow(candidates, periodStart(period, new Date(end), candidates), end)
-    const sourceCounts = Object.fromEntries(SOURCE_KEYS.map(key => [key, 0]))
-    for (const candidate of pool) sourceCounts[sourceKey(candidate.source)]++
-    const counts = pipelineCounts(pool)
-    return {
-      all: pool.length,
-      sources: INTAKE_SOURCES.map(source => ({ key: source.key, label: source.label, color: colourOf(source.key), value: sourceCounts[source.key] })),
-      statuses: STATUSES.map(status => ({ ...status, value: counts[status.key] })),
-    }
-  }, [candidates, period])
-  const range = (PERIODS.find(option => option.value === period)?.label ?? '').toLowerCase()
-  const subtitle = `${plural(all, 'candidate')} · ${range}`
-  const pipelineTotal = statuses.reduce((sum, status) => sum + status.value, 0)
-  const closed = all - pipelineTotal
-  const pipelineSubtitle = [plural(pipelineTotal, 'candidate'), range, closed ? `${number(closed)} closed` : ''].filter(Boolean).join(' \u00b7 ')
+  const counts = useMemo(() => bankChartCounts(candidates, period, Date.now()), [candidates, period])
+  const sources = INTAKE_SOURCES.map(source => ({ ...source, color: colourOf(source.key), value: counts.sources[source.key] }))
+  const assignments = ASSIGNMENTS.map(item => ({ ...item, value: counts.assignments[item.key] }))
   return <div className="sg-section">
     <div className="sg-bar-top">
-      <h2>Overview</h2>
+      <h2>Data Bank overview</h2>
       <div className="sg-seg" role="group" aria-label="Period">{PERIODS.map(option => <button key={option.value} type="button" aria-pressed={period === option.value} className={period === option.value ? 'is-active' : ''} onClick={() => setPeriod(option.value)}>{option.short}</button>)}</div>
     </div>
     <div className="sg-grid">
-      <RoundCard title="Candidate sources" subtitle={subtitle} tone="sg-blue" unit={['candidate', 'candidates']} slices={sources} empty="No candidates in this period yet." openLabel="Open Data Bank" onOpen={onOpen} />
-      <RoundCard title="Candidate statuses" subtitle={pipelineSubtitle} tone="sg-violet" unit={['candidate', 'candidates']} slices={statuses} empty="No candidates in this period yet." openLabel="Open Data Bank" onOpen={onOpen} />
+      <RoundCard title="Candidate sources" tone="sg-blue" slices={sources} bankPath={bankPath} />
+      <RoundCard title="Recruiter assignment" tone="sg-violet" slices={assignments} bankPath={bankPath} />
     </div>
   </div>
 }

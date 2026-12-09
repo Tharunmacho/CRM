@@ -15,6 +15,15 @@ const dashboard = await read('screens/dashboard/dashboard.tsx')
 const workspace = await read('shared/ui/workspace.tsx')
 const css = await read('styles/dashboard-simple.css')
 
+test('the Data Bank card and overview share the viewer’s eligible rows and destination', () => {
+  assert.match(dashboard, /inView\(store\.candidates, \{ id: store\.me\.id, isTeam \}\)/)
+  assert.match(dashboard, /bankOverviewRows\(candidates, store\.applicationsFor\)/)
+  assert.match(dashboard, /poolCountsPath\(bankStaff\)[^\n]+\.data\?\.all \?\? bankCandidates\.length/)
+  assert.match(dashboard, /<DashboardGraphs candidates=\{bankCandidates\} bankPath=\{bankPath\}/)
+  assert.match(dashboard, /key: 'tasks',[^\n]+to: '\/tasks'/)
+  assert.match(dashboard, /key: 'travelled',[^\n]+to: '\/travelled'/)
+})
+
 test('a card says what it used to write underneath only in its tooltip and spoken name', () => {
   assert.equal(cardSpeech('Tasks', '87', '84 overdue'), 'Tasks: 87, 84 overdue')
   assert.equal(cardSpeech('Clients', '34', 'clients created'), 'Clients: 34, clients created')

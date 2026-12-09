@@ -129,7 +129,7 @@ export function DataBankFilters(props: Props) {
         <div className="db-more-grid">
           {labelled('Show', (
             <Select aria-label="Show list" value={pool} onChange={(event) => onPool(event.target.value as DataBankPool)}>
-              {poolChoices(me.role, pool).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              {poolChoices.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </Select>
           ))}
           {labelled(labelOf('stage'), choice('stage', 'Any stage', [['0', NEVER_MAPPED], ...Array.from({ length: TOTAL_STAGES }, (_, index): [string, string] => [String(index + 1), `Stage ${index + 1} · ${stageByNo(index + 1).title}`])]))}

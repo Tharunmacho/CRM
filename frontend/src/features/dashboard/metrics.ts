@@ -1,15 +1,26 @@
-/** Pure period maths for the dashboard overview cards. Everything is computed from candidates already loaded. */
+import { inDataBank } from '../candidates/data-bank-assignment'
+import type { Application, Candidate } from '../../shared/model/types'
+
 export type Period = 'year' | 'quarter' | 'month' | 'week' | 'all'
 export interface Point { label: string; value: number }
 export interface DatedCandidate { addedAt: string; source: string; status: string; needsReview?: boolean; ownerId: string | null }
 
-export function pipelineCounts(candidates: readonly { status?: string }[]) {
-  const counts = { new: 0, in_process: 0, deployed: 0 }
-  for (const { status } of candidates) {
-    if (status === 'in_process' || status === 'deployed') counts[status]++
-    else if (!status || status === 'new' || status === 'needs_review') counts.new++
+export type BankArrival = Pick<Candidate, 'addedAt' | 'source' | 'ownerId'>
+
+export function bankOverviewRows(candidates: readonly Candidate[], applicationsFor: (id: string) => readonly Application[]): BankArrival[] {
+  return candidates.filter(candidate => inDataBank(applicationsFor(candidate.id)))
+}
+
+export function bankChartCounts(rows: BankArrival[], period: Period, end: number) {
+  const sources = { email: 0, whatsapp: 0, walk_in: 0 }
+  const assignments = { assigned: 0, unassigned: 0 }
+  const start = periodStart(period, new Date(end), rows)
+  for (const row of inWindow(rows, start, end)) {
+    const source = row.source === 'email' || row.source === 'whatsapp' ? row.source : 'walk_in'
+    sources[source]++
+    assignments[row.ownerId == null ? 'unassigned' : 'assigned']++
   }
-  return counts
+  return { sources, assignments }
 }
 
 const DAY = 86_400_000
@@ -27,8 +38,7 @@ export function addedTime(candidate: Pick<DatedCandidate, 'addedAt'>): number | 
 export function periodStart(period: Period, anchor: Date, candidates: Pick<DatedCandidate, 'addedAt'>[]): number {
   if (period === 'year') return new Date(anchor.getFullYear(), 0, 1).getTime()
   if (period === 'all') {
-    const times = candidates.flatMap(candidate => { const at = addedTime(candidate); return at === null ? [] : [at] })
-    return Math.min(anchor.getTime() - 90 * DAY, ...times)
+    return candidates.reduce((start, candidate) => Math.min(start, addedTime(candidate) ?? start), anchor.getTime() - 90 * DAY)
   }
   return anchor.getTime() - (period === 'quarter' ? 90 : period === 'month' ? 30 : 7) * DAY
 }

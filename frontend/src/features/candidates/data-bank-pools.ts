@@ -5,11 +5,13 @@ import { isAdminLevel } from '@/shared/model/role-labels'
  * them out, closing that job puts them back. So there is no "No order yet" pool: the whole bank is that.
  */
 
-export type DataBankPool = 'all' | 'not_interested' | 'unassigned' | 'needs_review'
+export type DataBankPool = 'all' | 'declined' | 'rejected' | 'not_interested' | 'unassigned' | 'needs_review'
 
 /** What GET /candidates/pool-counts answers: each pool of the Data Bank (`all` = the whole bank, the Resumes card). */
 export interface PoolCounts {
   all: number
+  declined: number
+  rejected: number
   not_interested: number
   unassigned: number
   needs_review: number
@@ -17,7 +19,7 @@ export interface PoolCounts {
 
 /** A pool named in a link (the dashboard, the staff screen); an old `?pool=unmapped` link, or any other, opens the whole Data Bank. */
 export const poolFromLink = (raw: string | null | undefined): DataBankPool =>
-  raw === 'needs_review' || raw === 'unassigned' || raw === 'not_interested' ? raw : 'all'
+  raw === 'declined' || raw === 'rejected' || raw === 'needs_review' || raw === 'unassigned' || raw === 'not_interested' ? raw : 'all'
 
 export interface AssignWaitingResult {
   assigned: number
@@ -133,6 +135,10 @@ export function unassignMessage(result: UnassignResult): { text: string; tone: '
 
 export function emptyPoolCopy(pool: DataBankPool): { title: string; description: string } | null {
   switch (pool) {
+    case 'declined':
+      return { title: 'No declined candidates', description: 'Candidates who declined at the initial call or during recruitment appear here.' }
+    case 'rejected':
+      return { title: 'No rejected candidates', description: 'Candidates rejected at the initial call or during recruitment appear here.' }
     case 'not_interested':
       return { title: 'Nobody is marked not interested', description: 'Candidates who are not interested show up here, so you can offer them another order later.' }
     case 'unassigned':

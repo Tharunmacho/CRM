@@ -1,22 +1,64 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
-import ts from 'typescript'
+import { build } from 'esbuild'
 
-async function loadSource(path) {
-  const source = await readFile(new URL(path, import.meta.url), 'utf8')
-  const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } })
-  return import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`)
-}
-const { pipelineCounts, intakeBuckets, axisFor, arrivalGrid, stageReach, countBuckets, countBucketsOpenEnd, inWindow, isVerified, periodStart, previousCount, ratio, seriesFor, trendPercent, verificationSeries } = await loadSource('../src/features/dashboard/metrics.ts')
+const require = createRequire(import.meta.url)
+const compiled = await build({
+  stdin: { resolveDir: fileURLToPath(new URL('../src/features/dashboard/', import.meta.url)), contents: "export * from './metrics'; export { DashboardGraphs } from './components/source-graph'" },
+  bundle: true, write: false, format: 'cjs', platform: 'node', jsx: 'automatic',
+  external: ['react', 'react-router-dom', 'lucide-react'],
+})
+const module = { exports: {} }
+new Function('module', 'exports', 'require', compiled.outputFiles[0].text)(module, module.exports, require)
+const { DashboardGraphs, bankOverviewRows, bankChartCounts, intakeBuckets, axisFor, arrivalGrid, stageReach, countBuckets, countBucketsOpenEnd, inWindow, isVerified, periodStart, previousCount, ratio, seriesFor, trendPercent, verificationSeries } = module.exports
 
 const DAY = 86_400_000
 const now = new Date('2026-10-24T12:00:00Z')
 const at = (daysAgo, extra = {}) => ({ addedAt: new Date(now.getTime() - daysAgo * DAY).toISOString(), source: 'email', status: 'new', ownerId: 'u3', ...extra })
 
-test('pipeline counts include legacy New and preserve flagged placements, excluding closed candidates', () => {
-  const statuses = ['new', 'needs_review', 'in_process', 'deployed', 'not_interested']
-  assert.deepEqual(pipelineCounts(statuses.map(status => ({ status, needsReview: true }))), { new: 2, in_process: 1, deployed: 1 })
+test('both bank charts count the same eligible candidates for every period', () => {
+  const people = [
+    at(0, { id: 'never', needsReview: true }), at(7, { id: 'off-order', source: 'whatsapp' }),
+    at(40, { id: 'closed', source: 'referral', ownerId: null, status: 'not_interested' }), at(400, { id: 'old', source: 'other', status: 'deployed' }),
+    at(1, { id: 'mapped' }), at(2, { id: 'travelled' }), at(-1, { id: 'future' }),
+  ]
+  const closed = { id: '1', status: 'closed', createdAt: at(50).addedAt, closureReason: 'stage_rejected' }
+  const apps = {
+    closed: [closed], 'off-order': [{ ...closed, closureReason: 'unmapped' }],
+    mapped: [closed, { id: '2', status: 'active' }], travelled: [closed, { id: '3', status: 'deployed' }],
+  }
+  const rows = bankOverviewRows(people, id => apps[id] ?? [])
+  assert.equal(rows.length, 5)
+  for (const [period, total] of Object.entries({ week: 2, month: 2, quarter: 3, year: 3, all: 4 })) {
+    const counts = bankChartCounts(rows, period, now.getTime())
+    for (const slices of [counts.sources, counts.assignments]) assert.equal(Object.values(slices).reduce((a, b) => a + b), total, period)
+  }
+  assert.deepEqual(bankChartCounts(rows, 'all', now.getTime()), {
+    sources: { email: 1, whatsapp: 1, walk_in: 2 }, assignments: { assigned: 3, unassigned: 1 },
+  })
+})
+
+test('both overview rings show the bank total and link to the same scoped Data Bank', () => {
+  const { createElement: h } = require('react')
+  const { renderToStaticMarkup } = require('react-dom/server')
+  const { StaticRouter } = require('react-router-dom/server')
+  const addedAt = new Date().toISOString()
+  const candidates = [
+    { source: 'email', addedAt, ownerId: 'u3' },
+    { source: 'referral', addedAt, ownerId: null },
+    { source: 'whatsapp', addedAt: '2000-01-01', ownerId: 'u3' },
+  ]
+  for (const [bankPath, rows, total, unassigned] of [
+    ['/data-bank', candidates, '2', 1],
+    ['/data-bank?staff=u3', candidates.filter(row => row.ownerId === 'u3'), '1', 0],
+  ]) {
+    const html = renderToStaticMarkup(h(StaticRouter, { location: '/dashboard' }, h(DashboardGraphs, { candidates: rows, bankPath })))
+    assert.deepEqual([...html.matchAll(/class="sg-centre"[^>]*><b>(\d+)<\/b>/g)].map(match => match[1]), [total, total])
+    assert.ok(html.includes('Recruiter assignment: Assigned 1, Unassigned ' + unassigned))
+    assert.deepEqual([...html.matchAll(/href="([^"]+)"/g)].map(match => match[1]), [bankPath, bankPath])
+  }
 })
 
 test('period windows start where the picker says', () => {

@@ -108,7 +108,7 @@ test('an old Data Bank link with a travel filter: travelled opens the Travelled 
 })
 
 test('a pool link opens its pool; the old "No order yet" link opens the whole Data Bank (that is all it holds now)', () => {
-  for (const pool of ['not_interested', 'unassigned', 'needs_review']) assert.equal(pools.poolFromLink(pool), pool)
+  for (const pool of ['declined', 'rejected', 'not_interested', 'unassigned', 'needs_review']) assert.equal(pools.poolFromLink(pool), pool)
   for (const stale of ['unmapped', 'all', '', 'UNASSIGNED', null, undefined]) assert.equal(pools.poolFromLink(stale), 'all')
 })
 
@@ -125,7 +125,7 @@ test('the Data Bank asks the server for its own scope everywhere: list, Excel, s
   assert.match(page, /`\/candidates\?\$\{filterQuery\}&page=/)
   assert.match(page, /\/api\/candidates\/export\?\$\{filterQuery\}/)
   assert.match(page, /export default function DataBankRoute\(\) \{[\s\S]*?const target = travelLinkTarget\(location\.search\)\s*return target \? <Navigate to=\{target\} replace \/> : <DataBankPage \/>/)
-  assert.match(page, /useState<DataBankPool>\(\(\) => poolFromLink\(searchParams\.get\('pool'\)\)\)/)
-  assert.match(page, /resetFilters = \(\) => \{[^\n]*changeStaff\(''\) \}/)
+  assert.match(page, /const pool = poolFromLink\(searchParams\.get\('pool'\)\)/)
+  assert.match(page, /resetFilters = \(\) => \{[^\n]*changeScope\('', mineNew \? null : 'all'\) \}/)
   assert.doesNotMatch(page, /\.get\('travelled'\)|\.set\('travelled'|onTravel|parseTravel|'unmapped'/)
 })

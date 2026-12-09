@@ -14,6 +14,7 @@ const SCREENS: Record<string, string> = {
   '/leads/import': 'src/screens/leads/leads.tsx',
   '/reports': 'src/screens/reports/reports.tsx',
   '/tasks': 'src/screens/tasks/tasks.tsx',
+  '/users': 'src/screens/users/users.tsx',
 }
 const SHELL = 'src/app/layout/app-shell.tsx'
 

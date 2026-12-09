@@ -110,13 +110,13 @@ test('a title picked in the Job title summary shows as a chip that clears it; a 
   assert.ok(findLabel(typed, 'Some of these filters are active'))
 })
 
-const counts = { all: 4, unassigned: 3 }
+const counts = { all: 4, declined: 1, rejected: 2, unassigned: 3 }
 
-test('primary cards follow the role and Profile review stays in More filters', () => {
+test('primary cards show each server pool count and Profile review stays in More filters', () => {
+  const cards = stats.statCards(counts, 'needs_review')
+  assert.deepEqual(cards.map(card => [card.label, card.value]), [['Resumes', 4], ['Declined', 1], ['Rejected', 2], ['Unassigned', 3]])
+  assert.ok(cards.every(card => !card.active))
   for (const role of ['admin', 'manager', 'staff']) {
-    const cards = stats.statCards(counts, 'needs_review', role)
-    assert.deepEqual(cards.map(card => card.label), role === 'staff' ? ['Resumes'] : ['Resumes', 'Not assigned'])
-    assert.ok(cards.every(card => !card.active))
     const tree = components.DataBankFilters(filterProps({ me: { id: 'u1', role }, pool: 'needs_review', moreOpen: true }))
     const more = descendants(tree).find(node => node.props.id === 'db-more-filters')
     const reviews = node => descendants(node).filter(child => child.type === 'option' && child.props.children === 'Profile review')
@@ -125,17 +125,18 @@ test('primary cards follow the role and Profile review stays in More filters', (
   }
 })
 
-test('Not assigned toggles its pool and a zero stays muted only while inactive', () => {
-  const empty = { all: 4, unassigned: 0 }
-  const [resumes, unassigned] = stats.statCards(empty, 'all', 'admin')
-  assert.equal(resumes.active, true)
-  assert.equal(unassigned.muted, true)
-  const active = stats.statCards(empty, 'unassigned', 'admin')[1]
-  assert.equal(active.active, true)
-  assert.equal(active.muted, false)
-  assert.equal(stats.poolAfterCardPress('needs_review', resumes), 'all')
-  assert.equal(stats.poolAfterCardPress('all', unassigned), 'unassigned')
-  assert.equal(stats.poolAfterCardPress('unassigned', unassigned), 'all')
+test('each pool toggles independently and a zero stays muted only while inactive', () => {
+  const cards = stats.statCards({ all: 4, declined: 0, rejected: 0, unassigned: 0 }, 'all')
+  assert.equal(cards[0].active, true)
+  assert.equal(stats.poolAfterCardPress('needs_review', cards[0]), 'all')
+  for (const card of cards.slice(1)) {
+    assert.equal(card.muted, true)
+    assert.equal(stats.poolAfterCardPress('all', card), card.pool)
+    assert.equal(stats.poolAfterCardPress(card.pool, card), 'all')
+    const active = stats.statCards({ [card.pool]: 0 }, card.pool).filter(item => item.active)
+    assert.deepEqual(active.map(item => [item.pool, item.muted]), [[card.pool, false]])
+  }
+  assert.ok(stats.statCards({}, null).every(card => !card.active && card.value === undefined))
 })
 
 test('the visible filters follow the role and Staff is only for admin and manager', () => {
@@ -153,9 +154,12 @@ test('Everyone / My candidates maps to the staff filter', () => {
   assert.equal(stats.staffForScope('everyone', 'u1'), '')
 })
 
-test('the list choices offer Not assigned only to those who can assign, or while it is the active list', () => {
-  const names = (role, current) => stats.poolChoices(role, current).map(([value]) => value)
-  assert.deepEqual(names('admin', 'all'), ['all', 'unassigned', 'needs_review', 'not_interested'])
-  assert.deepEqual(names('staff', 'all'), ['all', 'needs_review', 'not_interested'])
-  assert.ok(names('staff', 'unassigned').includes('unassigned'))
+test('the list selector exposes outcomes and assignment separately to each role', () => {
+  for (const role of ['admin', 'manager', 'staff']) {
+    const tree = components.DataBankFilters(filterProps({ me: { id: 'u1', role }, pool: 'rejected', moreOpen: true }))
+    const select = findLabel(tree, 'Show list')
+    assert.equal(select.props.value, 'rejected')
+    assert.deepEqual(descendants(select).filter(node => node.type === 'option').map(node => node.props.value),
+      ['all', 'declined', 'rejected', 'unassigned', 'needs_review', 'not_interested'])
+  }
 })

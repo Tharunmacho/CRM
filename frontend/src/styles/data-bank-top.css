@@ -8,9 +8,8 @@
 .dbs {
   --dbs-blue: var(--primary);
   --dbs-amber: color-mix(in srgb, #e39a14 86%, var(--primary));
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px;
 }
-.dbs[data-count='1'] { grid-template-columns: minmax(0, 1fr); }
 .dbs-card { --tone: var(--dbs-blue); display: flex; align-items: center; gap: 14px; min-width: 0; padding: 14px 16px; border: 1px solid var(--border-main); border-radius: 16px; background: var(--bg-card); color: var(--text-main); text-align: left; cursor: pointer; transition: border-color .16s, box-shadow .16s, background-color .16s; }
 .dbs-card.is-blue { --tone: var(--dbs-blue); }
 .dbs-card.is-amber { --tone: var(--dbs-amber); }
@@ -51,7 +50,7 @@
 .dbt-subtools { display: flex; align-items: center; gap: 8px; }
 
 @media (max-width: 767px) {
-  .dbs { gap: 10px; }
+  .dbs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .dbs-card { flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; }
   .dbs-value { font-size: 24px; }
   .dbt-toolbar { padding: 16px 16px 12px; }

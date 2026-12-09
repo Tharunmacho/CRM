@@ -47,13 +47,34 @@ const SESSION = '/auth/session'
 const DESK = '/bootstrap?compact=true&slim=true'
 
 test('a signed-in browser starts the session and the workspace reads side by side, before the bundle loads', () => {
-  for (const pathname of ['/', '/tasks', '/candidates/c-1']) {
+  for (const pathname of ['/', '/tasks', '/users', '/candidates/c-1']) {
     const { started, early } = openPage({ pathname, cookie: 'theme=dark; crm_uid=user-1' })
     assert.deepEqual(started.map((call) => call.url), [`/api${SESSION}`, `/api${DESK}`], pathname)
     assert.ok(started.every((call) => call.init.credentials === 'include'))
     assert.deepEqual(Object.keys(early).sort(), ['desk', 'session'])
     assert.equal(early.session.path, SESSION)
     assert.equal(early.desk.path, DESK)
+  }
+})
+
+test('a direct Users visit preloads the guarded route module', async () => {
+  const routes = await read('src/app/routes.tsx')
+  const vite = await read('vite.config.ts')
+  assert.match(vite, /'\/users': 'src\/screens\/users\/users\.tsx'/)
+  assert.match(routes, /const UsersPage = lazy\(loaders\['users\/users'\]\)/)
+  assert.match(routes, /path="users"\s+element=\{\s*<Require capability="user_management">\s*<UsersPage \/>/)
+  const code = ts.transpileModule(routes, {
+    fileName: 'routes.tsx',
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText
+  for (const pathname of ['/users', '/users/', '/login', '/users-other']) {
+    const imports = []
+    new Function('require', 'exports', 'window', code)(name => {
+      imports.push(name)
+      return name === 'react' ? React : {}
+    }, {}, { location: { pathname } })
+    await Promise.resolve()
+    assert.equal(imports.includes('@/screens/users/users'), pathname === '/users' || pathname === '/users/', pathname)
   }
 })
 
@@ -160,6 +181,55 @@ const compiled = {}
 new Function('require', 'exports', js)(name => name.startsWith('@/') ? {} : require(name), compiled)
 const { WorkspaceLoading } = compiled
 const render = (props) => renderToStaticMarkup(React.createElement(WorkspaceLoading, { onRetry: () => {}, error: null, ...props }))
+
+test('the fullscreen Retry connection button waits six seconds on every attempt', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const slots = []
+  let cursor = 0
+  const hooks = {
+    ...React,
+    useState(initial) {
+      const slot = cursor++
+      slots[slot] ??= initial
+      return [slots[slot], next => { slots[slot] = typeof next === 'function' ? next(slots[slot]) : next }]
+    },
+    useEffect(setup, deps) {
+      const slot = cursor++, previous = slots[slot]
+      if (previous && deps.every((value, i) => Object.is(value, previous.deps[i]))) return
+      previous?.cleanup?.()
+      slots[slot] = { deps, cleanup: setup() }
+    },
+  }
+  const components = {}
+  const mocks = {
+    react: hooks,
+    '@/shared/state/use-agency': { useAgency: () => ({ name: 'Agency' }) },
+    '@/shared/lib/theme': { useTheme: () => ({ theme: 'light' }) },
+    '@/shared/lib/brand-images': { brandLogoSrc: () => '/logo.svg' },
+  }
+  new Function('require', 'exports', 'window', js)(name => mocks[name] ?? require(name), components, { setTimeout, clearTimeout })
+  const onRetry = t.mock.fn()
+  function findButton(node) {
+    if (!React.isValidElement(node)) return undefined
+    if (node.type === 'button') return node
+    return React.Children.toArray(node.props.children).map(findButton).find(Boolean)
+  }
+  function retryButton() {
+    cursor = 0
+    return findButton(components.PageLoading({ fullScreen: true, onRetry }))
+  }
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    assert.equal(retryButton(), undefined)
+    t.mock.timers.tick(5999)
+    assert.equal(retryButton(), undefined)
+    t.mock.timers.tick(1)
+    const button = retryButton()
+    assert.equal(button.props.children, 'Retry connection')
+    button.props.onClick()
+    assert.equal(onRetry.mock.callCount(), attempt)
+  }
+  assert.equal(retryButton(), undefined)
+})
 
 test('while the workspace loads the content area shows the page skeleton, shaped like the page', () => {
   const list = render({})

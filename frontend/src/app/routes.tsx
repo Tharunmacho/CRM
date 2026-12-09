@@ -25,6 +25,7 @@ const loaders = {
   'tasks/tasks': () => import('@/screens/tasks/tasks'),
   'dashboard/dashboard': () => import('@/screens/dashboard/dashboard'),
   'travelled/travelled': () => import('@/screens/travelled/travelled'),
+  'users/users': () => import('@/screens/users/users'),
 }
 
 const loadShell = () => import('@/app/layout/app-shell').then((module) => ({ default: module.AppShell }))
@@ -45,6 +46,7 @@ const FIRST_SCREEN: [RegExp, keyof typeof loaders][] = [
   [/^\/reports\/?$/, 'reports/reports'],
   [/^\/tasks\/?$/, 'tasks/tasks'],
   [/^\/travelled\/?$/, 'travelled/travelled'],
+  [/^\/users\/?$/, 'users/users'],
 ]
 
 // Start downloading the shell and the screen for the URL being opened right now, in parallel with the
@@ -77,7 +79,7 @@ const AttendancePage = lazy(() => import('@/screens/attendance/attendance'))
 const TodoPage = lazy(() => import('@/screens/todos/todo'))
 const ReportsPage = lazy(loaders['reports/reports'])
 const TravelledPage = lazy(loaders['travelled/travelled'])
-const UsersPage = lazy(() => import('@/screens/users/users'))
+const UsersPage = lazy(loaders['users/users'])
 const StaffDirectoryPage = lazy(() => import('@/screens/staff/staff-directory'))
 const StaffDetailPage = lazy(() => import('@/screens/staff/staff-detail'))
 

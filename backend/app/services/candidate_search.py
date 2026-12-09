@@ -16,14 +16,15 @@ from app.domain.stages import STAGES, TOTAL_STAGES, stage_by_no
 from app.services import agency_settings
 from app.services.candidate_identity import normalize_phone, normalized_labels
 from app.services.job_titles import TITLES
-from app.services.daily_work import DECLINE_CLOSURES, NOT_OUTCOMES
+from app.services.daily_work import DECLINE_CLOSURES, NOT_OUTCOMES, _last_application, _outcome_conditions
 from app.services.phone_format import format_phone
 from app.services.agency_display import agency_display_expression
 from app.services.order_label import order_label_sql
 from app.services.parallel_reads import parallel_reads
 from app.services.report_exports import xlsx_rows
 
-Pool = Literal["all", "unmapped", "not_interested", "unassigned", "needs_review"]
+Pool = Literal["all", "unmapped", "not_interested", "unassigned", "needs_review", "declined", "rejected"]
+OUTCOME_POOLS = ("declined", "rejected")
 STATUS_LABELS = {"new": "New", "in_process": "In process", "not_interested": "Not interested", "deployed": "Deployed", "needs_review": "Needs review"}
 UNASSIGNED_LABEL = "Needs assignment"
 # Extra column_filters keys: a range on Experience (whole years) and on Date added (YYYY-MM-DD, agency timezone).
@@ -169,13 +170,29 @@ def search_terms(q: str) -> list[str]:
     return terms
 
 
+def in_data_bank(candidate):
+    placed = select(1).where(Application.candidate_id == candidate.id, Application.status.in_(("active", "deployed")))
+    return ~placed.correlate(candidate).exists()
+
+
+def pool_predicates():
+    """Declined and Rejected use the Tasks rules with the last placement of a bank candidate."""
+    outcomes = _outcome_conditions()
+    return {
+        "declined": outcomes["declined"],
+        "rejected": outcomes["rejected"],
+        "not_interested": Candidate.status == CandidateStatus.not_interested,
+        "unassigned": Candidate.owner_id.is_(None),
+        "needs_review": or_(Candidate.needs_review.is_(True), Candidate.status == CandidateStatus.needs_review),
+    }
+
+
 def stored_bank_title(key, bank):
     """Recognize custom titles before applying staff, pool or other optional filters."""
     known = aliased(Candidate, name="known_title")
     titles = select(1).select_from(known).where(normalized(known.job_title) == key)
     if bank:
-        placed = select(1).where(Application.candidate_id == known.id, Application.status.in_(("active", "deployed")))
-        titles = titles.where(~placed.correlate(known).exists())
+        titles = titles.where(in_data_bank(known))
     return titles.correlate(None).exists()
 
 
@@ -309,7 +326,7 @@ def search_statement(filters: Search, lead=(), *, include_last_placement=False):
         return case((or_(*identity), 1), (or_(*details), 2), else_=3)
     if filters.staff:
         query = query.where(Candidate.owner_id == filters.staff)
-    if filters.bank:
+    if filters.bank or filters.pool in OUTCOME_POOLS:
         query = query.where(app.c.candidate_id.is_(None))   # no active and no deployed placement
     if filters.fresh:
         query = query.where(fresh_status)
@@ -340,14 +357,13 @@ def search_statement(filters: Search, lead=(), *, include_last_placement=False):
         raise HTTPException(422, "Choose travelled, not travelled, or leave it empty.")
     if filters.pool == "unmapped":
         query = query.where(app.c.candidate_id.is_(None))
-    elif filters.pool == "not_interested":
-        query = query.where(Candidate.status == "not_interested")
-    elif filters.pool == "unassigned":
-        query = query.where(Candidate.owner_id.is_(None))
-    elif filters.pool == "needs_review":
-        query = query.where(or_(Candidate.needs_review.is_(True), Candidate.status == "needs_review"))
     elif filters.pool != "all":
-        raise HTTPException(422, "We do not recognise this candidate list.")
+        predicate = pool_predicates().get(filters.pool)
+        if predicate is None:
+            raise HTTPException(422, "We do not recognise this candidate list.")
+        if filters.pool in OUTCOME_POOLS:
+            query = query.outerjoin(Application, Application.id == _last_application())
+        query = query.where(predicate)
     # "ravi, agent kumar": every comma-separated term must match somewhere in the same candidate.
     terms = search_terms(filters.q)
     exact_title = None
@@ -475,15 +491,13 @@ def job_title_summary(db, filters: Search) -> dict:
 
 
 def pool_counts(db, staff: str | None = None) -> dict[str, int]:
-    """How many candidates each Data Bank pool holds, within the Data Bank itself (see Search.bank) and the same optional staff scope.
-
-    One statement with a scalar subquery per pool: four separate counts cost four round trips."""
-    pools = ("all", "not_interested", "unassigned", "needs_review")
-    counts = [
-        select(func.count()).select_from(search_statement(Search(pool=pool, staff=staff, bank=True)).order_by(None).subquery()).scalar_subquery()
-        for pool in pools
-    ]
-    return {pool: value or 0 for pool, value in zip(pools, db.execute(select(*counts)).one())}
+    """Count each pool over the same bank candidates in one aggregate. Unassigned can overlap an outcome."""
+    counts = [func.count().filter(predicate).label(pool) for pool, predicate in pool_predicates().items()]
+    query = (select(func.count().label("all"), *counts).select_from(Candidate)
+             .outerjoin(Application, Application.id == _last_application()).where(in_data_bank(Candidate)))
+    if staff:
+        query = query.where(Candidate.owner_id == staff)
+    return dict(db.execute(query).mappings().one())
 
 
 def search_candidates(db, filters, page, page_size):

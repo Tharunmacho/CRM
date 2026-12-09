@@ -124,5 +124,6 @@ test('Matched candidates downloads the rows of its tab in Excel (S.No is added b
 
 test('the dashboard\'s Data Bank card falls back to the same rule as the list: no job in progress and no flight', async () => {
   const dashboard = await read('screens/dashboard/dashboard.tsx')
-  assert.match(dashboard, /candidates\.filter\(candidate => inDataBank\(store\.applicationsFor\(candidate\.id\)\)\)\.length/)
+  assert.match(dashboard, /bankOverviewRows\(candidates, store\.applicationsFor\)/)
+  assert.match(dashboard, /\.data\?\.all \?\? bankCandidates\.length/)
 })

@@ -123,7 +123,7 @@ def test_last_client_search_filter_and_sort_use_only_the_latest_placement(bank):
 
 def test_counts_facets_and_export_follow_the_same_rule(bank):
     seed(bank)
-    assert pool_counts(bank) == {'all': 6, 'not_interested': 0, 'unassigned': 1, 'needs_review': 0}
+    assert pool_counts(bank) == {'all': 6, 'declined': 2, 'rejected': 1, 'not_interested': 0, 'unassigned': 1, 'needs_review': 0}
     assert pool_counts(bank, 'asha')['all'] == 5
     facets = candidate_skill_facets(bank, Search(bank=True))
     assert facets['total'] == 6 and {row['key']: row['count'] for row in facets['skills']} == {'tig welding': 1, 'forklift': 1}
@@ -144,6 +144,32 @@ def test_counts_facets_and_export_follow_the_same_rule(bank):
     other_header = sheet_rows(export_candidates(bank, Search()))[0]
     assert 'Last client' not in other_header
     assert other_header[other_header.index('Mapped order') + 1] == 'Stage'
+
+
+def test_bank_pools_include_initial_calls_and_use_the_same_outcomes_in_counts_lists_and_exports(bank):
+    seed(bank)
+    add(bank, 'call-rejected', owner_id=None, status=m.CandidateStatus.not_interested, call_interested='rejected')
+    add(bank, 'call-declined', status=m.CandidateStatus.not_interested, call_interested='no')
+    # Interested again after the placement closed: still in the bank, outside both outcome filters.
+    bank.get(m.Application, 'p-rejected').closed_at = datetime(2025, 2, 1, tzinfo=timezone.utc)
+    reopened = bank.get(m.Candidate, 'rejected')
+    reopened.call_interested, reopened.call_recorded_at = 'yes', datetime(2025, 2, 2, tzinfo=timezone.utc)
+    # A later rejection does not put a candidate with an earlier flight back into the bank.
+    placement(bank, 'after-flight', 'travelled', m.ApplicationStatus.closed, 4, m.ClosureReason.interview_rejected, 2026)
+    bank.commit()
+    admin = make_client(bank, 'admin')
+    counts = admin.get('/api/candidates/pool-counts').json()
+    expected = {'declined': {'declined', 'not-interested', 'call-declined'}, 'rejected': {'call-rejected'}, 'unassigned': {'never', 'call-rejected'}}
+    for pool, members in expected.items():
+        params = {'bank': 'true', 'bank_context': 'true', 'pool': pool}
+        page = admin.get('/api/candidates', params=params).json()
+        assert counts[pool] == page['total'] == len(members)
+        assert {row['id'] for row in page['items']} == members
+        assert admin.get('/api/candidates/skill-facets', params=params).json()['total'] == len(members)
+        sheet = admin.get('/api/candidates/export', params=params)
+        assert {row[1] for row in sheet_rows(sheet.content)[1:]} == members
+    scoped = admin.get('/api/candidates/pool-counts', params={'staff': 'asha'}).json()
+    assert (scoped['declined'], scoped['rejected'], scoped['unassigned']) == (3, 0, 0)
 
 
 def test_endpoints_take_the_bank_flag_and_pool_counts_stay_one_statement(bank):
