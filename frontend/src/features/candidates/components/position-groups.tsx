@@ -5,10 +5,10 @@ import { api } from '@/shared/api/client'
 import type { Candidate } from '@/shared/model/types'
 import type { useStore } from '@/shared/state/crm-store'
 import { Button } from '@/shared/ui/primitives'
-import { AgentLine, CandidateCell, ContactLines, OwnerText, RowActions, SourceLine, StatusText } from '@/features/candidates/components/data-bank-columns'
+import { AgentLine, CandidateCell, candidateSearchMarker, ContactLines, OwnerText, RowActions, SourceLine, StatusText } from '@/features/candidates/components/data-bank-columns'
 import { BANK_TABLE_COLUMNS, bankGridTemplate, groupClientLine, groupHeading } from '@/features/candidates/data-bank-table'
 import {
-  groupKey, groupResumesPath, highlightParts, resumeCount,
+  groupKey, groupResumesPath, resumeCount,
   type PositionGroup,
 } from '@/features/candidates/data-bank-search'
 import '@/styles/data-bank-positions.css'
@@ -21,11 +21,6 @@ interface Handlers {
   onOpen: (candidate: Candidate) => void
   onReassign: (candidate: Candidate) => void
   onEdit: (candidate: Candidate) => void
-}
-
-/** Text with every searched term marked, so it is clear why a resume matched. */
-function Marked({ text, terms }: { text: string; terms: string[] }) {
-  return <>{highlightParts(text, terms).map((part, index) => part.hit ? <mark key={index} className="dbp-mark">{part.text}</mark> : <span key={index}>{part.text}</span>)}</>
 }
 
 interface ResumesProps extends Handlers {
@@ -43,7 +38,7 @@ function GroupResumes({ scope, groupId, terms, store, version, onOpen, onReassig
   const [shown, setShown] = useState<{ items: Candidate[]; total: number; page: number } | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const mark = (text: string) => <Marked text={text} terms={terms} />
+  const mark = candidateSearchMarker(terms)
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true); setError('')
@@ -110,6 +105,7 @@ interface Props extends Handlers {
 
 /** Positions as expandable groups: title, client, country and resume count; each opens to its resumes. */
 export function PositionGroupsList({ groups, scope, terms, store, version, autoOpen, onOpen, onReassign, onEdit }: Props) {
+  const mark = candidateSearchMarker(terms)
   const [chosen, setChosen] = useState<Record<string, boolean>>({})
   useEffect(() => { setChosen({}) }, [scope])
   return (
@@ -124,8 +120,8 @@ export function PositionGroupsList({ groups, scope, terms, store, version, autoO
           <li key={key} className={cn('dbp-group', open && 'is-open', !group.orderId && 'is-none')}>
             <button type="button" className="dbp-head" aria-expanded={open} aria-controls={panelId} onClick={() => setChosen(current => ({ ...current, [key]: !open }))}>
               <span className="dbp-chevron" aria-hidden="true">{open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}</span>
-              <strong className="dbp-title" title={title}><Marked text={title} terms={terms} /></strong>
-              {client && <span className="dbp-client" title={client}><Marked text={client} terms={terms} /></span>}
+              <strong className="dbp-title" title={title}>{mark(title)}</strong>
+              {client && <span className="dbp-client" title={client}>{mark(client)}</span>}
               {group.orderStatus && group.orderStatus !== 'open' && <span className="dbp-state">{group.orderStatus.replace('_', ' ')}</span>}
               <span className="dbp-count tnum" title={resumeCount(group.resumes)}><b>{group.resumes}</b> {group.resumes === 1 ? 'resume' : 'resumes'}</span>
             </button>

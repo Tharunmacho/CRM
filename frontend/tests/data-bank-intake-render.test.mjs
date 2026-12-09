@@ -11,7 +11,8 @@ import { StaticRouter } from 'react-router-dom/server.js'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const bundle = await build({
   stdin: { contents: `
-    export { SourceLine, dataBankColumns, bankContext } from './src/features/candidates/components/data-bank-columns'
+    export { DbTable } from './src/features/candidates/components/db-table'
+    export { SourceLine, dataBankColumns, bankContext, candidateSearchMarker } from './src/features/candidates/components/data-bank-columns'
     export { DataBankCards } from './src/features/candidates/components/data-bank-cards'
     export { RowActions, JobTitleText, JOB_TITLE_COLUMN_WIDTH, bankColumnChoices } from './src/features/candidates/components/data-bank-columns'
     export { DataBankExpanded } from './src/features/candidates/components/data-bank-expanded'
@@ -24,7 +25,7 @@ const bundle = await build({
 })
 const compiled = { exports: {} }
 new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(createRequire(import.meta.url), compiled, compiled.exports)
-const { SourceLine, dataBankColumns, bankContext, DataBankCards, RowActions, JobTitleText, JOB_TITLE_COLUMN_WIDTH, DataBankExpanded, fitColumns, bankColumnChoices } = compiled.exports
+const { SourceLine, DbTable, candidateSearchMarker, dataBankColumns, bankContext, DataBankCards, RowActions, JobTitleText, JOB_TITLE_COLUMN_WIDTH, DataBankExpanded, fitColumns, bankColumnChoices } = compiled.exports
 const store = { me: { id: 'admin', role: 'admin' }, can: () => false, user: () => undefined, applicationsFor: () => [] }
 const handlers = { onOpen() {}, onReassign() {}, onEdit() {}, onOpenStage() {} }
 const candidate = { id: 'candidate', name: 'Candidate', ref: 'REF-1', phone: '', source: 'other', sourceDetail: '', status: 'new', ownerId: null }
@@ -197,11 +198,42 @@ test('the Job title cell: a worked-out title has a quiet sparkle with its source
   assert.equal(renderTitle({ jobTitle: '   ', jobTitleSource: 'manual' }), empty)
 })
 
-test('the cards and the expanded row show the job title with the same cell', () => {
+test('the fitted row shows the searchable title once, beside the name or above the passport', () => {
+  const mark = candidateSearchMarker(['weld', 'ravi', 'P123'])
+  const columns = dataBankColumns({ store, ...handlers, mark })
+  const renderRow = (box, saved, change) => {
+    const { keys } = pageFit(columns, box, saved)
+    const visible = columns.filter(column => keys.includes(column.key))
+    const row = { ...candidate, name: 'Ravi', passportNo: 'P123', ...change }
+    return renderToStaticMarkup(React.createElement(StaticRouter, null,
+      React.createElement(DbTable, { rows: [row], columns: visible, rowKey: c => c.id, label: 'Candidates', variant: 'grid', fit: true })))
+  }
+  for (const [box, choices, separate] of [[4000, {}, true], [980, { __compact: false }, false], [4000, { jobTitle: false }, false]]) {
+    for (const source of ['resume', 'manual']) {
+      const html = renderRow(box, choices, { jobTitle: 'Welder', jobTitleSource: source })
+      assert.equal(html.includes('>Job title</'), separate)
+      const name = html.indexOf('>Ravi</mark>')
+      const passport = html.indexOf('>P123</mark>')
+      const title = html.indexOf('>Weld</mark>er')
+      assert.ok(name >= 0 && passport > name)
+      assert.equal(html.split('>Weld</mark>er').length - 1, 1)
+      assert.ok(separate ? title > passport : title > name && title < passport)
+    }
+  }
+  for (const source of ['email', 'whatsapp']) {
+    const html = renderRow(4000, { jobTitle: false }, { source, jobTitle: ' ' })
+    assert.match(html, />Review job title</)
+    assert.ok(html.indexOf('>Review job title<') < html.indexOf('>P123</mark>'))
+  }
+  assert.doesNotMatch(renderRow(4000, { jobTitle: false }, {}), /Review job title|Job title: /)
+})
+
+test('cards keep one title in the identity block and the expanded row retains its labelled title', () => {
   const card = renderToStaticMarkup(React.createElement(StaticRouter, null,
     React.createElement(DataBankCards, { rows: [{ ...candidate, jobTitle: 'Welder', jobTitleSource: 'resume' }], store, ...handlers })))
-  assert.match(card, /<div class="is-wide"><dt>Job title<\/dt><dd><span class="dbt-title" title="Welder · Worked out from the resume">/)
-  assert.ok(card.indexOf('<dt>Job title</dt>') < card.indexOf('<dt>Contact</dt>'))
+  assert.match(card, /class="db-mini-head"[\s\S]*?>Candidate<\/strong>[\s\S]*?class="sr-only">Job title: <\/span><span class="dbt-main">Welder<\/span>/)
+  assert.equal(card.split('>Welder</span>').length - 1, 1)
+  assert.doesNotMatch(card, /<dt>Job title<\/dt>/)
   const expanded = renderToStaticMarkup(React.createElement(StaticRouter, null,
     React.createElement(DataBankExpanded, { candidate: { ...candidate, jobTitle: 'Welder', jobTitleSource: 'resume', designations: ['Fitter'], languages: [], skills: [] }, store, context: bankContext(store), ...handlers })))
   assert.match(expanded, /<dt title="Job title">Job title<\/dt><dd title="Welder"><span class="dbt-title" title="Welder · Worked out from the resume">/)

@@ -23,7 +23,6 @@
 .dbp-count b { font-weight: 600; color: var(--text-main); }
 .dbp-body { border-top: 1px solid var(--border-faint); }
 .dbp-body[hidden] { display: none; }
-.dbp-mark { padding: 0 1px; border-radius: 3px; background: color-mix(in srgb, var(--warning-ink) 22%, transparent); color: inherit; }
 
 .dbp-resumes { --dbp-cols: repeat(7, minmax(0, 1fr)); container-type: inline-size; min-width: 0; }
 /* Resume rows use the same seven columns, widths, padding and alignment as the Data Bank table (data-bank-table.ts sets the shares). */

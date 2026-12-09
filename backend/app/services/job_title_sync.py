@@ -311,20 +311,33 @@ def title_options(db: Session) -> list[str]:
 
 # ------------------------------------------------------------------------------------------------------- batch refresh
 
+# Only this previously derived title lost its specialty to the "Eletrical Engineer" spelling.
+# Historical intakes may have either a source or a receipt pointer, including after an agency edit.
+_GENERIC_INTAKE_ENGINEER = """(c.job_title = 'Engineer' AND c.job_title_source <> 'manual'
+    AND (c.source IN ('email', 'whatsapp')
+         OR c.source_detail ~ '^[[:space:]]*(email|whatsapp)_message:[[:space:]]*[^[:space:]]'))"""
+
+
 def refresh_all(db: Session, *, batch_size: int = DEFAULT_BATCH_SIZE, today: date | None = None, only_missing: bool = False,
-                pause: float = 0.0) -> dict[str, int]:
+                include_intake_engineers: bool = False, pause: float = 0.0) -> dict[str, int]:
     """Work out the automatic title of every candidate again (manual titles are skipped), a batch per transaction: one profile
     read, one read of the resume text for the rows that need it, one UPDATE. A row whose rules fail is skipped and
     counted. Idempotent: a second run changes nothing.
 
     `only_missing` reads only candidates that have never had a title worked out (no source yet: rows the migration did not
-    reach, or nothing to go on); `pause` waits that many seconds between batches, so a background fill stays gentle."""
+    reach, or nothing to go on). The background fill also includes automatic intake Engineers and replaces them only
+    when the candidate has affirmative title evidence. `pause` waits that many seconds between batches."""
     today = today or date.today()
     counts = {"read": 0, "updated": 0, "manual": 0, "unchanged": 0, "skipped": 0}
     after = ""
-    missing = " AND c.job_title_source IS NULL" if only_missing else ""
+    selection = ""
+    if only_missing:
+        eligible = "c.job_title_source IS NULL"
+        if include_intake_engineers:
+            eligible += " OR " + _GENERIC_INTAKE_ENGINEER
+        selection = f" AND ({eligible})"
     while True:
-        rows = db.execute(text(PROFILE_SQL + " WHERE c.id > :after" + missing + " ORDER BY c.id LIMIT :limit"),
+        rows = db.execute(text(PROFILE_SQL + " WHERE c.id > :after" + selection + " ORDER BY c.id LIMIT :limit"),
                           {"after": after, "limit": batch_size}).mappings().all()
         if not rows:
             break
@@ -355,7 +368,8 @@ def refresh_all(db: Session, *, batch_size: int = DEFAULT_BATCH_SIZE, today: dat
                     counts["skipped"] += 1
                     log.warning("Job title not worked out for one candidate", exc_info=True)
         changes = [(candidate_id, title, source, row["updated_at"]) for candidate_id, ((title, source), row) in results.items()
-                   if (title, source) != (row["job_title"], row["job_title_source"])]
+                   if (title, source) != (row["job_title"], row["job_title_source"])
+                   and (not only_missing or row["job_title_source"] is None or title is not None)]
         counts["unchanged"] += len(results) - len(changes)
         if changes:
             ids, titles, sources, seen = (list(column) for column in zip(*changes))
@@ -373,7 +387,7 @@ FILL_LOCK_KEY = 72_000_072
 
 
 def fill_missing_in_background(engine=None, session_factory=None) -> threading.Thread:
-    """Start the background fill of every candidate still without an automatic title; returns the (daemon) thread."""
+    """Fill missing titles and revisit automatic intake Engineers in the same background pass."""
     def run() -> None:
         from app.db.session import SessionLocal, engine as app_engine
         bind = engine or app_engine
@@ -385,7 +399,7 @@ def fill_missing_in_background(engine=None, session_factory=None) -> threading.T
                     return   # another process is filling them
                 try:
                     with sessions() as db:
-                        counts = refresh_all(db, only_missing=True, pause=0.05)
+                        counts = refresh_all(db, only_missing=True, include_intake_engineers=True, pause=0.05)
                     if counts["updated"]:
                         log.info("Job titles filled in the background: %s.", refresh_progress_line(counts, started))
                 finally:

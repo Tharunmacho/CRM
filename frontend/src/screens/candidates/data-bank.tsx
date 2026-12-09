@@ -14,7 +14,7 @@ import { useSkillFacets } from '@/features/candidates/use-skill-facets'
 import { ReassignCandidatesDialog } from '@/features/staff/reassign-candidates-dialog'
 import { UnassignCandidatesDialog } from '@/features/staff/unassign-candidates-dialog'
 import { StageModal } from '@/features/workflow/components/stage-modal'
-import { bankColumnChoices, bankContext, dataBankColumns, formOrderId } from '@/features/candidates/components/data-bank-columns'
+import { bankColumnChoices, bankContext, candidateSearchMarker, dataBankColumns, formOrderId } from '@/features/candidates/components/data-bank-columns'
 import { applicationFormHref } from '@/features/application-form/form-model'
 import { DataBankExpanded } from '@/features/candidates/components/data-bank-expanded'
 import { BANK_GROUPS } from '@/features/candidates/data-bank-fields'
@@ -28,7 +28,7 @@ import { DbTable, useElementWidth } from '@/features/candidates/components/db-ta
 import { fitColumns } from '@/features/candidates/components/column-fit'
 import { ColumnMenu, useColumnChoices } from '@/features/candidates/components/column-menu'
 import { Pager, ViewToggle, readView, saveView, type DbView } from '@/features/candidates/components/db-parts'
-import { normalizeSearch } from '@/features/candidates/data-bank-search'
+import { normalizeSearch, searchTerms } from '@/features/candidates/data-bank-search'
 import { ALL_CANDIDATES_LABEL, MY_NEW_LABEL, SHOW_ALL_LABEL, countLine, myNewEmptyCopy, startsOnMyNew } from '@/features/candidates/data-bank-scope'
 import {
   activeFilterCount, assignWaitingLabel, assignWaitingMessage, canAssignWaiting, canUnassignCandidate, emptyPoolCopy, parseTravel, poolCountsPath,
@@ -151,6 +151,7 @@ export default function DataBankPage() {
   const resetFilters = () => { setQuery(''); setPool('all'); setSkills([]); setSkillStatus('all'); setSkillMode('all'); setColumnFilters({}); clearLinkFilters(['staff', 'travelled']) }
 
   const searched = normalizeSearch(query)
+  const mark = useMemo(() => candidateSearchMarker(searchTerms(searched)), [searched])
   const params = new URLSearchParams({ q: searched, pool, skill_mode: skillMode, missing_skills: String(skillStatus === 'missing'), column_filters: JSON.stringify(columnFilters), sort: sort.key, direction: sort.dir })
   if (mineNew) params.set('mine_new', 'true')
   else if (staffFilter) params.set('staff', staffFilter)
@@ -208,8 +209,8 @@ export default function DataBankPage() {
   const reassignOne = useCallback((candidate: Candidate) => { setMutationError(''); setReassigning([candidate.id]) }, [])
   const directoryPending = !directoryReady && !directoryError
   const allColumns = useMemo(
-    () => dataBankColumns({ store, onOpen: openCandidate, onReassign: reassignOne, onEdit: setEditing, onOpenStage: setOpenStage, options: formOptions, directoryPending }),
-    [store, openCandidate, reassignOne, formOptions, directoryPending],
+    () => dataBankColumns({ store, onOpen: openCandidate, onReassign: reassignOne, onEdit: setEditing, onOpenStage: setOpenStage, options: formOptions, directoryPending, mark }),
+    [store, openCandidate, reassignOne, formOptions, directoryPending, mark],
   )
   const fieldContext = useMemo(() => bankContext(store, formOptions), [store, formOptions])
   const toggleExpand = useCallback((id: string) => setExpanded(current => (current.includes(id) ? current.filter(value => value !== id) : [...current, id])), [])
@@ -334,7 +335,7 @@ export default function DataBankPage() {
         <div className="dbt-toolbar">
           <label className="db-search">
             <Search size={15} aria-hidden="true" />
-            <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search candidates, phone, email… (commas combine words)" aria-label="Search candidates by name, phone, email, agency, recruiter, skills or resume content. Separate words with commas to match all of them." />
+            <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search candidates, phone, email… (commas combine words)" aria-label="Search candidates by name, job title, phone, email, agency, recruiter, skills or resume content. Separate words with commas to match all of them." />
           </label>
           <span className="dbt-sort">
             <Select aria-label="Sort candidates by" value={`${sort.key}:${sort.dir}`} onChange={event => { const [key, dir] = event.target.value.split(':'); setSort({ key, dir: dir as 'asc' | 'desc' }) }}>
@@ -383,7 +384,7 @@ export default function DataBankPage() {
 
         <div ref={boxRef} className={cn('db-box', fit.compact && 'is-compact', busy && loaded && 'is-busy')} aria-busy={busy || undefined}>
           {rows.length === 0 ? emptyState : showCards ? (
-            <DataBankCards rows={rows} store={store} onOpen={openCandidate} onReassign={reassignOne} onEdit={setEditing} onOpenStage={setOpenStage} />
+            <DataBankCards rows={rows} mark={mark} store={store} onOpen={openCandidate} onReassign={reassignOne} onEdit={setEditing} onOpenStage={setOpenStage} />
           ) : (
             <DbTable
               variant="grid"

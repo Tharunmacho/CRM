@@ -22,6 +22,7 @@ import { UnassignCandidatesDialog } from '@/features/staff/unassign-candidates-d
 import type { useStore } from '@/shared/state/crm-store'
 import { workRefusal } from '@/features/candidates/candidate-access'
 import { BANK_FIELD_DEFS, DEFAULT_COLUMN_FIELDS, FIELD_PREFIX, type BankContext, type BankFieldDef } from '@/features/candidates/data-bank-fields'
+import { highlightParts } from '@/features/candidates/data-bank-search'
 import { bankApplication, bankFormApplication } from '@/features/candidates/data-bank-assignment'
 import { BANK_TABLE_COLUMNS, PLACEHOLDER_NAME, agentLabel, bankColumnWidth, candidateSubline, isPlaceholderName, sourceProvenance } from '@/features/candidates/data-bank-table'
 import { NO_JOB_TITLE, REVIEW_JOB_TITLE, fromResumeIntake, jobTitleNote, normalizeJobTitle } from '@/features/candidates/job-title'
@@ -116,6 +117,7 @@ interface ColumnContext extends Handlers {
   options?: FormOptions
   /** The recruiter directory is still loading: recruiter cells show a placeholder instead of "Unassigned". */
   directoryPending?: boolean
+  mark?: CellProps['mark']
 }
 
 const humanize = (value: string) => { const text = value.replace(/_/g, ' ').trim(); return text.charAt(0).toUpperCase() + text.slice(1) }
@@ -211,11 +213,14 @@ interface CellProps {
 }
 const plain = (text: string): ReactNode => text
 
-/**
- * Name in bold over the saved passport number. There is no candidate ID (no Data Bank ID, no CRM reference).
- * A name the intake could not read shows muted and italic with a "Needs review" pill.
- */
-export function CandidateCell({ candidate, mark = plain }: CellProps) {
+export function candidateSearchMarker(terms: string[]): (text: string) => ReactNode {
+  if (!terms.length) return plain
+  return text => highlightParts(text, terms).map((part, index) =>
+    part.hit ? <mark key={index} className="dbp-mark">{part.text}</mark> : part.text)
+}
+
+/** The identity cell carries the title whenever it has no separate column. */
+export function CandidateCell({ candidate, mark = plain, showJobTitle = true }: CellProps & { showJobTitle?: boolean }) {
   const passport = candidateSubline(candidate)
   const unread = isPlaceholderName(candidate.name)
   return (
@@ -225,6 +230,7 @@ export function CandidateCell({ candidate, mark = plain }: CellProps) {
           ? <em className="dbt-main is-unread">Name missing or unreadable</em>
           : <strong className="dbt-main">{mark(candidate.name)}</strong>}
       </span>
+      {showJobTitle && <JobTitleText candidate={candidate} mark={mark} inline />}
       {passport && <small className="dbt-sub ident">{mark(passport)}</small>}
     </span>
   )
@@ -257,13 +263,14 @@ export function AgentLine({ candidate, mark = plain }: CellProps) {
  * The candidate's one job title. One the server worked out (not the job they prefer, not one staff set) carries a quiet sparkle,
  * with where it came from in the tooltip and for screen readers; no title is the usual dash, its reason in the tooltip.
  */
-export function JobTitleText({ candidate, mark = plain }: CellProps) {
+export function JobTitleText({ candidate, mark = plain, inline = false }: CellProps & { inline?: boolean }) {
   const title = normalizeJobTitle(candidate.jobTitle)
   if (!title && fromResumeIntake(candidate)) return <span className="db-muted" title={NO_JOB_TITLE}>{REVIEW_JOB_TITLE}</span>
-  if (!title) return <span className="db-muted" title={NO_JOB_TITLE}><span aria-hidden="true">–</span><span className="sr-only">{NO_JOB_TITLE}</span></span>
+  if (!title) return inline ? null : <span className="db-muted" title={NO_JOB_TITLE}><span aria-hidden="true">–</span><span className="sr-only">{NO_JOB_TITLE}</span></span>
   const note = jobTitleNote(candidate.jobTitleSource, 'cell')
   return (
     <span className="dbt-title" title={note ? `${title} · ${note}` : title}>
+      {inline && <span className="sr-only">Job title: </span>}
       <span className="dbt-main">{mark(title)}</span>
       {note && <><Sparkles size={12} className="dbt-title-hint" aria-hidden="true" /><span className="sr-only">{note}</span></>}
     </span>
@@ -336,7 +343,7 @@ export function bankColumnChoices(saved: ColumnChoices): ColumnChoices {
  * Every column is centred (heading and cells), with the same padding in the header and the body; only the registry fields (free text) read from the left. Everything else the profile holds (preferred country, passport, jobs preferred, documents on
  * file ...) is in the expanded row, and in the Columns menu as columns that start switched off.
  */
-export function dataBankColumns({ store, onOpen, onReassign, onEdit, options, directoryPending = false }: ColumnContext): DbColumn<Candidate>[] {
+export function dataBankColumns({ store, onOpen, onReassign, onEdit, options, directoryPending = false, mark }: ColumnContext): DbColumn<Candidate>[] {
   const context = bankContext(store, options)
   const spec = Object.fromEntries(BANK_TABLE_COLUMNS.map((column) => [column.key, column]))
   /** The least each column needs for its words and its heading in full (the table hides optional columns before it narrows one). */
@@ -346,13 +353,14 @@ export function dataBankColumns({ store, onOpen, onReassign, onEdit, options, di
     render: (c) => <RowActions candidate={c} store={store} onOpen={onOpen} onReassign={onReassign} onEdit={onEdit} />,
   }
   // The one job title, right after the name. Shown by default; when the box is too narrow for every column, Agency gives way
-  // first, then this (the expanded row and the cards always show it). A new key, so a column choice saved before it existed keeps it on.
+  // first, then this (the candidate cell takes over when this column is hidden). A new key, so a column choice saved before it existed keeps it on.
   const jobTitle: DbColumn<Candidate> = {
     key: 'jobTitle', group: 'Job & experience', header: 'Job title', sortKey: 'job_title', width: JOB_TITLE_COLUMN_WIDTH, align: 'center', optional: 5,
-    render: (c) => <JobTitleText candidate={c} />,
+    render: (c) => <JobTitleText candidate={c} mark={mark} />,
   }
   const core: DbColumn<Candidate>[] = [
-    { ...base('candidate'), group: 'Person', render: (c) => <CandidateCell candidate={c} /> },
+    { ...base('candidate'), group: 'Person', render: (c, visible) =>
+      <CandidateCell candidate={c} mark={mark} showJobTitle={!visible.some(column => column.key === 'jobTitle')} /> },
     jobTitle,
     { ...base('contact'), group: 'Contact', render: (c) => <ContactLines candidate={c} /> },
     { ...base('source'), group: 'Workflow', render: (c) => <SourceLine candidate={c} /> },
