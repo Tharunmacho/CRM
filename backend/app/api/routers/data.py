@@ -16,7 +16,6 @@ from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response, status
-from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator, model_validator
 from sqlalchemy import and_, delete, exists, func, or_, select, text, update
 from uuid import uuid4
@@ -29,8 +28,8 @@ from app.core.config import get_settings
 from app.services import agency_settings, client_routing
 from app.services.lead_xlsx import agency_zone, build_workbook
 from app.services.order_label import order_label, order_label_sql
-from app.services.desk_snapshot import read_snapshot
-from app.services.encoded_response import Encoded
+from app.services.desk_snapshot import read_snapshot, row_defaults
+from app.services.encoded_response import Frame, JSONText
 from app.services.intake_attention import unread_counts
 from app.services.parallel_reads import parallel_reads
 from app.services.response_cache import cached, scope_of
@@ -75,7 +74,6 @@ from app.api.schemas import (
     TaskOut,
     TodoOut,
     UserOut,
-    camel,
 )
 from app.core.roles import is_admin_level
 
@@ -207,13 +205,6 @@ def _candidate_summary_json(c: dict) -> dict[str, Any]:
     return out
 
 
-def _row_defaults(schema: type[BaseModel], **overrides: Any) -> dict[str, Any]:
-    """The wire value of every optional field of `schema` when the writer leaves it out, by wire name (JSON-ready)."""
-    found = {camel(name): field.get_default(call_default_factory=True)
-             for name, field in schema.model_fields.items() if not field.is_required()}
-    return jsonable_encoder({**found, **overrides})
-
-
 def _is_default(value: Any, default: Any) -> bool:
     return value is None if default is None else (type(value) is type(default) and value == default)
 
@@ -224,33 +215,49 @@ def _trim(rows: list[dict[str, Any]], defaults: dict[str, Any], keep: tuple[str,
     return [{key: value for key, value in row.items() if key in keep or key not in defaults or not _is_default(value, defaults[key])} for row in rows]
 
 
-# Everything the desk snapshot reads. Mail is here only for the unread badge (`inboxUnread`); a finished intake changes the
-# snapshot through its `ingestionRevision`, which is a write to the job tables (topic "documents").
+# Everything the desk frame holds (see `desk_response`). The unread mail badge is not in it: it is appended to each
+# response, so arriving mail no longer throws the whole desk away. A finished intake still changes the frame through
+# its `ingestionRevision`, a write to the job tables (topic "documents").
 DESK_TOPICS = ("users", "clients", "companies", "designations", "orders", "candidates", "documents", "applications",
-               "tasks", "notifications", "todos", "settings", "mail")  # "mail": the unread badge (`inboxUnread`)
+               "tasks", "notifications", "todos", "settings")
 DESK_TTL_SECONDS = 60
+# The badge: one grouped count that is the same for everybody (every role sees the same badge), kept like /inbox/pulse keeps it.
+UNREAD_TOPICS = ("mail",)
+UNREAD_TTL_SECONDS = 10
 
 
 def desk_response(request: Request, db: Session, user: User, compact: bool, headers: dict[str, str] | None = None, slim: bool = False) -> Response:
     """The desk snapshot as a finished HTTP response.
 
-    The snapshot is the slowest thing the app loads (every candidate, ~2 KB each). It is built once per signed-in
-    user and compactness, kept already encoded and compressed, and discarded as soon as any collection it contains
-    changes (see response_cache). A person never receives another person's entry: the key holds the user id, and the
-    sign-in check has already run for this request.
+    The snapshot is the slowest thing the app loads (every candidate, placement, task and remark). It is built once per
+    signed-in user and compactness, kept already encoded and compressed, and discarded as soon as any collection it
+    contains changes (see response_cache). A person never receives another person's entry: the key holds the user id,
+    and the sign-in check has already run for this request. The unread badge goes on the end of each answer (`Frame`):
+    read beside the snapshot when the snapshot is built, from its own short memo otherwise.
     """
-    def build() -> Encoded:
-        return Encoded.of(_bootstrap(db, user, compact, slim), json_ready=True, revision=slim)
+    beside: dict[str, Any] = {}
 
-    encoded = cached(("desk", scope_of(db), user.id, compact, slim), DESK_TOPICS, DESK_TTL_SECONDS, build)
-    return encoded.response(request, headers)
+    def build() -> Frame:
+        frame, beside["inboxUnread"] = _desk_frame(db, user, compact, slim)
+        return frame
+
+    frame = cached(("desk", scope_of(db), user.id, compact, slim), DESK_TOPICS, DESK_TTL_SECONDS, build)
+    unread = beside["inboxUnread"] if beside else _inbox_unread(db)
+    return frame.response(request, {"inboxUnread": unread}, revision=slim, headers=headers)
+
+
+def _desk_frame(db: Session, user: User, compact: bool, slim: bool) -> tuple[Frame, dict]:
+    """The desk without its unread badge, compressed, and the badge read beside it."""
+    body = _bootstrap(db, user, compact, slim)
+    unread = body.pop("inboxUnread")
+    return Frame.of(body), unread
 
 
 def warm_desk(people: int = 3) -> int:
     """Build the (compact) desk snapshot ahead of the first request, for the people who signed in most recently.
 
     The first load after a restart is the slowest one the app ever does (a cold connection pool plus the snapshot's
-    one big statement, JSON encoding and compression). Run once in the background at start-up, it leaves the finished
+    statements, JSON encoding and compression). Run once in the background at start-up, it leaves the finished
     response in the memo, so that person's first page after the restart is served from memory. Returns how many were built.
     """
     import os
@@ -267,14 +274,14 @@ def warm_desk(people: int = 3) -> int:
             if user is None or not user.active:
                 continue
             cached(("desk", scope_of(db), user.id, True, True), DESK_TOPICS, DESK_TTL_SECONDS,
-                   lambda user=user: Encoded.of(_bootstrap(db, user, True, True), json_ready=True, revision=True))
+                   lambda user=user: _desk_frame(db, user, True, True)[0])
             built += 1
     return built
 
 
 @router.get("/bootstrap")
 def bootstrap(request: Request, db: Session = Depends(get_db), user: User = Depends(current_user), compact: bool = False, slim: bool = False) -> Response:
-    """A fresh desk snapshot with one data query after the session check.
+    """A fresh desk snapshot: the collections share a single statement snapshot.
 
     `compact=true` leaves out resume text. `slim=true` (implies compact) is the lean form the current front end asks for:
     rows without their default-valued keys, per-slot file counts instead of every candidate's files, and a `revision`
@@ -290,10 +297,34 @@ def _unread_badge(session: Session) -> dict:
         return {"total": 0, "accounts": {}}
 
 
+def _inbox_unread(session: Session) -> dict:
+    """The sidebar badge, kept briefly and shared: it is the same for everybody, whoever asks."""
+    return cached(("desk-unread", scope_of(session)), UNREAD_TOPICS, UNREAD_TTL_SECONDS, lambda: _unread_badge(session))
+
+
 def _bootstrap(db: Session, user: User, compact: bool = False, slim: bool = False) -> dict[str, Any]:
-    # The sidebar's unread mail badge rides in the same round trip (a second statement beside the snapshot), so the page
-    # does not need a separate /api/inbox/pulse request right after it loads.
-    snapshot, unread = parallel_reads(db, lambda session: read_snapshot(session, user.id, compact=compact, slim=slim), _unread_badge)
+    """Read the consistent workspace and the independently refreshed unread badge in parallel."""
+    user_id = user.id
+
+    def workspace(session: Session) -> dict[str, Any]:
+        snapshot = read_snapshot(session, user_id, compact=compact, slim=slim)
+        return _desk_rows(snapshot, slim)
+
+    rows, unread = parallel_reads(db, workspace, _inbox_unread)
+    body = {
+        "me": UserOut.model_validate(user).model_dump(by_alias=True, mode="json"),
+        "ingestionRevision": rows.pop("ingestionRevision"),
+        "inboxUnread": unread,
+        "agencyTimezone": get_settings().agency_timezone,
+        **rows,
+    }
+    if slim:
+        _shrink(body)
+    return body
+
+
+def _desk_rows(snapshot: dict[str, Any], slim: bool) -> dict[str, Any]:
+    """Assemble all workspace collections, keeping the three large wire-JSON collections encoded."""
     from app.services.document_status import statuses_by_candidate
     manual_records = statuses_by_candidate(snapshot.get("manual_documents"))
 
@@ -309,21 +340,8 @@ def _bootstrap(db: Session, user: User, compact: bool = False, slim: bool = Fals
             out.agreement = FileRefOut(id=a["id"], name=a["file_name"], url=f"/api/files/{a['id']}")
         return out.model_dump(by_alias=True, mode="json")
 
-    stages: dict[str, list[dict]] = {}
-    for srow in snapshot["stages"]:
-        stages.setdefault(srow["application_id"], []).append(srow)
-
-    apps_out = []
-    for a in snapshot["applications"]:
-        item = ApplicationOut.model_validate(a)
-        item.stages = [StageRecordOut.model_validate(s) for s in stages.get(a["id"], [])]
-        apps_out.append(item)
-
-    body = {
-        "me": UserOut.model_validate(user).model_dump(by_alias=True, mode="json"),
+    return {
         "ingestionRevision": snapshot["ingestionRevision"],
-        "inboxUnread": unread,
-        "agencyTimezone": get_settings().agency_timezone,
         "settings": agency_settings.build_payload(snapshot.get("agency"), snapshot.get("currencies"), snapshot.get("categories")),
         "users": [UserOut.model_validate(u).model_dump(by_alias=True, mode="json") for u in snapshot["users"]],
         "clients": [ClientOut.model_validate(c).model_dump(by_alias=True, mode="json") for c in snapshot["clients"]],
@@ -332,15 +350,12 @@ def _bootstrap(db: Session, user: User, compact: bool = False, slim: bool = Fals
         "orders": [OrderOut.model_validate(o).model_dump(by_alias=True, mode="json") for o in snapshot["orders"]],
         "candidates": ([_candidate_summary_json(c) for c in snapshot["candidates"]] if slim
                        else [_candidate_json(c, files, manual_records.get(c["id"])) for c in snapshot["candidates"]]),
-        "applications": [a.model_dump(by_alias=True, mode="json") for a in apps_out],
-        "tasks": [TaskOut.model_validate(t).model_dump(by_alias=True, mode="json") for t in snapshot["tasks"]],
-        "remarks": [RemarkOut.model_validate(r).model_dump(by_alias=True, mode="json") for r in snapshot["remarks"]],
+        "applications": JSONText(snapshot["applications"]),
+        "tasks": JSONText(snapshot["tasks"]),
+        "remarks": JSONText(snapshot["remarks"]),
         "todos": [TodoOut.model_validate(t).model_dump(by_alias=True, mode="json") for t in snapshot["todos"]],
         "notifications": [NotificationOut.model_validate(n).model_dump(by_alias=True, mode="json") for n in snapshot["notifications"]],
     }
-    if slim:
-        _shrink(body)
-    return body
 
 
 # What the slim desk leaves out of each row because it holds its default; `rowDefaults` in the same payload says what.
@@ -353,20 +368,30 @@ _COMPACT_ROWS: dict[str, tuple[type[BaseModel], dict[str, Any]]] = {
     "companies": (CompanyOut, {}),
     "clients": (ClientOut, {}),
 }
+# PostgreSQL leaves these keys out of the placements (and their stages) and the tasks as it writes them
+# (desk_snapshot.wire_object, from the same schema defaults); the rest are trimmed here.
+_WRITTEN_TRIMMED = ("applications", "tasks")
+
+
+def _slim_defaults() -> dict[str, dict[str, Any]]:
+    defaults: dict[str, dict[str, Any]] = {"stages": row_defaults(StageRecordOut)}  # the stage records inside each placement
+    for name, (schema, overrides) in _COMPACT_ROWS.items():
+        found = row_defaults(schema, **overrides)
+        found.pop("documents", None)
+        defaults[name] = found
+    return defaults
+
+
+_SLIM_DEFAULTS = _slim_defaults()
 
 
 def _shrink(body: dict[str, Any]) -> None:
-    """Slim desk only: trim default-valued keys from the big row collections and say, once, how to put them back
-    (`rowDefaults`, and `documentLabels` for the slots in `documentCounts`)."""
-    defaults: dict[str, dict[str, Any]] = {"stages": _row_defaults(StageRecordOut)}  # the stage records inside each application
-    for application in body["applications"]:
-        application["stages"] = _trim(application["stages"], defaults["stages"])
-    for name, (schema, overrides) in _COMPACT_ROWS.items():
-        found = _row_defaults(schema, **overrides)
-        found.pop("documents", None)
-        defaults[name] = found
-        body[name] = _trim(body[name], found)
-    body["rowDefaults"] = defaults
+    """Slim desk only: trim default-valued keys from the row collections built here and say, once, how to put them
+    back (`rowDefaults`, and `documentLabels` for the slots in `documentCounts`)."""
+    for name in _COMPACT_ROWS:
+        if name not in _WRITTEN_TRIMMED:
+            body[name] = _trim(body[name], _SLIM_DEFAULTS[name])
+    body["rowDefaults"] = _SLIM_DEFAULTS
     body["documentLabels"] = dict(DOCUMENT_SLOTS)
 
 

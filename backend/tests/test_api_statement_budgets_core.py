@@ -297,6 +297,7 @@ pulse = lambda n: {"clientId": CLIENT_ID, "sequence": n, "visible": True, "inter
 # Reads that ride the response cache are measured with it off (pytest turns it off), i.e. the cost of a miss.
 SPEC: list[tuple] = [
     ("GET", "/api/auth/session", None, {A: 1, MG: 1, ST: 1}, None),
+    # The desk: the sign-in check, then the snapshot and the unread badge side by side (one round trip).
     ("GET", "/api/auth/session?workspace=true&compact=true", None, {A: 3, MG: 3, ST: 3}, None),
     ("GET", "/api/auth/me", None, {A: 1, MG: 1, ST: 1}, None),
     ("GET", "/api/bootstrap", None, {A: 3, MG: 3, ST: 3}, None),

@@ -5,6 +5,7 @@ reader (the Tasks rows and their Excel, Follow-up, the profile, the exports, the
 remark. Runs on the explicitly guarded disposable PostgreSQL DB, with the desk fixture of test_daily_work.
 """
 from datetime import timedelta
+import json
 
 from sqlalchemy import event, select, text
 
@@ -18,6 +19,11 @@ from test_database_naming import schema_database  # noqa: F401  (fixture used by
 from test_daily_work_views import sheet_texts
 
 TODAY = "2026-11-03"
+
+
+def desk_remarks(db, user, **options):
+    """The remarks in `user`'s desk snapshot (PostgreSQL writes them as finished JSON text)."""
+    return json.loads(desk_snapshot.read_snapshot(db, user, **options)["remarks"])
 
 
 def only_row(desk, user="asha"):
@@ -150,17 +156,17 @@ def test_a_deleted_note_is_gone_from_the_profile_the_record_export_the_client_tr
     keep = put(desk, task, "Keep me")
     drop = put(desk, task, "Delete me", minutes=1)
     with desk.sessions() as db:
-        assert {r["id"] for r in desk_snapshot.read_snapshot(db, "asha")["remarks"]} == {keep, drop}
+        assert {r["id"] for r in desk_remarks(db, "asha")} == {keep, drop}
     assert delete(desk, "asha", drop).status_code == 200
     with desk.sessions() as db:
-        assert {r["id"] for r in desk_snapshot.read_snapshot(db, "asha")["remarks"]} == {keep}
-        assert {r["id"] for r in desk_snapshot.read_snapshot(db, "manager", compact=True)["remarks"]} == {keep}
+        assert {r["id"] for r in desk_remarks(db, "asha")} == {keep}
+        assert {r["id"] for r in desk_remarks(db, "manager", compact=True)} == {keep}
         from app.services import candidate_exports
         assert [r.id for r in candidate_exports.load_inspection(db, "c0", db.get(User, "asha")).remarks] == [keep]
         assert [r["remarks"] for r in client_tracker._read_rows(db, db.get(User, "manager"))] == ["Keep me"]
     assert delete(desk, "asha", keep).status_code == 200
     with desk.sessions() as db:
-        assert desk_snapshot.read_snapshot(db, "asha")["remarks"] == []
+        assert desk_remarks(db, "asha") == []
         assert [r["remarks"] for r in client_tracker._read_rows(db, db.get(User, "manager"))] == [""]
         # The row is still there for whoever audits the table.
         assert db.scalar(text("SELECT count(*) FROM workflow_task_remarks WHERE deleted_at IS NOT NULL")) == 2
@@ -220,7 +226,7 @@ def test_clearing_empties_the_cell_and_the_excel_remark_but_keeps_every_note_in_
         sheet = tasks_export.table(db, listing(desk, "asha")["items"], [], TODAY)
         assert sheet[1][13] == ""                                              # the Excel's Remark column is empty
         assert "Typed in the NOTES column" in sheet[1][14]                     # ...and Notes still lists the note
-        assert {r["id"] for r in desk_snapshot.read_snapshot(db, "asha")["remarks"]} == {older, newer, typed}   # the profile history is intact
+        assert {r["id"] for r in desk_remarks(db, "asha")} == {older, newer, typed}   # the profile history is intact
         assert [r["remarks"] for r in client_tracker._read_rows(db, db.get(User, "manager"))] == [""]
     assert stored(desk, older).cleared_at is not None and stored(desk, older).deleted_at is None and stored(desk, typed).cleared_at is None
     (entry,) = audits(desk, "Cleared task remark")

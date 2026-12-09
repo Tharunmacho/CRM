@@ -482,10 +482,9 @@ def test_the_desk_snapshot_flags_the_former_user_and_old_tombstones_so_no_list_s
     assert delete(env, "admin", "a").status_code == 200   # creates the "Former user" system account
     with env.engine.begin() as connection:   # an old tombstone left by the previous delete
         connection.execute(text("UPDATE auth_users SET name = 'B Person (former user)', email = 'deleted-b@deleted.invalid', active = false WHERE id = 'b'"))
-    from app.services.desk_snapshot import snapshot_statement
+    from app.services.desk_snapshot import read_snapshot
     with env.factory() as db:
-        row = db.execute(snapshot_statement("admin", compact=True)).mappings().one()
-    people = row["users"]
+        people = read_snapshot(db, "admin", compact=True)["users"]
     flagged = sorted(person["name"] for person in people if person.get("deleted"))
     assert flagged == ["B Person (former user)", "Former user"]
     assert all(not person.get("deleted") for person in people if person["id"] in {"admin", "admin2", "md", "c", "d"})

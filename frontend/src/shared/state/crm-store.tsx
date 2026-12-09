@@ -8,10 +8,9 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { ApiError, api, takeEarlyRead, type InboxUnreadCount } from '@/shared/api/client'
+import { ApiError, api, discardEarlyReads, invalidateReads, takeEarlyRead, type InboxUnreadCount } from '@/shared/api/client'
 import { createLatestRequest } from '@/shared/api/latest-request'
-import { readDesk } from '@/shared/api/desk-read'
-import { expandDesk, type DeskWire } from './desk-wire'
+import { readConfirmedWorkspace, WorkspaceIdentityChanged, type WorkspaceSnapshot } from './workspace-read'
 import { createIngestionRefresh } from '@/shared/api/ingestion-refresh'
 import { agencyDay } from '@/shared/lib/task-time'
 import { EMPTY_SETTINGS } from '@/shared/lib/agency'
@@ -70,7 +69,7 @@ interface Data {
 }
 
 /** `inboxUnread` rides along with the desk (the sidebar badge); older servers omit it and the first pulse supplies it. */
-type Bootstrap = Data & { me: User; inboxUnread?: InboxUnreadCount }
+export type Bootstrap = Data & { me: User; inboxUnread?: InboxUnreadCount }
 
 const EMPTY: Data = {
   settings: EMPTY_SETTINGS,
@@ -132,8 +131,18 @@ interface StoreValue extends Data {
    * page without a session. The login screen reads `authenticated` instead.
    */
   me: User
+  /** The server has said who is signed in (or that nobody is). Their workspace may still be on its way: see `workspaceLoaded`. */
   ready: boolean
   authenticated: boolean
+  /**
+   * The signed-in person's workspace snapshot has arrived. The shell (sidebar and top bar) opens as soon as the session
+   * answers; until this is true its content area shows a page skeleton, so no screen ever renders from empty collections.
+   */
+  workspaceLoaded: boolean
+  /** Why the first workspace read failed, while nothing is on screen yet; the content area shows it with a retry. */
+  workspaceError: string | null
+  /** Read the workspace again now, abandoning a read that seems stuck (the content area's "Try again"). */
+  retryWorkspace: () => Promise<void>
   /** The agency name the sign-in page shows before anyone is signed in (null until the server answers). */
   publicAgency: { name: string; shortName: string | null } | null
   loadError: string | null
@@ -236,7 +245,7 @@ const FRESH_WHILE_LIVE_MS = 5 * 60_000
 
 /**
  * The last workspace this tab saw for the person the browser says is signed in, if any. It is painted
- * straight away and replaced by the server's answer a moment later (see snapshot-cache.ts for the rules).
+ * once the server confirms the account and replaced when the fresh snapshot arrives (see snapshot-cache.ts for the rules).
  */
 function remembered(): { payload: Bootstrap; savedAt: number } | null {
   const userId = signedInUserHint()
@@ -246,6 +255,15 @@ function remembered(): { payload: Bootstrap; savedAt: number } | null {
   return { payload: value, savedAt: found.savedAt }
 }
 
+/**
+ * Read the workspace alongside the session check instead of after it: the browser says someone is signed in (the
+ * readable crm_uid cookie) and this is not the sign-in page, which never loads workspace data. index.html starts its
+ * early reads by the same rule.
+ */
+function workspaceExpected(): boolean {
+  return signedInUserHint() !== null && window.location.pathname.replace(/\/+$/, '') !== '/login'
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [hydrated] = useState(remembered)
   const [data, setData] = useState<Data>(() => {
@@ -253,8 +271,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const { me: _who, inboxUnread: _unread, ...rest } = hydrated.payload
     return { ...EMPTY, ...rest }
   })
-  const [me, setMe] = useState<User | null>(hydrated?.payload.me ?? null)
-  const [ready, setReady] = useState(Boolean(hydrated))
+  const [me, setMe] = useState<User | null>(null)
+  const [ready, setReady] = useState(false)
+  const [workspaceLoaded, setWorkspaceLoaded] = useState(Boolean(hydrated))
+  const [workspaceError, setWorkspaceError] = useState<string | null>(null)
+  /** `workspaceLoaded` for the read callbacks, which are not re-created when it changes. */
+  const loaded = useRef(Boolean(hydrated))
   const [loadError, setLoadError] = useState<string | null>(null)
   const [toast, setToast] = useState<Toast>(null)
   const [publicAgency, setPublicAgency] = useState<StoreValue['publicAgency']>(null)
@@ -262,7 +284,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const readInboxUnread = useRef<() => Promise<void>>(() => Promise.resolve())
   /** The desk response already told us the unread count, so the first /inbox/pulse after load is not needed. */
   const unreadSeeded = useRef(false)
-  const requests = useRef(createLatestRequest<Bootstrap | null>()).current
+  const requests = useRef(createLatestRequest<WorkspaceSnapshot>()).current
+  /** The session check ("who is signed in?"), kept apart from the workspace reads so it never waits for them. */
+  const sessions = useRef(createLatestRequest<User | null>()).current
   const mounted = useRef(false)
   const authVersion = useRef(0)
   const authQueue = useRef<Promise<void>>(Promise.resolve())
@@ -274,9 +298,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
    * The snapshot last received from the server and the revision it came with. A re-read sends the revision back
    * (If-None-Match); "unchanged" (304) then applies this same snapshot again instead of downloading it. Memory only.
    */
-  const deskRef = useRef<{ revision: string; payload: Bootstrap } | null>(null)
-  /** The last read answered "unchanged" (304): the stored copy is already this snapshot, so it is not written to storage again. */
-  const unchangedRef = useRef(false)
+  const deskRef = useRef<WorkspaceSnapshot | null>(null)
+  const identity = useRef<User | null>(hydrated?.payload.me ?? null)
   const index = useMemo(() => indexWorkspace(data), [data.candidates, data.clients, data.companies,
     data.designations, data.orders, data.users, data.applications, data.tasks, data.remarks])
 
@@ -284,101 +307,162 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setToast({ id: Date.now(), message, tone })
   }, [])
 
+  /** Nobody is signed in, or the session ended: forget the person, their workspace and anything kept for them. */
+  const clearSession = useCallback(() => {
+    identity.current = null
+    deskRef.current = null
+    unreadSeeded.current = false
+    setInboxUnread(0)
+    discardEarlyReads()
+    invalidateReads()
+    lastLoadedAt.current = 0
+    loaded.current = false
+    setMe(null)
+    setData(EMPTY)
+    setWorkspaceLoaded(false)
+    setWorkspaceError(null)
+    setLoadError(null)
+    forgetSnapshots()
+  }, [])
+
+  /**
+   * The workspace snapshot. `replace` abandons a read in flight instead of sharing it; a `background` failure leaves a loaded
+   * workspace on screen without an error; `early` (startup only) takes over the read index.html may already have started.
+   */
   const loadWorkspace = useCallback(
-    (checkSession: boolean, replace = false, background = false) =>
+    ({ replace = false, background = false, early = false, checked }: {
+      replace?: boolean; background?: boolean; early?: boolean; checked?: Promise<void>
+    } = {}) =>
       (replace ? requests.replace : requests.run)(
-        async (signal) => {
-          // One round trip for an authenticated startup; anonymous visits still
-          // receive only { me: null } and never load CRM collections.
-          const accept = (wire: Bootstrap & DeskWire): Bootstrap => {
-            const { desk, revision } = expandDesk(wire)
-            deskRef.current = revision ? { revision, payload: desk } : null
-            unchangedRef.current = false
-            return desk
-          }
-          if (checkSession) {
-            const sessionPath = '/auth/session?workspace=true&compact=true&slim=true'
-            // index.html has usually started this request already, before this code loaded.
-            const session = (await takeEarlyRead<Bootstrap | { me: null }>('session', sessionPath))
-              ?? (await api.get<Bootstrap | { me: null }>(sessionPath, { signal }))
-            if (session?.me === null) return null
-            if (!session?.me?.id || !('candidates' in session)) {
-              throw new ApiError(502, 'The server returned an invalid session response.')
-            }
-            return accept(session)
-          }
-          const answer = await readDesk<Bootstrap & DeskWire>('/bootstrap?compact=true&slim=true', { signal, revision: deskRef.current?.revision })
-          if (answer.same) {
-            if (deskRef.current) { unchangedRef.current = true; return deskRef.current.payload }
-            throw new ApiError(502, 'The server returned an invalid workspace response.')
-          }
-          if (!answer.payload?.me?.id) {
-            throw new ApiError(502, 'The server returned an invalid workspace response.')
-          }
-          return accept(answer.payload)
-        },
-        (payload) => {
-          lastLoadedAt.current = payload ? Date.now() : 0
-          setMe((current) => (payload ? keepIfSame(current, payload.me) : null))
-          if (payload) {
-            const { me: _who, inboxUnread: unread, ...rest } = payload
-            const seeded = deskUnread({ inboxUnread: unread })
-            if (seeded !== null) { unreadSeeded.current = true; setInboxUnread(seeded) }
-            // Unchanged records keep their identity, so a refresh that changed nothing renders nothing.
-            // A snapshot read before a delete finished must not bring the deleted candidate back.
-            setData((current) => reconcile(current, dropDeleted({ ...EMPTY, ...rest })))
-            // Serialising the whole workspace is not free: skip it when the server said nothing changed since the copy already stored.
-            if (!unchangedRef.current) persistSoon('bootstrap', payload.me.id, () => payload)
-          } else {
-            deskRef.current = null
-            setData(EMPTY)
-            forgetSnapshots()
-          }
+        (signal) => readConfirmedWorkspace({ signal, early, previous: deskRef.current, identity: () => identity.current, checked }),
+        (snapshot) => {
+          const payload = snapshot.desk
+          const unchanged = snapshot === deskRef.current
+          deskRef.current = snapshot
+          lastLoadedAt.current = Date.now()
+          loaded.current = true
+          setMe((current) => keepIfSame(current, payload.me))
+          const { me: _who, inboxUnread: unread, ...rest } = payload
+          const seeded = deskUnread({ inboxUnread: unread })
+          if (seeded !== null) { unreadSeeded.current = true; setInboxUnread(seeded) }
+          // Unchanged records keep their identity, so a refresh that changed nothing renders nothing.
+          // A snapshot read before a delete finished must not bring the deleted candidate back.
+          setData((current) => reconcile(current, dropDeleted({ ...EMPTY, ...rest })))
+          // Serialising the whole workspace is not free: skip it when the server said nothing changed since the copy already stored.
+          if (!unchanged) persistSoon('bootstrap', payload.me.id, () => payload)
+          setWorkspaceLoaded(true)
+          setWorkspaceError(null)
           setLoadError(null)
-          setReady(true)
         },
         (error) => {
           lastLoadedAt.current = 0
-          if (error instanceof ApiError && error.isUnauthorised) {
-            deskRef.current = null
-            setMe(null)
-            setData(EMPTY)
-            setLoadError(null)
-            forgetSnapshots()
+          const message = error instanceof Error ? error.message : 'The workspace could not be loaded.'
+          if (error instanceof WorkspaceIdentityChanged || (error instanceof ApiError && error.isUnauthorised)) {
+            authVersion.current += 1
+            clearSession()
+            if (error instanceof WorkspaceIdentityChanged) setLoadError(message)
+            setReady(true)
+          } else if (!loaded.current) {
+            // Nothing is on screen yet: the content area says what went wrong and offers a retry, and the sidebar stays usable.
+            setWorkspaceError(message)
           } else if (!background) {
-            setLoadError(
-              error instanceof Error ? error.message : 'The workspace could not be loaded.',
-            )
+            setLoadError(message)
           }
-          setReady(true)
         },
       ),
-    [requests],
+    [requests, clearSession],
   )
 
   const refresh = useCallback((options: { keepCurrent?: boolean } = {}) => {
     // This can follow a write outside the store too (for example a file upload).
     // A read that started before that write must not supply the refreshed snapshot.
     lastLoadedAt.current = 0
-    return loadWorkspace(false, true, Boolean(options.keepCurrent))
+    return loadWorkspace({ replace: true, background: Boolean(options.keepCurrent) })
   }, [loadWorkspace])
 
   const ensureFresh = useCallback(() => {
     if (lastLoadedAt.current > 0 && Date.now() - lastLoadedAt.current < (live.isUp() ? FRESH_WHILE_LIVE_MS : FRESH_MS)) return Promise.resolve()
-    return loadWorkspace(false, false, true)
+    return loadWorkspace({ background: true })
   }, [loadWorkspace])
+
+  /**
+   * Who is signed in, then their workspace. The session answer is small and quick, so `ready` turns true and the shell
+   * opens as soon as it arrives; the workspace snapshot, the slow part, fills the content area when it lands. When the
+   * browser says someone is signed in, both reads start together (index.html has usually started them already), so the
+   * session answer never waits for the snapshot and the snapshot never waits for the session answer.
+   * `required`: a sign-in has just succeeded, so an anonymous answer means this browser did not keep the session cookie.
+   */
+  const startSession = useCallback(
+    ({ background = false, early = false, alongside = false, required = false }: { background?: boolean; early?: boolean; alongside?: boolean; required?: boolean }) => {
+      const checked = sessions.run(
+        async (signal) => {
+          const sessionPath = '/auth/session'
+          // index.html has usually started this request already, before this code loaded.
+          const session = (early ? await takeEarlyRead<{ me: User | null }>('session', sessionPath, signal) : null)
+            ?? (await api.get<{ me: User | null }>(sessionPath, { signal }))
+          if (session?.me === null) {
+            if (required) throw new ApiError(401, 'You were signed in, but this browser did not keep the session. Allow cookies for this site and try again.')
+            return null
+          }
+          if (!session?.me?.id) throw new ApiError(502, 'The server returned an invalid session response.')
+          return session.me
+        },
+        (user) => {
+          if (user) {
+            if (identity.current && (identity.current.id !== user.id || identity.current.role !== user.role)) {
+              authVersion.current += 1
+              clearSession()
+            }
+            identity.current = user
+            setMe((current) => keepIfSame(current, user))
+            setLoadError(null)
+            if (!alongside) void loadWorkspace({ background, early }).catch(() => { /* shown in the content area */ })
+          } else {
+            authVersion.current += 1
+            requests.invalidate() // a workspace read still on its way must not bring anything back
+            clearSession()
+          }
+          setReady(true)
+        },
+        (error) => {
+          authVersion.current += 1
+          requests.invalidate()
+          clearSession()
+          if (!(error instanceof ApiError && error.isUnauthorised)) {
+            setLoadError(error instanceof Error ? error.message : 'The session could not be checked.')
+          }
+          setReady(true)
+        },
+      )
+      if (alongside) void loadWorkspace({ background, early, checked }).catch(() => { /* shown in the content area */ })
+      return checked
+    },
+    [clearSession, loadWorkspace, requests, sessions],
+  )
 
   const retryStartup = useCallback(async () => {
     requests.invalidate()
+    sessions.invalidate()
     lastLoadedAt.current = 0
     setReady(false)
     setLoadError(null)
+    setWorkspaceError(null)
     try {
-      await loadWorkspace(true)
+      await startSession({ alongside: workspaceExpected() })
     } catch {
-      // loadWorkspace renders the failure and leaves retry available.
+      // startSession renders the failure and leaves retry available.
     }
-  }, [loadWorkspace, requests])
+  }, [requests, sessions, startSession])
+
+  const retryWorkspace = useCallback(async () => {
+    setWorkspaceError(null)
+    lastLoadedAt.current = 0
+    try {
+      await loadWorkspace({ replace: true })
+    } catch {
+      // The content area shows the failure again, with the same retry.
+    }
+  }, [loadWorkspace])
 
   // Signed out: the sign-in page still names the agency. The session probe stays free of database work, so the
   // name comes from its own tiny public read, and only here, never for a signed-in visit.
@@ -391,11 +475,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => controller.abort()
   }, [ready, me, publicAgency])
 
-  // StrictMode replays this effect in development. Both setups share one request.
+  // StrictMode replays this effect in development. Both setups share the same requests.
   useEffect(() => {
     mounted.current = true
-    // With a remembered workspace on screen, a failed check keeps it instead of replacing it with an error.
-    void loadWorkspace(true, false, Boolean(hydrated)).catch(() => {
+    void startSession({ background: Boolean(hydrated), early: true, alongside: workspaceExpected() }).catch(() => {
       // The failure is displayed by the route/login screen.
     })
     return () => {
@@ -403,18 +486,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       queueMicrotask(() => {
         if (!mounted.current) {
           requests.invalidate()
+          sessions.invalidate()
           authVersion.current += 1
         }
       })
     }
-  }, [loadWorkspace, requests, hydrated])
+  }, [startSession, requests, sessions, hydrated])
 
   // Email intake can finish while any authenticated screen is open. One small request answers both "did
   // intake change?" (the revision, compared with the one loaded with the workspace) and "how many unread?"
-  // (the sidebar badge), so the full snapshot is only downloaded when something really changed. The bootstrap
-  // just delivered the current revision, so there is no immediate read: the first one waits a moment.
+  // (the sidebar badge), so the full snapshot is only downloaded when something really changed. It starts once the
+  // workspace has landed, which has just delivered the current revision, so there is no immediate read: the first one waits a moment.
   useEffect(() => {
-    if (!ready || !me || loadError) {
+    if (!ready || !me || loadError || !workspaceLoaded) {
       if (!me) { setInboxUnread(0); unreadSeeded.current = false }
       return
     }
@@ -445,7 +529,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const observer = createIngestionRefresh({
       currentRevision: () => currentData.current.ingestionRevision,
       readRevision: readPulse,
-      refresh: () => loadWorkspace(false, false, true),
+      refresh: () => loadWorkspace({ background: true }),
       isCurrentSession: () =>
         mounted.current && version === authVersion.current && pendingAuthWrites.current === 0,
     })
@@ -468,10 +552,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       document.removeEventListener('visibilitychange', readOnce)
       readInboxUnread.current = () => Promise.resolve()
     }
-  }, [me?.id, ready, loadError, loadWorkspace])
+  }, [me?.id, ready, loadError, workspaceLoaded, loadWorkspace])
 
   useEffect(() => {
-    if (!me || !ready) return
+    if (!me || !ready || !workspaceLoaded) return
     const version = authVersion.current
     const controller = new AbortController()
     let running = false
@@ -492,10 +576,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             // Most polls find nothing new: keep the same objects so nothing on screen re-renders.
             return reconcile(current, { ...current, notifications: items.map(item => ({ ...item, read: item.read || readIds.has(item.id) })) })
           })
-          if (hasNew) await loadWorkspace(false, false, true)
+          if (hasNew) await loadWorkspace({ background: true })
         }
       } catch (error) {
-        if (!controller.signal.aborted && error instanceof ApiError && error.isUnauthorised) void loadWorkspace(false, false, true).catch(() => {})
+        if (!controller.signal.aborted && error instanceof ApiError && error.isUnauthorised) void loadWorkspace({ background: true }).catch(() => {})
       } finally {
         running = false
         if (again && !controller.signal.aborted) { again = false; void check() }
@@ -503,19 +587,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     const stopLive = liveInterval(() => void check(), NOTIFICATIONS_POLL_MS, ['notifications'])
     return () => { controller.abort(); stopLive() }
-  }, [me?.id, ready, loadWorkspace])
+  }, [me?.id, ready, workspaceLoaded, loadWorkspace])
 
-  // One live stream for the whole signed-in session (see live-events.ts): open once we know who is signed in.
+  // One live stream for the whole signed-in session (see live-events.ts). It opens once the workspace has landed, as it
+  // did when the session and the workspace arrived together, so it never competes with the snapshot read at startup.
   useEffect(() => {
-    if (!me?.id) return
+    if (!me?.id || !workspaceLoaded) return
     live.start()
     return () => live.stop()
-  }, [me?.id])
+  }, [me?.id, workspaceLoaded])
 
   // The server announced a committed change to something the workspace shows: re-read it now instead of waiting for
   // the next poll. `replace` abandons a read that began before the change, whose snapshot may not contain it.
   useEffect(() => {
-    if (!me?.id || !ready) return
+    if (!me?.id || !ready || !workspaceLoaded) return
     const version = authVersion.current
     // At most one live-triggered read runs at a time. Events that arrive while it is in flight (a bulk change, a document
     // being read page by page) are remembered and answered by ONE follow-up read, instead of each event aborting the read
@@ -528,7 +613,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (version !== authVersion.current || pendingAuthWrites.current > 0) return
       if (running) { again = true; return }
       running = true
-      const attempt = loadWorkspace(false, true, true).then(() => undefined)
+      const attempt = loadWorkspace({ replace: true, background: true }).then(() => undefined)
       void attempt.catch(() => {}).finally(() => {
         running = false
         if (again) { again = false; void Promise.resolve(reload()).catch(() => {}) }
@@ -542,7 +627,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // The read sends the revision back (If-None-Match), so an unchanged workspace costs a 304, not a download.
     const stopReload = liveInterval(reload, WORKSPACE_POLL_MS, WORKSPACE_TOPICS, { debounceMs: WORKSPACE_LIVE_WINDOW_MS, safetyMs: 60_000 })
     return () => { stopStale(); stopReload() }
-  }, [me?.id, ready, loadWorkspace])
+  }, [me?.id, ready, workspaceLoaded, loadWorkspace])
 
   const queueAuthWrite = useCallback((write: () => Promise<unknown>) => {
     pendingAuthWrites.current += 1
@@ -582,26 +667,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     async (email: string, password: string) => {
       const version = ++authVersion.current
       requests.invalidate()
-      forgetSnapshots()
-      lastLoadedAt.current = 0
-      setMe(null)
-      setData(EMPTY)
-      setLoadError(null)
+      sessions.invalidate()
+      clearSession()
       setReady(false)
       try {
         await queueAuthWrite(() => api.post('/auth/login', { email, password }))
-        if (version === authVersion.current) await refresh()
+        // Done once the server confirms who signed in: the shell opens, and the workspace, already on its way, fills it.
+        if (version === authVersion.current) await startSession({ alongside: true, required: true })
       } catch (error) {
         if (version === authVersion.current) setReady(true)
         throw error
       }
     },
-    [queueAuthWrite, refresh, requests],
+    [clearSession, queueAuthWrite, requests, sessions, startSession],
   )
 
   const signOut = useCallback(async () => {
     const version = ++authVersion.current
     requests.invalidate()
+    sessions.invalidate()
     forgetSnapshots()
     lastLoadedAt.current = 0
     setReady(false)
@@ -612,18 +696,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // The cookie may already be gone; clearing local state still signs you out here.
     } finally {
       if (version === authVersion.current) {
-        setMe(null)
-        setData(EMPTY)
+        clearSession()
         setToast(null)
         setReady(true)
       }
     }
-  }, [queueAuthWrite, requests])
+  }, [clearSession, queueAuthWrite, requests, sessions])
 
   const value = useMemo<StoreValue>(() => {
     const version = authVersion.current
     const isCurrentSession = () =>
-      me !== null && version === authVersion.current && pendingAuthWrites.current === 0
+      me !== null && me.id === identity.current?.id && me.role === identity.current.role && version === authVersion.current && pendingAuthWrites.current === 0
     const openTasks = data.tasks.filter((t) => !t.completedAt && !t.cancelledAt)
     const can = (c: Capability) => (me ? MATRIX[c].includes(me.role) : false)
 
@@ -633,6 +716,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       users: data.users.filter((person) => !person.deleted),
       me: me as User,
       ready,
+      workspaceLoaded,
+      workspaceError,
+      retryWorkspace,
       authenticated: me !== null,
       publicAgency,
       loadError,
@@ -825,7 +911,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return answer
       },
     }
-  }, [data, index, me, ready, loadError, publicAgency, retryStartup, inboxUnread, toast, signIn, signOut, refresh, ensureFresh, notify, run])
+  }, [data, index, me, ready, workspaceLoaded, workspaceError, retryWorkspace, loadError, publicAgency, retryStartup, inboxUnread, toast, signIn, signOut, refresh, ensureFresh, notify, run])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

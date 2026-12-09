@@ -5,6 +5,7 @@ import { cn } from '@/shared/lib/cn'
 import { dateLabel, dateTimeLabel, money, smartTime } from '@/shared/lib/format'
 import { DOCUMENT_HELP, newestFileVersions } from '@/shared/lib/document-files'
 import { useStore } from '@/shared/state/crm-store'
+import { WorkspaceLoading } from '@/shared/ui/page-loading'
 import { homeDigits } from '@/shared/lib/agency'
 import { waDigits } from '@/shared/lib/phone'
 import { live } from '@/shared/state/live'
@@ -198,6 +199,7 @@ export default function CandidateProfilePage() {
   const [loadError, setLoadError] = useState('')
   const [retry, setRetry] = useState(0)
   useEffect(() => {
+    if (!store.workspaceLoaded) return
     let live = true
     setLoadedId(null); setLoadError('')
     setOpenApp(null); setCalling(false); setMapping(false); setEditing(false); setReassigning(false); setUnassigning(false); setDeleting(false); setUnmapping(null)
@@ -208,13 +210,20 @@ export default function CandidateProfilePage() {
       if (live) setLoadError(error instanceof Error ? error.message : 'We could not load this candidate. Please try again.')
     })
     return () => { live = false }
-  }, [id, retry])
+  }, [id, retry, store.workspaceLoaded])
 
   // The stored OCR output is not in the bootstrap, so the profile fetches it for itself.
   const [ocr, setOcr] = useState<CandidateOcr>({})
   const [evidenceError, setEvidenceError] = useState('')
   const [evidenceLoading, setEvidenceLoading] = useState(false)
   const [evidenceRetry, setEvidenceRetry] = useState(0)
+  // The URL starts the first evidence read. A later edit of that same candidate refreshes it.
+  const previousCandidate = useRef(cand)
+  useEffect(() => {
+    const previous = previousCandidate.current
+    previousCandidate.current = cand
+    if (previous && cand && previous.id === cand.id && previous !== cand) setEvidenceRetry(n => n + 1)
+  }, [cand])
   const [fullText, setFullText] = useState<{ id: string; text: string; documents: Candidate['documents']; candidate: Candidate } | null>(null)
   useEffect(() => {
     if (!id) return
@@ -237,7 +246,7 @@ export default function CandidateProfilePage() {
       if (!controller.signal.aborted) setEvidenceError(cause instanceof Error ? cause.message : 'We could not load the documents. Please try again.')
     }).finally(() => { if (!controller.signal.aborted) setEvidenceLoading(false) })
     return () => controller.abort()
-  }, [id, cand, evidenceRetry])
+  }, [id, evidenceRetry])
   useEffect(() => { setOcr({}); setFullText(null) }, [id])
   // Live updates already refresh `cand` underneath an open form without touching what was typed (each dialog keeps
   // its own state). If a change from the server altered this candidate while a dialog is open, say so once.
@@ -258,14 +267,14 @@ export default function CandidateProfilePage() {
   }, [fingerprint])
   // The WhatsApp button exists only when a conversation is linked; one cheap read, never part of bootstrap.
   useEffect(() => {
-    if (!id) return
+    if (!id || !store.workspaceLoaded) return
     const controller = new AbortController()
     setWhatsappConversation(null)
     api.get<{ conversation: { id: string } | null }>(`/whatsapp/candidates/${id}/conversation`, { signal: controller.signal })
       .then(result => { const conversationId = linkedConversationId(result); if (!controller.signal.aborted && conversationId) setWhatsappConversation({ candidateId: id, conversationId }) })
       .catch(() => { /* No button is better than a misleading one. */ })
     return () => controller.abort()
-  }, [id, cand?.whatsapp, cand?.ownerId])
+  }, [id, store.workspaceLoaded, cand?.whatsapp, cand?.ownerId])
 
   const profileCandidate = useMemo(() => (cand && fullText && fullText.id === id
     ? { ...cand, ...fullText.candidate, documents: fullText.documents }
@@ -274,6 +283,8 @@ export default function CandidateProfilePage() {
   const bodyRef = useRef<HTMLDivElement>(null)
   const barRef = useRef<HTMLDivElement>(null)
   const { tabs, active: activeTab, go } = useProfileTabs(bodyRef, barRef)
+
+  if (!store.workspaceLoaded) return <WorkspaceLoading error={store.workspaceError} onRetry={store.retryWorkspace} variant="detail" />
 
   if (loadedId !== id) {
     return <Panel><p role={loadError ? 'alert' : 'status'} className="text-sm text-ink-500">{loadError || 'Loading the candidate…'}</p>

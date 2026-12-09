@@ -1,4 +1,6 @@
 """Real-PostgreSQL assertions for Staff detail masking in the shared desk snapshot."""
+import json
+
 import pytest
 
 from app.db.models import Application, ApplicationStage, Candidate, Client, Company, Designation, Order, Remark, Source, Task, TaskKind
@@ -37,15 +39,17 @@ def test_staff_share_candidate_and_placement_summaries_but_only_receive_owned_de
     seed_details(workspace)
     with workspace() as db:
         snapshot = read_snapshot(db, actor)
+    applications, tasks, remarks = (json.loads(snapshot[name]) for name in ("applications", "tasks", "remarks"))
     assert {row["id"] for row in snapshot["candidates"]} == {"candidate", "other-candidate"}
-    assert {row["id"] for row in snapshot["applications"]} == {"app-owner", "app-other"}
-    drafts = {row["id"]: row["draft"] for row in snapshot["applications"]}
+    assert {row["id"] for row in applications} == {"app-owner", "app-other"}
+    drafts = {row["id"]: row["draft"] for row in applications}
     assert drafts["app-" + actor] == {"privateNote": actor + " draft"}
     other = "other" if actor == "owner" else "owner"
     assert drafts["app-" + other] == {}
-    assert [row["id"] for row in snapshot["stages"]] == ["stage-" + actor]
-    assert [row["id"] for row in snapshot["tasks"]] == ["task-" + actor]
-    assert [row["id"] for row in snapshot["remarks"]] == ["remark-" + actor]
+    assert [stage["id"] for row in applications for stage in row["stages"]] == ["stage-" + actor]
+    assert other + " stage" not in snapshot["applications"] and other + " draft" not in snapshot["applications"]
+    assert [row["id"] for row in tasks] == ["task-" + actor]
+    assert [row["id"] for row in remarks] == ["remark-" + actor]
 
 
 @pytest.mark.parametrize("actor", ["admin", "manager"])
@@ -53,7 +57,8 @@ def test_supervisors_receive_both_recruiters_details(workspace, actor):
     seed_details(workspace)
     with workspace() as db:
         snapshot = read_snapshot(db, actor)
-    assert {row["id"] for row in snapshot["stages"]} == {"stage-owner", "stage-other"}
-    assert {row["id"] for row in snapshot["tasks"]} == {"task-owner", "task-other"}
-    assert {row["id"] for row in snapshot["remarks"]} == {"remark-owner", "remark-other"}
-    assert all(row["draft"].get("privateNote") for row in snapshot["applications"])
+    applications, tasks, remarks = (json.loads(snapshot[name]) for name in ("applications", "tasks", "remarks"))
+    assert {stage["id"] for row in applications for stage in row["stages"]} == {"stage-owner", "stage-other"}
+    assert {row["id"] for row in tasks} == {"task-owner", "task-other"}
+    assert {row["id"] for row in remarks} == {"remark-owner", "remark-other"}
+    assert all(row["draft"].get("privateNote") for row in applications)

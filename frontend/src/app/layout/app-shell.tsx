@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { matchPath, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Bell,
   Briefcase,
@@ -41,7 +41,7 @@ import { useStore } from '@/shared/state/crm-store'
 import { taskClockStart } from '@/shared/lib/task-time'
 import { useAgency } from '@/shared/state/use-agency'
 import { Dropdown, MenuItem, Toast } from '@/shared/ui/overlay'
-import { PageLoading } from '@/shared/ui/page-loading'
+import { PageLoading, WorkspaceLoading } from '@/shared/ui/page-loading'
 import type { Capability } from '@/shared/state/crm-store'
 import { AttendanceProvider } from '@/features/attendance/attendance-context'
 import { CommandSearch } from './command-search'
@@ -89,6 +89,9 @@ const GROUPS: { id: NavItem['group']; label?: string }[] = [
 ]
 
 const COLLAPSE_KEY = 'crm-rail-collapsed'
+
+/** Pages about one record: while the workspace loads their skeleton is the detail layout rather than a list. */
+const DETAIL_PAGE = /^\/(candidates|clients|orders|staff-directory)\/[^/]+/
 
 /**
  * The Care India Overseas logo for the attached header box: the full logo (figure, name, "Overseas Pvt.Ltd") and, for
@@ -144,6 +147,8 @@ export function AppShell() {
   const [barReady, setBarReady] = useState(false)
   const navRef = useRef<HTMLDivElement>(null)
   const location = useLocation()
+  // These screens can start their own reads from the confirmed session and URL.
+  const loadsAlongsideWorkspace = location.pathname === '/' || !!matchPath('/candidates/:id', location.pathname)
   const railRef = useRef<HTMLElement>(null)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const searchingRef = useRef(false)
@@ -373,9 +378,14 @@ export function AppShell() {
           <Topbar menuRef={menuButtonRef} menuAlert={hasOverdue || store.inboxUnread > 0} onMenu={() => setMobileOpen(true)} />
           <main className="workspace">
             <div className={cn('workspace-inner', location.pathname !== '/' && 'workspace-page')}>
-              <Suspense fallback={<PageLoading onRetry={() => window.location.reload()} retryLabel="Reload page" />}>
-                <Outlet />
-              </Suspense>
+              {/* Screens that depend entirely on the snapshot wait here. */}
+              {store.workspaceLoaded || loadsAlongsideWorkspace ? (
+                <Suspense fallback={<PageLoading onRetry={() => window.location.reload()} retryLabel="Reload page" />}>
+                  <Outlet />
+                </Suspense>
+              ) : (
+                <WorkspaceLoading error={store.workspaceError} onRetry={() => void store.retryWorkspace()} variant={DETAIL_PAGE.test(location.pathname) ? 'detail' : 'list'} />
+              )}
             </div>
           </main>
         </div>

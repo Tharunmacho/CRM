@@ -2,6 +2,7 @@ import { useMemo, type ComponentProps } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Building2, BriefcaseBusiness, ClipboardPenLine, Database, ListChecks, Mail, Plane, UserCheck, Users } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
+import { WorkspaceLoading } from '@/shared/ui/page-loading'
 import { SummaryCards } from '@/shared/ui/workspace'
 import { cardSpeech } from '@/features/dashboard/card-text'
 import { ReminderBanner } from '@/features/daily-report/reminder-banner'
@@ -69,6 +70,8 @@ export default function DashboardPage() {
     const text = value === null ? card.label : cardSpeech(card.label, value, card.note ?? '', card.detail)
     return { label: card.label, value, icon: card.icon, tone: card.danger ? 'red' : card.tone, danger: card.danger, href: card.to, onOpen: () => navigate(card.to), title: text, ariaLabel: text }
   })
+
+  if (!store.workspaceLoaded) return <WorkspaceLoading error={store.workspaceError} onRetry={store.retryWorkspace} />
 
   return <div className="dashref dashsimple">
     <ReminderBanner />
