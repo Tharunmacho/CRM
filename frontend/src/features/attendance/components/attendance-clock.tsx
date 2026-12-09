@@ -9,8 +9,11 @@ import { stamp } from '../format'
 import { durationLabel, type PresenceStatus } from '../model'
 import '../attendance-clock.css'
 
+/** CRM use in words, as the badge and the Excel file say it. */
+export const presenceLabel = (status: PresenceStatus) => status === 'online' ? 'Online in CRM' : status === 'idle' ? 'Idle in CRM' : 'Away or offline'
+
 export function PresenceBadge({ status }: { status: PresenceStatus }) {
-  return <Badge dot tone={status === 'online' ? 'green' : status === 'idle' ? 'amber' : 'neutral'}>{status === 'online' ? 'Online in CRM' : status === 'idle' ? 'Idle in CRM' : 'Away or offline'}</Badge>
+  return <Badge dot tone={status === 'online' ? 'green' : status === 'idle' ? 'amber' : 'neutral'}>{presenceLabel(status)}</Badge>
 }
 
 /**

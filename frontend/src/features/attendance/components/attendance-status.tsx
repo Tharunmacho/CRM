@@ -5,9 +5,12 @@ import { attendanceLabels, readableStatus, type AttendanceCode } from '../policy
 /** Display order for the legend. */
 export const STATUS_CODES = Object.keys(attendanceLabels) as AttendanceCode[]
 
+/** A day result in words ("Present", "Late"), as the pill and the Excel file say it. */
+export const dayStatusLabel = (status: string) => attendanceLabels[status as AttendanceCode] ?? readableStatus(status)
+
 /** A day result as a soft pill whose colour comes from its code (see attendance-workspace.css). */
 export function DayStatus({ status }: { status: string }) {
-  return <span className="att-pill" data-st={status}><i aria-hidden="true" />{attendanceLabels[status as AttendanceCode] ?? readableStatus(status)}</span>
+  return <span className="att-pill" data-st={status}><i aria-hidden="true" />{dayStatusLabel(status)}</span>
 }
 
 const REQUEST_TONE: Record<string, Tone> = { approved: 'green', rejected: 'stamp', pending: 'amber', awaiting_cover: 'amber' }

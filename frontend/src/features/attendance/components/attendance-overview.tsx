@@ -5,6 +5,9 @@ import { cn } from '@/shared/lib/cn'
 import { EmptyState, Panel } from '@/shared/ui/display'
 import { Button } from '@/shared/ui/primitives'
 import { DataTable, type Column } from '@/shared/ui/table'
+import { ExcelButton } from '@/shared/ui/excel-button'
+import { dataTableExcel } from '@/shared/ui/table-excel'
+import { excelFileName, excelLines } from '@/shared/lib/excel-table'
 import { RecordIdentity } from '@/shared/ui/workspace'
 import { attendanceLabels, minutesLabel, readableStatus, type AttendanceCode, type AttendancePolicy, type AttendanceRequest, type EmployeeMonth } from '../policy-model'
 import { daysInMonth, dayLabel, firstWeekdayIndex, hueClass, monthTitle, weekdayLabel } from '../format'
@@ -30,32 +33,38 @@ export function AttendanceOverview({ rows, requests, own, month, onRecord, onReq
   onRequests: (userId: string) => void
 }) {
   const title = monthTitle(month)
+  const requestCount = (row: EmployeeMonth) => requests.filter((request) => request.userId === row.userId).length
+  const requestText = (count: number) => `${count} ${count === 1 ? 'request' : 'requests'}`
+  const problems = (row: EmployeeMonth) => [
+    { label: 'absent', value: row.summary.absenceDays ?? row.summary.absentDays, tone: 'A' },
+    { label: 'late', value: row.summary.lateDays ?? 0, tone: 'LT' },
+    { label: 'incomplete', value: row.summary.incompleteDays ?? 0, tone: 'MP' },
+  ]
+  const daysNote = (row: EmployeeMonth) => row.days[0]?.date ? `From ${dayLabel(row.days[0].date)}` : row.trackingStart ? 'No records this month' : 'Not started yet'
   const columns: Column<EmployeeMonth>[] = [
-    { key: 'name', header: 'Employee', width: '19%', render: (row) => <RecordIdentity name={row.name} detail={roleLabel(row.role) + (row.active ? '' : ' · Inactive')} /> },
-    { key: 'rate', header: 'Attendance', width: '14%', render: (row) => {
+    { key: 'name', header: 'Employee', width: '20%', exportValue: (row) => excelLines(row.name, roleLabel(row.role) + (row.active ? '' : ' · Inactive')), render: (row) => <RecordIdentity name={row.name} detail={roleLabel(row.role) + (row.active ? '' : ' · Inactive')} /> },
+    { key: 'rate', header: 'Attendance', width: '15%', exportValue: (row) => row.summary.attendancePercentage == null ? 'No working days yet' : `${row.summary.attendancePercentage}%`, render: (row) => {
       const percentage = row.summary.attendancePercentage ?? null
       return percentage === null
         ? <span className="att-muted">No working days yet</span>
         : <div className="att-rate"><strong>{percentage}%</strong><div className="att-meter" role="meter" aria-label={`${row.name} attendance`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentage}><span style={{ width: `${Math.min(100, Math.max(0, percentage))}%` }} /></div></div>
     } },
-    { key: 'days', header: 'Working days', width: '14%', render: (row) => <div className="att-two"><strong>{row.summary.attendedDays ?? 0} of {row.summary.scheduledDays ?? 0}</strong><small>{row.days[0]?.date ? `From ${dayLabel(row.days[0].date)}` : row.trackingStart ? 'No records this month' : 'Not started yet'}</small></div> },
-    { key: 'exceptions', header: 'Problem days', width: '27%', render: (row) => {
-      const requestCount = requests.filter((request) => request.userId === row.userId).length
-      const items = [
-        { label: 'absent', value: row.summary.absenceDays ?? row.summary.absentDays, tone: 'A' },
-        { label: 'late', value: row.summary.lateDays ?? 0, tone: 'LT' },
-        { label: 'incomplete', value: row.summary.incompleteDays ?? 0, tone: 'MP' },
-      ]
+    { key: 'days', header: 'Working days', width: '15%', exportValue: (row) => excelLines(`${row.summary.attendedDays ?? 0} of ${row.summary.scheduledDays ?? 0}`, daysNote(row)), render: (row) => <div className="att-two"><strong>{row.summary.attendedDays ?? 0} of {row.summary.scheduledDays ?? 0}</strong><small>{daysNote(row)}</small></div> },
+    { key: 'exceptions', header: 'Problem days', width: '29%', exportValue: (row) => [...problems(row).map(({ label, value }) => `${value} ${label}`), requestText(requestCount(row))].join(', '), render: (row) => {
+      const count = requestCount(row)
       return <div className="att-exceptions">
-        {items.map(({ label, value, tone }) => <span key={label} className="att-tag" data-st={value ? tone : undefined}>{value} {label}</span>)}
-        <button type="button" className="att-tag att-tag-link" aria-label={`View ${requestCount} attendance requests for ${row.name}`} onClick={() => onRequests(row.userId)}>{requestCount} {requestCount === 1 ? 'request' : 'requests'}<ChevronRight size={12} /></button>
+        {problems(row).map(({ label, value, tone }) => <span key={label} className="att-tag" data-st={value ? tone : undefined}>{value} {label}</span>)}
+        <button type="button" className="att-tag att-tag-link" aria-label={`View ${count} attendance requests for ${row.name}`} onClick={() => onRequests(row.userId)}>{requestText(count)}<ChevronRight size={12} /></button>
       </div>
     } },
-    { key: 'unpaid', header: 'Unpaid time', width: '13%', render: (row) => <div className="att-two"><strong className={cn(row.summary.unpaidMinutes > 0 && 'att-warn')}>{minutesLabel(row.summary.unpaidMinutes)}</strong><small>After overtime</small></div> },
+    { key: 'unpaid', header: 'Unpaid time', width: '13%', exportValue: (row) => minutesLabel(row.summary.unpaidMinutes), render: (row) => <div className="att-two"><strong className={cn(row.summary.unpaidMinutes > 0 && 'att-warn')}>{minutesLabel(row.summary.unpaidMinutes)}</strong><small>After overtime</small></div> },
     { key: 'open', header: 'Actions', width: '8%', actions: true, render: (row) => <Button size="sm" aria-label={`Open attendance record for ${row.name}`} title={`Open attendance record for ${row.name}`} onClick={() => onRecord(row.userId)}>Open<ChevronRight size={14} /></Button> },
   ]
   return <Panel flush className="att-card">
-    <CardHead title={own ? 'Your monthly overview' : 'Monthly recruiter overview'} action={<span className="att-count">{own ? title : `${rows.length} ${rows.length === 1 ? 'employee' : 'employees'}`}</span>} />
+    <CardHead title={own ? 'Your monthly overview' : 'Monthly recruiter overview'} action={<>
+      <span className="att-count">{own ? title : `${rows.length} ${rows.length === 1 ? 'employee' : 'employees'}`}</span>
+      <ExcelButton disabled={!rows.length} table={() => dataTableExcel(excelFileName(`Attendance overview ${title}`), columns, rows)} />
+    </>} />
     {!rows.length ? <EmptyState title="No employees in this view" description="Select another employee or month." /> : <DataTable compact stackBelow={1280} rows={rows} columns={columns} rowKey={(row) => row.userId} pageSize={50} />}
     <p className="att-note">Attendance counts approved paid leave. Weekly offs and holidays are left out. A day that is still checked in counts for now and may change.</p>
   </Panel>

@@ -9,8 +9,11 @@ import { Button, Field, Input, Select, Textarea } from '@/shared/ui/primitives'
 import { Dialog } from '@/shared/ui/overlay'
 import { DatePicker } from '@/shared/ui/date-picker'
 import { DataTable, type Column } from '@/shared/ui/table'
+import { ExcelButton } from '@/shared/ui/excel-button'
+import { dataTableExcel } from '@/shared/ui/table-excel'
+import { excelFileName, excelLines } from '@/shared/lib/excel-table'
 import { RecordIdentity, SummaryCards } from '@/shared/ui/workspace'
-import { PresenceBadge } from './attendance-clock'
+import { PresenceBadge, presenceLabel } from './attendance-clock'
 import { CardHead, Callout } from './attendance-status'
 import { useAttendance } from '../attendance-context'
 import { dayLabel } from '../format'
@@ -77,13 +80,15 @@ export function PresenceView({ initialStaffId, initialDate, onUpdated }: { initi
   const activitySeconds = totals.active + totals.idle + totals.offline
   const hasTrackedStaff = rows.some((row) => row.presence.tracked)
 
+  const tracked = (row: StaffAttendance, seconds: number) => row.presence.tracked ? durationLabel(seconds) : 'Not tracked'
+  const checkIns = (row: StaffAttendance) => `${row.attendance.sessions.length} ${row.attendance.sessions.length === 1 ? 'check-in' : 'check-ins'}`
   const columns: Column<StaffAttendance>[] = [
-    { key: 'name', header: 'Employee', width: '18%', render: (row) => <RecordIdentity name={row.name + (row.userId === store.me.id ? ' (you)' : '')} detail={roleLabel(row.role) + (!row.active ? ' · Inactive account' : '')} /> },
-    { key: 'state', header: 'Now', width: '14%', render: (row) => <div className="presence-state-stack"><Badge variant="dot" tone={row.attendance.status === 'checked_in' ? 'green' : 'neutral'}>{row.attendance.status === 'checked_in' ? 'Checked in' : 'Checked out'}</Badge>{row.presence.tracked ? <PresenceBadge status={row.presence.status} /> : <span className="att-muted">CRM use not tracked</span>}</div> },
-    { key: 'checked', header: 'Checked in', width: '12%', render: (row) => <div className="att-two"><strong>{durationLabel(row.attendance.totalSeconds)}</strong><small>{row.attendance.sessions.length} {row.attendance.sessions.length === 1 ? 'check-in' : 'check-ins'}</small></div> },
-    { key: 'online', header: 'Online in CRM', width: '14%', render: (row) => <span className="tnum">{row.presence.tracked ? durationLabel(row.presence.activeSeconds) : 'Not tracked'}</span> },
-    { key: 'idle', header: 'Idle in CRM', width: '13%', render: (row) => <span className="tnum">{row.presence.tracked ? durationLabel(row.presence.idleSeconds) : 'Not tracked'}</span> },
-    { key: 'away', header: 'Away or offline', width: '15%', render: (row) => <span className="tnum">{row.presence.tracked ? durationLabel(row.presence.offlineSeconds) : 'Not tracked'}</span> },
+    { key: 'name', header: 'Employee', width: '19%', exportValue: (row) => excelLines(row.name + (row.userId === store.me.id ? ' (you)' : ''), roleLabel(row.role) + (!row.active ? ' · Inactive account' : '')), render: (row) => <RecordIdentity name={row.name + (row.userId === store.me.id ? ' (you)' : '')} detail={roleLabel(row.role) + (!row.active ? ' · Inactive account' : '')} /> },
+    { key: 'state', header: 'Now', width: '15%', exportValue: (row) => excelLines(row.attendance.status === 'checked_in' ? 'Checked in' : 'Checked out', row.presence.tracked ? presenceLabel(row.presence.status) : 'CRM use not tracked'), render: (row) => <div className="presence-state-stack"><Badge variant="dot" tone={row.attendance.status === 'checked_in' ? 'green' : 'neutral'}>{row.attendance.status === 'checked_in' ? 'Checked in' : 'Checked out'}</Badge>{row.presence.tracked ? <PresenceBadge status={row.presence.status} /> : <span className="att-muted">CRM use not tracked</span>}</div> },
+    { key: 'checked', header: 'Checked in', width: '13%', exportValue: (row) => excelLines(durationLabel(row.attendance.totalSeconds), checkIns(row)), render: (row) => <div className="att-two"><strong>{durationLabel(row.attendance.totalSeconds)}</strong><small>{checkIns(row)}</small></div> },
+    { key: 'online', header: 'Online in CRM', width: '15%', exportValue: (row) => tracked(row, row.presence.activeSeconds), render: (row) => <span className="tnum">{tracked(row, row.presence.activeSeconds)}</span> },
+    { key: 'idle', header: 'Idle in CRM', width: '14%', exportValue: (row) => tracked(row, row.presence.idleSeconds), render: (row) => <span className="tnum">{tracked(row, row.presence.idleSeconds)}</span> },
+    { key: 'away', header: 'Away or offline', width: '15%', exportValue: (row) => tracked(row, row.presence.offlineSeconds), render: (row) => <span className="tnum">{tracked(row, row.presence.offlineSeconds)}</span> },
     { key: 'record', header: 'Record', width: '9%', actions: true, align: 'right', render: (row) => <Button size="sm" icon={<ArrowDown size={14} />} aria-label={'View check-ins for ' + row.name} title={'View check-ins for ' + row.name} onClick={() => inspect(row.userId)}>Check-ins</Button> },
   ]
 
@@ -107,7 +112,8 @@ export function PresenceView({ initialStaffId, initialDate, onUpdated }: { initi
       ]} />
       {activitySeconds > 0 && <Panel className="presence-day-breakdown"><div><strong>How recruiters used the CRM while checked in</strong><span>{durationLabel(activitySeconds)} counted or estimated · {dayLabel(date)}</span></div><ActivityBar row={{ activeSeconds: totals.active, idleSeconds: totals.idle, offlineSeconds: totals.offline }} /><PresenceLegend /></Panel>}
       <Panel flush className="att-card presence-roster">
-        <CardHead title={team ? 'Daily team attendance' : 'Your daily record'} meta={`${dayLabel(date)} totals. The badges show the current state.`} />
+        <CardHead title={team ? 'Daily team attendance' : 'Your daily record'} meta={`${dayLabel(date)} totals. The badges show the current state.`}
+          action={<ExcelButton disabled={!rows.length} table={() => dataTableExcel(excelFileName(`Daily attendance ${date}`), columns, rows)} />} />
         {!rows.length ? <EmptyState title="No employees in this view" description="Choose another employee to see their attendance and sessions." /> : <DataTable compact stackBelow={1280} rows={rows} columns={columns} rowKey={(row) => row.userId} pageSize={50} rowClassName={(row) => detail?.userId === row.userId ? 'presence-row-selected' : undefined} />}
       </Panel>
       {detail && <SessionDetail row={detail} timezone={timezone} onUpdated={() => { setRetry((value) => value + 1); onUpdated(); void refresh() }} />}

@@ -89,71 +89,27 @@
 .att-policy svg { flex: none; color: var(--primary); }
 .att-policy strong { font-weight: 600; color: var(--text-main); }
 
-/* ---------- Requests ---------- */
+/* ---------- Requests: a table; the reason carries its notes, the status its approval stages, the actions the decision buttons ---------- */
 .att-filter-row { margin-bottom: 14px; }
-.att-req-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.att-req { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 18px 20px; border: 1px solid var(--border-main); border-radius: 12px; background: var(--bg-card); }
-.att-req > header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 12px; }
-.att-req > header .record-identity { min-width: 0; flex: 1 1 200px; }
-.att-req > header .record-detail { max-width: none; white-space: normal; }
-.att-req-reason { font-size: 14px; line-height: 1.6; color: var(--text-main); overflow-wrap: anywhere; }
-.att-req-cover { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-muted); }
-.att-req-cover svg { flex: none; }
-.att-req-cover strong { font-weight: 600; color: var(--text-main); }
-.att-track { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 2px; }
-.att-track > li { position: relative; display: grid; align-content: start; gap: 2px; min-width: 0; padding-top: 10px; font-size: 12.5px; line-height: 1.45; color: var(--text-muted); }
-.att-track-bar { position: absolute; left: 0; right: 0; top: 0; height: 3px; border-radius: 3px; background: var(--tint-3); }
-.att-track > li[data-state='approved'] .att-track-bar { background: var(--success-ink); }
-.att-track > li[data-state='rejected'] .att-track-bar { background: var(--error-ink); }
-.att-track strong { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; color: var(--text-main); }
+.att-req-reason { display: grid; gap: 4px; min-width: 0; }
+.att-req-reason > p:first-child { font-size: 13.5px; line-height: 1.5; color: var(--text-main); overflow-wrap: anywhere; }
+.att-req-reason > .att-help, .att-req-warn { font-size: 12.5px; line-height: 1.45; }
+.att-req-warn { color: var(--warning-ink); }
+.att-req-status { display: grid; justify-items: center; gap: 8px; min-width: 0; }
+.att-track { display: grid; gap: 6px; min-width: 0; }
+.att-track > li { display: grid; gap: 1px; min-width: 0; font-size: 12px; line-height: 1.45; color: var(--text-muted); }
+.att-track strong { display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-size: 12.5px; font-weight: 600; color: var(--text-main); }
 .att-track > li[data-state='approved'] strong svg { color: var(--success-ink); }
 .att-track > li[data-state='rejected'] strong svg { color: var(--error-ink); }
-.att-track small { font-size: 12px; color: var(--text-light); }
-.att-track p { margin-top: 2px; overflow-wrap: anywhere; color: var(--text-main); }
-.att-req > footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-top: auto; padding-top: 14px; border-top: 1px solid var(--border-faint); }
-.att-req > footer small { font-size: 12.5px; color: var(--text-muted); }
-.att-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.att-track p { overflow-wrap: anywhere; color: var(--text-main); }
+/* the buttons share the cell and wrap onto a second line rather than run past it ("Choose a cover colleague" is long) */
+.att-req-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
+.att-req-actions .ui-button { white-space: normal; text-align: center; }
 
-/* ---------- Weekly off ---------- */
-.att-weeks > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 16px 20px; border-top: 1px solid var(--border-faint); }
-.att-weeks > li:first-child { border-top: 0; }
-.att-weeks strong { font-size: 14px; font-weight: 600; }
-.att-segment { display: inline-flex; gap: 4px; padding: 3px; border: 1px solid var(--border-main); border-radius: 10px; background: var(--bg-card); }
-.att-segment > button { min-height: 34px; padding: 0 16px; border: 0; border-radius: 8px; background: none; color: var(--text-muted); font-family: inherit; font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color .14s, color .14s; }
-.att-segment > button:hover:not(:disabled):not([aria-checked='true']) { background: var(--tint-2); color: var(--text-main); }
-.att-segment > button[aria-checked='true'] { background: var(--primary); color: var(--on-primary); }
-.att-segment > button:disabled { cursor: not-allowed; opacity: .55; }
-.att-segment > button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
-
-/* ---------- Employee record summary, overtime breakdown ---------- */
-.att-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--border-faint); }
-.att-facts > div { padding: 16px 20px; border-left: 1px solid var(--border-faint); }
-.att-facts > div:first-child { border-left: 0; }
-.att-facts dt { font-size: 13px; line-height: 1.4; color: var(--text-muted); }
-.att-facts dd { margin-top: 4px; font-size: 22px; font-weight: 600; line-height: 1.25; letter-spacing: -.025em; color: var(--text-main); }
-.att-facts dd > span { font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--text-muted); }
-.att-ot { border: 1px solid var(--border-main); border-radius: 12px; background: var(--bg-card); padding: 14px 20px; }
-.att-ot > summary { min-height: 24px; font-size: 14px; font-weight: 600; color: var(--text-main); cursor: pointer; }
-.att-ot > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: 4px; }
-.att-ot-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
-.att-ot-grid dt { font-size: 13px; color: var(--text-muted); }
-.att-ot-grid dd { margin-top: 2px; font-size: 18px; font-weight: 600; letter-spacing: -.02em; color: var(--text-main); }
-.att-ot > .att-help { margin-top: 14px; }
-
-/* ---------- Dialog forms (attendance-forms.tsx) ---------- */
-.attendance-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 20px; align-items: start; min-width: 0; border: 0; padding: 0; margin: 0; }
-.attendance-form-wide { grid-column: 1 / -1; }
-.att-shift-note { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text-muted); }
-.att-shift-note strong { font-weight: 600; color: var(--text-main); }
-.attendance-help { font-size: 13px; line-height: 1.55; color: var(--text-muted); }
-.attendance-alert { margin: 0 0 16px; padding: 12px 16px; border: 1px solid var(--error-edge); border-radius: 10px; background: var(--error-fill); color: var(--error-ink); font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
 .workspace-dialog:has(#attendance-policy-form) { display: flex; flex-direction: column; max-height: calc(100dvh - 64px); }
 .workspace-dialog:has(#attendance-policy-form) > div { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 
 /* ---------- Responsive ---------- */
-@media (max-width: 1099px) {
-  .att-req-grid { grid-template-columns: minmax(0, 1fr); }
-}
 @media (max-width: 1023px) {
   .att-facts, .att-ot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .att-facts > div:nth-child(3) { border-left: 0; }
@@ -165,7 +121,6 @@
   .att-tool-end { margin-left: 0; justify-content: space-between; }
   .att-head, .att-weeks > li { padding-inline: 16px; }
   .att-note { padding-inline: 16px; }
-  .att-req { padding: 16px; }
   .att-scope { width: 100%; }
   .att-scope .ui-tab { flex: 1; }
   .att-callout { padding: 11px 14px; }
@@ -177,9 +132,6 @@
   .workspace-dialog:has(#attendance-policy-form) { max-height: calc(100dvh - 32px); }
   .att-facts > div, .att-ot { padding-inline: 16px; }
 }
-
-/* The actions column takes whatever the percentage columns leave (shared tables size it to 1% otherwise). */
-.attendance-workspace .ui-data-table th.ui-actions-cell { width: auto; }
 
 .att-stack > * { min-width: 0; }
 .att-filter-row { max-width: 100%; overflow-x: auto; }
@@ -198,8 +150,12 @@
   .att-filter-row .ui-tabs-pill .ui-tab { flex: 1 1 auto; padding: 0 10px; }
 }
 @media (max-width: 1279px) {
-  .attendance-workspace .ui-table-stack-1280 tbody td:is([data-label='Employee'], [data-label='Date']):first-child { justify-content: flex-start; padding-bottom: 10px; border-bottom: var(--table-line-width) solid var(--table-line); margin-bottom: 4px; }
-  .attendance-workspace .ui-table-stack-1280 tbody td:is([data-label='Employee'], [data-label='Date']):first-child::before { display: none; }
+  .attendance-workspace .ui-table-stack-1280 tbody td.ui-serial-cell + td:is([data-label='Employee'], [data-label='Date']) { justify-content: flex-start; padding-bottom: 10px; border-bottom: var(--table-line-width) solid var(--table-line); margin-bottom: 4px; }
+  /* a request card lines its status and stages up on the left like every other value, and leaves out an empty Actions row */
+  .att-req-table .att-req-status { justify-items: start; }
+  .att-req-table .att-track strong { justify-content: flex-start; }
+  .att-req-table .att-req-actions { justify-content: flex-start; }
+  .att-req-table .ui-table-stack-1280 tbody td.ui-actions-cell:empty { display: none; }
 }
 
 /* ---------- Phones: 40px tap targets, tab strips that scroll inside themselves with an edge shade ---------- */
@@ -210,9 +166,8 @@
   .att-tag-link { flex: 1 1 100%; justify-content: space-between; height: 40px; padding: 0 12px; }
   .att-mx-person { min-height: 40px; }
   .att-ot > summary { display: flex; align-items: center; min-height: 40px; }
-  .att-actions { width: 100%; }
-  .att-actions .ui-button { flex: 1 1 auto; }
-  .att-req > footer { align-items: stretch; }
+  .att-req-actions { width: 100%; }
+  .att-req-actions .ui-button { flex: 1 1 auto; }
   .att-tabbar .ui-tabs {
     padding-right: 28px;
     background:
