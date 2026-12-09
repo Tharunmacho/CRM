@@ -25,7 +25,7 @@ export function statCards(counts: Partial<Pick<PoolCounts, StatKey>>, selected: 
   }))
 }
 
-/** What pressing a card does to the pool: the Resumes card always shows everyone, the others toggle. */
+/** Resumes opens the full list for the current recruiter scope. Other cards toggle their pool. */
 export const poolAfterCardPress = (current: DataBankPool, card: Pick<StatCard, 'pool'>): DataBankPool =>
   card.pool === 'all' ? 'all' : togglePool(current, card.pool)
 
@@ -36,7 +36,7 @@ export type VisibleFilter = 'scope' | 'source' | 'status' | 'staff'
  * (There is no travel filter: a candidate who travelled is never in the Data Bank, the Travelled page lists them.)
  */
 export const visibleFilters = (role: string | null | undefined): VisibleFilter[] =>
-  isSupervisor(role) ? ['scope', 'source', 'status', 'staff'] : ['scope', 'source', 'status']
+  isSupervisor(role) ? ['scope', 'source', 'status', 'staff'] : ['source', 'status']
 
 /** Behind "More filters": the pool list, the last stage and passport come first, then the text, years, date and skill filters. */
 export const MORE_FILTER_SELECTS = ['pool', 'stage', 'passport'] as const

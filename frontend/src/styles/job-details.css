@@ -2,6 +2,7 @@
    value sits where its box will be: three columns on a wide panel, two on a tablet, one on a phone (container queries on the panel
    body, so the side menu's width does not matter). Colours come from the theme tokens, so dark mode follows. */
 .jd-panel { margin-bottom: 20px; }
+.jd-tabs { padding-inline: var(--jv-pad, 24px); min-width: 0; }
 .jd-body { container-type: inline-size; padding: 20px var(--jv-pad, 24px) var(--jv-pad, 24px); }
 .jd-form { display: grid; min-width: 0; }
 .jd-fields { display: grid; gap: 28px; min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -34,7 +35,6 @@
 
 /* ---------- Notes ---------- */
 .jd-note { margin: 0; padding: 8px 12px; border: 1px solid var(--border-faint); border-radius: 8px; background: var(--tint-1); font-size: 13px; line-height: 1.45; color: var(--text-muted); }
-.jd-banner { margin: 0 0 20px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border-main)); border-radius: 10px; background: color-mix(in srgb, var(--primary) 7%, var(--bg-card)); font-size: 13.5px; font-weight: 500; line-height: 1.5; color: var(--text-main); }
 
 /* ---------- Save / Cancel: always in view at the bottom of the window while the form is open ---------- */
 .jd-foot { position: sticky; bottom: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 14px var(--jv-pad, 24px); border-top: 1px solid var(--border-faint); border-radius: 0 0 12px 12px; background: var(--bg-card); box-shadow: 0 -4px 16px rgba(15, 23, 42, .08); }
@@ -43,6 +43,8 @@
 .jd-state { font-size: 13px; color: var(--text-muted); }
 .jd-error { flex: 1 1 260px; margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--error-ink); }
 @media (max-width: 640px) {
+  .jd-panel .jd-tabs { flex-wrap: wrap; gap: 0 8px; }
+  .jd-tabs .ui-tab { min-height: 44px; padding-inline: 8px; }
   .jd-foot-actions { width: 100%; }
   .jd-foot-actions > .ui-button { flex: 1 1 0; }
 }

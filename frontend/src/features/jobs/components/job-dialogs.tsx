@@ -165,14 +165,13 @@ export function NewJobDialog({ companyId, onClose }: { companyId?: string; onClo
     </>
 
   return <>
-    <Dialog open={!addingClient} onClose={close} width="md" scroll="inside" title="New job" footer={footer}
-      description={step === 'title' ? 'Start with the job title. Next, choose the clients who need it.' : 'Tick the clients who need this job. Each gets its own job, and you fill in its requirements on the job’s page.'}>
+    <Dialog open={!addingClient} onClose={close} width="md" scroll="inside" title="New job" footer={footer}>
       <DialogMark />
       {general && <p role="alert" className="client-form-error">{general}</p>}
       {step === 'title'
         ? <form id="new-job-title" className="form-stack jv-form jobs-simple" noValidate autoComplete="off" onSubmit={(event) => { event.preventDefault(); toClients() }}>
           <fieldset className="js-fields">
-            <Field label="Job title" required error={titleError} hint={titleHint(title, savedTitles) || 'Choose a saved job title or type a new one.'}>
+            <Field label="Job title" required error={titleError} hint={titleHint(title, savedTitles)}>
               <ComboInput inputRef={titleBox} maxLength={160} value={title} onChange={(value) => { setTitle(value); setTitleError('') }} options={titles} invalid={!!titleError}
                 noteOf={(item) => clientsLabel(clientsOfTitle.get(item) ?? 0)} placeholder="Type or choose a job title" ariaLabel="Job title"
                 noMatchNote={(typed) => `“${typed}” will be added as a new job title.`} />

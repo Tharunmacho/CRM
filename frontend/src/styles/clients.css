@@ -195,13 +195,9 @@ tr:hover .cl-open { border-color: var(--primary); color: var(--primary); }
 .client-form-flag .ui-input { padding-left: 42px; }
 
 /* Record activity sheet */
-.cl-audit { position: relative; display: grid; gap: 0; padding: 20px; }
-.cl-audit > li { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 0 12px; padding-bottom: 20px; }
-.cl-audit > li:last-child { padding-bottom: 0; }
-.cl-audit > li::before { content: ''; position: absolute; left: 15px; top: 34px; bottom: 2px; width: 1px; background: var(--border-main); }
-.cl-audit > li:last-child::before { display: none; }
-.cl-audit-body { min-width: 0; }
-.cl-audit-action { font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--text-main); overflow-wrap: anywhere; }
+.cl-audit { padding: 20px; overflow-wrap: anywhere; }
+.cl-audit > li + li { margin-top: 16px; border-top: 1px solid var(--border-faint); padding-top: 16px; }
+.cl-audit-action { font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--text-main); }
 .cl-audit-meta { margin-top: 1px; font-size: 12.5px; color: var(--text-muted); }
 .cl-audit-changes { display: grid; gap: 6px; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border-faint); border-radius: 8px; background: var(--tint-1); }
 .cl-audit-changes > div { display: grid; gap: 2px; min-width: 0; font-size: 13px; }

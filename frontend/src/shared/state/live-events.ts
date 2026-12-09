@@ -57,6 +57,8 @@ export interface LiveEvents {
   isUp(): boolean
   onStatus(listener: (status: LiveStatus) => void): () => void
   subscribe(topics: readonly string[] | '*', handler: LiveHandler, options?: { debounceMs?: number }): () => void
+  /** Notify this tab after its own write has committed. */
+  notifyLocal(topics: string[]): void
   /** Deliver what was held back while the tab was hidden. Call when the tab becomes visible. */
   flushHeld(): void
 }
@@ -295,6 +297,9 @@ export function createLiveEvents(options: LiveEventsOptions): LiveEvents {
         subscription.timer = undefined
         subscription.held = null
       }
+    },
+    notifyLocal(topics) {
+      dispatch({ topics, ids: {}, at: null, resync: false })
     },
     flushHeld() {
       if (!isVisible()) return

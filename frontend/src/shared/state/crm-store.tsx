@@ -854,27 +854,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await run(() => api.del(`/companies/${id}`), 'Company deleted')
       },
       deleteOrder: async (id, options) => {
-        // The dialog shows the server's reason when it refuses, so a refusal is only thrown here. Once the server has
-        // confirmed, the job and its candidates' applications leave every list at once (counts follow), then a quiet
-        // refresh brings anything else that changed (a candidate back on the Tasks list).
+        // Remove the job and its applications on confirmation, then refresh every affected view in this tab.
         const version = authVersion.current
         await api.del(orderDeletePath(id, options?.withdrawApplications))
         if (version !== authVersion.current) return
         setData((current) => removeOrder(current, id))
         notify('Job deleted')
-        void refresh({ keepCurrent: true }).catch(() => undefined)
+        live.notifyLocal(['orders', 'applications', 'candidates', 'tasks', 'todos', 'notifications', 'reports'])
       },
       deleteCandidate: async (id, options) => {
-        // Optimistic: the candidate leaves every list now (the call below only has to confirm it), and comes
-        // back with the server's reason if it refuses. The server's answer already says what changed, so there is
-        // no full workspace reload; the live feed refreshes other desks and the lists that are fetched by search.
+        // Remove the row immediately. Refresh server counts on confirmation, or restore the row on failure.
         const version = authVersion.current
         const { removed } = removeCandidate(currentData.current, id)
         markCandidateDeleted(id)
         setData((current) => removeCandidate(current, id).data)
-        notify('Candidate deleted')
         try {
           await api.del(`/candidates/${id}${options?.withdrawFromOrders ? '?withdrawFromOrders=true' : ''}`)
+          if (version === authVersion.current) {
+            notify('Candidate deleted')
+            live.notifyLocal(['candidates', 'applications', 'orders', 'tasks', 'leads', 'notifications', 'reports'])
+          }
         } catch (err) {
           unmarkCandidateDeleted(id)
           if (version === authVersion.current) {

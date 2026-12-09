@@ -69,6 +69,16 @@ beforeEach(async () => {
 const hello = (source) => source.emit('hello', { serverTime: 1, heartbeatMs: 20_000 })
 const current = () => FakeSource.all[FakeSource.all.length - 1]
 
+test('local commits refresh subscribed views even without an event stream', () => {
+  const seen = []
+  live.subscribe(['candidates'], change => seen.push(change.topics), { debounceMs: 100 })
+  live.notifyLocal(['candidates', 'reports'])
+  assert.deepEqual(before[0].topics, ['candidates', 'reports'])
+  assert.equal(FakeSource.all.length, 0)
+  time.advance(100)
+  assert.deepEqual(seen, [['candidates']])
+})
+
 test('opens one stream on start, reports its status and closes it on stop', () => {
   assert.equal(live.status(), 'off')
   const seen = []

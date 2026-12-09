@@ -32,10 +32,10 @@ test('dashboard links and pool changes retain recruiter scope, and staff can ret
   assert.equal(mine.toString(), 'from=dashboard')
 })
 
-test('the count line reads as my new candidates, or as the whole bank exactly as before', () => {
+test('the count line describes new candidates or the current bank scope', () => {
   assert.equal(scope.countLine(false, 20, 140), 'Showing 20 of 140 candidates')
   assert.equal(scope.countLine(true, 1, 140), 'Showing 1 new candidate assigned to you')
   assert.equal(scope.countLine(true, 3, 140), 'Showing 3 new candidates assigned to you')
-  assert.match(scope.myNewEmptyCopy().description, /still see everyone/)
-  assert.equal(scope.SHOW_ALL_LABEL, 'Show all candidates')
+  assert.equal(scope.ALL_CANDIDATES_LABEL, 'All my candidates')
+  assert.equal(scope.SHOW_ALL_LABEL, 'Show all my candidates')
 })

@@ -72,12 +72,14 @@ function DataBankPage() {
   const store = useStore()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  // Every staff user sees every candidate (PRD), so the staff filter is open to all roles.
-  const staffFilter = searchParams.get('staff') || ''
-  const pool = poolFromLink(searchParams.get('pool'))
+  const recruiter = store.me.role === 'staff'
+  const requestedStaff = searchParams.get('staff') || ''
+  const staffFilter = recruiter ? store.me.id : requestedStaff
+  const requestedPool = poolFromLink(searchParams.get('pool'))
+  const pool = recruiter && requestedPool === 'unassigned' ? 'all' : requestedPool
   const changeScope = (staff: string, nextPool: DataBankPool | null) => setSearchParams(previous => bankScopeParams(previous, staff, nextPool))
   const changeStaff = (staff: string) => changeScope(staff, pool)
-  const setPool = (nextPool: DataBankPool) => changeScope(staffFilter, nextPool)
+  const setPool = (nextPool: DataBankPool) => changeScope(recruiter ? '' : staffFilter, nextPool)
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<string[]>([])
   const [reassigning, setReassigning] = useState<string[] | null>(null)
@@ -86,9 +88,7 @@ function DataBankPage() {
   const [skillMode, setSkillMode] = useState<'all' | 'any'>('all')
   const [skillStatus, setSkillStatus] = useState('all')
   const [page, setPage] = useState(0)
-  // Staff open on their own new candidates (newest assignment first); one click shows the whole Data Bank. A link that names a
-  // recruiter or a pool (the dashboard, the staff screen) is a deliberate request for that list, so it opens as before.
-  const mineNew = startsOnMyNew(store.me.role, staffFilter, searchParams.get('pool'))
+  const mineNew = startsOnMyNew(store.me.role, requestedStaff, searchParams.get('pool'))
   const [chosenSort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' } | null>(null)
   const sort = chosenSort ?? { key: mineNew ? 'assigned' : 'new_first', dir: 'desc' as const }
   const [columnFilters, setColumnFilters] = useState<Record<string, string>>({})
@@ -137,13 +137,13 @@ function DataBankPage() {
   )
   const showMyNew = () => { changeScope('', null); setSort(null) }
   const showAll = () => { setPool('all'); if (sort.key === 'assigned') setSort(null) }
-  const filterCount = activeFilterCount(columnFilters, staffFilter, skills, skillStatus)
+  const filterCount = activeFilterCount(columnFilters, recruiter ? '' : staffFilter, skills, skillStatus)
   const hasFilters = filterCount > 0 || Boolean(query.trim()) || pool !== 'all'
   const setColumnFilter = (key: string, value: string) => setColumnFilters(previous => ({ ...previous, [key]: value }))
   const resetFilters = () => { setQuery(''); setSkills([]); setSkillStatus('all'); setSkillMode('all'); setColumnFilters({}); changeScope('', mineNew ? null : 'all') }
 
   const { searched, facetParams, filterQuery } = bankQueries({
-    query, pool, staff: mineNew ? store.me.id : staffFilter, mineNew, columnFilters,
+    query, pool, staff: staffFilter, mineNew, columnFilters,
     skills, skillMode, missingSkills: skillStatus === 'missing', sort,
   })
   const mark = useMemo(() => candidateSearchMarker(searchTerms(searched)), [searched])
@@ -208,7 +208,7 @@ function DataBankPage() {
     [store, openCandidate, reassignOne, formOptions, directoryPending, mark],
   )
   const selectable = store.can('reassign')
-  // The arrow, the checkbox and S.No take their room first; the columns share what is left.
+  // Reserve the leading serial column. Selection is included in the Actions width.
   const reserved = leadingWidth({ serial: true })
   const fit = useMemo(() => fitColumns(allColumns, boxWidth, { ...columnChoices, source: true }, reserved), [allColumns, boxWidth, columnChoices, reserved])
   const columns = useMemo(() => allColumns.filter((column) => fit.keys.includes(column.key)), [allColumns, fit])
@@ -254,7 +254,7 @@ function DataBankPage() {
   const cards = statCards({
     all: onFile, declined: counts?.declined, rejected: counts?.rejected,
     unassigned: counts?.unassigned ?? bankCandidates.filter(candidate => !candidate.ownerId).length,
-  }, mineNew ? null : pool)
+  }, mineNew ? null : pool).filter(card => !recruiter || card.pool !== 'unassigned')
   const total = result?.total ?? 0
   const loaded = result
   const failure = loadError
@@ -317,7 +317,7 @@ function DataBankPage() {
       <DataBankStats cards={cards} onPress={card => setPool(poolAfterCardPress(pool, card))} />
 
       <Panel flush className="db-panel">
-        {store.me.role === 'staff' && (
+      {recruiter && (
           <div className="dbt-scope">
             <div className="db-seg" role="group" aria-label="Which candidates to show">
               <button type="button" className={cn('db-seg-btn', mineNew && 'is-on')} aria-pressed={mineNew} onClick={showMyNew}>{MY_NEW_LABEL}</button>

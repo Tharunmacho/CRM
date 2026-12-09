@@ -56,8 +56,10 @@ test('the desktop title step reserves its suggestions row when blur closes the l
 test('the job page edits the job in place: ?edit=1 opens the form, and the matched candidates are a table with Excel', async () => {
   const detail = await read('screens/jobs/order-detail.tsx')
   assert.match(detail, /useState\(\(\) => params\.get\('edit'\) === '1' && store\.can\('manage_records'\)\)/)
-  assert.match(detail, /<JobDetailsPanel order=\{order\} stats=\{counts\} today=\{today\} editing=\{editing\} fresh=\{fresh\} onEdit=\{startEdit\} onDone=\{doneEditing\} \/>/)
-  assert.match(detail, /<ExcelButton table=\{matchedExcel\} disabled=\{visibleApps\.length === 0\} \/>/)
+  assert.match(detail, /<JobDetailsPanel order=\{order\}[\s\S]*?section=\{detailsSection\} onSectionChange=\{setDetailsSection\} onEdit=\{startEdit\} onDone=\{doneEditing\} \/>/)
+  assert.ok(detail.indexOf('<JobDetailsPanel') < detail.indexOf('<SummaryCards'))
+  assert.match(detail, /visibleApps\.length > 0 \? <ExcelButton table=\{matchedExcel\} \/>/)
+  assert.equal((detail.match(/>Match candidates<\/Button>/g) ?? []).length, 1)
   assert.doesNotMatch(detail, /OrderDialog|jv-mcard|useMinWidth|jv-detail-grid/, 'no dialog and no card view')
   assert.doesNotMatch(await read('features/jobs/components/order-parts.tsx'), /export function useMinWidth/)
   const start = detail.indexOf('const matchedColumns: Column<Application>[]')
@@ -74,6 +76,10 @@ test('the job page form shows the job, then the four groups of requirements, and
   const panel = await read('features/jobs/components/job-details-panel.tsx')
   const sections = [...panel.matchAll(/<FormSection .*? title="([^"]+)"/g)].map((match) => match[1])
   assert.deepEqual(sections, ['Job', 'Responsibilities and skills', 'Candidate requirements and salary', 'Location and openings', 'Interview'])
+  assert.match(panel, /<Tabs tabs=\{DETAIL_TABS\} active=\{section\}/)
+  assert.match(panel, /role="tabpanel" aria-label="Interview" hidden=\{section !== 'interview'\}/)
+  assert.match(panel, /revealErrors\(found\)/)
+  assert.doesNotMatch(await read('features/jobs/components/job-dialogs.tsx'), /Tick the clients who need this job/)
   for (const label of ['Responsibilities', 'Required / additional skills', 'Minimum experience (years)', 'Age requirement', 'Gender requirement', 'Education requirement',
     'Salary (per month)', 'Currency', 'Country', 'City', 'Openings', 'Deadline', 'Contract period', 'Benefits', 'Interview date']) {
     assert.ok(panel.includes(`label="${label}"`), label)

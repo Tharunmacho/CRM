@@ -7,7 +7,7 @@ import { Field, Input, Select } from '@/shared/ui/primitives'
 import { PRD_COLUMNS, type DataBankPool } from '@/features/candidates/data-bank-pools'
 import { NEVER_MAPPED } from '@/features/candidates/data-bank-fields'
 import { OTHERS_LABEL, exactJobTitle } from '@/features/candidates/job-title-summary'
-import { poolChoices, scopeValue, staffForScope, visibleFilters } from '@/features/candidates/data-bank-stats'
+import { isSupervisor, poolChoices, scopeValue, staffForScope, visibleFilters } from '@/features/candidates/data-bank-stats'
 import { SOURCE_LABEL } from '@/features/candidates/components/data-bank-columns'
 import type { SkillCoverage } from '@/features/candidates/use-skill-facets'
 import '@/styles/data-bank-top.css'
@@ -26,7 +26,7 @@ const hasMoreFilters = (filters: Record<string, string>, skills: string[], skill
   HIDDEN_KEYS.some((key) => (filters[key] ?? '').trim()) || skills.length > 0 || skillStatus !== 'all' || pool !== 'all'
 
 interface Props {
-  /** The signed-in person: staff get Everyone / My candidates, admin and MD also get the Staff filter. */
+  /** Admin and MD can filter the whole Data Bank by recruiter. */
   me: { id: string; role: string }
   filters: Record<string, string>
   onFilter: (key: string, value: string) => void
@@ -49,7 +49,7 @@ interface Props {
 }
 
 /**
- * One row of equal selects: Everyone / My candidates, Source, Status and (admin, MD) Staff. "More filters" holds the rest: the pool
+ * Source, Status and recruiter scope when the role can view the team. "More filters" holds the rest: the pool
  * list, the last stage, passport, name, phone, job title, experience, the last job, date added and skills. Every PRD column stays filterable.
  */
 export function DataBankFilters(props: Props) {
@@ -59,6 +59,7 @@ export function DataBankFilters(props: Props) {
   // A title picked in the Job title summary (an exact filter) shows as a chip, so the list's narrowing is seen without opening More filters.
   const exactTitle = exactJobTitle(filters.job_title)
   const shown = visibleFilters(me.role)
+  const team = isSupervisor(me.role)
   const scope = scopeValue(staff, me.id)
   const today = new Date().toISOString().slice(0, 10)
   const years = (key: 'experience_min' | 'experience_max', label: string, placeholder: string) => (
@@ -129,7 +130,7 @@ export function DataBankFilters(props: Props) {
         <div className="db-more-grid">
           {labelled('Show', (
             <Select aria-label="Show list" value={pool} onChange={(event) => onPool(event.target.value as DataBankPool)}>
-              {poolChoices.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              {poolChoices.filter(([value]) => team || value !== 'unassigned').map(([value, label]) => <option key={value} value={value}>{!team && value === 'all' ? 'All my candidates' : label}</option>)}
             </Select>
           ))}
           {labelled(labelOf('stage'), choice('stage', 'Any stage', [['0', NEVER_MAPPED], ...Array.from({ length: TOTAL_STAGES }, (_, index): [string, string] => [String(index + 1), `Stage ${index + 1} · ${stageByNo(index + 1).title}`])]))}

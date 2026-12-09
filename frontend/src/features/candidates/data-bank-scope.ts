@@ -1,6 +1,6 @@
 /**
  * The staff default view of the Data Bank: the candidates assigned to the signed-in person that are still New, newest
- * assignment first. It is a view, not a permission: one click shows the whole shared Data Bank.
+ * assignment first. The other view includes all candidates assigned to that recruiter.
  * Pure (no React), so the rules are unit-tested (tests/data-bank-scope.test.mjs).
  */
 
@@ -9,7 +9,7 @@ export function startsOnMyNew(role: string | undefined, staffParam: string | nul
   return role === 'staff' && !staffParam && !poolParam
 }
 
-/** An explicit pool (including "all") opens the shared list. Clearing both parameters restores the staff default. */
+/** An explicit pool (including "all") replaces the default new-candidate view. */
 export function bankScopeParams(previous: URLSearchParams, staff: string, pool: string | null): URLSearchParams {
   const next = new URLSearchParams(previous)
   if (staff) next.set('staff', staff)
@@ -20,17 +20,13 @@ export function bankScopeParams(previous: URLSearchParams, staff: string, pool: 
 }
 
 export const MY_NEW_LABEL = 'My new candidates'
-export const ALL_CANDIDATES_LABEL = 'All candidates'
-export const SHOW_ALL_LABEL = 'Show all candidates'
-export const SHOW_MY_NEW_LABEL = 'Show my new candidates'
-
-export const myNewNote = (): string =>
-  'Candidates assigned to you that nobody has worked on yet, newest assignment first. Choose All candidates to see the whole Data Bank.'
+export const ALL_CANDIDATES_LABEL = 'All my candidates'
+export const SHOW_ALL_LABEL = 'Show all my candidates'
 
 export const countLine = (mineNew: boolean, total: number, onFile: number): string =>
   mineNew ? `Showing ${total} new ${total === 1 ? 'candidate' : 'candidates'} assigned to you` : `Showing ${total} of ${onFile} candidates`
 
 export const myNewEmptyCopy = (): { title: string; description: string } => ({
   title: 'No new candidates assigned to you',
-  description: 'When the admin assigns you candidates, the newest ones show here first. You can still see everyone in the Data Bank.',
+  description: 'New assignments appear here.',
 })

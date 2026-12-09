@@ -72,7 +72,8 @@ function OrderDetail({ id }: { id?: string }) {
   const [unmapError, setUnmapError] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [editing, setEditing] = useState(() => params.get('edit') === '1' && store.can('manage_records'))
-  // Just made by the New job dialog: the details form says what to fill in, and its currency follows the country until one is picked.
+  const [detailsSection, setDetailsSection] = useState('job')
+  // Let a newly created job's default currency follow the country until a currency is picked.
   const [fresh, setFresh] = useState(() => !!(location.state as { newJob?: unknown } | null)?.newJob)
   const [history, setHistory] = useState(false)
   const [filter, setFilter] = useState<AppFilter>('all')
@@ -304,10 +305,13 @@ function OrderDetail({ id }: { id?: string }) {
           <div className="jv-alert-actions">
             <span>Extend by</span>
             {[7, 15, 30].map((days) => <Button key={days} size="sm" disabled={busy} onClick={() => void actions.extend(order, days)}>+{days} days</Button>)}
-            <Button size="sm" disabled={busy} onClick={startEdit}>Choose date</Button>
+            <Button size="sm" disabled={busy} onClick={() => { setDetailsSection('location'); startEdit() }}>Choose date</Button>
           </div>
         </div>
       )}
+
+      <JobDetailsPanel order={order} stats={counts} today={today} editing={editing} fresh={fresh}
+        section={detailsSection} onSectionChange={setDetailsSection} onEdit={startEdit} onDone={doneEditing} />
 
       <SummaryCards
         items={[
@@ -318,18 +322,11 @@ function OrderDetail({ id }: { id?: string }) {
         ]}
       />
 
-      <JobDetailsPanel order={order} stats={counts} today={today} editing={editing} fresh={fresh} onEdit={startEdit} onDone={doneEditing} />
-
       <Panel flush className="jv-matched tb-blue ops-fit ops-matched">
         <PanelHeader
           title="Matched candidates"
-          meta={`${counts.profiles} ${counts.profiles === 1 ? 'profile' : 'profiles'} on this job · ${apps.length} ${apps.length === 1 ? 'application' : 'applications'} including history`}
-          action={<>
-            <ExcelButton table={matchedExcel} disabled={visibleApps.length === 0} />
-            <Button variant="primary" icon={<Link2 className="h-4 w-4" />} disabled={!canMatch} onClick={() => setMatching(true)}>Match candidates</Button>
-          </>}
+          action={visibleApps.length > 0 ? <ExcelButton table={matchedExcel} /> : undefined}
         />
-        {!canMatch && <div role="status" className="jv-notice"><p>You cannot match new candidates because this job is {order.status === 'on_hold' ? 'on hold' : order.status}. Candidates already matched stay on the job.</p></div>}
         {apps.length > 0 && (
           <div className="jv-matched-tools">
             <span className="jv-filters-label">Filters</span>
@@ -340,16 +337,11 @@ function OrderDetail({ id }: { id?: string }) {
           </div>
         )}
         {apps.length === 0 ? (
-          <EmptyState
-            icon={<Users size={30} strokeWidth={1.4} />}
-            title="No candidates matched yet"
-            action={<Button variant="primary" icon={<Link2 className="h-4 w-4" />} disabled={!canMatch} onClick={() => setMatching(true)}>Match candidates</Button>}
-          />
+          <p className="jv-matched-empty">No candidates matched yet</p>
         ) : visibleApps.length === 0 ? (
           <EmptyState
             icon={<Users size={30} strokeWidth={1.4} />}
             title="No candidates in this view"
-            description="Try a different status or search. Or show everyone on this job."
             action={<Button onClick={() => { setFilter('all'); setQuery('') }}>Show all candidates</Button>}
           />
         ) : (

@@ -11,7 +11,7 @@ import { COUNTRY_NAMES, countryCode } from '@/shared/lib/country-flag'
 import { Button, Field, Input, Select, Textarea } from '@/shared/ui/primitives'
 import { DatePicker } from '@/shared/ui/date-picker'
 import { Panel, PanelHeader } from '@/shared/ui/display'
-import { Dialog } from '@/shared/ui/overlay'
+import { Dialog, Tabs } from '@/shared/ui/overlay'
 import { FormSection } from '@/shared/ui/form-section'
 import { refreshMasterData } from '@/features/master-data/components/record-audit'
 import { DialogMark } from '@/features/master-data/components/dialog-mark'
@@ -34,6 +34,14 @@ import '@/styles/touch-targets.css'
 
 const properCountry = (typed: string) => canonicalCountry(typed, COUNTRY_NAMES, countryCode)
 
+const DETAIL_TABS = [
+  { key: 'job', label: 'Job', fields: ['title', 'companyId', 'status'] },
+  { key: 'skills', label: 'Skills', fields: ['description', 'skills', 'minExperience'] },
+  { key: 'requirements', label: 'Requirements', fields: ['ageRequirement', 'genderRequirement', 'educationRequirement', 'salary', 'currency'] },
+  { key: 'location', label: 'Location', fields: ['country', 'city', 'openings', 'deadline', 'contractPeriod', 'benefits'] },
+  { key: 'interview', label: 'Interview', fields: ['interviewDate'] },
+]
+
 /** One saved value in view mode, laid out like the field that edits it: the label on top, the value where its box will be. */
 function Fact({ label, children, className, empty = 'Not added' }: { label: string; children?: ReactNode; className?: string; empty?: string }) {
   const blank = children === undefined || children === null || children === '' || children === false
@@ -50,11 +58,12 @@ const chips = (items: readonly string[]) => items.length > 0 && <span className=
  * The job's details on its own page: the job title and client, the title's shared responsibilities and skills, the candidate
  * requirements and salary, the place and openings, and the interview date, in the order the agency fills them in. View mode shows the
  * saved values; Edit turns the same layout into the form (Save / Cancel stay in view at the bottom). The title and client can change only
- * while no candidate has been matched. Responsibilities, skills and minimum experience belong to the job title, so a change there applies
- * to every client's job with that title. `fresh` (just created) shows a short "fill this in" line and lets the currency follow the country
- * until one is picked by hand. Unsaved changes are protected: Cancel and the page's links ask first, and closing the tab warns.
+ * while no candidate has been matched. Responsibilities, skills and minimum experience are shared by every job with the same title.
+ * On a new job, currency follows the country until the user selects a currency. Unsaved changes are protected when leaving the page.
  */
-export function JobDetailsPanel({ order, stats, today, editing, fresh, onEdit, onDone }: { order: Order; stats: OrderCounts; today: string; editing: boolean; fresh: boolean; onEdit: () => void; onDone: () => void }) {
+export function JobDetailsPanel({ order, stats, today, editing, fresh, section, onSectionChange, onEdit, onDone }: {
+  order: Order; stats: OrderCounts; today: string; editing: boolean; fresh: boolean; section: string; onSectionChange: (section: string) => void; onEdit: () => void; onDone: () => void
+}) {
   const store = useStore()
   const navigate = useNavigate()
   const designation = store.designation(order.designationId)
@@ -119,11 +128,17 @@ export function JobDetailsPanel({ order, stats, today, editing, fresh, onEdit, o
     return () => { window.removeEventListener('beforeunload', beforeUnload); document.removeEventListener('click', click, true) }
   }, [dirty])
 
-  // After a refused save the first message is brought into view (the form is long).
+  // Show validation feedback inside the tab that contains the first invalid field.
   useEffect(() => {
-    if (showErrors) body.current?.querySelector('.ui-field-error')?.closest('.ui-field')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    if (showErrors) body.current?.querySelector('[role="tabpanel"]:not([hidden]) .ui-field-error')?.closest('.ui-field')?.scrollIntoView({ block: 'nearest' })
   }, [showErrors])
 
+  const revealErrors = (fields: JobFieldErrors) => {
+    const first = DETAIL_TABS.find(tab => tab.fields.some(field => fields[field]))
+    if (!first) return
+    onSectionChange(first.key)
+    setShowErrors(count => count + 1)
+  }
   const clearError = (key: string) => { if (errors[key]) setErrors((previous) => { const next = { ...previous }; delete next[key]; return next }) }
   const set = (key: keyof JobForm, value: string) => {
     if (key === 'currency') { currencyTouched.current = true; setFollowedCountry('') }
@@ -153,7 +168,7 @@ export function JobDetailsPanel({ order, stats, today, editing, fresh, onEdit, o
     const typed = { ...form, country: properCountry(form.country) }
     const found = validateJob(typed, counts)
     setErrors(found); setGeneral('')
-    if (Object.keys(found).length > 0) { setShowErrors((n) => n + 1); return }
+    if (Object.keys(found).length > 0) { revealErrors(found); return }
     if (typed.country !== form.country) setForm(typed)
     setSaving(true)
     try {
@@ -165,7 +180,7 @@ export function JobDetailsPanel({ order, stats, today, editing, fresh, onEdit, o
       const mapped = jobErrorsFromApi(err instanceof ApiError ? err.detail : undefined, err instanceof Error ? err.message : '')
       setErrors(mapped.fields)
       setGeneral(mapped.general || (Object.keys(mapped.fields).length > 0 ? '' : 'We could not save the job. Please try again.'))
-      setShowErrors((n) => n + 1)
+      revealErrors(mapped.fields)
     } finally { setSaving(false) }
   }
 
@@ -174,124 +189,134 @@ export function JobDetailsPanel({ order, stats, today, editing, fresh, onEdit, o
     : pick.kind === 'new' ? `“${pick.title}” is new and will be added to your job titles.` : undefined
 
   return <Panel flush id="job-details" className="jd-panel">
-    <PanelHeader title="Job details" meta={editing ? 'Change what is needed, then save.' : 'Requirements, salary, place and dates for this client’s job.'}
+    <PanelHeader title="Job details"
       action={!editing && store.can('manage_records') ? <Button icon={<Pencil className="h-4 w-4" />} onClick={onEdit}>Edit</Button> : undefined} />
+    <Tabs tabs={DETAIL_TABS} active={section} onChange={onSectionChange} className="jd-tabs" />
     <div className="jd-body" ref={body}>
-      {editing && fresh && <p className="jd-banner" role="status">Fill in the requirements for this client’s job. You can change them at any time.</p>}
       <form id="job-details-form" className="jd-form jv-form jobs-simple" noValidate autoComplete="off" onSubmit={(event) => { event.preventDefault(); void save() }}>
         <fieldset disabled={saving || !editing} className="js-fields jd-fields">
-          <FormSection icon={<Briefcase size={18} />} title="Job" className="jd-sec">
-            {editing
-              ? <Field label="Job title" required error={errors.title} hint={titleHint}>
-                <ComboInput maxLength={160} value={form.title} onChange={setTitle} options={titles} disabled={locked} invalid={!!errors.title}
-                  placeholder="Enter a job title" ariaLabel="Job title" noMatchNote={(typed) => `“${typed}” will be added as a new job title.`} />
-              </Field>
-              : <Fact label="Job title">{designation?.title}</Fact>}
-            {editing
-              ? <div className="ui-field">
-                <span className="ui-field-label">Client<span className="ui-field-req" aria-hidden="true">*</span></span>
-                <ClientPicker options={options} value={form.companyId} locked={locked} invalid={!!errors.companyId} emptyText="No active clients yet. Add a client first."
-                  onChange={(option) => set('companyId', option.companyId)} />
-                {errors.companyId ? <span className="ui-field-error" role="alert">{errors.companyId}</span> : locked ? <span className="ui-field-hint">The client cannot change once candidates are matched.</span> : null}
-              </div>
-              : <Fact label="Client" empty="Not found">{company && <span className="jd-client"><Link to={`/clients/${company.clientId}`}>{company.name}</Link>{contact && <small>{contact.name}</small>}</span>}</Fact>}
-            {editing
-              ? <Field label="Status" error={errors.status}>
-                <Select value={form.status} onChange={(event) => set('status', event.target.value)}>
-                  <option value="open">Open</option><option value="on_hold">On hold</option>
-                  <option value="filled" disabled={statusBlocked('filled', counts, form.openings)}>Filled</option>
-                  <option value="closed" disabled={statusBlocked('closed', counts, form.openings)}>Closed</option>
-                </Select>
-              </Field>
-              : <Fact label="Status"><OrderStatusText order={order} today={today} /></Fact>}
-          </FormSection>
+          <div role="tabpanel" aria-label="Job" hidden={section !== 'job'}>
+            <FormSection icon={<Briefcase size={18} />} title="Job" className="jd-sec">
+              {editing
+                ? <Field label="Job title" required error={errors.title} hint={titleHint}>
+                  <ComboInput maxLength={160} value={form.title} onChange={setTitle} options={titles} disabled={locked} invalid={!!errors.title}
+                    placeholder="Enter a job title" ariaLabel="Job title" noMatchNote={(typed) => `“${typed}” will be added as a new job title.`} />
+                </Field>
+                : <Fact label="Job title">{designation?.title}</Fact>}
+              {editing
+                ? <div className="ui-field">
+                  <span className="ui-field-label">Client<span className="ui-field-req" aria-hidden="true">*</span></span>
+                  <ClientPicker options={options} value={form.companyId} locked={locked} invalid={!!errors.companyId} emptyText="No active clients yet. Add a client first."
+                    onChange={(option) => set('companyId', option.companyId)} />
+                  {errors.companyId ? <span className="ui-field-error" role="alert">{errors.companyId}</span> : locked ? <span className="ui-field-hint">The client cannot change once candidates are matched.</span> : null}
+                </div>
+                : <Fact label="Client" empty="Not found">{company && <span className="jd-client"><Link to={`/clients/${company.clientId}`}>{company.name}</Link>{contact && <small>{contact.name}</small>}</span>}</Fact>}
+              {editing
+                ? <Field label="Status" error={errors.status}>
+                  <Select value={form.status} onChange={(event) => set('status', event.target.value)}>
+                    <option value="open">Open</option><option value="on_hold">On hold</option>
+                    <option value="filled" disabled={statusBlocked('filled', counts, form.openings)}>Filled</option>
+                    <option value="closed" disabled={statusBlocked('closed', counts, form.openings)}>Closed</option>
+                  </Select>
+                </Field>
+                : <Fact label="Status"><OrderStatusText order={order} today={today} /></Fact>}
+            </FormSection>
+          </div>
 
-          <FormSection icon={<ListChecks size={18} />} title="Responsibilities and skills" className="jd-sec">
-            <p className="jd-note jd-full">{sharedTitleNote(editing ? form.title : designation?.title ?? '', editing ? sharing : store.orders.filter((item) => item.designationId === order.designationId).length)}</p>
-            {editing
-              ? <Field label="Responsibilities" className="jd-full" error={errors.description}>
-                <Textarea rows={4} maxLength={20000} value={form.description} onChange={(event) => set('description', event.target.value)} placeholder="Describe the work and main duties" />
-              </Field>
-              : <Fact label="Responsibilities" className="jd-full">{designation?.description && <span className="jd-text">{designation.description}</span>}</Fact>}
-            {editing
-              ? <div className="ui-field jd-two">
-                <span className="ui-field-label">Required / additional skills</span>
-                <TagInput value={form.skills} onChange={(skills) => setForm((previous) => ({ ...previous, skills }))} suggestions={skillChoices} ariaLabel="Required / additional skills"
-                  placeholder="Type a skill and press Enter" invalid={!!errors.skills} />
-                {errors.skills && <span className="ui-field-error" role="alert">{errors.skills}</span>}
-              </div>
-              : <Fact label="Required / additional skills" className="jd-two">{chips(designation?.requiredSkills ?? [])}</Fact>}
-            {editing
-              ? <Field label="Minimum experience (years)" error={errors.minExperience}>
-                <Input type="number" inputMode="numeric" min={0} max={60} step={1} value={form.minExperience} onChange={(event) => set('minExperience', event.target.value)} aria-invalid={!!errors.minExperience} />
-              </Field>
-              : <Fact label="Minimum experience (years)">{designation ? (designation.minExperience > 0 ? `${designation.minExperience} ${designation.minExperience === 1 ? 'year' : 'years'}` : 'No minimum') : ''}</Fact>}
-          </FormSection>
+          <div role="tabpanel" aria-label="Skills" hidden={section !== 'skills'}>
+            <FormSection icon={<ListChecks size={18} />} title="Responsibilities and skills" className="jd-sec">
+              <p className="jd-note jd-full">{sharedTitleNote(editing ? form.title : designation?.title ?? '', editing ? sharing : store.orders.filter((item) => item.designationId === order.designationId).length)}</p>
+              {editing
+                ? <Field label="Responsibilities" className="jd-full" error={errors.description}>
+                  <Textarea rows={4} maxLength={20000} value={form.description} onChange={(event) => set('description', event.target.value)} placeholder="Describe the work and main duties" />
+                </Field>
+                : <Fact label="Responsibilities" className="jd-full">{designation?.description && <span className="jd-text">{designation.description}</span>}</Fact>}
+              {editing
+                ? <div className="ui-field jd-two">
+                  <span className="ui-field-label">Required / additional skills</span>
+                  <TagInput value={form.skills} onChange={(skills) => setForm((previous) => ({ ...previous, skills }))} suggestions={skillChoices} ariaLabel="Required / additional skills"
+                    placeholder="Type a skill and press Enter" invalid={!!errors.skills} />
+                  {errors.skills && <span className="ui-field-error" role="alert">{errors.skills}</span>}
+                </div>
+                : <Fact label="Required / additional skills" className="jd-two">{chips(designation?.requiredSkills ?? [])}</Fact>}
+              {editing
+                ? <Field label="Minimum experience (years)" error={errors.minExperience}>
+                  <Input type="number" inputMode="numeric" min={0} max={60} step={1} value={form.minExperience} onChange={(event) => set('minExperience', event.target.value)} aria-invalid={!!errors.minExperience} />
+                </Field>
+                : <Fact label="Minimum experience (years)">{designation ? (designation.minExperience > 0 ? `${designation.minExperience} ${designation.minExperience === 1 ? 'year' : 'years'}` : 'No minimum') : ''}</Fact>}
+            </FormSection>
+          </div>
 
-          <FormSection icon={<UserCheck size={18} />} title="Candidate requirements and salary" className="jd-sec">
-            {editing
-              ? <Field label="Age requirement" error={errors.ageRequirement}>
-                <Input maxLength={120} value={form.ageRequirement} onChange={(event) => set('ageRequirement', event.target.value)} placeholder="Enter the agreed age range" aria-invalid={!!errors.ageRequirement} />
-              </Field>
-              : <Fact label="Age requirement" empty="Not specified">{order.ageRequirement}</Fact>}
-            {editing
-              ? <Field label="Gender requirement" error={errors.genderRequirement}>
-                <Input maxLength={120} value={form.genderRequirement} onChange={(event) => set('genderRequirement', event.target.value)} placeholder="Enter the client's requirement" aria-invalid={!!errors.genderRequirement} />
-              </Field>
-              : <Fact label="Gender requirement" empty="Not specified">{order.genderRequirement}</Fact>}
-            {editing
-              ? <Field label="Education requirement" className="jd-tall" error={errors.educationRequirement}>
-                <Textarea rows={4} maxLength={2000} value={form.educationRequirement} onChange={(event) => set('educationRequirement', event.target.value)} placeholder="Qualifications or education needed" aria-invalid={!!errors.educationRequirement} />
-              </Field>
-              : <Fact label="Education requirement" className="jd-tall" empty="Not specified">{order.educationRequirement && <span className="jd-text">{order.educationRequirement}</span>}</Fact>}
-            {editing
-              ? <Field label="Salary (per month)" error={errors.salary}>
-                <Input type="number" inputMode="decimal" min={0} max={9999999999.99} step={0.01} value={form.salary} onChange={(event) => set('salary', event.target.value)} placeholder="Optional amount" aria-invalid={!!errors.salary} />
-              </Field>
-              : <Fact label="Salary (per month)" empty="Not set">{order.salary !== null && order.salary !== undefined ? <span className="tnum">{money(order.salary, order.currency)}</span> : ''}</Fact>}
-            {editing
-              ? <Field label="Currency" required error={errors.currency} hint={followedCountry && form.currency ? `Set from ${followedCountry}. You can change it.` : undefined}>
-                <Select value={form.currency} onChange={(event) => set('currency', event.target.value)} aria-invalid={!!errors.currency}>
-                  {!form.currency && <option value="">Choose a currency</option>}
-                  {currencyChoices(store.settings.currencies, order.currency).map((item) => <option key={item.code} value={item.code}>{currencyLabel(item)}</option>)}
-                </Select>
-              </Field>
-              : <Fact label="Currency">{currency ? currencyLabel(currency) : order.currency}</Fact>}
-          </FormSection>
+          <div role="tabpanel" aria-label="Requirements" hidden={section !== 'requirements'}>
+            <FormSection icon={<UserCheck size={18} />} title="Candidate requirements and salary" className="jd-sec">
+              {editing
+                ? <Field label="Age requirement" error={errors.ageRequirement}>
+                  <Input maxLength={120} value={form.ageRequirement} onChange={(event) => set('ageRequirement', event.target.value)} placeholder="Enter the agreed age range" aria-invalid={!!errors.ageRequirement} />
+                </Field>
+                : <Fact label="Age requirement" empty="Not specified">{order.ageRequirement}</Fact>}
+              {editing
+                ? <Field label="Gender requirement" error={errors.genderRequirement}>
+                  <Input maxLength={120} value={form.genderRequirement} onChange={(event) => set('genderRequirement', event.target.value)} placeholder="Enter the client's requirement" aria-invalid={!!errors.genderRequirement} />
+                </Field>
+                : <Fact label="Gender requirement" empty="Not specified">{order.genderRequirement}</Fact>}
+              {editing
+                ? <Field label="Education requirement" className="jd-tall" error={errors.educationRequirement}>
+                  <Textarea rows={4} maxLength={2000} value={form.educationRequirement} onChange={(event) => set('educationRequirement', event.target.value)} placeholder="Qualifications or education needed" aria-invalid={!!errors.educationRequirement} />
+                </Field>
+                : <Fact label="Education requirement" className="jd-tall" empty="Not specified">{order.educationRequirement && <span className="jd-text">{order.educationRequirement}</span>}</Fact>}
+              {editing
+                ? <Field label="Salary (per month)" error={errors.salary}>
+                  <Input type="number" inputMode="decimal" min={0} max={9999999999.99} step={0.01} value={form.salary} onChange={(event) => set('salary', event.target.value)} placeholder="Optional amount" aria-invalid={!!errors.salary} />
+                </Field>
+                : <Fact label="Salary (per month)" empty="Not set">{order.salary !== null && order.salary !== undefined ? <span className="tnum">{money(order.salary, order.currency)}</span> : ''}</Fact>}
+              {editing
+                ? <Field label="Currency" required error={errors.currency} hint={followedCountry && form.currency ? `Set from ${followedCountry}. You can change it.` : undefined}>
+                  <Select value={form.currency} onChange={(event) => set('currency', event.target.value)} aria-invalid={!!errors.currency}>
+                    {!form.currency && <option value="">Choose a currency</option>}
+                    {currencyChoices(store.settings.currencies, order.currency).map((item) => <option key={item.code} value={item.code}>{currencyLabel(item)}</option>)}
+                  </Select>
+                </Field>
+                : <Fact label="Currency">{currency ? currencyLabel(currency) : order.currency}</Fact>}
+            </FormSection>
+          </div>
 
-          <FormSection icon={<MapPin size={18} />} title="Location and openings" className="jd-sec">
-            {editing
-              ? <Field label="Country" error={errors.country}>
-                <ComboInput value={form.country} onChange={(value) => set('country', value)} options={countries} ariaLabel="Country" placeholder="Start typing a country" maxLength={100}
-                  prefix={<Flag country={form.country} />} renderOption={(name) => <Flag country={name} />} normalize={properCountry} noMatchNote={() => 'Any country name can be typed.'} />
-              </Field>
-              : <Fact label="Country" empty="Not set">{order.country && <span className="jv-place"><Flag country={order.country} />{order.country}</span>}</Fact>}
-            {editing
-              ? <Field label="City" error={errors.city}><Input maxLength={100} value={form.city} onChange={(event) => set('city', event.target.value)} placeholder="Enter a city" /></Field>
-              : <Fact label="City" empty="Not set">{order.city}</Fact>}
-            {editing
-              ? <Field label="Openings" required error={errors.openings}>
-                <Input type="number" inputMode="numeric" min={Math.max(1, counts.deployed)} max={100000} step={1} value={form.openings} onChange={(event) => set('openings', event.target.value)} aria-invalid={!!errors.openings} />
-              </Field>
-              : <Fact label="Openings"><span className="tnum">{order.openings}</span></Fact>}
-            {editing
-              ? <Field label="Deadline" error={errors.deadline}><DatePicker value={form.deadline} onChange={(value) => set('deadline', value)} /></Field>
-              : <Fact label="Deadline" empty="No deadline">{order.deadline && <span className={cn(isOverdue(order, today) && 'jv-late')}>{dateOnlyLabel(order.deadline)}</span>}</Fact>}
-            {editing
-              ? <Field label="Contract period" error={errors.contractPeriod}><Input maxLength={60} value={form.contractPeriod} onChange={(event) => set('contractPeriod', event.target.value)} placeholder="Enter the agreed period" /></Field>
-              : <Fact label="Contract period" empty="Not set">{order.contractPeriod}</Fact>}
-            {editing
-              ? <Field label="Benefits" hint="Separate them with commas." error={errors.benefits}>
-                <Input value={form.benefits} onChange={(event) => set('benefits', event.target.value)} placeholder="Enter the agreed benefits" />
-              </Field>
-              : <Fact label="Benefits" empty="None added">{chips(order.benefits)}</Fact>}
-          </FormSection>
+          <div role="tabpanel" aria-label="Location" hidden={section !== 'location'}>
+            <FormSection icon={<MapPin size={18} />} title="Location and openings" className="jd-sec">
+              {editing
+                ? <Field label="Country" error={errors.country}>
+                  <ComboInput value={form.country} onChange={(value) => set('country', value)} options={countries} ariaLabel="Country" placeholder="Start typing a country" maxLength={100}
+                    prefix={<Flag country={form.country} />} renderOption={(name) => <Flag country={name} />} normalize={properCountry} noMatchNote={() => 'Any country name can be typed.'} />
+                </Field>
+                : <Fact label="Country" empty="Not set">{order.country && <span className="jv-place"><Flag country={order.country} />{order.country}</span>}</Fact>}
+              {editing
+                ? <Field label="City" error={errors.city}><Input maxLength={100} value={form.city} onChange={(event) => set('city', event.target.value)} placeholder="Enter a city" /></Field>
+                : <Fact label="City" empty="Not set">{order.city}</Fact>}
+              {editing
+                ? <Field label="Openings" required error={errors.openings}>
+                  <Input type="number" inputMode="numeric" min={Math.max(1, counts.deployed)} max={100000} step={1} value={form.openings} onChange={(event) => set('openings', event.target.value)} aria-invalid={!!errors.openings} />
+                </Field>
+                : <Fact label="Openings"><span className="tnum">{order.openings}</span></Fact>}
+              {editing
+                ? <Field label="Deadline" error={errors.deadline}><DatePicker value={form.deadline} onChange={(value) => set('deadline', value)} /></Field>
+                : <Fact label="Deadline" empty="No deadline">{order.deadline && <span className={cn(isOverdue(order, today) && 'jv-late')}>{dateOnlyLabel(order.deadline)}</span>}</Fact>}
+              {editing
+                ? <Field label="Contract period" error={errors.contractPeriod}><Input maxLength={60} value={form.contractPeriod} onChange={(event) => set('contractPeriod', event.target.value)} placeholder="Enter the agreed period" /></Field>
+                : <Fact label="Contract period" empty="Not set">{order.contractPeriod}</Fact>}
+              {editing
+                ? <Field label="Benefits" hint="Separate them with commas." error={errors.benefits}>
+                  <Input value={form.benefits} onChange={(event) => set('benefits', event.target.value)} placeholder="Enter the agreed benefits" />
+                </Field>
+                : <Fact label="Benefits" empty="None added">{chips(order.benefits)}</Fact>}
+            </FormSection>
+          </div>
 
-          <FormSection icon={<CalendarDays size={18} />} title="Interview" className="jd-sec">
-            {editing
-              ? <Field label="Interview date" hint="Optional" error={errors.interviewDate}><DatePicker value={form.interviewDate} onChange={(value) => set('interviewDate', value)} /></Field>
-              : <Fact label="Interview date" empty="Not set">{order.interviewDate && dateOnlyLabel(order.interviewDate)}</Fact>}
-          </FormSection>
+          <div role="tabpanel" aria-label="Interview" hidden={section !== 'interview'}>
+            <FormSection icon={<CalendarDays size={18} />} title="Interview" className="jd-sec">
+              {editing
+                ? <Field label="Interview date" error={errors.interviewDate}><DatePicker value={form.interviewDate} onChange={(value) => set('interviewDate', value)} /></Field>
+                : <Fact label="Interview date" empty="Not set">{order.interviewDate && dateOnlyLabel(order.interviewDate)}</Fact>}
+            </FormSection>
+          </div>
         </fieldset>
       </form>
     </div>

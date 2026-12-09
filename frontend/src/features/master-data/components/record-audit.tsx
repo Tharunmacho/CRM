@@ -5,8 +5,8 @@ import { useStore } from '@/shared/state/crm-store'
 import { Button } from '@/shared/ui/primitives'
 import { Sheet } from '@/shared/ui/overlay'
 import { ArrowRight } from 'lucide-react'
-import { Avatar } from '@/features/clients/components/parts'
 import { DialogMark } from '@/features/master-data/components/dialog-mark'
+import '@/styles/clients.css'
 
 export async function refreshMasterData(store: ReturnType<typeof useStore>, message: string) {
   if (!store.isCurrentSession()) return
@@ -51,15 +51,12 @@ export function RecordAudit({ kind, id, onClose }: { kind: 'client' | 'company' 
       : <ol className="cl-audit">{items.map((item) => {
         const actor = store.user(item.actorId)?.name ?? 'Team member'
         return <li key={item.id}>
-          <Avatar name={actor} />
-          <div className="cl-audit-body">
-            <p className="cl-audit-action">{item.action}</p>
-            <p className="cl-audit-meta">{actor} · {dateTimeLabel(item.at)}</p>
-            {item.meta?.changes && <dl className="cl-audit-changes">{Object.entries(item.meta.changes).map(([field, change]) => <div key={field}>
-              <dt>{field.replaceAll('_', ' ')}</dt>
-              <dd><del>{readable(change.from)}</del><ArrowRight size={12} aria-hidden="true" /><ins>{readable(change.to)}</ins></dd>
-            </div>)}</dl>}
-          </div>
+          <p className="cl-audit-action">{item.action}</p>
+          <p className="cl-audit-meta">{actor} · {dateTimeLabel(item.at)}</p>
+          {item.meta?.changes && <dl className="cl-audit-changes">{Object.entries(item.meta.changes).map(([field, change]) => <div key={field}>
+            <dt>{field.replaceAll('_', ' ')}</dt>
+            <dd><del>{readable(change.from)}</del><ArrowRight size={12} aria-hidden="true" /><ins>{readable(change.to)}</ins></dd>
+          </div>)}</dl>}
         </li>
       })}</ol>}
   </Sheet>

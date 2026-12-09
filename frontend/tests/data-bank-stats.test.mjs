@@ -142,7 +142,7 @@ test('each pool toggles independently and a zero stays muted only while inactive
 test('the visible filters follow the role and Staff is only for admin and manager', () => {
   assert.deepEqual(stats.visibleFilters('admin'), ['scope', 'source', 'status', 'staff'])
   assert.deepEqual(stats.visibleFilters('manager'), ['scope', 'source', 'status', 'staff'])
-  assert.deepEqual(stats.visibleFilters('staff'), ['scope', 'source', 'status'])
+  assert.deepEqual(stats.visibleFilters('staff'), ['source', 'status'])
   assert.deepEqual([...stats.MORE_FILTER_SELECTS], ['pool', 'stage', 'passport'])
 })
 
@@ -159,7 +159,9 @@ test('the list selector exposes outcomes and assignment separately to each role'
     const tree = components.DataBankFilters(filterProps({ me: { id: 'u1', role }, pool: 'rejected', moreOpen: true }))
     const select = findLabel(tree, 'Show list')
     assert.equal(select.props.value, 'rejected')
-    assert.deepEqual(descendants(select).filter(node => node.type === 'option').map(node => node.props.value),
-      ['all', 'declined', 'rejected', 'unassigned', 'needs_review', 'not_interested'])
+    const options = descendants(select).filter(node => node.type === 'option')
+    const expected = ['all', 'declined', 'rejected', 'unassigned', 'needs_review', 'not_interested']
+    assert.deepEqual(options.map(node => node.props.value), expected.filter(value => role !== 'staff' || value !== 'unassigned'))
+    assert.equal(options[0].props.children, role === 'staff' ? 'All my candidates' : 'Everyone')
   }
 })
