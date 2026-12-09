@@ -67,7 +67,8 @@ test('mobile grid and plain table columns scroll into view with their headings a
   const layouts = {
     'is-grid': ['rv-table ops-fit tb-blue', 'ui-data-table is-grid', 'ui-table-scroll', 'is-fixed'],
     'is-plain': ['uv ops-users ops-fit tb-blue', 'ui-data-table is-plain', 'ui-table-scroll', 'is-fixed'],
-    clients: ['cd-order-list', 'ui-panel', 'cd-cands-scroll', 'cd-cands'],
+    'client-jobs': ['ui-panel cd-jobs tb-blue ops-fit', 'ui-data-table is-grid', 'ui-table-scroll', 'is-fixed'],
+    'client-candidates': ['ui-panel cd-candidates tb-blue ops-fit', 'ui-data-table is-grid', 'ui-table-scroll', 'is-fixed'],
     fees: ['fee-collections', 'fee-collection-table ops-fees', 'fee-collection-scroll', ''],
   }
   function fixture(mode) {
@@ -85,7 +86,7 @@ test('mobile grid and plain table columns scroll into view with their headings a
         <tbody><tr>${headings.map((label, i) => `<td ${attr(i)} data-label="${label}">${i === headings.length - 1 ? '<button>Open</button>' : i + 1}</td>`).join('')}</tr></tbody>
       </table></div></div></main>`
   }
-  const widths = [320, 767, 1023, 1279]
+  const widths = [320, 390, 767, 1023, 1279]
   const frames = widths.flatMap(width => Object.keys(layouts).map(mode =>
     `<iframe title="${mode} ${width}" style="width:${width}px;height:200px;border:0" src="/${mode}"></iframe>`)).join('')
   const runner = `<!doctype html><body>${frames}<script>
@@ -94,7 +95,7 @@ test('mobile grid and plain table columns scroll into view with their headings a
       for (const frame of document.querySelectorAll('iframe')) {
         const doc = frame.contentDocument
         const view = frame.contentWindow
-        const scroll = doc.querySelector('.ui-table-scroll, .cd-cands-scroll, .fee-collection-scroll')
+        const scroll = doc.querySelector('.ui-table-scroll, .fee-collection-scroll')
         const table = doc.querySelector('table')
         const row = table.tBodies[0].rows[0]
         const head = table.tHead.rows[0]
