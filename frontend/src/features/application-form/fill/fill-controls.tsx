@@ -44,7 +44,7 @@ export function useFillEnv(ctx: FormContext): FillEnv {
  * label row; the words are its tooltip and its spoken name, so a label is never crowded by a wide chip.
  */
 export function SourceBadge({ kind }: { kind: SourceChip }) {
-  const text = `${SOURCE_CHIP_TEXT[kind]}. Check it before you save.`
+  const text = SOURCE_CHIP_TEXT[kind]
   return (
     <span className="aff-from" role="img" aria-label={text} title={text}>
       <Sparkles aria-hidden="true" />

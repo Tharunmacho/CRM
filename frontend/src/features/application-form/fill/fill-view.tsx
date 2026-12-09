@@ -3,7 +3,7 @@ import { BriefcaseBusiness, GraduationCap, IdCard, UserRound, type LucideIcon } 
 import { completenessOf, emptyEducationRow, emptyExperienceRow, moveRow, removeRow } from '../form-model'
 import type { DocumentKind } from '../types'
 import type { FormContext } from '../components/sections'
-import { FillFieldView, useFillEnv } from './fill-controls'
+import { FillFieldView, SourceBadge, useFillEnv } from './fill-controls'
 import { FillCardShell } from './fill-card'
 import { FillRows } from './fill-rows'
 import { PhotoTile } from './fill-photo'
@@ -52,12 +52,17 @@ export function FillView({ ctx, canWork, upload, onRemove, busyKinds, onExtract,
   // Worked out from the draft with the form's own rule, so the counts move as the person types and uploads.
   const missing = useMemo(() => completenessOf(draft, form.documents).missing, [draft, form.documents])
 
-  const passportAside = <PassportStatusChip expiryDate={draft.passport.expiryDate} />
+  function headerAside(kind: FillCard['kind']) {
+    if (kind === 'passport') return <PassportStatusChip expiryDate={draft.passport.expiryDate} />
+    if (kind === 'fields') return undefined
+    const source = rowsSourceChip(form, env.saved, draft, kind === 'education' ? 'education' : 'experience.history')
+    return source ? <SourceBadge kind={source} /> : undefined
+  }
 
   const education = (
     <FillRows
       kind="education" dataField="education" rows={draft.education} columns={EDUCATION_COLUMNS_FILL} valueOf={(row, key) => (educationView(row) as unknown as Record<string, string>)[key]}
-      errors={errors} errorPrefix="education" canWork={canWork} chip={rowsSourceChip(form, env.saved, draft, 'education')} icon={GraduationCap}
+      errors={errors} errorPrefix="education" canWork={canWork} icon={GraduationCap}
       copy={{ noun: 'Qualification', add: 'Add qualification', empty: 'No qualifications yet. Upload the resume or add one.' }}
       onChange={(rowId, key, value) => setDraft((current) => ({ ...current, education: current.education.map((row) => (row.rowId === rowId ? changeEducationRow(row, key, value) : row)) }))}
       onAdd={() => setDraft((current) => ({ ...current, education: [...current.education, emptyEducationRow()] }))}
@@ -71,7 +76,7 @@ export function FillView({ ctx, canWork, upload, onRemove, busyKinds, onExtract,
   const experienceRows = (
     <FillRows
       kind="experience" dataField="experience.history" rows={history} columns={EXPERIENCE_COLUMNS_FILL} valueOf={(row, key) => (row as unknown as Record<string, string>)[key]}
-      errors={errors} errorPrefix="experience.history" canWork={canWork} chip={rowsSourceChip(form, env.saved, draft, 'experience.history')} icon={BriefcaseBusiness}
+      errors={errors} errorPrefix="experience.history" canWork={canWork} icon={BriefcaseBusiness}
       copy={{ noun: 'Employer', add: 'Add employer', empty: 'No previous employers yet. Upload the resume or add one.' }}
       onChange={(rowId, key, value) => setHistory((rows) => rows.map((row) => (row.rowId === rowId ? changeExperienceRow(row, key, value) : row)))}
       onAdd={() => setHistory((rows) => [...rows, emptyExperienceRow()])}
@@ -108,7 +113,7 @@ export function FillView({ ctx, canWork, upload, onRemove, busyKinds, onExtract,
     <div className="aff" id="af-fill">
       <div className={together ? `aff-stack ${together}` : 'aff-stack'}>
         {cards.map((card) => (
-          <FillCardShell key={card.no} no={card.no} icon={ICONS[card.kind]} title={card.title} hint={card.hint} missing={cardMissing(card, missing).length} counts={cardCounts(card)} aside={card.kind === 'passport' ? passportAside : undefined} hidden={!visible(card.no)}>
+          <FillCardShell key={card.no} no={card.no} icon={ICONS[card.kind]} title={card.title} hint={card.hint} missing={cardMissing(card, missing).length} counts={cardCounts(card)} aside={headerAside(card.kind)} hidden={!visible(card.no)}>
             {body(card)}
           </FillCardShell>
         ))}

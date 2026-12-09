@@ -1,10 +1,10 @@
 import { useId } from 'react'
-import { ArrowDown, ArrowUp, Plus, Sparkles, Trash2, type LucideIcon } from 'lucide-react'
+import { ArrowDown, ArrowUp, Plus, Trash2, type LucideIcon } from 'lucide-react'
 import { IconButton, Input } from '@/shared/ui/primitives'
 import { SerialHead } from '@/shared/ui/table-serial'
 import { isBlank, isBlankRow } from '../form-model'
 import { FieldError } from './fill-controls'
-import { SOURCE_CHIP_TEXT, type FillColumn, type SourceChip } from './fill-fields'
+import type { FillColumn } from './fill-fields'
 
 interface Copy { noun: string; add: string; empty: string }
 
@@ -27,7 +27,7 @@ function RowCell({ column, value, error, canWork, onChange }: { column: FillColu
   )
 }
 
-export function FillRows<T extends { rowId: string }>({ kind, dataField, rows, columns, valueOf, errors, errorPrefix, canWork, chip, copy, icon: Icon, onChange, onAdd, onMove, onRemove }: {
+export function FillRows<T extends { rowId: string }>({ kind, dataField, rows, columns, valueOf, errors, errorPrefix, canWork, copy, icon: Icon, onChange, onAdd, onMove, onRemove }: {
   kind: 'education' | 'experience'
   /** The missing item this list answers to (`education`, `experience.history`), so "Fill in" lands on it. */
   dataField: string
@@ -37,7 +37,6 @@ export function FillRows<T extends { rowId: string }>({ kind, dataField, rows, c
   errors: Record<string, string>
   errorPrefix: string
   canWork: boolean
-  chip: SourceChip | null
   copy: Copy
   icon: LucideIcon
   onChange: (rowId: string, key: string, value: string) => void
@@ -48,7 +47,6 @@ export function FillRows<T extends { rowId: string }>({ kind, dataField, rows, c
   const shown = canWork ? rows : rows.filter((row) => !isBlankRow(row))
   return (
     <div className="aff-rows" data-field={dataField}>
-      {chip && <div className="aff-rows-bar"><p className="aff-note"><Sparkles aria-hidden="true" /> {SOURCE_CHIP_TEXT[chip]}. Check it before you save.</p></div>}
       {shown.length === 0 ? (
         <div className="aff-rows-empty">
           <Icon aria-hidden="true" />
