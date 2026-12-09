@@ -89,6 +89,11 @@ def candidate_filters(q: str = Query(default="", max_length=500), pool: Pool = "
     return Search(q, pool, skills, skill_mode, missing_skills, column_filters, sort, direction, staff or None, order_id=position_id, travelled=travelled or "")
 
 
+def bank_filters(filters: Search = Depends(candidate_filters), bank_context: bool = False):
+    filters.bank_context = bank_context
+    return filters
+
+
 # The Data Bank summaries (pool sizes, skill facets, position groups) are the same for every signed-in user - the bank is
 # shared - and they only change when a candidate, placement, order or recruiter does. They are kept for up to a minute
 # and dropped the moment one of those commits (see services/response_cache.py).
@@ -97,7 +102,7 @@ BANK_SECONDS = 60
 
 
 @router.get("")
-def candidate_list(filters: Search = Depends(candidate_filters), page: int = Query(default=0, ge=0), page_size: int = Query(default=20, ge=1, le=100),
+def candidate_list(filters: Search = Depends(bank_filters), page: int = Query(default=0, ge=0), page_size: int = Query(default=20, ge=1, le=100),
                    db: Session = Depends(get_db), user: User = Depends(current_user)):
     # The bank is shared by every signed-in user and the answer depends only on the search, so it is kept for a few seconds
     # (and dropped by any candidate, placement, order or recruiter commit): paging back, a second tab and a refresh are free.
@@ -106,7 +111,7 @@ def candidate_list(filters: Search = Depends(candidate_filters), page: int = Que
 
 
 @router.get("/position-groups")
-def candidate_position_groups(response: Response, filters: Search = Depends(candidate_filters),
+def candidate_position_groups(response: Response, filters: Search = Depends(bank_filters),
                               db: Session = Depends(get_db), user: User = Depends(current_user)):
     """The positions (orders) that hold the candidates this search finds, with a resume count each."""
     response.headers["Cache-Control"] = "private, no-store"
@@ -114,7 +119,7 @@ def candidate_position_groups(response: Response, filters: Search = Depends(cand
 
 
 @router.get("/export")
-def candidate_export(filters: Search = Depends(candidate_filters), db: Session = Depends(get_db), user: User = Depends(current_user)):
+def candidate_export(filters: Search = Depends(bank_filters), db: Session = Depends(get_db), user: User = Depends(current_user)):
     # Every signed-in role may download; a recruiter's file holds only their own candidates whatever the query says
     # (Admin and MD get the whole filtered bank), as the Lead sheet export does.
     if not is_admin_level(user):
@@ -124,12 +129,13 @@ def candidate_export(filters: Search = Depends(candidate_filters), db: Session =
 
 
 @router.get("/skill-facets")
-def skill_facets(response: Response, pool: Pool = "all",
-                 staff: str | None = Query(default=None, max_length=36), matchable: bool = False,
+def skill_facets(response: Response, filters: Search = Depends(bank_filters), matchable: bool = False,
                  db: Session = Depends(get_db), user: User = Depends(current_user)):
     response.headers["Cache-Control"] = "private, no-store"
-    search = Search(pool=pool, staff=staff or None, matchable=matchable)
-    return cached(("skill-facets", scope_of(db), repr(search)), BANK_TOPICS, BANK_SECONDS, lambda: candidate_skill_facets(db, search))
+    if not filters.bank_context or matchable:
+        # The match drawer and existing pool summaries count all skills in their pool.
+        filters = Search(pool=filters.pool, staff=filters.staff, matchable=matchable)
+    return cached(("skill-facets", scope_of(db), repr(filters)), BANK_TOPICS, BANK_SECONDS, lambda: candidate_skill_facets(db, filters))
 
 
 @router.get("/matching")

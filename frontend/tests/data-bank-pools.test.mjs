@@ -114,7 +114,7 @@ test('the Travel filter counts as one active filter and is optional for older ca
 test('the Data Bank sends Travel to the list and the Excel export, keeps it in the link and clears it with the other filters', async () => {
   const page = await readFile(new URL('../src/screens/candidates/data-bank.tsx', import.meta.url), 'utf8')
   assert.match(page, /parseTravel\(searchParams\.get\('travelled'\)\)/)
-  assert.match(page, /if \(travelled\) params\.set\('travelled', travelled\)/)
+  assert.match(page, /bankQueries\(\{\s*query, pool, staff: mineNew \? store\.me\.id : staffFilter, mineNew, travelled, columnFilters/)
   // list and export are built from the same query string, so Export Excel honours the filter like every other one
   assert.match(page, /`\/candidates\?\$\{filterQuery\}&page=/)
   assert.match(page, /\/api\/candidates\/export\?\$\{filterQuery\}/)

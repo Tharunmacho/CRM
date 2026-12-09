@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { ClipboardList, FileSearch, Footprints, Link2, Mail, MessageCircle, Pencil, Sparkles, Trash2, UserCheck, UserMinus, UserPlus, type LucideIcon } from 'lucide-react'
+import { ClipboardList, FileSearch, Footprints, Link2, Mail, MessageCircle, Pencil, Trash2, UserCheck, UserMinus, UserPlus, type LucideIcon } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { applicationFormHref } from '@/features/application-form/form-model'
 import { countryCode } from '@/shared/lib/country-flag'
@@ -259,10 +259,7 @@ export function AgentLine({ candidate, mark = plain }: CellProps) {
   return agent ? <span className="dbt-main dbt-agent" title={`Agency: ${agent}`}>{mark(agent)}</span> : <span className="db-muted" title="No agency recorded">–</span>
 }
 
-/**
- * The candidate's one job title. One the server worked out (not the job they prefer, not one staff set) carries a quiet sparkle,
- * with where it came from in the tooltip and for screen readers; no title is the usual dash, its reason in the tooltip.
- */
+/** The saved title, with its source available in the tooltip and to screen readers. */
 export function JobTitleText({ candidate, mark = plain, inline = false }: CellProps & { inline?: boolean }) {
   const title = normalizeJobTitle(candidate.jobTitle)
   if (!title && fromResumeIntake(candidate)) return <span className="db-muted" title={NO_JOB_TITLE}>{REVIEW_JOB_TITLE}</span>
@@ -272,7 +269,7 @@ export function JobTitleText({ candidate, mark = plain, inline = false }: CellPr
     <span className="dbt-title" title={note ? `${title} · ${note}` : title}>
       {inline && <span className="sr-only">Job title: </span>}
       <span className="dbt-main">{mark(title)}</span>
-      {note && <><Sparkles size={12} className="dbt-title-hint" aria-hidden="true" /><span className="sr-only">{note}</span></>}
+      {note && <span className="sr-only">{note}</span>}
     </span>
   )
 }
@@ -324,7 +321,7 @@ export const ROW_BUTTONS_WIDTH = 190
 export const STAFF_BUTTONS_WIDTH = 150
 /** Least width (px) of the text columns: the longest usual word (a recruiter's first name, an agency word) and the heading with its sort caret. */
 const BANK_COLUMN_LEAST: Record<string, number> = { candidate: 176, contact: 168, source: 96, agent: 112, owner: 150, status: 116 }
-/** The Job title column: its heading with the sort caret, or a usual one-word title ("Electrician") with its sparkle; longer titles wrap at spaces. */
+/** Fits the heading and sort caret. Longer titles wrap at spaces. */
 export const JOB_TITLE_COLUMN_WIDTH = 120
 
 /**

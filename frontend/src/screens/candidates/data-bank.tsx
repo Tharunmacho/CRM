@@ -28,7 +28,7 @@ import { DbTable, useElementWidth } from '@/features/candidates/components/db-ta
 import { fitColumns } from '@/features/candidates/components/column-fit'
 import { ColumnMenu, useColumnChoices } from '@/features/candidates/components/column-menu'
 import { Pager, ViewToggle, readView, saveView, type DbView } from '@/features/candidates/components/db-parts'
-import { normalizeSearch, searchTerms } from '@/features/candidates/data-bank-search'
+import { bankQueries, searchTerms } from '@/features/candidates/data-bank-search'
 import { ALL_CANDIDATES_LABEL, MY_NEW_LABEL, SHOW_ALL_LABEL, countLine, myNewEmptyCopy, startsOnMyNew } from '@/features/candidates/data-bank-scope'
 import {
   activeFilterCount, assignWaitingLabel, assignWaitingMessage, canAssignWaiting, canUnassignCandidate, emptyPoolCopy, parseTravel, poolCountsPath,
@@ -143,21 +143,17 @@ export default function DataBankPage() {
   const showAll = () => { setMineNew(false); setSort(current => (current.key === 'assigned' ? { key: 'new_first', dir: 'desc' } : current)) }
   // Any choice that names another list (a pool card, a recruiter) leaves "my new candidates" instead of silently emptying it.
   useEffect(() => { if (mineNew && (staffFilter || pool !== 'all' || travelled)) showAll() }, [staffFilter, pool, travelled])  // eslint-disable-line react-hooks/exhaustive-deps
-  const facetParams = new URLSearchParams({ pool, ...(mineNew ? { staff: store.me.id } : staffFilter ? { staff: staffFilter } : {}) }).toString()
-  const coverage = useSkillFacets(facetParams, `${refreshToken}:${reload.n}`)
   const filterCount = activeFilterCount(columnFilters, staffFilter, skills, skillStatus, travelled)
   const hasFilters = filterCount > 0 || Boolean(query.trim()) || pool !== 'all'
   const setColumnFilter = (key: string, value: string) => setColumnFilters(previous => ({ ...previous, [key]: value }))
   const resetFilters = () => { setQuery(''); setPool('all'); setSkills([]); setSkillStatus('all'); setSkillMode('all'); setColumnFilters({}); clearLinkFilters(['staff', 'travelled']) }
 
-  const searched = normalizeSearch(query)
+  const { searched, facetParams, filterQuery } = bankQueries({
+    query, pool, staff: mineNew ? store.me.id : staffFilter, mineNew, travelled, columnFilters,
+    skills, skillMode, missingSkills: skillStatus === 'missing', sort,
+  })
   const mark = useMemo(() => candidateSearchMarker(searchTerms(searched)), [searched])
-  const params = new URLSearchParams({ q: searched, pool, skill_mode: skillMode, missing_skills: String(skillStatus === 'missing'), column_filters: JSON.stringify(columnFilters), sort: sort.key, direction: sort.dir })
-  if (mineNew) params.set('mine_new', 'true')
-  else if (staffFilter) params.set('staff', staffFilter)
-  if (travelled) params.set('travelled', travelled)
-  skills.forEach(skill => params.append('skills', skill))
-  const filterQuery = params.toString()
+  const coverage = useSkillFacets(facetParams, `${refreshToken}:${reload.n}`, true, SEARCH_DELAY_MS)
   // Keep showing the previous page while a new search loads, so the list never blinks empty and the filters keep their place.
   const result = snapshot
   const stale = !!snapshot && snapshot.scope !== filterQuery

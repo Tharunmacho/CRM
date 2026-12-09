@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'
+import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { build } from 'esbuild'
@@ -22,14 +23,28 @@ const bundle = await build({
   loader: { '.css': 'empty' }, logLevel: 'silent',
 })
 const compiled = { exports: {} }
-new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(createRequire(import.meta.url), compiled, compiled.exports)
+// Exercise the same controlled selects that render the visible triggers. Render dialog portals inline in Node.
+const require = createRequire(import.meta.url)
+const runtime = require('react/jsx-runtime')
+const controls = new Map()
+const capture = make => (type, props, key) => {
+  if (props.id && props.onChange) controls.set(props.id, props.onChange)
+  return make(type, props, key)
+}
+const dependencies = {
+  'react/jsx-runtime': { ...runtime, jsx: capture(runtime.jsx), jsxs: capture(runtime.jsxs) },
+  'react-dom': { ...require('react-dom'), createPortal: children => children },
+}
+new Function('require', 'module', 'exports', 'document', bundle.outputFiles[0].text)(
+  id => dependencies[id] ?? require(id), compiled, compiled.exports, { body: {}, addEventListener() {} },
+)
 const { AssignmentBar, CandidateJobTitleField, normalizeForm } = compiled.exports
 const options = [{ id: 'manager', name: 'Manager', role: 'manager' }]
 function render(recruiter, recruiters = options) {
   return renderToStaticMarkup(React.createElement(AssignmentBar, {
     assignment: { client: null, job: null, source: { key: 'other', label: 'Other' }, agency: null, recruiter,
       can: { job: false, source: false, agency: false, recruiter: true }, options: { clients: [], agencies: [], recruiters } },
-    saving: {}, errors: {}, onChange: () => { throw new Error('Rendering must not reassign a candidate') },
+    vacancyClientId: null, onChooseClient: assert.fail, saving: {}, errors: {}, onChange: () => { throw new Error('Rendering must not reassign a candidate') },
   }))
 }
 const triggerText = html => html.match(/<button[^>]*aria-label="Recruiter"[^>]*>([\s\S]*?)<\/button>/)?.[1].replace(/<[^>]+>/g, '')
@@ -55,7 +70,10 @@ test('unassigned candidate remains explicitly unassigned while valid choices sta
   assert.match(html, /<option value="manager">Manager \(MD\)<\/option>/)
 })
 
-function overview(source, { sourceDetail, mapped = false, applications = [], canEdit = true, jobTitle = 'Welder', jobTitleSource = 'resume' } = {}) {
+function overview(source, { sourceDetail, mapped = false, applications = [], canEdit = true, locked = mapped,
+  jobTitle = 'Design Engineer', jobTitleSource = 'resume', vacancyClientId = null,
+  onChooseClient = assert.fail, onChange = assert.fail, onSwitchApplication, onUnmap } = {}) {
+  controls.clear()
   const form = normalizeForm({
     candidate: { id: 'candidate', canEdit },
     recruitment: { sourceDetail },
@@ -66,50 +84,83 @@ function overview(source, { sourceDetail, mapped = false, applications = [], can
       source: { key: source }, can: { job: canEdit },
       client: mapped ? { id: 'client', name: 'Acme' } : null,
       job: mapped ? { orderId: 'order', title: 'Foreman' } : null,
-      options: { clients: [], agencies: [], recruiters: [] },
+      options: { clients: [{ id: 'client', name: 'Acme', jobs: [
+        { orderId: 'order', title: 'Foreman', status: 'open', openings: 2 },
+        { orderId: 'filled', title: 'Electrician', status: 'closed', openings: 0 },
+      ] }], agencies: [], recruiters: [] },
     },
   })
   return renderToStaticMarkup(React.createElement(AssignmentBar, {
-    assignment: form.assignment, sourceDetail: form.candidate.sourceDetail, applications: form.applications, activeApplicationId: form.application?.id ?? form.applications[0]?.id,
-    pickersLocked: mapped, saving: {}, errors: {}, onChange: assert.fail,
+    assignment: form.assignment, applications: form.applications, activeApplicationId: form.application?.id ?? form.applications[0]?.id,
+    pickersLocked: locked, vacancyClientId, onChooseClient, onSwitchApplication, onUnmap, saving: {}, errors: {}, onChange,
     jobTitleControl: React.createElement(CandidateJobTitleField, { candidate: form.candidate, onSave: assert.fail }),
   }))
 }
 
-test('unplaced Email and WhatsApp show one optional Client label and an independent editable résumé job title', () => {
-  for (const [source, sourceDetail] of [['email'], ['whatsapp'], ['other', 'email_message:123'], ['other', 'whatsapp_message:123']]) {
-    const html = overview(source, { sourceDetail })
-    assert.equal((html.match(/<label for="af-assign-client">Client \(optional\)<\/label>/g) ?? []).length, 1)
-    assert.match(html, /<button[^>]+aria-label="Client \(optional\)"/)
-    assert.match(html, /<input[^>]+id="af-candidate-job-title"[^>]+value="Welder"/)
-    assert.match(html, /Worked out from the resume/)
-    assert.match(html, /Choose a client first/)
+test('Overview shows Client and one candidate Job field for unplaced and placed records across sources', () => {
+  for (const [source, sourceDetail] of [['email'], ['whatsapp'], ['other', 'email_message:123'], ['other', 'whatsapp_message:123'], ['referral'], ['walk_in']]) {
+    for (const mapped of [false, true]) {
+      const html = overview(source, { sourceDetail, mapped, jobTitleSource: mapped ? 'manual' : 'resume' })
+      assert.equal((html.match(/<label for="af-assign-client">Client<\/label>/g) ?? []).length, 1)
+      assert.equal((html.match(/<label[^>]*>Job<\/label>/g) ?? []).length, 1)
+      assert.match(html, /<label for="af-candidate-job-title">Job<\/label>/)
+      assert.match(html, /<input[^>]+id="af-candidate-job-title"[^>]+value="Design Engineer"/)
+      assert.ok(html.indexOf('for="af-assign-client"') < html.indexOf('for="af-candidate-job-title"'))
+      assert.doesNotMatch(html, /Client \(optional\)|>Job title<\/label>|af-assign-job|Choose a client first|role="dialog"/)
+      assert.match(html, mapped ? /Set by staff/ : /Worked out from the resume/)
+      if (mapped) assert.match(html, /Use automatic/)
+      else assert.match(html, /aria-label="Client"/)
+    }
   }
 })
 
-test('the optional label is scoped to unplaced intake, and the mapped Job stays separate from the staff title', () => {
-  for (const source of ['referral', 'walk_in', 'other']) {
-    const html = overview(source)
-    assert.match(html, /<label for="af-assign-client">Client<\/label>/)
-    assert.doesNotMatch(html, /Client \(optional\)/)
-  }
-  const closed = { id: 'previous', orderId: 'old', status: 'closed' }
-  assert.match(overview('email', { applications: [closed] }), /Client \(optional\)/)
-  for (const status of ['active', 'deployed']) {
-    const applications = [closed, { id: 'current', orderId: 'new', status }]
-    assert.doesNotMatch(overview('email', { applications }), /Client \(optional\)/)
-  }
-  const html = overview('email', { mapped: true, jobTitle: 'Steel Fixer', jobTitleSource: 'manual' })
-  assert.doesNotMatch(html, /Client \(optional\)/)
-  assert.match(html, /value="Steel Fixer"/)
-  assert.match(html, /Set by staff/)
-  assert.match(html, /Use automatic/)
-  assert.match(html, /id="af-assign-job"[^>]*>[\s\S]*?Foreman<\/span>/)
+test('choosing a client opens the vacancy chooser and selecting an available vacancy sends only its order ID', () => {
+  let clientId = null
+  const changes = []
+  const props = { onChooseClient: value => { clientId = value }, onChange: (...args) => changes.push(args) }
+  overview('email', props)
+  controls.get('af-assign-client')({ target: { value: 'client' } })
+  assert.equal(clientId, 'client')
+  assert.deepEqual(changes, [])
+  const html = overview('email', { ...props, vacancyClientId: clientId })
+  assert.match(html, /role="dialog"[^>]+aria-label="Client vacancy"/)
+  assert.match(html, /<option value="order">Foreman/)
+  assert.match(html, /<option value="filled" disabled="">Electrician/)
+  controls.get('af-assign-job')({ target: { value: 'order' } })
+  assert.deepEqual(changes, [['job', { orderId: 'order' }]])
 })
 
-test('read-only Overview shows stored or missing candidate title even when a preferred and mapped job exist', () => {
+test('the context action opens the chooser at the saved client and an empty chooser starts with client selection', async () => {
+  const page = await readFile(new URL('../src/screens/candidates/application-form.tsx', import.meta.url), 'utf8')
+  assert.match(page, /<ContextStrip\b[^]*?onOpen=\{\(\) => \{ selectTab\('overview'\); setVacancyClientId\(form\.assignment\.client\?\.id \?\? ''\) \}\}/)
+  assert.match(page, /vacancyClientId=\{vacancyClientId\} onChooseClient=\{setVacancyClientId\}/)
+  const html = overview('whatsapp', { vacancyClientId: '' })
+  assert.match(html, /id="af-vacancy-client"[^>]*aria-label="Client"/)
+  assert.match(html, /id="af-assign-job"[^>]*aria-label="Vacancy"[^>]*disabled/)
+
+  const locked = overview('email', { mapped: true, vacancyClientId: 'client', onUnmap: () => {} })
+  assert.match(locked, /id="af-assign-job" aria-disabled="true"[^>]*>[\s\S]*?Foreman<\/span>/)
+  assert.match(locked, /Unmap candidate/)
+  assert.match(locked, /value="Design Engineer"/)
+  assert.doesNotMatch(overview('email', { mapped: true, vacancyClientId: 'client' }), /Unmap candidate/)
+})
+
+test('locked and read-only users can switch existing applications without assigning a vacancy', () => {
+  const applications = [{ id: 'placement', orderId: 'order', status: 'active', position: 'Foreman' },
+    { id: 'second', orderId: 'second-order', status: 'closed', position: 'Welder' }]
+  for (const canEdit of [false, true]) {
+    let selected
+    const html = overview('email', { mapped: true, applications, canEdit, vacancyClientId: 'client', onSwitchApplication: id => { selected = id } })
+    assert.match(html, /value="app:second"/)
+    assert.doesNotMatch(html, /value="filled"|Unmap candidate/)
+    controls.get('af-assign-job')({ target: { value: 'app:second' } })
+    assert.equal(selected, 'second')
+  }
+})
+
+test('read-only Overview shows the saved or missing designation independently of the mapped vacancy', () => {
   const html = overview('whatsapp', { canEdit: false, mapped: true, jobTitle: '', jobTitleSource: '' })
   assert.match(html, /id="af-candidate-job-title">Review job title<\/p>/)
-  assert.doesNotMatch(html, /<input[^>]+id="af-candidate-job-title"|Use automatic|Driver/)
-  assert.match(overview('email', { canEdit: false }), /id="af-candidate-job-title">Welder<\/p>/)
+  assert.doesNotMatch(html, /<input[^>]+id="af-candidate-job-title"|Use automatic|Driver|af-assign-job/)
+  assert.match(overview('email', { canEdit: false }), /id="af-candidate-job-title">Design Engineer<\/p>/)
 })

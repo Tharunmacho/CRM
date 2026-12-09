@@ -176,14 +176,16 @@ test('on a narrow box Agency gives way first, so the Job title stays on a 1366 p
   assert.equal(pageFit(columns, least + JOB_TITLE_COLUMN_WIDTH + agent.width + 16).keys.includes('agent'), true)
 })
 
-test('the Job title cell: a worked-out title has a quiet sparkle with its source; a preferred or staff title has none; none is a dash', () => {
+test('the Job title cell: the title is text, automatic sources remain accessible, and a missing title has a fallback', () => {
   const worked = renderTitle({ jobTitle: 'Welder', jobTitleSource: 'experience' })
   assert.match(worked, /<span class="dbt-title" title="Welder · Worked out from the most recent job in the work experience"><span class="dbt-main">Welder<\/span>/)
-  assert.match(worked, /<svg[^>]*class="[^"]*dbt-title-hint[^"]*"[^>]*aria-hidden="true"/)
+  assert.doesNotMatch(worked, /<svg\b/)
   assert.match(worked, /<span class="sr-only">Worked out from the most recent job in the work experience<\/span>/)
   for (const [source, note] of [['resume', 'Worked out from the resume'], ['email', 'Worked out from the email the resume came with'],
     ['whatsapp', 'Worked out from the WhatsApp message the resume came with'], ['skills', 'Worked out from the skills']]) {
-    assert.match(renderTitle({ jobTitle: 'Cook', jobTitleSource: source }), new RegExp(`<span class="sr-only">${note}</span>`))
+    const title = renderTitle({ jobTitle: 'Cook', jobTitleSource: source })
+    assert.doesNotMatch(title, /<svg\b/)
+    assert.match(title, new RegExp(`<span class="sr-only">${note}</span>`))
   }
   for (const source of ['preferred', 'manual']) {
     const html = renderTitle({ jobTitle: ' Chef ', jobTitleSource: source })
@@ -233,9 +235,12 @@ test('cards keep one title in the identity block and the expanded row retains it
     React.createElement(DataBankCards, { rows: [{ ...candidate, jobTitle: 'Welder', jobTitleSource: 'resume' }], store, ...handlers })))
   assert.match(card, /class="db-mini-head"[\s\S]*?>Candidate<\/strong>[\s\S]*?class="sr-only">Job title: <\/span><span class="dbt-main">Welder<\/span>/)
   assert.equal(card.split('>Welder</span>').length - 1, 1)
+  assert.doesNotMatch(card.slice(card.indexOf('class="db-mini-head"'), card.indexOf('class="db-mini-meta"')), /lucide-sparkles|dbt-title-hint/)
   assert.doesNotMatch(card, /<dt>Job title<\/dt>/)
   const expanded = renderToStaticMarkup(React.createElement(StaticRouter, null,
     React.createElement(DataBankExpanded, { candidate: { ...candidate, jobTitle: 'Welder', jobTitleSource: 'resume', designations: ['Fitter'], languages: [], skills: [] }, store, context: bankContext(store), ...handlers })))
   assert.match(expanded, /<dt title="Job title">Job title<\/dt><dd title="Welder"><span class="dbt-title" title="Welder · Worked out from the resume">/)
+  const titleRow = expanded.match(/<dt title="Job title">[\s\S]*?<\/dd>/)[0]
+  assert.doesNotMatch(titleRow, /<svg\b/)
   assert.match(expanded, /<dt title="Job preferred">Job preferred<\/dt><dd title="Fitter">Fitter<\/dd>/)
 })

@@ -110,7 +110,7 @@ test('the Job title box uses the shared suggestion box, the options list and the
   assert.doesNotMatch(css, /\.jt-auto \{[^}]*margin-left/)
 })
 
-test('the Data Bank sorts and filters the job title on job_title, reads saved column choices through the Job title rule, and keeps the sparkle quiet', async () => {
+test('the Data Bank sorts and filters the job title on job_title, reads saved column choices through the Job title rule, and centres the text-only title', async () => {
   const page = await read('../src/screens/candidates/data-bank.tsx')
   assert.match(page, /\['job_title:asc', 'Job title A–Z'\]/)
   assert.doesNotMatch(page, /'designation:asc'/)
@@ -125,7 +125,7 @@ test('the Data Bank sorts and filters the job title on job_title, reads saved co
   const pools = await read('../src/features/candidates/data-bank-pools.ts')
   assert.match(pools, /\{ key: 'job_title', label: 'Job title' \}/)
   const css = await read('../src/styles/job-title.css')
-  assert.match(css, /\.dbt-title-hint \{[^}]*width: 12px; height: 12px;[^}]*color: var\(--text-light\);[^}]*\}/)
+  assert.doesNotMatch(css, /\.dbt-title-hint/)
   assert.match(css, /\.db-tbl\.is-bank td > \.dbt-title \{ justify-content: center; \}/)
   assert.doesNotMatch(css, /#[0-9a-f]{3,6}\b/i, 'tokens only, so dark mode follows')
 })

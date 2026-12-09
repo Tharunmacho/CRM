@@ -69,11 +69,36 @@ export function groupMeta(group: Pick<PositionGroup, 'company' | 'client' | 'cou
 /** "3 resumes". */
 export const resumeCount = (count: number): string => `${count} ${count === 1 ? 'resume' : 'resumes'}`
 
-export const positionGroupsPath = (filterQuery: string): string => `/candidates/position-groups?${filterQuery}`
+function bankParams(filters: string | Record<string, string>): URLSearchParams {
+  const params = new URLSearchParams(filters)
+  params.set('bank_context', 'true')
+  return params
+}
+
+/** The list and workbook share all filters. Skill choices count the same pool before applying the skill picker. */
+export function bankQueries({ query, pool, staff, mineNew, travelled, columnFilters, skills, skillMode, missingSkills, sort }: {
+  query: string; pool: string; staff: string; mineNew: boolean; travelled: string; columnFilters: Record<string, string>
+  skills: string[]; skillMode: 'all' | 'any'; missingSkills: boolean; sort: { key: string; dir: 'asc' | 'desc' }
+}) {
+  const searched = normalizeSearch(query)
+  const params = bankParams({ q: searched, pool, column_filters: JSON.stringify(columnFilters) })
+  if (staff) params.set('staff', staff)
+  if (mineNew) params.set('mine_new', 'true')
+  if (travelled) params.set('travelled', travelled)
+  const facetParams = params.toString()
+  params.set('skill_mode', skillMode)
+  params.set('missing_skills', String(missingSkills))
+  skills.forEach(skill => params.append('skills', skill))
+  params.set('sort', sort.key)
+  params.set('direction', sort.dir)
+  return { searched, facetParams, filterQuery: params.toString() }
+}
+
+export const positionGroupsPath = (filterQuery: string): string => `/candidates/position-groups?${bankParams(filterQuery)}`
 
 /** One page of one position's resumes, under the same search and filters as the groups. */
 export const groupResumesPath = (filterQuery: string, key: string, page: number, pageSize: number): string =>
-  `/candidates?${filterQuery}&position_id=${encodeURIComponent(key)}&page=${page}&page_size=${pageSize}`
+  `/candidates?${bankParams(filterQuery)}&position_id=${encodeURIComponent(key)}&page=${page}&page_size=${pageSize}`
 
 export interface TextPart { text: string; hit: boolean }
 

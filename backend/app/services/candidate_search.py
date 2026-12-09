@@ -15,6 +15,7 @@ from app.db.models import Application, ApplicationStatus, Attachment, AuditEntry
 from app.domain.stages import STAGES
 from app.services import agency_settings
 from app.services.candidate_identity import normalize_phone, normalized_labels
+from app.services.job_titles import TITLES
 from app.services.phone_format import format_phone
 from app.services.agency_display import agency_display_expression
 from app.services.order_label import order_label_sql
@@ -31,6 +32,7 @@ SOURCE_LABELS = {"email": "Email", "whatsapp": "WhatsApp", "walk_in": "Walk-in",
 SERVICE_CHARGE_ORDER = ("agreed", "pending", "declined", "not_discussed")
 INTEREST_ORDER = ("more_interested", "interested", "somewhat_interested", "not_interested")
 MAX_SEARCH_TERMS = 10
+CATALOGUE_TITLE_KEYS = frozenset(title.lower() for title in TITLES)
 ISO_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -75,6 +77,7 @@ class Search:
     order_id: str = ""
     # "yes": only candidates who travelled; "no": only those who have not; "" shows both. See has_travelled().
     travelled: str = ""
+    bank_context: bool = False
 
 
 def has_travelled():
@@ -106,6 +109,18 @@ def search_terms(q: str) -> list[str]:
     if len(terms) > MAX_SEARCH_TERMS:
         raise HTTPException(422, f"Use at most {MAX_SEARCH_TERMS} search words separated by commas.")
     return terms
+
+
+def bank_term_matches(term, match_details):
+    """A known title restricts the shared bank even when the request's other filters remove every holder."""
+    key = normalized_labels([term])[0].lower()
+    exact = normalized(Candidate.job_title) == key
+    if key in CATALOGUE_TITLE_KEYS:
+        return exact
+    # Check custom titles once in the statement, independently of the filtered candidate row.
+    known = aliased(Candidate, name="known_title")
+    stored_title = exists(select(1).where(normalized(known.job_title) == key)).correlate(None)
+    return or_(exact, and_(~stored_title, match_details(term)))
 
 
 def displayed_applications():
@@ -241,8 +256,12 @@ def search_statement(filters: Search):
     elif filters.pool != "all":
         raise HTTPException(422, "We do not recognise this candidate list.")
     # "ravi, agent kumar": every comma-separated term must match somewhere in the same candidate.
-    for term in search_terms(filters.q):
-        query = query.where(term_matches(term))
+    terms = search_terms(filters.q)
+    if filters.bank_context and len(terms) == 1:
+        query = query.where(bank_term_matches(terms[0], term_matches))
+    else:
+        for term in terms:
+            query = query.where(term_matches(term))
     elements = func.jsonb_array_elements_text(Candidate.skills).table_valued("value").alias("saved_skill")
     has_skill = lambda key: exists(select(1).select_from(elements).where(normalized(elements.c.value) == key)).correlate(Candidate)
     keys = [label.lower() for label in normalized_labels(filters.skills)]

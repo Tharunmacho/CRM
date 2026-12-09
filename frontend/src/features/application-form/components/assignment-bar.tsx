@@ -4,10 +4,10 @@ import { Loader2, Lock, Unlink } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { roleWord } from '@/shared/model/role-labels'
 import { Button, Select } from '@/shared/ui/primitives'
+import { Dialog } from '@/shared/ui/overlay'
 import { SuggestInput } from '@/shared/ui/suggest-input'
 import { FORM_OPTION_CATEGORIES, labelFor } from '@/features/form-options/form-options-model'
 import { useFormOptions } from '@/features/form-options/use-form-options'
-import { fromResumeIntake } from '@/features/candidates/job-title'
 import { assignmentClientLabel } from '@/features/clients/client-label'
 import { FormOptionSelect } from './form-option-select'
 import { PICKERS_LOCKED_TEXT, cleanAgencyName, jobOptionText, jobUnavailableReason } from '../form-model'
@@ -33,9 +33,8 @@ function Field({ id, label, saving, error, hint, children }: { id: string; label
 }
 
 /**
- * What this candidate is for: Client, Job, Source, Agency and Recruiter, always at the top of the form. Each pick is saved at once;
- * the value shows immediately and goes back to the old one, with the server's sentence under the field, when the server refuses.
- * Picking a client only narrows the Job list: the change is saved when a job is chosen, because the job is what implies the client.
+ * Overview shows the candidate's designation. Choosing a client opens its vacancies.
+ * Selecting a vacancy saves the assignment. The server's error stays in the chooser if it refuses the change.
  */
 export function AssignmentBar({
   assignment,
@@ -47,7 +46,8 @@ export function AssignmentBar({
   onSwitchApplication,
   stageControl,
   jobTitleControl,
-  sourceDetail,
+  vacancyClientId,
+  onChooseClient,
   canManageJobs = false,
   pickersLocked = false,
   onUnmap,
@@ -60,7 +60,9 @@ export function AssignmentBar({
   applications?: ApplicationRef[]
   activeApplicationId?: string
   onSwitchApplication?: (applicationId: string) => void
-  sourceDetail?: string
+  /** null closes the vacancy chooser. An empty string opens it at the client choice. */
+  vacancyClientId: string | null
+  onChooseClient: (clientId: string | null) => void
   jobTitleControl?: ReactNode
   stageControl?: ReactNode
   canManageJobs?: boolean
@@ -70,10 +72,8 @@ export function AssignmentBar({
   onUnmap?: () => void
 }) {
   const { options, can } = assignment
-  const [clientId, setClientId] = useState(assignment.client?.id ?? '')
-  // The client follows the server (a colleague changed the job, or the save was answered); a pick that is not saved yet is kept.
   const serverClientId = assignment.client?.id ?? ''
-  useEffect(() => setClientId(serverClientId), [serverClientId])
+  const clientId = vacancyClientId ?? serverClientId
 
   const client = options.clients.find((item) => item.id === clientId)
   const editJob = can.job
@@ -81,12 +81,12 @@ export function AssignmentBar({
   const jobs = useMemo(() => {
     const list = [...(client?.jobs ?? [])]
     // The job the candidate is on stays in its list even when it is closed or filled now.
-    if (assignment.job?.orderId && client && client.id === serverClientId && !list.some((job) => job.orderId === assignment.job?.orderId)) {
+    if (assignment.job?.orderId && clientId === serverClientId && !list.some((job) => job.orderId === assignment.job?.orderId)) {
       list.unshift({ orderId: assignment.job.orderId, title: assignment.job.title, openings: null, status: '' })
     }
     return list
-  }, [client, assignment.job, serverClientId])
-  const jobValue = assignment.job && client && client.id === serverClientId ? assignment.job.orderId : ''
+  }, [client, clientId, assignment.job, serverClientId])
+  const jobValue = assignment.job && clientId === serverClientId ? assignment.job.orderId : ''
   const noAvailableJobs = Boolean(clientId) && !jobs.some((job) => job.orderId === jobValue || !jobUnavailableReason(job))
 
   const [agencyText, setAgencyText] = useState(cleanAgencyName(assignment.agency?.name))
@@ -109,9 +109,6 @@ export function AssignmentBar({
   // sources follow here too. "Select a source" clears the value.
   const { options: formOptions } = useFormOptions()
   const sourceKey = assignment.source.key
-  const hasPlacement = assignment.job || applications.some(({ status }) => status === 'active' || status === 'deployed')
-  const clientOptional = !hasPlacement && fromResumeIntake({ source: sourceKey, sourceDetail })
-  const clientLabel = clientOptional ? 'Client (optional)' : 'Client'
   const sourceText = (sourceKey && labelFor(formOptions, FORM_OPTION_CATEGORIES.source, sourceKey) !== sourceKey ? labelFor(formOptions, FORM_OPTION_CATEGORIES.source, sourceKey) : assignment.source.label) || ''
 
   // With several applications the Job list starts with them (current ones first, the one on screen marked).
@@ -120,6 +117,14 @@ export function AssignmentBar({
   const ownedOrders = new Set(owned.map((item) => item.orderId))
   const shownApplication = owned.find((item) => item.id === activeApplicationId) ?? owned.find((item) => item.orderId === jobValue)
   const jobSelectValue = several && shownApplication ? `app:${shownApplication.id}` : jobValue
+
+  useEffect(() => {
+    if (vacancyClientId === null) return
+    const frame = requestAnimationFrame(() => {
+      document.getElementById(clientId || several ? 'af-assign-job' : 'af-vacancy-client')?.focus()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [vacancyClientId, clientId, several])
 
   // The jobs a candidate can be put on come first; filled, closed and on-hold jobs follow (greyed out), so the list opens on what is available.
   const pickableJobs = useMemo(() => {
@@ -145,44 +150,58 @@ export function AssignmentBar({
     onChange('job', { orderId })
   }
 
+  function clientControl(id: string) {
+    if (!editJob || locked) return <p id={id} className={locked ? 'af-assign-locked' : 'af-assign-value'} aria-disabled={locked || undefined}>
+      {locked && <Lock aria-hidden="true" />}<span>{assignmentClientLabel(assignment.client) || NOT_SET}</span>
+    </p>
+    return <Select id={id} searchable value={clientId} aria-label="Client" disabled={saving.job} onChange={event => onChooseClient(event.target.value)}>
+      <option value="">Select a client</option>
+      {serverClientId && !options.clients.some(item => item.id === serverClientId) &&
+        <option value={serverClientId}>{assignmentClientLabel(assignment.client)}</option>}
+      {options.clients.map(item => <option key={item.id} value={item.id}>{assignmentClientLabel(item)}</option>)}
+    </Select>
+  }
+
   return (
     <section className="af-assign" aria-labelledby="af-assignment-title">
+      <Field id="client" label="Client" error={errors.client}>
+        {clientControl('af-assign-client')}
+      </Field>
       {jobTitleControl}
-      <Field id="client" label={clientLabel} error={errors.client}
-        hint={editJob && clientId && clientId !== serverClientId ? 'Now choose a job for this client.' : undefined}>
-        {locked ? (
-          <p className="af-assign-locked" id="af-assign-client" aria-disabled="true"><Lock aria-hidden="true" /><span>{assignmentClientLabel(assignment.client) || NOT_SET}</span></p>
-        ) : editJob ? (
-          <Select id="af-assign-client" searchable value={clientId} aria-label={clientLabel} onChange={(event) => setClientId(event.target.value)}>
-            <option value="">{assignment.client && !client ? assignmentClientLabel(assignment.client) : 'Select a client'}</option>
-            {options.clients.map((item) => <option key={item.id} value={item.id}>{assignmentClientLabel(item)}</option>)}
-          </Select>
-        ) : (
-          <p className="af-assign-value" id="af-assign-client">{assignmentClientLabel(assignment.client) || NOT_SET}</p>
-        )}
-      </Field>
 
-      <Field id="job" label="Job" saving={saving.job} error={errors.job}
-        hint={editJob && noAvailableJobs ? <>{jobs.length ? 'These jobs are filled, closed or on hold. A job must be reopened before assigning another candidate.' : 'No jobs have been added for this client.'}{canManageJobs && <> <Link to="/jobs">Manage jobs</Link></>}</> : (!editJob || locked) && assignment.job && assignment.job.country ? assignment.job.country : undefined}>
-        {locked && !several ? (
-          <p className="af-assign-locked" id="af-assign-job" aria-disabled="true"><Lock aria-hidden="true" /><span>{assignment.job ? (assignment.job.title || 'Job') : NOT_SET}</span></p>
-        ) : editJob && !locked ? (
-          <Select id="af-assign-job" searchable value={jobSelectValue} aria-label="Job" disabled={!clientId && !several} onChange={(event) => pickJob(event.target.value)}>
-            <option value="">{clientId ? jobs.length ? 'No job chosen' : 'No open jobs available' : 'Choose a client first'}</option>
-            {owned.map((item) => <option key={item.id} value={`app:${item.id}`}>{applicationOptionText(item, item.id === activeApplicationId)}</option>)}
-            {pickableJobs.map(({ job, reason }) => (
-              <option key={job.orderId} value={job.orderId} disabled={Boolean(reason)}>{jobOptionText(job)}{reason ? ` (${reason})` : ''}</option>
-            ))}
-          </Select>
-        ) : several ? (
-          // Locked or read only with several placements: the list only switches between them.
-          <Select id="af-assign-job" value={jobSelectValue} aria-label="Job" onChange={(event) => pickJob(event.target.value)}>
-            {owned.map((item) => <option key={item.id} value={`app:${item.id}`}>{applicationOptionText(item, item.id === activeApplicationId)}</option>)}
-          </Select>
-        ) : (
-          <p className="af-assign-value" id="af-assign-job" title={assignment.job?.title}>{assignment.job ? (assignment.job.title || 'Job') : NOT_SET}</p>
-        )}
-      </Field>
+      <Dialog open={vacancyClientId !== null} onClose={() => { if (!saving.job) onChooseClient(null) }} title="Client vacancy" width="sm">
+        <div className="af-vacancy-chooser grid gap-4">
+          <div className="grid gap-1"><label className="ui-field-label" htmlFor="af-vacancy-client">Client</label>{clientControl('af-vacancy-client')}</div>
+          <Field id="job" label="Vacancy" saving={saving.job} error={errors.job}
+            hint={editJob && noAvailableJobs ? <>{jobs.length ? 'These jobs are filled, closed or on hold. A job must be reopened before assigning another candidate.' : 'No jobs have been added for this client.'}{canManageJobs && <> <Link to="/jobs">Manage jobs</Link></>}</> : (!editJob || locked) && assignment.job && assignment.job.country ? assignment.job.country : undefined}>
+            {locked && !several ? (
+              <p className="af-assign-locked" id="af-assign-job" aria-disabled="true"><Lock aria-hidden="true" /><span>{assignment.job ? (assignment.job.title || 'Job') : NOT_SET}</span></p>
+            ) : editJob && !locked ? (
+              <Select id="af-assign-job" searchable value={jobSelectValue} aria-label="Vacancy" disabled={saving.job || (!clientId && !several && !jobValue)} onChange={(event) => pickJob(event.target.value)}>
+                <option value="">{clientId ? jobs.length ? 'No job chosen' : 'No open jobs available' : 'Choose a client first'}</option>
+                {owned.map((item) => <option key={item.id} value={`app:${item.id}`}>{applicationOptionText(item, item.id === activeApplicationId)}</option>)}
+                {pickableJobs.map(({ job, reason }) => (
+                  <option key={job.orderId} value={job.orderId} disabled={Boolean(reason)}>{jobOptionText(job)}{reason ? ` (${reason})` : ''}</option>
+                ))}
+              </Select>
+            ) : several ? (
+              // Locked or read only with several placements: the list only switches between them.
+              <Select id="af-assign-job" value={jobSelectValue} aria-label="Vacancy" onChange={(event) => pickJob(event.target.value)}>
+                {owned.map((item) => <option key={item.id} value={`app:${item.id}`}>{applicationOptionText(item, item.id === activeApplicationId)}</option>)}
+              </Select>
+            ) : (
+              <p className="af-assign-value" id="af-assign-job" title={assignment.job?.title}>{assignment.job ? (assignment.job.title || 'Job') : NOT_SET}</p>
+            )}
+          </Field>
+          {locked && (
+            <div className="af-assign-lock" role="note">
+              <Lock aria-hidden="true" />
+              <p>{PICKERS_LOCKED_TEXT}</p>
+              {onUnmap && <Button size="sm" icon={<Unlink />} onClick={onUnmap}>Unmap candidate</Button>}
+            </div>
+          )}
+        </div>
+      </Dialog>
 
       <Field id="source" label="Source" saving={saving.source} error={errors.source}>
         {can.source ? (
@@ -192,14 +211,6 @@ export function AssignmentBar({
           <p className="af-assign-value" id="af-assign-source">{sourceText || NOT_SET}</p>
         )}
       </Field>
-
-      {locked && (
-        <div className="af-assign-lock" role="note">
-          <Lock aria-hidden="true" />
-          <p>{PICKERS_LOCKED_TEXT}</p>
-          {onUnmap && <Button size="sm" icon={<Unlink />} onClick={onUnmap}>Unmap candidate</Button>}
-        </div>
-      )}
 
       <Field id="agency" label="Agency" saving={saving.agency} error={errors.agency}>
         {can.agency ? (

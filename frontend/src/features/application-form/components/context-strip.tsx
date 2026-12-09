@@ -9,8 +9,7 @@ import type { ApplicationFormData, StageClock } from '../types'
  * The strip above the tabs that is always the same: the client, the job, the recruiter, the stage (with the time it has taken and its
  * limit) and the date of commencement (DOC) of what this form is about, so nobody has to open Overview to remember it. It is one
  * descriptions grid: a small muted label over a medium value, a hairline between the items, and every value wraps to a second line
- * instead of being cut. "Change" is a text button at the end; it opens Overview, where these are edited (the DOC date picker is there too,
- * this strip only reads it).
+ * instead of being cut. The action at the end opens the vacancy chooser.
  */
 export function ContextStrip({ form, clock, commencement, onOpen }: { form: Pick<ApplicationFormData, 'assignment' | 'application' | 'tracking' | 'recruitment'>; clock?: StageClock | null; commencement?: string; onOpen: () => void }) {
   const rows = recruitmentRows(form.assignment, form.recruitment, form.application?.orderId ?? '').filter((row) => row.key === 'client' || row.key === 'job' || row.key === 'recruiter')

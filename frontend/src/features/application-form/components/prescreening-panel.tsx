@@ -37,6 +37,7 @@ export function PrescreeningPanel({ candidateId, canWork, clients, onChanged, on
   const [feedback, setFeedback] = useState('')
   const [clientId, setClientId] = useState('')
   const [orderId, setOrderId] = useState('')
+  const [forwardOpen, setForwardOpen] = useState(false)
   const [closing, setClosing] = useState<Closing | null>(null)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState<PrescreenAction | null>(null)
@@ -70,6 +71,7 @@ export function PrescreeningPanel({ candidateId, canWork, clients, onChanged, on
       if (!store.isCurrentSession()) return
       store.notify(done.notice || 'Saved.')
       typed.current = false
+      if (action === 'forward') setForwardOpen(false)
       setClosing(null); setReason('')
       await load()
       onChanged()
@@ -86,7 +88,7 @@ export function PrescreeningPanel({ candidateId, canWork, clients, onChanged, on
         <div><small>Stage 1 of 13</small><h3 id="af-prescreen-title">Prescreening</h3></div>
         <span className={cn('af-prescreen-chip', chip.tone === 'busy' && 'is-busy', chip.tone === 'bad' && 'is-bad')} role="status">{chip.label}</span>
       </div>
-      {error && <p className="af-prescreen-error" role="alert">{error}</p>}
+      {error && !forwardOpen && <p className="af-prescreen-error" role="alert">{error}</p>}
 
       <div className="af-prescreen-box">
         <details open={Boolean(feedback) || undefined}>
@@ -106,7 +108,15 @@ export function PrescreeningPanel({ candidateId, canWork, clients, onChanged, on
       </div>
 
       <div className="af-prescreen-forward">
-        <h4>Move to next stage</h4>
+        <Button icon={<ArrowRight className="h-4 w-4" />} disabled={!writable || Boolean(busy) || decided}
+          aria-haspopup="dialog" onClick={() => setForwardOpen(true)}>Move to next stage</Button>
+        {decided && <p className="af-prescreen-why" role="status">Record a Yes call first to bring this candidate back.</p>}
+      </div>
+
+      <Dialog open={forwardOpen} onClose={() => { if (!busy) setForwardOpen(false) }} width="sm" title="Move to next stage"
+        footer={<Button variant="primary" disabled={!writable || Boolean(busy) || Boolean(blocker) || decided}
+          onClick={() => void send('forward', feedback)}>{busy === 'forward' ? 'Moving…' : 'Move to next stage'}</Button>}>
+        {error && <p className="af-prescreen-error" role="alert">{error}</p>}
         <div className="af-prescreen-pickers">
           <div>
             <label htmlFor="af-prescreen-client">Client</label>
@@ -117,20 +127,15 @@ export function PrescreeningPanel({ candidateId, canWork, clients, onChanged, on
             </Select>
           </div>
           <div>
-            <label htmlFor="af-prescreen-job">Job</label>
-            <Select id="af-prescreen-job" searchable value={orderId} aria-label="Job" disabled={!writable || !clientId || Boolean(busy)} onChange={(event) => setOrderId(event.target.value)}>
+            <label htmlFor="af-prescreen-job">Vacancy</label>
+            <Select id="af-prescreen-job" searchable value={orderId} aria-label="Vacancy" disabled={!writable || !clientId || Boolean(busy)} onChange={(event) => setOrderId(event.target.value)}>
               <option value="">{clientId ? jobs.length ? 'Select a job' : 'No jobs for this client' : 'Choose a client first'}</option>
               {jobs.map(({ job, reason: why }) => <option key={job.orderId} value={job.orderId} disabled={Boolean(why)}>{jobOptionText(job)}{why ? ` (${why})` : ''}</option>)}
             </Select>
           </div>
         </div>
-        <div className="af-prescreen-actions">
-          <Button variant="primary" icon={<ArrowRight className="h-4 w-4" />} disabled={!writable || Boolean(busy) || Boolean(blocker) || decided}
-            onClick={() => void send('forward', feedback)}>{busy === 'forward' ? 'Moving…' : 'Move to next stage'}</Button>
-          {writable && blocker && !decided && <p className="af-prescreen-why" role="status">{blocker}</p>}
-          {decided && <p className="af-prescreen-why" role="status">Record a Yes call first to bring this candidate back.</p>}
-        </div>
-      </div>
+        {writable && blocker && !decided && <p className="af-prescreen-why" role="status">{blocker}</p>}
+      </Dialog>
 
       <Dialog open={closing !== null} onClose={() => { if (!busy) setClosing(null) }} width="sm"
         title={closing === 'reject' ? 'Reject this candidate?' : 'Mark as not interested?'}
