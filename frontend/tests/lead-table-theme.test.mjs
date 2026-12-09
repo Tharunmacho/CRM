@@ -85,7 +85,6 @@ test('captions that are not data are gone', () => {
   assert.doesNotMatch(model, /Search any detail as you type/)
   assert.doesNotMatch(screen, /are hidden to fit the screen\. Open a row \(the arrow/)
   assert.match(screen, /placeholder="Search name, phone, job… \(use commas to combine\)"/, 'the placeholder is the only search hint')
-  // the "+N hidden" pill is gone: opening a row (or the expand-all button) shows every field, so the count adds nothing
   assert.doesNotMatch(screen, /ld-hidden-pill|\+\{fit\.hidden\} hidden/)
   // the Follow-ups due card is gone from the Lead sheet's number cards
   assert.doesNotMatch(screen, /Follow-ups due/)
@@ -117,10 +116,11 @@ test('phones: the table keeps its look and its 36px row controls and scrolls sid
   assert.doesNotMatch(screen, /LeadCards|ViewToggle|forceCards|showCards|TABLE_MIN_WIDTH/)
 })
 
-test('S.No follows the arrow and tick box; the Actions column (the "..." menu only) has no visible heading', () => {
+test('S.No comes first and selection and the menu share the final Actions column', () => {
   assert.match(screen, /serialStart=\{\(data\.page\?\.page \?\? page\) \* \(data\.page\?\.pageSize \?\? pageSize\)\}/, 'numbers run on across pages')
   assert.match(screen, /const reserved = leadingWidth\(\{ serial: true \}\)/)
   assert.match(screen, /controlsColumn="actions"/)
+  assert.doesNotMatch(screen, /renderExpanded|Expand all rows/)
   assert.match(definitions, /key: 'actions', header: h\.actions, width: LEAD_ACTIONS_WIDTH, fixed: true,\s*align: 'center', className: 'ld-col-actions', sticky: 'end'/)
   assert.doesNotMatch(css, /th\.ld-col-actions \{ font-size: 0; \}/)
 })

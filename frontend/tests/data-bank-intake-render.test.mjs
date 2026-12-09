@@ -13,7 +13,6 @@ const bundle = await build({
   stdin: { contents: `
     export { SourceLine, dataBankColumns, bankContext, candidateSearchMarker } from './src/features/candidates/components/data-bank-columns'
     export { RowActions, JobTitleText, JOB_TITLE_COLUMN_WIDTH, bankColumnChoices } from './src/features/candidates/components/data-bank-columns'
-    export { DataBankExpanded } from './src/features/candidates/components/data-bank-expanded'
     export { fitColumns } from './src/features/candidates/components/column-fit'
     export { DbTable, leadingWidth } from './src/features/candidates/components/db-table'
   `, resolveDir: root, loader: 'tsx' },
@@ -24,7 +23,7 @@ const bundle = await build({
 })
 const compiled = { exports: {} }
 new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(createRequire(import.meta.url), compiled, compiled.exports)
-const { SourceLine, DbTable, candidateSearchMarker, dataBankColumns, bankContext, RowActions, JobTitleText, JOB_TITLE_COLUMN_WIDTH, DataBankExpanded, fitColumns, bankColumnChoices, leadingWidth } = compiled.exports
+const { SourceLine, DbTable, candidateSearchMarker, dataBankColumns, bankContext, RowActions, JobTitleText, JOB_TITLE_COLUMN_WIDTH, fitColumns, bankColumnChoices, leadingWidth } = compiled.exports
 const store = { me: { id: 'admin', role: 'admin' }, can: () => false, user: () => undefined, applicationsFor: () => [] }
 const handlers = { onOpen() {}, onReassign() {}, onEdit() {} }
 const candidate = { id: 'candidate', name: 'Candidate', ref: 'REF-1', phone: '', source: 'other', sourceDetail: '', status: 'new', ownerId: null }
@@ -33,7 +32,7 @@ const renderSource = change => renderToStaticMarkup(React.createElement(SourceLi
 test('the default inventory columns show Source instead of Stage and keep allocation fields optional', () => {
   const columns = dataBankColumns({ store, ...handlers })
   assert.deepEqual(columns.filter(column => !column.off).map(column => column.header),
-    ['Actions', 'Candidate', 'Job title', 'Contact', 'Source', 'Agency', 'Recruiter', 'Status', 'Last client'])
+    ['Candidate', 'Job title', 'Contact', 'Source', 'Agency', 'Recruiter', 'Status', 'Last client', 'Actions'])
   const source = columns.find(column => column.key === 'source')
   assert.equal(source.optional, undefined)
   assert.equal(source.sortKey, 'source')
@@ -69,17 +68,16 @@ test('Last job and Outcome show the last placement and how it ended; never mappe
   }
 })
 
-test('the row buttons are the FIRST column, fixed width, centred under a centred heading, never a far-right Actions column', () => {
+test('the row buttons stay in the last column with room for bulk selection', () => {
   const columns = dataBankColumns({ store, ...handlers })
-  assert.equal(columns[0].key, 'actions')
-  assert.equal(columns.findIndex(column => column.key === 'actions'), 0)
-  assert.equal(columns[0].align, 'center')
-  assert.equal(columns[0].optional, undefined)
-  assert.equal(columns[0].sortKey, undefined)
-  // three 32px buttons, two 4px gaps and the cell's 8px sides; the expand arrow, the checkbox and S.No have columns of their own
-  assert.equal(columns[0].width, 32 * 3 + 4 * 2 + 8 * 2)
-  assert.equal(columns[0].fixed, true)
-  assert.equal(columns[columns.length - 1].key === 'actions', false)
+  const actions = columns.at(-1)
+  assert.equal(actions.key, 'actions')
+  assert.equal(actions.align, 'center')
+  assert.equal(actions.optional, undefined)
+  assert.equal(actions.sortKey, undefined)
+  assert.equal(actions.fixed, true)
+  const withSelection = dataBankColumns({ store: { ...store, can: permission => permission === 'reassign' }, ...handlers }).at(-1)
+  assert.ok(withSelection.width > actions.width)
   assert.equal(columns.filter(column => column.key === 'actions').length, 1)
 })
 
@@ -100,9 +98,7 @@ test('row buttons: form, then Request (staff, not theirs), then delete (admin or
   assert.deepEqual(order(renderRow({ id: 'boss', role: 'manager' })), ['Open application form for Candidate', 'Delete Candidate', 'More actions for Candidate'])
 })
 
-// The page's own call (data-bank.tsx): the saved choices through the Job title rule, with Source always kept, after the room the
-// table keeps for the arrow, the tick box (people who may reassign) and S.No.
-const RESERVED = leadingWidth({ serial: true, selectable: store.can('reassign'), expandable: true })
+const RESERVED = leadingWidth({ serial: true })
 const pageFit = (columns, box, saved = {}) => fitColumns(columns, box, { ...bankColumnChoices(saved), source: true }, RESERVED)
 
 const renderTitle = change => renderToStaticMarkup(React.createElement(JobTitleText, { candidate: { ...candidate, ...change } }))
@@ -169,14 +165,14 @@ test('the Job title cell shows the saved title in text and on hover, with guidan
   assert.equal(renderTitle({ jobTitle: '   ', jobTitleSource: 'manual' }), empty)
 })
 
-function renderBankTable(width, choices, change, terms = []) {
-  const all = dataBankColumns({ store, ...handlers, mark: candidateSearchMarker(terms) })
+function renderBankTable(width, choices, change, terms = [], selectable = false) {
+  const all = dataBankColumns({ store: { ...store, can: permission => selectable && permission === 'reassign' }, ...handlers, mark: candidateSearchMarker(terms) })
   const fit = pageFit(all, width, choices)
   const columns = all.filter(column => fit.keys.includes(column.key))
   const row = { ...candidate, name: 'Ravi', passportNo: 'P123', ...change }
   return renderToStaticMarkup(React.createElement(StaticRouter, null, React.createElement(DbTable, {
     rows: [row], columns, rowKey: c => c.id, label: 'Candidates', variant: 'grid', fit: !fit.wide,
-    overflow: !fit.fits, serialStart: 0, onToggleExpand() {}, renderExpanded: () => null,
+    overflow: !fit.fits, serialStart: 0, selectable, controlsColumn: 'actions',
   })))
 }
 
@@ -226,11 +222,16 @@ test('the phone table keeps intake provenance and referring agency distinct', ()
   assert.match(referral, />Al Noor Agency</)
 })
 
-test('the expanded row shows the job title without a source caption', () => {
-  const expanded = renderToStaticMarkup(React.createElement(StaticRouter, null,
-    React.createElement(DataBankExpanded, { candidate: { ...candidate, jobTitle: 'Welder', jobTitleSource: 'resume', designations: ['Fitter'], languages: [], skills: [] }, store, context: bankContext(store), ...handlers })))
-  assert.match(expanded, /<dt title="Job title">Job title<\/dt><dd title="Welder"><span class="dbt-title" title="Welder"><span class="dbt-main">Welder<\/span>/)
-  const titleRow = expanded.match(/<dt title="Job title">[\s\S]*?<\/dd>/)[0]
-  assert.doesNotMatch(titleRow, /<svg\b|Worked out from/)
-  assert.match(expanded, /<dt title="Job preferred">Job preferred<\/dt><dd title="Fitter">Fitter<\/dd>/)
+test('the Data Bank renders S.No first and keeps the checkbox and row actions together at the right', () => {
+  for (const width of [390, 1366]) {
+    const html = renderBankTable(width, {}, {}, [], true)
+    assert.match(html, /<thead><tr><th class="db-th-serial">S\.No<\/th>/)
+    const row = html.match(/<tbody><tr[^>]*>([\s\S]*?)<\/tr>/)[1]
+    const actions = row.match(/<td class="dbt-col-actions[^"]*">([\s\S]*?)<\/td>$/)[1]
+    assert.match(actions, /Select this row/)
+    assert.match(actions, /Open application form for Ravi/)
+    assert.match(actions, /Delete Ravi/)
+    assert.match(actions, /More actions for Ravi/)
+    assert.doesNotMatch(html, /db-expand|db-xrow/)
+  }
 })

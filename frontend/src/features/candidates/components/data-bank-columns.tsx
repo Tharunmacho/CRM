@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { ClipboardList, FileSearch, Footprints, Link2, Mail, MessageCircle, Pencil, Trash2, UserCheck, UserMinus, UserPlus, type LucideIcon } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import { applicationFormHref } from '@/features/application-form/form-model'
 import { countryCode } from '@/shared/lib/country-flag'
 import { homeDigits } from '@/shared/lib/agency'
 import { formatPhone, samePhone } from '@/shared/lib/phone'
@@ -140,32 +139,6 @@ export function formOrderId(store: Store, candidateId: string): string | undefin
   return bankFormApplication(store.applicationsFor(candidateId))?.orderId
 }
 
-/** The always-visible way into a candidate's application form (icon and label, never inside a menu). */
-export function ApplicationFormAction({ candidate, store, label = 'Application form' }: { candidate: Candidate; store: Store; label?: string }) {
-  const navigate = useNavigate()
-  return (
-    <button type="button" className="db-act is-label is-form" title={`Open ${candidate.name}'s application form`} aria-label={`Open application form for ${candidate.name}`}
-      onClick={() => navigate(applicationFormHref(candidate.id, formOrderId(store, candidate.id)))}><ClipboardList size={14} /><span>{label}</span></button>
-  )
-}
-
-/** The expanded row: labelled Open, Application form and Assign plus an edit icon (all with tooltips). */
-export function CandidateActions({ candidate, store, onOpen, onReassign, onEdit }: Handlers & { candidate: Candidate; store: Store }) {
-  const [unassigning, setUnassigning] = useState(false)
-  const refusal = workRefusal(store.me, candidate, store.user(candidate.ownerId)?.name)
-  return (
-    <div className="db-acts" onClick={(event) => event.stopPropagation()}>
-      <button type="button" className="db-act is-label" title={`Open ${candidate.name}'s profile`} aria-label={`Open ${candidate.name}`} onClick={() => onOpen(candidate)}><FileSearch size={14} /><span>Open</span></button>
-      <ApplicationFormAction candidate={candidate} store={store} />
-      <RequestAllocationButton candidate={candidate} store={store} labelled />
-      {store.can('reassign') && <button type="button" className="db-act is-label" title={candidate.ownerId ? `Hand ${candidate.name} to another recruiter` : `Assign ${candidate.name} to a recruiter`} aria-label={`Reassign ${candidate.name}`} onClick={() => onReassign(candidate)}><UserCheck size={14} /><span>{candidate.ownerId ? 'Reassign' : 'Assign'}</span></button>}
-      {canUnassignCandidate(store.me.role, candidate.ownerId) && <button type="button" className="db-act" title={`Make ${candidate.name} unassigned: take them back from their recruiter`} aria-label={`Make ${candidate.name} unassigned`} onClick={() => setUnassigning(true)}><UserMinus size={14} /></button>}
-      {unassigning && <UnassignCandidatesDialog candidateIds={[candidate.id]} onClose={() => setUnassigning(false)} />}
-      <button type="button" className="db-act" disabled={Boolean(refusal)} title={refusal ?? `Edit ${candidate.name}'s profile`} aria-label={`Edit ${candidate.name}`} onClick={() => onEdit(candidate)}><Pencil size={14} /></button>
-    </div>
-  )
-}
-
 /** Table and job-group rows: the Application form icon button, Request (staff, candidates that are not theirs), Delete (admin) and one "..." menu. */
 export function RowActions({ candidate, store, onOpen, onReassign, onEdit }: Handlers & { candidate: Candidate; store: Store }) {
   const navigate = useNavigate()
@@ -292,6 +265,7 @@ export function WhatsAppLink({ candidate }: { candidate: Candidate }) {
  * cell's 8px sides. The expand arrow, the checkbox and S.No have columns of their own before it. Fixed, so no row ever wraps or clips them.
  */
 export const ROW_BUTTONS_WIDTH = 3 * 32 + 2 * 4 + 2 * 8
+const SELECTION_WIDTH = 40
 /** Least width (px) of the text columns: the longest usual word (a recruiter's first name, an agency word) and the heading with its sort caret. */
 const BANK_COLUMN_LEAST: Record<string, number> = { candidate: 176, contact: 168, source: 96, agent: 112, owner: 150, status: 116 }
 /** Fits the heading and sort caret. Longer titles wrap at spaces. */
@@ -307,19 +281,15 @@ export function bankColumnChoices(saved: ColumnChoices): ColumnChoices {
   return picked && !('jobTitle' in saved) ? { ...saved, jobTitle: true } : saved
 }
 
-/**
- * The Data Bank table: Actions (the row buttons, first, right after the expand arrow, the checkbox and S.No), Candidate, Job title,
- * Contact, Source, Agent, Recruiter, Status. The widths come from one list (data-bank-table.ts) that the job groups read too.
- * Every column is centred (heading and cells), with the same padding in the header and the body; only the registry fields (free text) read from the left. Everything else the profile holds (preferred country, passport, jobs preferred, documents on
- * file ...) is in the expanded row, and in the Columns menu as columns that start switched off.
- */
+/** Data Bank columns, ending with the row controls regardless of which optional columns are enabled. */
 export function dataBankColumns({ store, onOpen, onReassign, onEdit, options, directoryPending = false, mark }: ColumnContext): DbColumn<BankCandidate>[] {
   const context = bankContext(store, options)
   const spec = Object.fromEntries(BANK_TABLE_COLUMNS.map((column) => [column.key, column]))
   /** The least each column needs for its words and its heading in full (the table hides optional columns before it narrows one). */
   const base = (key: (typeof BANK_TABLE_COLUMNS)[number]['key']) => ({ key, header: spec[key].header, sortKey: spec[key].sortKey, width: Math.max(bankColumnWidth(spec[key]), BANK_COLUMN_LEAST[key] ?? 0), align: spec[key].align })
   const rowButtons: DbColumn<BankCandidate> = {
-    ...base('actions'), width: ROW_BUTTONS_WIDTH, align: 'center', group: undefined, fixed: true,
+    ...base('actions'), align: 'center', width: ROW_BUTTONS_WIDTH + (store.can('reassign') ? SELECTION_WIDTH : 0),
+    fixed: true, className: 'dbt-col-actions', sticky: 'end',
     render: (c) => <RowActions candidate={c} store={store} onOpen={onOpen} onReassign={onReassign} onEdit={onEdit} />,
   }
   // Keep the role beside the candidate on narrow screens. Staff can hide it in Columns.
@@ -335,22 +305,20 @@ export function dataBankColumns({ store, onOpen, onReassign, onEdit, options, di
     jobTitle,
     { ...base('contact'), group: 'Contact', render: (c) => <ContactLines candidate={c} /> },
     { ...base('source'), group: 'Workflow', render: (c) => <SourceLine candidate={c} /> },
-    // Agency gives way before Job title when the box is narrow (a 1366-px laptop with the menu open): the job title is what the
-    // bank is read by, and the agency stays in the expanded row and the Columns menu.
+    // Agency gives way before Job title on narrow screens and can be selected in Columns.
     { ...base('agent'), group: 'Workflow', optional: 6, render: (c) => <AgentLine candidate={c} /> },
     { ...base('owner'), group: 'Workflow', render: (c) => <OwnerText candidate={c} store={store} pending={directoryPending} /> },
     { ...base('status'), group: 'Workflow', render: (c) => <StatusText candidate={c} /> },
   ]
-  // Preferred country is off the default table; it stays one click away in the Columns menu and always in the expanded row.
+  // Preferred country is available in the Columns menu.
   const country: DbColumn<BankCandidate> = {
     key: 'country', group: 'Screening', header: 'Preferred country', sortKey: 'country', width: 130, align: 'center', optional: 10, off: true,
     render: (c) => <CountryPills value={c.countryPreference} />,
   }
-  // Show the last client when space permits. The other registry fields are available in Columns and the expanded row.
+  // Show the last client when space permits. The other registry fields are available in Columns.
   const fields: DbColumn<BankCandidate>[] = BANK_FIELD_DEFS.filter((field) => field.inColumns && !DEFAULT_COLUMN_FIELDS.has(field.id)).map((field, index) => ({
     key: `${FIELD_PREFIX}${field.id}`, header: field.label, sortKey: field.sortKey, group: field.group, width: field.width, align: 'left' as const, optional: 20 + index, off: field.id !== 'lastClient',
     render: (c: BankCandidate) => <FieldCell candidate={c} field={field} context={context} />,
   }))
-  // The row buttons stay the FIRST column (right after the expand arrow, the checkbox and S.No) whatever the person switches on.
-  return [rowButtons, ...core, country, ...fields]
+  return [...core, country, ...fields, rowButtons]
 }

@@ -28,8 +28,8 @@ export const BOLD_LETTER_PX = 8
 export const CELL_PADDING_PX = 16 + 1
 export const WORD_COLUMN_MIN = LONGEST_WORD_LETTERS * BOLD_LETTER_PX + CELL_PADDING_PX
 
-/** Room for the expand arrow, selection checkbox and menu in one cell. */
-export const LEAD_ACTIONS_WIDTH = 124
+/** Room for the selection checkbox and menu in one cell. */
+export const LEAD_ACTIONS_WIDTH = 100
 
 export function leadColumns(context: LeadColumnContext, extras: ExtraColumn[] = []): DbColumn<Lead>[] {
   const h = LEAD_HEADINGS

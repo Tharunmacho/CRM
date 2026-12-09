@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { cn } from '@/shared/lib/cn'
-import { ChevronsDownUp, ChevronsUpDown, Download, ListOrdered, RefreshCw, Search, UserCog, UserMinus, UserPlus } from 'lucide-react'
+import { Download, ListOrdered, RefreshCw, Search, UserCog, UserMinus, UserPlus } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
 import { liveInterval } from '@/shared/state/live'
 import { withoutDeleted } from '@/shared/state/candidate-removal'
@@ -13,9 +13,8 @@ import { Button, Select } from '@/shared/ui/primitives'
 import { useSkillFacets } from '@/features/candidates/use-skill-facets'
 import { ReassignCandidatesDialog } from '@/features/staff/reassign-candidates-dialog'
 import { UnassignCandidatesDialog } from '@/features/staff/unassign-candidates-dialog'
-import { bankColumnChoices, bankContext, candidateSearchMarker, dataBankColumns, formOrderId } from '@/features/candidates/components/data-bank-columns'
+import { bankColumnChoices, candidateSearchMarker, dataBankColumns, formOrderId } from '@/features/candidates/components/data-bank-columns'
 import { applicationFormHref } from '@/features/application-form/form-model'
-import { DataBankExpanded } from '@/features/candidates/components/data-bank-expanded'
 import { JobTitleSummaryDrawer } from '@/features/candidates/components/job-title-summary-drawer'
 import { summaryQuery, type SummaryRow } from '@/features/candidates/job-title-summary'
 import { BANK_GROUPS, type BankCandidate } from '@/features/candidates/data-bank-fields'
@@ -99,7 +98,6 @@ function DataBankPage() {
   const [boxRef, boxWidth] = useElementWidth<HTMLDivElement>()
   const [savedColumnChoices, setColumnChoices] = useColumnChoices('data-bank')
   const columnChoices = useMemo(() => bankColumnChoices(savedColumnChoices), [savedColumnChoices])
-  const [expanded, setExpanded] = useState<string[]>([])
   const { options: formOptions } = useFormOptions()
   const [editing, setEditing] = useState<Candidate | null>(null)
   // `size` is the page size the snapshot was read with, so S.No stays right while a new page size loads.
@@ -209,11 +207,9 @@ function DataBankPage() {
     () => dataBankColumns({ store, onOpen: openCandidate, onReassign: reassignOne, onEdit: setEditing, options: formOptions, directoryPending, mark }),
     [store, openCandidate, reassignOne, formOptions, directoryPending, mark],
   )
-  const fieldContext = useMemo(() => bankContext(store, formOptions), [store, formOptions])
-  const toggleExpand = useCallback((id: string) => setExpanded(current => (current.includes(id) ? current.filter(value => value !== id) : [...current, id])), [])
   const selectable = store.can('reassign')
   // The arrow, the checkbox and S.No take their room first; the columns share what is left.
-  const reserved = leadingWidth({ serial: true, selectable, expandable: true })
+  const reserved = leadingWidth({ serial: true })
   const fit = useMemo(() => fitColumns(allColumns, boxWidth, { ...columnChoices, source: true }, reserved), [allColumns, boxWidth, columnChoices, reserved])
   const columns = useMemo(() => allColumns.filter((column) => fit.keys.includes(column.key)), [allColumns, fit])
   const countsScope = `${staffFilter}:${refreshToken}`
@@ -254,9 +250,6 @@ function DataBankPage() {
   // A hidden selection must not be reassigned after changing the talent pool.
   useEffect(() => { setSelected([]) }, [query, pool, skills, skillMode, skillStatus, page, pageSize])
 
-  // Always a table. It fits the box (the least wanted columns hide first, every field stays in the expanded row); when even the
-  // required columns do not fit (a phone, a narrow window) it keeps their least widths and scrolls sideways instead.
-  const allOpen = rows.length > 0 && rows.every(row => expanded.includes(row.id))
   const onFile = counts?.all ?? bankCandidates.length
   const cards = statCards({
     all: onFile, declined: counts?.declined, rejected: counts?.rejected,
@@ -371,7 +364,6 @@ function DataBankPage() {
         <div className="dbt-subbar">
           <p className="dbt-count tnum" role="status">{searching && !loaded ? 'Searching…' : `${countLine(mineNew, total, onFile)}${busy ? ' · updating…' : ''}`}</p>
           <div className="dbt-subtools">
-            {!fit.wide && <button type="button" className="db-refresh" title={allOpen ? 'Collapse every row' : 'Expand every row to see all fields'} aria-label={allOpen ? 'Collapse all rows' : 'Expand all rows'} onClick={() => setExpanded(allOpen ? [] : rows.map(row => row.id))}>{allOpen ? <ChevronsDownUp size={15} /> : <ChevronsUpDown size={15} />}</button>}
             <ColumnMenu columns={allColumns.filter((column) => column.key !== 'actions' && column.key !== 'source')} groups={BANK_GROUPS} shown={fit.keys} choices={columnChoices} onChange={setColumnChoices} hidden={fit.hidden} />
           </div>
         </div>
@@ -383,9 +375,7 @@ function DataBankPage() {
               fit={!fit.wide}
               overflow={!fit.fits}
               serialStart={result ? result.page * result.size : 0}
-              expandedIds={expanded}
-              onToggleExpand={toggleExpand}
-              renderExpanded={(candidate) => <DataBankExpanded candidate={candidate} store={store} context={fieldContext} onOpen={openCandidate} onReassign={reassignOne} onEdit={setEditing} />}
+              controlsColumn="actions"
               label="Candidates"
               rows={rows}
               columns={columns}

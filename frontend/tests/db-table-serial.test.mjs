@@ -106,7 +106,9 @@ test('too narrow for its required columns, a fit table keeps their least widths 
 
 test('the Data Bank and Matched candidates number their rows on from the page and keep the room S.No takes', async () => {
   const bank = await read('screens/candidates/data-bank.tsx')
-  assert.match(bank, /const reserved = leadingWidth\(\{ serial: true, selectable, expandable: true \}\)/)
+  assert.match(bank, /const reserved = leadingWidth\(\{ serial: true \}\)/)
+  assert.match(bank, /controlsColumn="actions"/)
+  assert.doesNotMatch(bank, /renderExpanded|Expand all rows/)
   assert.match(bank, /fitColumns\(allColumns, boxWidth, \{ \.\.\.columnChoices, source: true \}, reserved\)/)
   assert.match(bank, /serialStart=\{result \? result\.page \* result\.size : 0\}/)
   const matched = await read('screens/workflow/mapped-candidates.tsx')

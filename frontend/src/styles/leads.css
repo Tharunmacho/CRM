@@ -388,7 +388,7 @@
   .ld-outcome { min-height: 44px; }
   .ld-quick { gap: 8px; }
   .ld-quick button { min-height: 40px; padding: 0 14px; font-size: 14px; }
-  .ld-btn, .ld-xacts .ld-btn { min-height: 44px; }
+  .ld-btn { min-height: 44px; }
   .ld-gate-x { width: 40px; height: 40px; }
   .ld-bulk-link { min-height: 40px; padding: 4px 10px; }
   .ld-sundo-btn { min-height: 40px; padding: 0 14px; }

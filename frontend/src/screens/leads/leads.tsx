@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { CalendarPlus, ChevronsDownUp, ChevronsUpDown, Download, FileCheck2, ListChecks, PhoneOff, RefreshCw, Search, ThumbsUp, Users, Upload } from 'lucide-react'
+import { CalendarPlus, Download, FileCheck2, ListChecks, PhoneOff, RefreshCw, Search, ThumbsUp, Users, Upload } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { createFirstValueFilter } from '@/shared/lib/first-value'
 import { useStore } from '@/shared/state/crm-store'
@@ -10,7 +10,7 @@ import { DbTable, leadingWidth, useElementWidth } from '@/features/candidates/co
 import { CHOICE_COMPACT, fitColumns } from '@/features/candidates/components/column-fit'
 import { ColumnMenu, useColumnChoices } from '@/features/candidates/components/column-menu'
 import { KpiCards, Pager } from '@/features/candidates/components/db-parts'
-import { LeadExpanded, ownerNameOf } from '@/features/leads/components/lead-columns'
+import { ownerNameOf } from '@/features/leads/components/lead-columns'
 import { leadColumns } from '@/features/leads/components/lead-column-definitions'
 import { workBlock, type LeadColumnContext } from '@/features/leads/components/lead-actions'
 import { FIELD_GROUPS } from '@/features/leads/lead-fields'
@@ -96,8 +96,7 @@ export default function LeadsPage() {
 
   const query = useMemo(() => buildLeadQuery(filters, sort), [filters, sort])
   const [extras, setExtras] = useState<ExtraColumn[]>([])
-  const [expanded, setExpanded] = useState<string[]>([])
-  /** `extra=*`: every lead comes with all its custom question answers, so a switched-on question column or an opened row never needs another request. */
+  /** Load the custom answers so selected question columns can display them. */
   const listQuery = `${query}&extra=*`
   const data = useLeadData({ query: listQuery, page, pageSize, scope: summaryScope(filters), enabled: true })
   const { summary } = data
@@ -177,7 +176,7 @@ export default function LeadsPage() {
       next.delete('lead')
       return next
     }, { replace: true })
-    setPage(0); setOpen(null); setRemarksFor(null); setEditing(null); setCalling(null); setConverting(null); setUnconverting(null); setAssigning(null); setUnassigning(null); setExpanded([]); setFresh('')
+    setPage(0); setOpen(null); setRemarksFor(null); setEditing(null); setCalling(null); setConverting(null); setUnconverting(null); setAssigning(null); setUnassigning(null); setFresh('')
     refreshAll()
     flash(`Upload permanently deleted. ${result.deletedLeads.toLocaleString()} ${result.deletedLeads === 1 ? 'lead removed' : 'leads removed'}.${result.duplicateRows > 0 ? ' Existing leads from other uploads were kept.' : ''}`)
   }
@@ -211,8 +210,6 @@ export default function LeadsPage() {
   const menuColumns = useMemo(() => allColumns.filter((column) => column.key !== 'actions').map((column) => ({
     key: column.key, header: column.headerTitle ?? column.header, group: column.group, hint: column.key.startsWith('x:') ? String(extras.find((item) => `x:${item.key}` === column.key)?.count ?? '') : undefined,
   })), [allColumns, extras])
-  const toggleExpand = (id: string) => setExpanded((current) => (current.includes(id) ? current.filter((value) => value !== id) : [...current, id]))
-
   const exportExcel = async () => {
     setExporting(true)
     try { await downloadLeadExport(query) } catch (error) { flash(error instanceof Error ? error.message : 'We could not make the Excel file.') } finally { setExporting(false) }
@@ -220,14 +217,11 @@ export default function LeadsPage() {
 
   const rows = data.page?.items ?? []
   const total = data.page?.total ?? 0
-  // Always a table. It fits the box (the least wanted columns hide first, every field stays in the expanded row); when even the
-  // required columns do not fit (a phone, a narrow window) it keeps their least widths and scrolls sideways instead.
   const card = activeCard(filters)
   const pickCard = (next: LeadCard) => patchFilters({ followUp: '', ...(card === 'follow_ups' ? { assigned: '' } : {}), ...(next === 'follow_ups' && card !== 'follow_ups' ? { ...cardFilters('follow_ups'), assigned: 'me' } : card === next && next !== 'total' ? cardFilters('total') : cardFilters(next)) })
   const busy = data.loading || data.stale
   const slowFilter = useDelayedFlag(data.loading && data.stale, SKELETON_GRACE_MS)
   const listState = listView({ loading: data.loading, stale: data.stale, hasPage: Boolean(data.page), error: data.error, rows: rows.length, slow: slowFilter })
-  const allOpen = rows.length > 0 && rows.every((row) => expanded.includes(row.id))
   const remarksLive = remarksFor ? rows.find((row) => row.id === remarksFor.id) ?? remarksFor : null
   const openLive = open ? rows.find((row) => row.id === open.id) ?? open : null
   const assignFrom = assigning?.length === 1 ? rows.find((row) => row.id === assigning[0]) ?? (openLive?.id === assigning[0] ? openLive : undefined) : undefined
@@ -297,7 +291,6 @@ export default function LeadsPage() {
                   {LEAD_SORTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </Select>
                 <button type="button" className="db-refresh" title="Refresh the list" aria-label="Refresh the list" onClick={refreshAll}><RefreshCw size={15} /></button>
-                {!fit.wide && <button type="button" className="db-refresh" title={allOpen ? 'Collapse every row' : 'Expand every row to see all fields'} aria-label={allOpen ? 'Collapse all rows' : 'Expand all rows'} onClick={() => setExpanded(allOpen ? [] : rows.map((row) => row.id))}>{allOpen ? <ChevronsDownUp size={15} /> : <ChevronsUpDown size={15} />}</button>}
                 <ColumnMenu columns={menuColumns} groups={FIELD_GROUPS} hidden={fit.hidden} shown={shownKeys} choices={choices} onChange={setChoices} />
               </div>
             </div>
@@ -309,7 +302,7 @@ export default function LeadsPage() {
               <SafeBoundary what="the lead table" resetKey={data.page} onRetry={refreshAll}>
               {listState === 'skeleton' ? <LeadsSkeleton rows={skeletonRows(pageSize)} columns={7} /> : rows.length === 0 ? emptyState : (
                 <DbTable<Lead>
-                  variant="grid" fit={!fit.wide} overflow={!fit.fits} serialStart={(data.page?.page ?? page) * (data.page?.pageSize ?? pageSize)} expandedIds={expanded} onToggleExpand={toggleExpand} renderExpanded={(lead) => <LeadExpanded lead={lead} extras={extras} context={context} />} label="Leads" rows={rows} columns={columns} rowKey={(l) => l.id}
+                  variant="grid" fit={!fit.wide} overflow={!fit.fits} serialStart={(data.page?.page ?? page) * (data.page?.pageSize ?? pageSize)} label="Leads" rows={rows} columns={columns} rowKey={(l) => l.id}
                   controlsColumn="actions" selectable={supervisor} selected={bulk.selectedIds} onSelectedChange={bulk.onSelectedChange} onRowClick={setOpen}
                   rowClassName={(l) => cn(fresh && l.batchId === fresh && 'is-fresh')}
                   sort={sort} onSort={(key) => setSort((current) => ({ key, dir: current.key === key && current.dir === 'asc' ? 'desc' : 'asc' }))}

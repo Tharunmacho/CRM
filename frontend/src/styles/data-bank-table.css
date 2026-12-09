@@ -57,7 +57,6 @@ strong.dbt-main { font-weight: 600; }
 :root:root .db-tbl.is-grid.is-fit.is-bank { font-size: 13px; }
 :root:root .db-tbl.is-grid.is-fit.is-bank thead th { overflow: hidden; text-overflow: clip; }
 :root:root .db-tbl.is-grid.is-fit.is-bank tbody tr:not(.db-xrow) > td { overflow: hidden; }
-/* the arrow and the checkbox, side by side in their own column before S.No */
 .db-tbl.is-bank .db-selcell { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-width: 0; max-width: 100%; }
 .db-tbl.is-bank .db-selcell > * { flex: none; }
 .db-tbl.is-bank .db-th-sort { justify-content: flex-start; gap: 4px; text-align: left; }
@@ -82,9 +81,10 @@ strong.dbt-main { font-weight: 600; }
 :root:root .db-tbl.is-bank .db-cpills { justify-content: center; }
 :root:root .db-tbl.is-bank .db-acts, :root:root .db-tbl.is-bank .db-acts.is-grid { justify-content: center; }
 
-/* ---- the row buttons are the first column: Application form, Request (staff), Delete (admin), menu. Fixed 32px buttons, 4px gaps, one line.
+/* ---- the row buttons: Application form, Request (staff), Delete (admin), menu. Fixed 32px buttons, 4px gaps, one line.
    They keep 32px at every width (the 44px phone and tablet rule is for the page's own controls): the Actions column is worked out from them. */
 :root:root .db-tbl.is-bank .db-acts.is-grid { flex-wrap: nowrap; justify-content: center; align-items: center; gap: 4px; width: 100%; }
+:root:root .db-tbl.is-bank .dbt-col-actions .db-acts.is-grid { width: auto; }
 :root:root:root .db-tbl.is-bank tbody tr:not(.db-xrow) > td :is(.db-act, .db-menu-trigger) { min-width: 32px; min-height: 32px; }
 :root:root .db-tbl.is-bank .db-acts.is-grid > * { flex: none; }
 .db-act.is-form-icon { color: var(--primary); }

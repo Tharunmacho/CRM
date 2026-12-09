@@ -9,10 +9,10 @@ import { WhatsAppTemplateButton } from './wa-template'
 import { Avatar, RowMenu } from '@/features/candidates/components/db-parts'
 import {
   cleanPhone, createdParts, dobLabel, experienceAnswer, extraAnswer, followUpLabel, followUpState, isClosed, leadAge, leadDate, leadStatus, uploadedLabel, uploadedParts,
-  locationLines, platformKind, PLATFORM_LABEL, type ExtraColumn, type Lead,
+  locationLines, platformKind, PLATFORM_LABEL, type Lead,
 } from '../lead-model'
 import { leadMenuItems, workBlock, type LeadColumnContext } from './lead-actions'
-import { EMPTY_VALUE, leadFieldRows, type LeadFieldDef } from '../lead-fields'
+import { EMPTY_VALUE, type LeadFieldDef } from '../lead-fields'
 
 const Dash = () => <span className="db-muted" aria-label="None">–</span>
 
@@ -288,28 +288,4 @@ export function ProfileCell({ lead }: { lead: Lead }) {
 export function FieldCell({ lead, field }: { lead: Lead; field: LeadFieldDef }) {
   const value = field.value(lead)
   return value ? <span className="db-clamp" title={value}>{value}</span> : <Dash />
-}
-
-/**
- * The panel under an expanded row: every field of the sheet with its own heading, in an aligned grid, then the row's actions.
- * Fields with no answer stay listed (with a dash) so two leads can be compared line by line.
- */
-export function LeadExpanded({ lead, extras, context }: { lead: Lead; extras: ExtraColumn[]; context: LeadColumnContext }): ReactNode {
-  const rows = leadFieldRows(lead, extras)
-  return (
-    <div className="ld-xpanel" onClick={(event) => event.stopPropagation()}>
-      <dl className="ld-xgrid">
-        {rows.map((row) => (
-          <div key={row.key} className={cn('ld-xcell', row.custom && 'is-custom')}>
-            <dt title={row.label}>{row.label}</dt>
-            <dd title={row.value || undefined}>{row.value || <span className="db-muted">{EMPTY_VALUE}</span>}</dd>
-          </div>
-        ))}
-      </dl>
-      <div className="ld-xacts">
-        <button type="button" className="ld-btn" onClick={() => context.onOpen(lead)}>Open lead</button>
-        <button type="button" className="ld-btn" disabled={Boolean(workBlock(context, lead))} title={workBlock(context, lead) ?? undefined} onClick={() => context.onLogCall(lead)}>Add remarks</button>
-      </div>
-    </div>
-  )
 }

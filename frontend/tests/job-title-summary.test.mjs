@@ -61,6 +61,16 @@ test('the exact job title filter: a title in double quotes, "" for no title; any
   assert.equal(isCurrentRow(total, undefined), false)
 })
 
+test('search narrows the titles, total and Excel rows together', () => {
+  const matches = summaryRows(summary, '  CHEF ')
+  assert.deepEqual(matches.map(row => [row.title, row.count]), [['Chef', 12], ['Pastry Chef', 4], ['Total', 16]])
+  assert.deepEqual(summaryExcel(matches).rows, [[1, 'Chef', 12], [2, 'Pastry Chef', 4], ['', 'Total', 16]])
+  assert.deepEqual(summaryRows(summary, 'welder'), [])
+  assert.equal(summaryRows(summary, 'others')[0].filter, '""')
+  const html = renderToStaticMarkup(React.createElement(JobTitleSummaryTable, { rows: matches, searchActive: true, onPick() {} }))
+  assert.match(html, /<tr class="jts-total">/)
+})
+
 test('the summary asks with the list\'s own search and filters, including the job title filter and ignoring sort', () => {
   const list = new URLSearchParams({ bank: 'true', bank_context: 'true', q: 'kerala', pool: 'unassigned', skill_mode: 'all', missing_skills: 'false',
     column_filters: JSON.stringify({ job_title: '"Chef"', source: 'Email' }), sort: 'name', direction: 'asc', staff: 'asha' })
@@ -100,7 +110,7 @@ test('the table: the CRM grid with S.No, the titles as links, Others numbered, T
   assert.match(html, /<tr class="is-clickable jts-current" tabindex="0">.*?>Electrician</)
   assert.match(html, /<span class="jts-title is-link" title="List the candidates with exactly this job title">Chef<\/span>/)
   assert.match(html, /<span class="jts-title" title="List the candidates with no job title">Others<\/span>/)
-  assert.match(html, /<span class="jts-title" title="List all candidates in this summary">Total<\/span>/)
+  assert.match(html, /<span class="jts-title">Total<\/span>/)
   assert.match(html, /<span class="jts-count tnum">23<\/span>/)
   // centred like every CRM table; the count column keeps its width so the title takes the rest
   assert.deepEqual(SUMMARY_COLUMNS.map((column) => [column.key, column.align, Boolean(column.fixed)]), [['title', 'center', false], ['count', 'center', true]])
@@ -112,8 +122,10 @@ test('the drawer follows the Data Bank: its toolbar opens it, a row sets the job
   assert.match(page, /<JobTitleSummaryDrawer open=\{summaryOpen\} query=\{summaryQuery\(filterQuery\)\} version=\{`\$\{refreshToken\}:\$\{reload\.n\}`\} current=\{columnFilters\.job_title\}/)
   assert.match(page, /if \(row\.kind !== 'total'\) setColumnFilters/)
   const drawer = await read('features/candidates/components/job-title-summary-drawer.tsx')
-  assert.match(drawer, /<ExcelButton table=\{\(\) => summaryExcel\(rows\)\} disabled=\{!data \|\| data\.total === 0\} \/>/)
-  assert.match(drawer, /<Sheet open=\{open\} onClose=\{onClose\} title="Job title summary"/)
+  assert.match(drawer, /<ExcelButton table=\{\(\) => summaryExcel\(rows\)\} disabled=\{total === 0\} \/>/)
+  assert.match(drawer, /<Sheet open=\{open\} onClose=\{close\} title="Job title summary"/)
+  assert.match(drawer, /type="search"[^\n]*aria-label="Search job titles"/)
+  assert.doesNotMatch(drawer, /description="Resumes per job title/)
   const filters = await read('features/candidates/components/data-bank-filters.tsx')
   assert.match(filters, /const exactTitle = exactJobTitle\(filters\.job_title\)/)
   assert.match(filters, /Job title: \{exactTitle \|\| `\$\{OTHERS_LABEL\} \(no job title\)`\}/)

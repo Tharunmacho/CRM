@@ -38,12 +38,16 @@ export function exactJobTitle(filter: string | undefined): string | null {
 }
 
 /** The drawer's rows, as on screen and in the Excel: every title in the server's order, then Others, then Total. */
-export function summaryRows(summary: JobTitleSummary): SummaryRow[] {
-  return [
+export function summaryRows(summary: JobTitleSummary, search = ''): SummaryRow[] {
+  const term = search.trim().toLowerCase()
+  const groups: SummaryRow[] = [
     ...summary.rows.map((row): SummaryRow => ({ key: `title:${row.title.toLowerCase()}`, kind: 'title', title: row.title, count: row.count, filter: exactJobTitleFilter(row.title) })),
     { key: 'others', kind: 'others', title: OTHERS_LABEL, count: summary.others, filter: exactJobTitleFilter('') },
-    { key: 'total', kind: 'total', title: TOTAL_LABEL, count: summary.total, filter: '' },
   ]
+  const matches = term ? groups.filter(row => row.count > 0 && row.title.toLowerCase().includes(term)) : groups
+  if (matches.length === 0) return []
+  const count = term ? matches.reduce((total, row) => total + row.count, 0) : summary.total
+  return [...matches, { key: 'total', kind: 'total', title: TOTAL_LABEL, count, filter: '' }]
 }
 
 /** Whether the list is filtered to exactly this row's title right now (Total never is: it is the list without a title filter). */

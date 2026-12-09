@@ -32,7 +32,7 @@ test('Data Bank: every column is centred, the row buttons and the Actions headin
   assert.doesNotMatch(columns, /align: '(left|right)' }/)
   assert.equal([...columns.matchAll(/align: 'center'/g)].length, 7)
   const defs = await read('features/candidates/components/data-bank-columns.tsx')
-  assert.match(defs, /ROW_BUTTONS_WIDTH, align: 'center'/)
+  assert.match(defs, /align: 'center', width: ROW_BUTTONS_WIDTH/)
   assert.match(defs, /align: 'left' as const, optional: 20 \+ index/, 'registry fields are free text: they read from the left')
   const css = await read('styles/data-bank-table.css')
   assert.match(css, /\.db-tbl\.is-grid\.is-bank :is\(th, td\) \{ text-align: center; \}/)

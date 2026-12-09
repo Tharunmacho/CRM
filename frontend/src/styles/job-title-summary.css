@@ -4,6 +4,7 @@
  * Tokens only, so dark mode follows. Rules on the table carry :root:root:root to meet candidate-tables.css, which they follow.
  */
 .jts { box-sizing: border-box; display: flex; flex-direction: column; height: 100%; min-height: 0; padding: 16px 20px; }
+.jts .jts-search { flex: none; width: 100%; margin-bottom: 12px; }
 .jts .db-box { flex: 1 1 auto; min-height: 0; }
 .jts .db-scroll { max-height: 100%; }
 .jts.is-busy .db-box { opacity: .55; transition: opacity .15s ease; }
