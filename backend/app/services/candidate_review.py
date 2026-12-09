@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import func, select
 
 from app.db.models import AuditEntry, Candidate, CandidateStatus, Notification, Role, Task, TaskKind, User
 
@@ -159,19 +159,16 @@ def start_initial_call(db, candidate, owner_id: str, at: datetime, *, reopening:
     """Start the 48-hour call task once at intake or in a newly reopened round."""
     existing = select(Task.id).where(Task.candidate_id == candidate.id)
     reopened = candidate.prescreen_reopened_at
-    if reopening:
-        existing = existing.where(Task.kind == TaskKind.initial_call, Task.completed_at.is_(None), Task.cancelled_at.is_(None))
-    elif reopened is None:
+    if reopened is None:
         if candidate.call_recorded_at:
             return False
     else:
-        if candidate.status not in (CandidateStatus.new, CandidateStatus.needs_review):
+        # On a later assignment, the reopened round may already have moved on or had its call.
+        answered = (candidate.call_recorded_at and candidate.call_recorded_at > reopened
+                    and candidate.call_called and candidate.call_interested in ("yes", "no", "rejected"))
+        if not reopening and (answered or candidate.status not in (CandidateStatus.new, CandidateStatus.needs_review)):
             return False
-        if (candidate.call_recorded_at and candidate.call_recorded_at > reopened
-                and candidate.call_called and candidate.call_interested in ("yes", "no", "rejected")):
-            return False
-        existing = existing.where(Task.kind == TaskKind.initial_call, or_(
-            and_(Task.completed_at.is_(None), Task.cancelled_at.is_(None)), Task.created_at >= reopened))
+        existing = existing.where(Task.kind == TaskKind.initial_call, Task.completed_at.is_(None), Task.cancelled_at.is_(None))
     if db.scalar(existing.limit(1)):
         return False
     db.add(Task(kind=TaskKind.initial_call, title="Initial call: confirm interest", candidate_id=candidate.id,

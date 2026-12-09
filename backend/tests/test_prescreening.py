@@ -11,7 +11,7 @@ from sqlalchemy import select, text
 
 from app.api.routers import prescreening as prescreening_router
 from app.db.models import Application, AuditEntry, Candidate, Order, OrderStatus, Task, TaskKind
-from app.services import prescreening
+from app.services import candidate_unassign, prescreening
 from app.services.candidate_search import pool_counts
 from test_daily_work import (  # noqa: F401  (desk is a fixture)
     as_user, desk, follow, frozen, ids, listing, mapped_candidates, owned_candidates, record_call, second_order, set_application, to_stage,
@@ -231,6 +231,7 @@ def test_forwarding_completes_stage_one_and_leaves_the_placement_on_stage_two_wi
 
 def test_ownerless_reopen_waits_for_assignment_and_keeps_review_and_follow_up_date(pre, monkeypatch):
     monkeypatch.setattr(prescreening, "datetime", frozen(pre.clock))
+    monkeypatch.setattr(candidate_unassign, "datetime", frozen(pre.clock))
     follow_up = pre.clock["now"].date() + timedelta(days=3)
     cid, = owned_candidates(pre, 1, owner=None, needs_review=True, interest_level="not_interested", next_follow_up_date=follow_up)
     as_user(pre, "admin")
@@ -243,11 +244,21 @@ def test_ownerless_reopen_waits_for_assignment_and_keeps_review_and_follow_up_da
         assert c.next_follow_up_date == follow_up
         assert db.scalar(select(Task.id).where(Task.candidate_id == cid)) is None
     pre.clock["now"] += timedelta(hours=1)
+    pre.actor.name = "Administrator"  # the reassignment notification includes the actor's name
     response = pre.client.post("/api/candidates/reassign", json={"candidateIds": [cid], "toUserId": "asha", "reason": "Assigned for review"})
     assert response.status_code == 200, response.text
     with pre.sessions() as db:
         task = db.scalars(select(Task).where(Task.candidate_id == cid, Task.kind == TaskKind.initial_call)).one()
         assert (task.owner_id, task.sla_started_at, task.due_at) == ("asha", pre.clock["now"], pre.clock["now"] + timedelta(hours=48))
+        first_id, first_due = task.id, task.due_at
+    pre.clock["now"] += timedelta(hours=1)
+    assert pre.client.post("/api/candidates/unassign", json={"candidateIds": [cid], "reason": "Transfer"}).json()["unassigned"] == 1
+    response = pre.client.post("/api/candidates/reassign", json={"candidateIds": [cid], "toUserId": "ravi", "reason": "New assignment"})
+    assert response.status_code == 200, response.text
+    with pre.sessions() as db:
+        old, current = db.scalars(select(Task).where(Task.candidate_id == cid, Task.kind == TaskKind.initial_call).order_by(Task.created_at)).all()
+        assert (old.id, old.due_at, old.cancelled_at) == (first_id, first_due, pre.clock["now"])
+        assert (current.owner_id, current.cancelled_at, current.due_at) == ("ravi", None, pre.clock["now"] + timedelta(hours=48))
 
 
 def test_a_repeated_forward_answers_with_what_it_did_and_writes_nothing_more(pre):
