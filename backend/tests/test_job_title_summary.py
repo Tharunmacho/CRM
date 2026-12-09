@@ -79,6 +79,20 @@ def test_a_quoted_title_lists_exactly_the_candidates_its_summary_row_counts(bank
     assert [row[rows[0].index('Name')] for row in rows[1:]] == ['chef-1', 'chef-2', 'chef-3']
 
 
+def test_summary_and_drilldown_share_the_normalized_title_and_keep_its_display_case(bank):
+    for identifier, title in [('one', 'HVAC   Engineer'), ('two', 'ＨＶＡＣ\tEngineer'), ('three', 'hvac engineer')]:
+        add(bank, identifier, job_title=title, job_title_source='manual')
+    add(bank, 'mention', job_title='Cook', job_title_source='manual', resume_text='Assisted an HVAC engineer')
+    bank.commit()
+
+    scope = {'bank_context': True, 'q': 'HVAC Engineer'}
+    counts = summary(bank, **scope)
+    assert counts == {'rows': [{'title': 'HVAC Engineer', 'count': 3}], 'others': 0, 'total': 3}
+    for title in (counts['rows'][0]['title'], 'ＨＶＡＣ   engineer'):
+        filters = {**scope, 'column_filters': by_title(f'"{title}"')}
+        assert listed(bank, **filters) == {'one', 'two', 'three'}
+
+
 def test_the_endpoint_is_one_statement_kept_briefly_and_follows_candidate_changes(intake, api, monkeypatch):
     with intake.sessions() as db:
         db.add_all([Candidate(id=f'c{n}', ref=f'CND-{n}', name=f'Person {n}', phone=f'90000000{n:02d}', source=Source.walk_in,

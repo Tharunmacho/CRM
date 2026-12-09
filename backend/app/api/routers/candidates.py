@@ -133,10 +133,12 @@ def candidate_export(filters: Search = Depends(bank_filters), db: Session = Depe
 
 @router.get("/skill-facets")
 def skill_facets(response: Response, filters: Search = Depends(bank_filters), matchable: bool = False,
+                 staff: str | None = Query(default=None, max_length=36),
                  db: Session = Depends(get_db), user: User = Depends(current_user)):
     response.headers["Cache-Control"] = "private, no-store"
     if not filters.bank_context or matchable:
-        filters = Search(pool=filters.pool, staff=filters.staff, matchable=matchable, bank=filters.bank)
+        # Legacy facets use the requested recruiter even when mine_new was also supplied.
+        filters = Search(pool=filters.pool, staff=staff or None, matchable=matchable, bank=filters.bank)
     return cached(("skill-facets", scope_of(db), repr(filters)), BANK_TOPICS, BANK_SECONDS, lambda: candidate_skill_facets(db, filters))
 
 

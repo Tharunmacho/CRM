@@ -144,8 +144,12 @@ def has_travelled():
     return exists(select(1).where(Application.candidate_id == Candidate.id, Application.status == ApplicationStatus.deployed)).correlate(Candidate)
 
 
+def normalized_label(expression):
+    return func.trim(func.regexp_replace(func.normalize(expression, literal_column("NFKC")), r"\s+", " ", "g"))
+
+
 def normalized(expression):
-    return func.lower(func.trim(func.regexp_replace(func.normalize(expression, literal_column("NFKC")), r"\s+", " ", "g")))
+    return func.lower(normalized_label(expression))
 
 
 def literal_contains(expression, term):
@@ -197,7 +201,7 @@ def displayed_applications():
 def job_title_key():
     """A candidate's stored job title as the Job title summary groups it and its exact filter matches it: trimmed, in any case;
     NULL when there is none (the summary's Others). One expression for both, so a summary row's count is what its click lists."""
-    return func.nullif(func.lower(func.trim(Candidate.job_title)), "")
+    return func.nullif(normalized(Candidate.job_title), "")
 
 
 def exact_job_title(term: str) -> str | None:
@@ -403,7 +407,7 @@ def search_statement(filters: Search, lead=(), *, include_last_placement=False):
             continue
         if key == "job_title" and (exact := exact_job_title(term)) is not None:
             # Exactly that title, in any case: clicking Chef in the summary must not also list a Pastry Chef. "" lists those without one.
-            query = query.where(job_title_key() == func.lower(exact) if exact else job_title_key().is_(None))
+            query = query.where(job_title_key() == normalized(exact) if exact else job_title_key().is_(None))
             continue
         expression = expressions[key]
         if key == "status":
@@ -461,11 +465,11 @@ def job_title_summary(db, filters: Search) -> dict:
     title) and the total apart. ONE grouped statement over the list's own predicates (see summary_search). A title stored in two
     spellings is one row, in the spelling most of its candidates have."""
     pool = (search_statement(summary_search(filters)).order_by(None)
-            .with_only_columns(job_title_key().label("key"), Candidate.job_title.label("title")).subquery("title_pool"))
+            .with_only_columns(job_title_key().label("key"), normalized_label(Candidate.job_title).label("title")).subquery("title_pool"))
     resumes = func.count()
     groups = db.execute(select(pool.c.key, func.mode().within_group(pool.c.title).label("title"), resumes.label("resumes"))
                         .group_by(pool.c.key).order_by(resumes.desc(), pool.c.key)).all()
-    rows = [{"title": group.title.strip(), "count": group.resumes} for group in groups if group.key is not None]
+    rows = [{"title": group.title, "count": group.resumes} for group in groups if group.key is not None]
     others = sum(group.resumes for group in groups if group.key is None)
     return {"rows": rows, "others": others, "total": others + sum(row["count"] for row in rows)}
 
@@ -534,7 +538,7 @@ def candidate_skill_facets(db, filters: Search):
     """
     pool = search_statement(filters).with_only_columns(Candidate.id, Candidate.skills).order_by(None).subquery("skill_pool")
     elements = func.jsonb_array_elements_text(pool.c.skills).table_valued("value").alias("recorded_skill")
-    label = func.trim(func.regexp_replace(func.normalize(elements.c.value, literal_column("NFKC")), r"\s+", " ", "g"))
+    label = normalized_label(elements.c.value)
     key = func.lower(label)
     has_recorded_skill = exists(select(1).select_from(elements).where(normalized(elements.c.value) != "")).correlate(pool)
     # The cleaned label and its key are computed once per skill element (OFFSET 0 stops the planner from pulling the

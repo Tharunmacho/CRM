@@ -184,6 +184,17 @@ def test_exact_bank_title_list_facets_groups_and_excel(titled_people):
     assert api.get('/api/candidates/skill-facets', params={**params, 'matchable': 'true'}).json()['total'] == 5
 
 
+def test_legacy_and_matching_facets_keep_explicit_staff_even_when_mine_new_is_sent(titled_people):
+    api = make_client(titled_people, 'asha')
+    for mode in ({}, {'matchable': 'true', 'bank_context': 'true'}):
+        params = {**mode, 'mine_new': 'true', 'q': 'Cook'}
+        response = api.get('/api/candidates/skill-facets', params={**params, 'staff': 'bala'})
+        assert response.status_code == 200, response.text
+        assert response.json() == {'skills': [{'key': 'pastry', 'label': 'Pastry', 'count': 1}],
+                                   'total': 2, 'recorded': 1, 'missing': 1}
+        assert api.get('/api/candidates/skill-facets', params=params).json()['total'] == 5
+
+
 def test_exact_title_on_the_merged_bank_respects_membership_ranking_summary_and_export(titled_people):
     from test_data_bank_scope import sheet_rows
 
