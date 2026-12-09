@@ -11,6 +11,11 @@ export interface Column<T> {
   header: string
   /** Value used for sorting and for the per-column filter options. */
   value?: (row: T) => string | number | null | undefined
+  /**
+   * What the Excel download writes for this column (see shared/ui/table-excel.ts). Defaults to `value`; give it when
+   * `value` is a sort key (a timestamp, an internal code) rather than the text the cell shows.
+   */
+  exportValue?: (row: T) => unknown
   render?: (row: T) => ReactNode
   sortable?: boolean
   /** Renders a distinct-value filter dropdown in the header. */

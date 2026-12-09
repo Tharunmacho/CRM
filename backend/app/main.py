@@ -31,6 +31,7 @@ from app.api.routers import candidate_exports
 from app.api.routers import remark_templates as remark_templates_router
 from app.api.routers import lead_status_templates as lead_status_templates_router
 from app.api.routers import candidate_invoices, invoice_payments
+from app.api.routers import table_exports
 from app.core.config import get_settings
 from app.core.server_errors import JsonServerErrors
 from app.core.timing import ApiTimingMiddleware
@@ -165,6 +166,7 @@ app.include_router(candidate_import_router.router)
 app.include_router(candidate_import_router.candidate_reading_router)
 app.include_router(candidate_merge_router.router)
 app.include_router(candidate_exports.router)
+app.include_router(table_exports.router)
 app.include_router(candidate_invoices.router)
 app.include_router(invoice_payments.router)
 app.include_router(application_form.router)
