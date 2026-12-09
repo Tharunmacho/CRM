@@ -5,7 +5,7 @@ from copy import deepcopy
 import hashlib
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.db.models import Candidate, EmailIngestionJob, MailAttachment, MailMessage, Source, WhatsAppMessage
 from app.services import job_title_sync
@@ -123,6 +123,50 @@ def test_whatsapp_persists_the_latest_dated_role_in_the_resume_text(setup):
     _, title, source = read(sessions, message_id, settings, {**NO_JOB, "phone": "9000000203", "email": "dated@example.test"},
                             page_text="Designation: Chef\nWork history\nTIG Welder | 2021 - Present\nPainter | 2017 - 2019")
     assert (title, source) == ("Welder", "experience")
+
+
+@pytest.mark.parametrize("channel", ["email", "whatsapp"])
+def test_current_design_engineer_is_filterable_on_intake_and_after_bounded_repair(channel, request, monkeypatch):
+    from app.services.candidate_search import Search, search_candidates
+
+    fields = {
+        "phone": "+919000000209", "email": "design@example.test", "designation": "Engineer",
+        "work_history": [
+            {"company": "Former employer", "designation": "Planning Engineer", "period": "2018 - Sep 2024"},
+            {"company": "Current employer", "designation": "Design Engineer", "period": "Oct 2024 - Present"},
+        ],
+    }
+    page = "Work history\nEngineer | Oct 2024 - Present"
+    if channel == "email":
+        mailbox = request.getfixturevalue("intake")
+        sessions = mailbox.sessions
+        receipt = email_receipt(mailbox, "Planning Engineer application")
+        output = extraction(fields=fields)
+        output["extractions"]["resume"]["raw"]["pages"][0]["text"] = page
+        fake_extraction(monkeypatch, output)
+        run(mailbox, receipt)
+        with sessions() as db:
+            candidate_id = db.get(EmailIngestionJob, receipt).candidate_id
+    else:
+        sessions, settings = request.getfixturevalue("setup")
+        receipt = whatsapp_receipt(sessions, settings, message_id="wamid.design", file_name="Planning Engineer.pdf")
+        candidate_id, _, _ = read(sessions, receipt, settings, fields, page_text=page)
+
+    filters = Search(column_filters='{"job_title":"design engineer"}')
+    with sessions() as db:
+        candidate = db.get(Candidate, candidate_id)
+        assert (candidate.job_title, candidate.job_title_source) == ("Design Engineer", "experience")
+        assert any(row["id"] == candidate_id for row in search_candidates(db, filters, 0, 20)["items"])
+        # Recreate the title stored by the older parser, bypassing the ORM save hook.
+        db.execute(update(Candidate).where(Candidate.id == candidate_id).values(job_title="Engineer"))
+        db.commit()
+        assert all(row["id"] != candidate_id for row in search_candidates(db, filters, 0, 20)["items"])
+        assert job_title_sync.refresh_all(db, only_missing=True, repair_generic_intake=True)["updated"] >= 1
+        db.expire_all()
+        matches = search_candidates(db, filters, 0, 20)["items"]
+        assert any(row["id"] == candidate_id and row["jobTitle"] == "Design Engineer" for row in matches)
+        assert job_title_sync.title_options(db).count("Design Engineer") == 1
+        assert job_title_sync.refresh_all(db, only_missing=True, repair_generic_intake=True)["updated"] == 0
 
 
 def test_a_late_resume_read_moves_the_title_to_the_latest_job(setup):

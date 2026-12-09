@@ -7,7 +7,7 @@ import pytest
 
 from app.services.job_titles import (
     CATALOGUE, MAX_LENGTH, TITLES, Evidence, by_recency, canonical_title, catalogue_title, clean_typed_title, derive_title,
-    most_recent_title, plausible_title,
+    INTAKE_SPECIALTY_REPAIR_TITLES, most_recent_title, plausible_title,
 )
 
 TODAY = date(2026, 12, 9)
@@ -100,6 +100,79 @@ def test_merged_email_resumes_compete_by_role_dates_on_save():
     assert derive_title(job_title_sync._evidence(candidate, None), TODAY) == ("Welder", "experience")
     candidate.job_title, candidate.job_title_source = "Pipe Fitter", "manual"
     assert job_title_sync._plan(candidate) is None
+
+
+@pytest.mark.parametrize("source", ["email", "whatsapp"])
+@pytest.mark.parametrize("saved_designation,raw_designation", [("Engineer", "Design Engineer"), ("Design Engineer", "Engineer")])
+def test_same_october_employment_preserves_designation_on_save_and_refresh(source, saved_designation, raw_designation):
+    from app.db.models import Candidate, Source
+    from app.services import form_extraction, job_title_sync
+
+    raw = {"designation": "Software Engineer", "experience": [
+        {"company": "Former employer", "title": "Welder", "start": "2011", "end": "Sep 2024"},
+        {"company": "Current employer", "title": saved_designation, "designation": raw_designation,
+         "start": "Oct 2024", "end": "Present", "duration_human": "2 years 2 months"},
+    ]}
+    history = form_extraction.resume_values(raw)["work_history"]
+    assert (history[-1]["designation"], history[-1]["period"]) == (saved_designation, "Oct 2024 - Present (2 years 2 months)")
+    page = "Work history\nEngineer | Oct 2024 - Present"
+    candidate = Candidate(source=Source(source), work_history=history, ocr_data={"resume": {**raw, "pages": [{"text": page}]}})
+    row = dict(source=source, source_detail=None, work_history=history, primary_resume={**raw, "page_text": page},
+               additional_resumes=[], preference_mark="extracted", job_applied="Driver", designations=["Software Engineer"], skills=[])
+    for evidence in (job_title_sync._evidence(candidate, None), job_title_sync.row_evidence(row)):
+        assert derive_title(evidence, TODAY) == ("Design Engineer", "experience")
+
+
+@pytest.mark.parametrize("raw,expected,legacy", [
+    ("Design Engineer", "Design Engineer", "Engineer"), ("Planning Engineer", "Planning Engineer", "Engineer"),
+    ("Design Engineer.", "Design Engineer", "Engineer"), ("Design Engineer – Qatar", "Design Engineer", "Engineer"),
+    ("ELETRICAL DESGIN ENGINER", "Electrical Design Engineer", None),
+    ("Sr. Electrical Design Engineer", "Electrical Design Engineer", "Electrical Engineer"),
+    ("Mechanical Design Engineer", "Mechanical Design Engineer", "Mechanical Engineer"),
+    ("Civil Planning Engineer", "Civil Planning Engineer", "Civil Engineer"),
+    ("Piping Design Engineer", "Piping Design Engineer", "Engineer"), ("GEOTECHNICAL ENGINEER", "Geotechnical Engineer", "Engineer"),
+    ("bim coordination engineer", "BIM Coordination Engineer", "Engineer"), ("QA/QC Engineer", "QA/QC Engineer", "Engineer"),
+    ("Crane Operator", "Crane Operator", "Equipment Operator"), ("cnc operator", "CNC Operator", "Machinist"),
+    ("Desalination Console Operator", "Desalination Console Operator", "Operator"),
+    ("Software Test Engineer", "Software Developer", "Software Developer"), ("Safety Engineer", "Safety Officer", "Safety Officer"),
+    ("TIG Welder", "Welder", "Welder"), ("Tandoor Chef", "Chef", "Chef"), ("Sewing Machine Operator", "Tailor", "Tailor"),
+])
+def test_only_automatic_intake_preserves_qualified_designations(raw, expected, legacy):
+    assert canonical_title(raw, intake=True) == expected
+    assert canonical_title(expected, intake=True) == expected
+    history = [{"designation": raw, "period": "Oct 2024 - Present"}]
+    assert title(candidate_source="email", work_history=history) == (expected, "experience")
+    assert title(channel="whatsapp", resume_text=f"Work history\nDesignation: {raw} | Oct 2024 - Present") == (expected, "experience")
+    if legacy:
+        assert title(candidate_source="walk_in", work_history=history) == (legacy, "experience")
+        assert title(candidate_source="email", designations=[raw], preference_mark="manual") == (legacy, "preferred")
+        if legacy != expected:
+            assert legacy in INTAKE_SPECIALTY_REPAIR_TITLES
+
+
+def test_repair_covers_only_old_catalogue_groups_with_new_intake_specialties():
+    examples = ["Piping Design Engineer", "Electrical Design Engineer", "Civil Planning Engineer", "Mechanical Design Engineer",
+                "Crane Operator", "Lathe Operator", "Desalination Console Operator"]
+    assert {canonical_title(raw) for raw in examples} == INTAKE_SPECIALTY_REPAIR_TITLES
+    assert all(canonical_title(raw, intake=True) == raw for raw in examples)
+
+
+@pytest.mark.parametrize("noise", ["Responsible for piping design engineer", "Dear Geotechnical Engineer",
+                                   "Example Industries Ltd Engineer", "Assisted the drilling operator", "reports to Engineer",
+                                   "Responsible for the Design Engineer – Qatar"])
+def test_intake_rejects_noisy_designations_and_unlabelled_prose(noise):
+    assert title(candidate_source="email", work_history=[{"designation": noise, "period": "Oct 2024 - Present"}]) == (None, None)
+    assert title(channel="whatsapp", resume_text=f"Work history\nRole: {noise} | Oct 2024 - Present") == (None, None)
+    assert title(channel="email", resume_text="Discussed the Geotechnical Engineer\nEducation\nGeotechnical Engineer | 2024") == (None, None)
+
+
+def test_intake_refines_only_matching_roles_and_employment_periods():
+    period = {"start": "Oct 2024", "end": "Present"}
+    broad = {"company": "Alpha", "title": "Engineer", **period}
+    richer = {"company": "Alpha", "title": "Piping Design Engineer", **period}
+    assert title(channel="email", work_history=[broad], resume_experience=[richer]) == ("Piping Design Engineer", "experience")
+    for other in (dict(richer, company="Beta"), dict(richer, start="Sep 2024"), dict(richer, title="Welder")):
+        assert title(channel="email", work_history=[broad], resume_experience=[other]) == ("Engineer", "experience")
 
 
 def test_undated_and_malformed_additional_documents_leave_the_primary_fallback():
@@ -215,7 +288,11 @@ def test_migration_and_refresh_derive_the_same_intake_titles_from_projected_rows
     from app.services import job_title_sync
 
     frozen = run_path(str(Path(__file__).resolve().parents[1] / "alembic/versions/0072_candidate_job_title.py"))
-    assert frozen["PROFILE_SQL"] == job_title_sync.PROFILE_SQL
+    # Only the live projection needs employer identity to reconcile two versions of the same dated job.
+    employer_keys = {f"'{key}'," for key in ("company", "employer", "organization", "organisation", "company_name")}
+    tokens = job_title_sync.PROFILE_SQL.split()
+    assert all(tokens.count(key) == 2 for key in employer_keys)  # primary and additional resumes
+    assert [token for token in tokens if token not in employer_keys] == frozen["PROFILE_SQL"].split()
     row = dict(source_detail="person_review:old", designations=["Chef"], skills=["Welding"], preference_mark=None,
                work_history=[], job_applied="Driver", primary_resume={}, additional_resumes=[])
     for source in ("email", "whatsapp"):

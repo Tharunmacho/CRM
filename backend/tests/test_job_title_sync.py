@@ -5,6 +5,7 @@ import importlib.util
 from io import BytesIO
 import json
 from pathlib import Path
+from threading import Event
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
@@ -309,11 +310,13 @@ def test_background_repairs_automatic_intake_engineers_and_keeps_staff_api_edits
         ("wa", m.Source.whatsapp, "Agency", [], raw, "Engineer", "resume"),
         ("receipt", m.Source.other, "whatsapp_message:old", [], {"additional_documents": [raw]}, "Engineer", "whatsapp"),
         ("headline", m.Source.email, None, [], {"resume": {"designation": role["title"]}}, "Engineer", "resume"),
-        ("generic", m.Source.email, None, [], {"resume": {"designation": "Engineer"}}, "Engineer", "resume"),
+        ("generic", m.Source.email, None, [], {"resume": {"designation": "Engineer"}}, "Engineer", "experience"),
         ("no-evidence", m.Source.email, None, [], {}, "Engineer", "experience"),
         ("typed", m.Source.whatsapp, None, [], raw, "Engineer", "manual"),
         ("walk-in", m.Source.walk_in, None, history, raw, "Engineer", "experience"),
         ("other-title", m.Source.email, None, history, raw, "Driver", "resume"),
+        ("other-generic", m.Source.whatsapp, None, history, raw, "Supervisor", "experience"),
+        ("no-specialty", m.Source.email, None, [], {"resume": {"designation": "Engineer"}}, "Civil Engineer", "experience"),
     ]
     # Reproduce stored rows directly so today's form and title save hooks cannot fill the OCR-only fixtures.
     db.execute(m.Candidate.__table__.insert(), [
@@ -323,9 +326,9 @@ def test_background_repairs_automatic_intake_engineers_and_keeps_staff_api_edits
     ])
     db.commit()
 
-    opts = dict(only_missing=True, include_intake_engineers=True, batch_size=2)
+    opts = dict(only_missing=True, repair_generic_intake=True, batch_size=2)
     counts = job_title_sync.refresh_all(db, **opts)
-    assert (counts["read"], counts["updated"], counts["skipped"]) == (6, 4, 0)
+    assert (counts["read"], counts["updated"], counts["skipped"]) == (7, 4, 0)
     api = client(db, "a")
     for candidate_id in ("email", "wa", "receipt", "headline"):
         detail = api.get(f"/api/candidates/{candidate_id}").json()
@@ -340,30 +343,112 @@ def test_background_repairs_automatic_intake_engineers_and_keeps_staff_api_edits
     assert (typed["jobTitle"], typed["jobTitleSource"]) == ("Engineer", "manual")
     patch(api, "wa", workHistory=history)
     again = job_title_sync.refresh_all(db, **opts)
-    assert (again["read"], again["updated"]) == (2, 0)
+    # The three automatic Electrical Engineers are still eligible (e.g. Electrical Design Engineer) but already correct.
+    assert (again["read"], again["updated"]) == (6, 0)
     detail = api.get("/api/candidates/wa").json()
     assert (detail["jobTitle"], detail["jobTitleSource"]) == ("Engineer", "manual")
 
 
-def test_the_background_fill_runs_in_one_process_at_a_time_and_never_raises(db, schema_database, monkeypatch):
+def test_startup_revisits_previously_scanned_intakes_and_repairs_named_specialties(db, monkeypatch):
+    # The saved form has the current role. The older primary CV and the same-period generic OCR copy also reach the parser.
+    history = [{"designation": "Design Engineer", "period": "May 2024 - Present"}]
+    ocr = {"resume": {"designation": "Engineer", "experience": [{"title": "Civil Engineer", "end": "2022"}]},
+           "additional_documents": [{"resume": {"experience": [{"title": "Engineer", "start": "May 2024", "end": "Present"}]}}]}
+    profiles = [
+        ("design-email", m.Source.email, history, ocr, "Engineer", "Design Engineer"),
+        ("design-wa", m.Source.whatsapp, history, ocr, "Engineer", "Design Engineer"),
+    ]
+    for old_title, specialty in [("Civil Engineer", "Civil Design Engineer"), ("Mechanical Engineer", "Mechanical Design Engineer"),
+                                 ("Electrical Engineer", "Electrical Design Engineer"), ("Equipment Operator", "Forklift Operator"),
+                                 ("Machinist", "CNC Operator"), ("Operator", "Control Room Operator")]:
+        retained = {"additional_documents": [{"resume": {"experience": [{"title": specialty, "start": "2025", "end": "Present"}]}}]}
+        profiles.append((old_title.replace(" ", "-"), m.Source.whatsapp, [{"designation": "Driver", "period": "2017 - 2020"}],
+                         retained, old_title, specialty))
+    db.execute(m.Candidate.__table__.insert(), [
+        dict(id=identifier, ref=identifier, name=identifier, phone="", source=channel, work_history=jobs,
+             ocr_data=documents, job_title=old_title, job_title_source="experience")
+        for identifier, channel, jobs, documents, old_title, _ in profiles
+    ])
+    db.commit()
+    opts = dict(only_missing=True, repair_generic_intake=True, batch_size=1)
+    # Model the previous deployment scanning both existing Engineers and deriving the same generic title.
+    with monkeypatch.context() as old:
+        old.setattr(job_title_sync.job_titles, "INTAKE_SPECIALTY_REPAIR_TITLES", {"Engineer"})
+        old.setattr(job_title_sync.job_titles, "text_title", lambda evidence, today: ("Engineer", "experience"))
+        before = job_title_sync.refresh_all(db, **opts)
+    assert (before["read"], before["updated"]) == (2, 0)
+
+    fixed = job_title_sync.refresh_all(db, **opts)
+    assert (fixed["read"], fixed["updated"], fixed["skipped"]) == (len(profiles), len(profiles), 0)
+    for identifier, *_, specialty in profiles:
+        assert stored(db, identifier) == (specialty, "experience")
+    assert job_title_sync.refresh_all(db, **opts)["updated"] == 0
+
+
+def test_startup_compares_employers_on_same_date_before_refining_the_saved_role(db):
+    profiles = []
+    for key in ("company", "employer", "organization", "organisation", "company_name"):
+        for same in (True, False):
+            identifier = f"{key}-{'same' if same else 'different'}"
+            # A matching employer can disambiguate a single start date. Different employers can share a whole period.
+            period = "May 2024" if same else "May 2024 - Present"
+            history = [{"company": "First employer", "designation": "Engineer", "period": period}]
+            role = {key: "First employer" if same else "Other employer", "title": "Design Engineer", "period": period}
+            document = {"resume": {"experience": [role]}}
+            ocr = document if same else {"additional_documents": [document]}
+            profiles.append(dict(id=identifier, ref=identifier, name=identifier, phone="", source=m.Source.email,
+                                 work_history=history, ocr_data=ocr, job_title="Engineer", job_title_source="experience"))
+    db.execute(m.Candidate.__table__.insert(), profiles)
+    db.commit()
+
+    counts = job_title_sync.refresh_all(db, only_missing=True, repair_generic_intake=True, batch_size=2)
+    assert (counts["read"], counts["updated"], counts["unchanged"]) == (10, 5, 5)
+    for profile in profiles:
+        expected = "Design Engineer" if profile["id"].endswith("-same") else "Engineer"
+        assert stored(db, profile["id"]) == (expected, "experience")
+
+
+@pytest.mark.parametrize("fail_repair", [False, True], ids=["commit", "rollback"])
+def test_one_background_worker_waits_for_old_fill_and_releases_both_locks(schema_database, monkeypatch, caplog, fail_repair):
     calls = []
-    monkeypatch.setattr(job_title_sync, "refresh_all", lambda session, **options: calls.append(options) or
-                        {"read": 0, "updated": 0, "manual": 0, "unchanged": 0, "skipped": 0})
+
+    def refresh(session, **options):
+        calls.append(options)
+        if fail_repair:
+            raise RuntimeError("synthetic repair failure")
+        return {"updated": 0}
+
+    monkeypatch.setattr(job_title_sync, "refresh_all", refresh)
     sessions = sessionmaker(bind=schema_database)
-    with schema_database.connect() as other:   # another server already filling: this one leaves it
-        assert other.scalar(text("SELECT pg_try_advisory_lock(:key)"), {"key": job_title_sync.FILL_LOCK_KEY})
-        job_title_sync.fill_missing_in_background(schema_database, sessions).join(10)
-        assert calls == []
-        other.scalar(text("SELECT pg_advisory_unlock(:key)"), {"key": job_title_sync.FILL_LOCK_KEY})
-        other.commit()
-    job_title_sync.fill_missing_in_background(schema_database, sessions).join(10)
-    assert calls == [{"only_missing": True, "include_intake_engineers": True, "pause": 0.05}]
-    with schema_database.connect() as after:   # and it let go of the lock
-        assert after.scalar(text("SELECT pg_try_advisory_lock(:key)"), {"key": job_title_sync.FILL_LOCK_KEY})
-        after.scalar(text("SELECT pg_advisory_unlock(:key)"), {"key": job_title_sync.FILL_LOCK_KEY})
-        after.commit()
-    monkeypatch.setattr(job_title_sync, "refresh_all", lambda session, **options: 1 / 0)
-    job_title_sync.fill_missing_in_background(schema_database, sessions).join(10)   # a failure is logged, never raised
+    waiting = Event()
+
+    def observe_lock(_conn, _cursor, statement, *_args):
+        if "SELECT pg_advisory_xact_lock(" in statement:
+            waiting.set()
+
+    event.listen(schema_database, "before_cursor_execute", observe_lock)
+    try:
+        with schema_database.connect() as previous:   # a rolling deploy overlaps the old Engineer-only pass
+            assert previous.scalar(text("SELECT pg_try_advisory_lock(:key)"), {"key": job_title_sync.FILL_LOCK_KEY})
+            try:
+                elected = job_title_sync.fill_missing_in_background(schema_database, sessions)
+                assert waiting.wait(10), "the elected new worker must wait for the previous version"
+                peer = job_title_sync.fill_missing_in_background(schema_database, sessions)
+                peer.join(10)
+                assert not peer.is_alive(), "a second new worker must leave while the elected worker waits"
+                assert elected.is_alive() and calls == []
+            finally:
+                assert previous.scalar(text("SELECT pg_advisory_unlock(:key)"), {"key": job_title_sync.FILL_LOCK_KEY})
+            elected.join(10)
+            assert not elected.is_alive()
+            assert calls == [{"only_missing": True, "repair_generic_intake": True, "pause": 0.05}]
+            if fail_repair:
+                assert any(record.exc_info and str(record.exc_info[1]) == "synthetic repair failure" for record in caplog.records)
+            # Probe from the still-checked-out old connection, which cannot be the elected worker's pooled connection.
+            for key in (job_title_sync.SPECIALTY_FILL_LOCK_KEY, job_title_sync.FILL_LOCK_KEY):
+                assert previous.scalar(text("SELECT pg_try_advisory_xact_lock(:key)"), {"key": key})
+    finally:
+        event.remove(schema_database, "before_cursor_execute", observe_lock)
 
 
 def test_the_api_starts_the_background_fill_after_start_up_but_never_in_tests():
