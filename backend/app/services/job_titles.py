@@ -449,15 +449,16 @@ def job_title_of(entry: Any) -> str:
     return ""
 
 
-def by_recency(entries: Any, today: date) -> list:
+def by_recency(entries: Any, today: date, *other_histories: Any) -> list:
     """The jobs, most recent first: dated jobs by latest end, a tie going to the later start (then the order written);
     undated jobs after every dated one. When no job has a readable date at all, the list keeps the order it was written in:
     a CV lists the latest job first."""
-    if isinstance(entries, dict):
-        entries = [entries]
-    if not isinstance(entries, (list, tuple)):
-        return []
-    rows = [entry for entry in entries[:100] if isinstance(entry, (dict, str))]
+    rows = []
+    for history in (entries, *other_histories):
+        if isinstance(history, dict):
+            history = [history]
+        if isinstance(history, (list, tuple)):
+            rows.extend(entry for entry in history[:100] if isinstance(entry, (dict, str)))
     dated = [(job_dates(entry, today), index, entry) for index, entry in enumerate(rows)]
     if not any(when for when, _index, _entry in dated):
         return rows
@@ -465,9 +466,9 @@ def by_recency(entries: Any, today: date) -> list:
     return [entry for _when, _index, entry in ranked] + [entry for when, _index, entry in dated if not when]
 
 
-def most_recent_title(entries: Any, today: date) -> str | None:
+def most_recent_title(entries: Any, today: date, *other_histories: Any) -> str | None:
     """The title of the most recent job that gives one (the next most recent when the latest names nothing usable)."""
-    for entry in by_recency(entries, today):
+    for entry in by_recency(entries, today, *other_histories):
         title = canonical_title(job_title_of(entry))
         if title:
             return title
@@ -526,14 +527,16 @@ def profile_title(evidence: Evidence, today: date | None = None) -> tuple[str, s
     today = today or date.today()
     designations = _strings(evidence.designations)
     from_document = bool(designations) and _from_document(evidence, designations)
+    latest = most_recent_title(evidence.work_history, today, evidence.resume_experience)
+    if latest and evidence.channel == "email" and evidence.preference_mark != "manual":
+        return latest, "experience"
     if designations and not from_document:
         for value in designations:
             title = canonical_title(value)
             if title:
                 return title, "preferred"
-    title = most_recent_title(evidence.work_history, today) or most_recent_title(evidence.resume_experience, today)
-    if title:
-        return title, "experience"
+    if latest:
+        return latest, "experience"
     for value in (_text(evidence.job_applied, 300), *(designations if from_document else ()), _text(evidence.headline, 300)):
         title = canonical_title(value) if value else None
         if title:

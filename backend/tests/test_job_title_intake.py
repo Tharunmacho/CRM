@@ -66,6 +66,19 @@ def test_an_email_whose_subject_names_the_job_gives_the_title(intake, monkeypatc
         assert (candidate.job_title, candidate.job_title_source) == ("Welder", "email")
 
 
+def test_email_resume_title_uses_latest_role_even_when_the_earlier_one_lasted_longer(intake, monkeypatch):
+    job_id = email_receipt(intake, "Software Engineer application", file_name="Software_Engineer_CV.pdf")
+    history = [
+        {"designation": "Software Engineer", "period": "Jan 2020 - Dec 2021"},
+        {"designation": "Welder", "period": "Jan 2022 - Dec 2022"},
+    ]
+    fake_extraction(monkeypatch, extraction(fields={"designation": "Software Engineer", "work_history": history}))
+    run(intake, job_id)
+    with intake.sessions() as db:
+        candidate = db.get(Candidate, db.get(EmailIngestionJob, job_id).candidate_id)
+        assert (candidate.job_title, candidate.job_title_source) == ("Welder", "experience")
+
+
 def test_an_email_attachment_name_gives_the_title_when_the_subject_does_not(intake, monkeypatch):
     job_id = email_receipt(intake, "Fwd: documents", uid=42, file_name="Steel_Fixer_CV.pdf")
     fake_extraction(monkeypatch, extraction(fields=NO_JOB))

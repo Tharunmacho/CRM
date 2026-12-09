@@ -52,16 +52,16 @@ def test_a_latest_job_without_a_usable_title_falls_to_the_next_most_recent():
     assert [entry["designation"] for entry in by_recency(history, TODAY)][:3] == ["", "N/A", "Steel Fixer"]
 
 
-def test_work_history_is_read_before_the_resume_experience():
+def test_newest_role_across_the_saved_history_and_resume_wins():
     assert title(work_history=[{"designation": "Plumber", "period": "2010 - 2012"}],
-                 resume_experience=[{"title": "Electrician", "start": "2020", "end": "present"}]) == ("Plumber", "experience")
+                 resume_experience=[{"title": "Electrician", "start": "2020", "end": "present"}]) == ("Electrician", "experience")
 
 
 # ------------------------------------------------------------------------------------------------------ the priorities
 
 def test_the_sources_in_priority_order():
     everything = dict(
-        designations=["Mason"], work_history=[{"designation": "Welder", "period": "2020 - Present"}], job_applied="Driver",
+        designations=["Mason"], preference_mark="manual", work_history=[{"designation": "Welder", "period": "2020 - Present"}], job_applied="Driver",
         headline="Electrician", channel="email", message_text="Application for Plumber", resume_text="Position applied for: Painter",
         skills=["Carpentry"],
     )

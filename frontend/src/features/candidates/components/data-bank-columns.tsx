@@ -259,6 +259,7 @@ export function AgentLine({ candidate, mark = plain }: CellProps) {
  */
 export function JobTitleText({ candidate, mark = plain }: CellProps) {
   const title = normalizeJobTitle(candidate.jobTitle)
+  if (!title && candidate.source === "email") return <span className="db-muted" title={NO_JOB_TITLE}>Review job title</span>
   if (!title) return <span className="db-muted" title={NO_JOB_TITLE}><span aria-hidden="true">–</span><span className="sr-only">{NO_JOB_TITLE}</span></span>
   const note = jobTitleNote(candidate.jobTitleSource, 'cell')
   return (

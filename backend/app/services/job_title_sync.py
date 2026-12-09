@@ -191,6 +191,7 @@ def _evidence(candidate, row) -> Evidence:
     in_memory, claims = held("source_claims")
     applied = _key(claims, "jobApplied") if in_memory else row["job_applied"]
     return Evidence(
+        channel=job_titles.channel_of(_value(candidate, state, "source_detail", row))[0],
         designations=_value(candidate, state, "designations", row), preference_mark=mark,
         work_history=_value(candidate, state, "work_history", row), resume_experience=experience, job_applied=applied,
         headline=headline, skills=_value(candidate, state, "skills", row),
