@@ -1,8 +1,8 @@
-import { useMemo, useState, type CSSProperties } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 import { INTAKE_SOURCES, colourOf, number } from '@/features/dashboard/components/intake-model'
-import { PERIODS, bankChartCounts, type BankArrival, type Period } from '@/features/dashboard/metrics'
+import { PERIODS, type bankChartCounts, type Period } from '@/features/dashboard/metrics'
 
 interface Slice { key: string; label: string; color: string; value: number }
 
@@ -83,9 +83,9 @@ function RoundCard({ title, tone, slices, bankPath }: {
   </section>
 }
 
-export function DashboardGraphs({ candidates, bankPath }: { candidates: BankArrival[]; bankPath: string }) {
-  const [period, setPeriod] = useState<Period>('year')
-  const counts = useMemo(() => bankChartCounts(candidates, period, Date.now()), [candidates, period])
+export function DashboardGraphs({ counts, bankPath, period, setPeriod }: {
+  counts: ReturnType<typeof bankChartCounts>; bankPath: string; period: Period; setPeriod: (value: Period) => void
+}) {
   const sources = INTAKE_SOURCES.map(source => ({ ...source, color: colourOf(source.key), value: counts.sources[source.key] }))
   const assignments = ASSIGNMENTS.map(item => ({ ...item, value: counts.assignments[item.key] }))
   return <div className="sg-section">

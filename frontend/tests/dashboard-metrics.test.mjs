@@ -12,7 +12,7 @@ const compiled = await build({
 })
 const module = { exports: {} }
 new Function('module', 'exports', 'require', compiled.outputFiles[0].text)(module, module.exports, require)
-const { DashboardGraphs, bankOverviewRows, bankChartCounts, intakeBuckets, axisFor, arrivalGrid, stageReach, countBuckets, countBucketsOpenEnd, inWindow, isVerified, periodStart, previousCount, ratio, seriesFor, trendPercent, verificationSeries } = module.exports
+const { DashboardGraphs, bankOverviewRows, bankChartCounts, bankDateRange, intakeBuckets, axisFor, arrivalGrid, stageReach, countBuckets, countBucketsOpenEnd, inWindow, isVerified, periodStart, previousCount, ratio, seriesFor, trendPercent, verificationSeries } = module.exports
 
 const DAY = 86_400_000
 const now = new Date('2026-10-24T12:00:00Z')
@@ -20,7 +20,7 @@ const at = (daysAgo, extra = {}) => ({ addedAt: new Date(now.getTime() - daysAgo
 
 test('both bank charts count the same eligible candidates for every period', () => {
   const people = [
-    at(0, { id: 'never', needsReview: true }), at(7, { id: 'off-order', source: 'whatsapp' }),
+    at(0, { id: 'never', needsReview: true }), at(6, { id: 'off-order', source: 'whatsapp' }),
     at(40, { id: 'closed', source: 'referral', ownerId: null, status: 'not_interested' }), at(400, { id: 'old', source: 'other', status: 'deployed' }),
     at(1, { id: 'mapped' }), at(2, { id: 'travelled' }), at(-1, { id: 'future' }),
   ]
@@ -32,10 +32,10 @@ test('both bank charts count the same eligible candidates for every period', () 
   const rows = bankOverviewRows(people, id => apps[id] ?? [])
   assert.equal(rows.length, 5)
   for (const [period, total] of Object.entries({ week: 2, month: 2, quarter: 3, year: 3, all: 4 })) {
-    const counts = bankChartCounts(rows, period, now.getTime())
+    const counts = bankChartCounts(rows, bankDateRange(period, '2026-10-24'), 'Asia/Kolkata')
     for (const slices of [counts.sources, counts.assignments]) assert.equal(Object.values(slices).reduce((a, b) => a + b), total, period)
   }
-  assert.deepEqual(bankChartCounts(rows, 'all', now.getTime()), {
+  assert.deepEqual(bankChartCounts(rows, bankDateRange('all', '2026-10-24'), 'Asia/Kolkata'), {
     sources: { email: 1, whatsapp: 1, walk_in: 2 }, assignments: { assigned: 3, unassigned: 1 },
   })
 })
@@ -44,7 +44,7 @@ test('both overview rings show the bank total and link to the same scoped Data B
   const { createElement: h } = require('react')
   const { renderToStaticMarkup } = require('react-dom/server')
   const { StaticRouter } = require('react-router-dom/server')
-  const addedAt = new Date().toISOString()
+  const addedAt = '2026-10-24T12:00:00Z'
   const candidates = [
     { source: 'email', addedAt, ownerId: 'u3' },
     { source: 'referral', addedAt, ownerId: null },
@@ -54,11 +54,23 @@ test('both overview rings show the bank total and link to the same scoped Data B
     ['/data-bank', candidates, '2', 1],
     ['/data-bank?staff=u3', candidates.filter(row => row.ownerId === 'u3'), '1', 0],
   ]) {
-    const html = renderToStaticMarkup(h(StaticRouter, { location: '/dashboard' }, h(DashboardGraphs, { candidates: rows, bankPath })))
+    const counts = bankChartCounts(rows, bankDateRange('year', '2026-10-24'), 'Asia/Kolkata')
+    const html = renderToStaticMarkup(h(StaticRouter, { location: '/dashboard' }, h(DashboardGraphs, { counts, bankPath, period: 'year', setPeriod() {} })))
     assert.deepEqual([...html.matchAll(/class="sg-centre"[^>]*><b>(\d+)<\/b>/g)].map(match => match[1]), [total, total])
     assert.ok(html.includes('Recruiter assignment: Assigned 1, Unassigned ' + unassigned))
     assert.deepEqual([...html.matchAll(/href="([^"]+)"/g)].map(match => match[1]), [bankPath, bankPath])
   }
+})
+
+test('bank windows use the office calendar dates used by the Data Bank filters', () => {
+  assert.deepEqual(bankDateRange('week', '2026-01-01'), { added_from: '2025-12-26', added_to: '2026-01-01' })
+  const today = bankDateRange('year', '2026-01-01')
+  const rows = [
+    at(0, { addedAt: '2025-12-31T18:29:59Z' }),
+    at(0, { addedAt: '2025-12-31T18:30:00Z' }),
+    at(0, { addedAt: '2026-01-01T18:30:00Z' }),
+  ]
+  assert.equal(bankChartCounts(rows, today, 'Asia/Kolkata').sources.email, 1)
 })
 
 test('period windows start where the picker says', () => {

@@ -1,4 +1,4 @@
-import { useMemo, type ComponentProps } from 'react'
+import { useMemo, useState, type ComponentProps } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Building2, BriefcaseBusiness, ClipboardPenLine, Database, ListChecks, Mail, Plane, UserCheck, Users } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
@@ -12,9 +12,8 @@ import type { LeadSummaryResponse } from '@/features/leads/lead-api'
 import { DashboardGraphs } from '@/features/dashboard/components/source-graph'
 import { inView, mappedApplications } from '@/features/dashboard/summary'
 import { poolCountsPath, type PoolCounts } from '@/features/candidates/data-bank-pools'
-import { bankOverviewRows } from '@/features/dashboard/metrics'
-import { inboxCard } from '@/features/dashboard/inbox-card'
-import { INGESTED_SUMMARY_PATH, INGESTED_SUMMARY_TOPICS, type IngestedSummary } from '@/features/inbox/ingested-api'
+import { bankChartCounts, bankDateRange, bankOverviewRows, type Period } from '@/features/dashboard/metrics'
+import { useAgencyToday } from '@/features/daily-report/use-agency-today'
 import { jobRequirementsCard, type JobRequirementsCardData } from '@/features/dashboard/job-requirements-card'
 import { useTravelled } from '@/features/travelled/travelled-api'
 import { EMPTY_FILTERS } from '@/features/travelled/travelled-model'
@@ -32,12 +31,9 @@ export default function DashboardPage() {
   const store = useStore()
   const navigate = useNavigate()
   const isTeam = isAdminLevel(store.me.role)
-  const mail = useReportData<IngestedSummary>(INGESTED_SUMMARY_PATH, store.me.id, '', INGESTED_SUMMARY_TOPICS, { noisyTopics: ['documents'], noisyGapMs: 10_000 })
-  const inbox = inboxCard(mail.data ? {
-    ingestedCandidates: mail.data.createdCandidates,
-    review: mail.data.review,
-    accounts: mail.data.accounts.filter(account => account.connectionStatus !== 'disconnected').length,
-  } : null)
+  const [period, setPeriod] = useState<Period>('year')
+  const zone = store.agencyTimezone || 'Asia/Kolkata'
+  const today = useAgencyToday(zone)
   const requirements = jobRequirementsCard(useReportData<JobRequirementsCardData>('/job-requirements?status=active&limit=1', store.me.id, '', ['job_requirements']).data)
   const leads = useReportData<LeadSummaryResponse>(`/leads/summary?scope=${isTeam ? 'all' : 'mine'}`, store.me.id, '', ['leads'])
 
@@ -47,21 +43,26 @@ export default function DashboardPage() {
     .filter(application => application.status === 'active').length, [candidates, store.applications])
   const bankStaff = isTeam ? undefined : store.me.id
   const bankPath = bankStaff ? `/data-bank?${new URLSearchParams({ staff: bankStaff })}` : '/data-bank'
-  // The Data Bank holds the candidates with no job in progress and no flight; the server counts them, the loaded list is the fallback.
   const bankCandidates = useMemo(() => bankOverviewRows(candidates, store.applicationsFor), [candidates, store.applicationsFor])
-  const bankTotal = useReportData<PoolCounts>(poolCountsPath(bankStaff), store.me.id, '', ['candidates', 'applications', 'users']).data?.all ?? bankCandidates.length
+  const range = useMemo(() => bankDateRange(period, today), [period, today])
+  const counts = useMemo(() => bankChartCounts(bankCandidates, range, zone), [bankCandidates, range, zone])
+  const emailFilters = new URLSearchParams({ source: 'email', added_to: range.added_to })
+  if (range.added_from) emailFilters.set('added_from', range.added_from)
+  if (bankStaff) emailFilters.set('staff', bankStaff)
+  const emailBankPath = '/data-bank?' + emailFilters.toString()
+  const bankTotal = useReportData<PoolCounts>(poolCountsPath(bankStaff), store.me.id, '', ['candidates', 'applications', 'users']).data?.all ?? null
   const leadTotal = leads.data ? leads.data.total : null
   // Travelled: everyone who has been deployed. Same number as its screen (Follow-up has no card: it is part of Tasks).
   const travelled = useTravelled(EMPTY_FILTERS, store.me.id)
   const travelledTotal = travelled.data ? travelled.data.total : null
 
-  const currentProcess = useCurrentProcessCount().data?.total ?? null
+  const currentProcess = useCurrentProcessCount({ staff: store.can('all_reports') ? 'all' : undefined }).data?.total ?? null
   const cards: Card[] = [
-    { key: 'inbox', label: 'Email intake', value: inbox.value, note: inbox.note, detail: inbox.detail, icon: Mail, tone: 'blue', to: '/inbox?view=from' },
+    { key: 'inbox', label: 'Email in Data Bank', value: counts.sources.email, icon: Mail, tone: 'blue', to: emailBankPath },
     { key: 'requirements', label: 'Job requirements', value: requirements.value, note: requirements.note, danger: requirements.danger, icon: ClipboardPenLine, tone: 'blue', to: '/job-requirements?view=active' },
     { key: 'clients', label: 'Clients', value: store.clients.length, note: `${noun(store.clients.length, 'client', 'clients')} created`, icon: Building2, tone: 'green', to: '/clients?all=1' },
     { key: 'jobs', label: 'Jobs', value: store.orders.length, note: `${noun(store.orders.length, 'job', 'jobs')} created`, icon: BriefcaseBusiness, tone: 'amber', to: '/jobs?all=1' },
-    { key: 'candidates', label: 'Candidates', value: inProgress, note: 'in progress', icon: UserCheck, tone: 'violet', to: '/mapped' },
+    { key: 'candidates', label: 'Matched candidates', value: inProgress, note: 'in progress', icon: UserCheck, tone: 'violet', to: '/mapped' },
     { key: 'leads', label: 'Lead sheet', value: leadTotal, note: `${noun(leadTotal, 'lead', 'leads')} on the sheet`, icon: Users, tone: 'blue', to: '/leads' },
     { key: 'databank', label: 'Data Bank', value: bankTotal, note: `${noun(bankTotal, 'resume', 'resumes')} stored`, icon: Database, tone: 'blue', to: bankPath },
     { key: 'tasks', label: 'Tasks', value: currentProcess, note: 'candidates in current process', icon: ListChecks, tone: 'blue', to: '/tasks' },
@@ -84,6 +85,6 @@ export default function DashboardPage() {
     </header>
     {leads.error && <div role="alert" className="ds-error">{leads.error}<button type="button" onClick={leads.refresh}>Try again</button></div>}
     <div className="ds-summary"><SummaryCards items={items} /></div>
-    <DashboardGraphs candidates={bankCandidates} bankPath={bankPath} />
+    <DashboardGraphs counts={counts} bankPath={bankPath} period={period} setPeriod={setPeriod} />
   </div>
 }

@@ -11,11 +11,24 @@ export function bankOverviewRows(candidates: readonly Candidate[], applicationsF
   return candidates.filter(candidate => inDataBank(applicationsFor(candidate.id)))
 }
 
-export function bankChartCounts(rows: BankArrival[], period: Period, end: number) {
+export function bankDateRange(period: Period, today: string) {
+  if (period === 'all') return { added_to: today }
+  if (period === 'year') return { added_from: today.slice(0, 4) + '-01-01', added_to: today }
+  const days = { week: 7, month: 30, quarter: 90 }[period]
+  const start = new Date(today + 'T12:00:00Z')
+  start.setUTCDate(start.getUTCDate() - days + 1)
+  return { added_from: start.toISOString().slice(0, 10), added_to: today }
+}
+
+export function bankChartCounts(rows: readonly BankArrival[], range: ReturnType<typeof bankDateRange>, timeZone?: string) {
   const sources = { email: 0, whatsapp: 0, walk_in: 0 }
   const assignments = { assigned: 0, unassigned: 0 }
-  const start = periodStart(period, new Date(end), rows)
-  for (const row of inWindow(rows, start, end)) {
+  const day = new Intl.DateTimeFormat('sv-SE', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
+  for (const row of rows) {
+    const stamp = addedTime(row)
+    if (stamp === null) continue
+    const date = day.format(stamp)
+    if (date < (range.added_from ?? '') || date > range.added_to) continue
     const source = row.source === 'email' || row.source === 'whatsapp' ? row.source : 'walk_in'
     sources[source]++
     assignments[row.ownerId == null ? 'unassigned' : 'assigned']++

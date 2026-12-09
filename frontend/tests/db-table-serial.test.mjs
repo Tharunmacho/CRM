@@ -124,8 +124,8 @@ test('Matched candidates downloads the rows of its tab in Excel (S.No is added b
     ['Candidate', 'Phone', 'Passport', 'Order', 'Job title', 'Company', 'Source', 'Recruiter', 'Stage', 'Status', 'Matched'])
 })
 
-test('the dashboard\'s Data Bank card falls back to the same rule as the list: no job in progress and no flight', async () => {
+test('the Dashboard Data Bank card uses the live pool total and its chart checks placement eligibility', async () => {
   const dashboard = await read('screens/dashboard/dashboard.tsx')
   assert.match(dashboard, /bankOverviewRows\(candidates, store\.applicationsFor\)/)
-  assert.match(dashboard, /\.data\?\.all \?\? bankCandidates\.length/)
+  assert.match(dashboard, /poolCountsPath\(bankStaff\)[^\n]+\.data\?\.all \?\? null/)
 })

@@ -45,7 +45,7 @@ export function DailyWork({ onOpenAll }: { onOpenAll: () => void }) {
   const daily = useDailyWork({ staff: staffFilter, view, q })
   const follow = useFollowUp({ staff: staffFilter, q })
   const capped = Boolean(daily.data?.truncated || follow.data?.truncated)
-  const exactCurrent = useCurrentProcessCount({ staff: staffFilter, q, enabled: view !== 'current' || capped }).data?.total
+  const currentCount = useCurrentProcessCount({ staff: staffFilter, q })
   // The cards and the strip always cover everyone's CURRENT process, whichever recruiter or view the list below is on.
   const filtered = supervisor && staffFilter !== 'all'
   const separateFollow = filtered || !!q
@@ -82,7 +82,7 @@ export function DailyWork({ onOpenAll }: { onOpenAll: () => void }) {
     if (value !== 'current') next.set('view', value); else next.delete('view')
     return next
   })
-  const refreshAll = async () => { await Promise.all([daily.refresh(), follow.refresh(), ...(separateBoard ? [everyoneDaily.refresh()] : []), ...(separateFollow ? [everyoneFollow.refresh()] : [])]) }
+  const refreshAll = async () => { await Promise.all([daily.refresh(), follow.refresh(), currentCount.refresh(), ...(separateBoard ? [everyoneDaily.refresh()] : []), ...(separateFollow ? [everyoneFollow.refresh()] : [])]) }
 
   const today = shown?.data.agencyDate ?? ''
   // Follow-up placements are part of the current process (Current process and All); the closed views list only what ended.
@@ -134,7 +134,7 @@ export function DailyWork({ onOpenAll }: { onOpenAll: () => void }) {
   const summary = waiting ? 'Loading…' : viewSummary(shown.view, rows.length, supervisor && !person ? data.staffCount : undefined)
   if (daily.data && follow.data && withFollowUp) currentSeen.current = { staff: staffFilter, q, count: rows.filter((row) => !isClosed(row)).length }
   const seen = currentSeen.current
-  const currentTotal = exactCurrent ?? (!capped && seen && seen.staff === staffFilter && seen.q === q ? seen.count : undefined)
+  const currentTotal = currentCount.data?.total ?? (!capped && seen && seen.staff === staffFilter && seen.q === q ? seen.count : undefined)
   const tabs = viewTabs({ ...data.viewCounts, current: undefined }, currentTotal)
   const error = daily.error || (needsFollow ? follow.error : '')
   const failed = (!daily.data && !!daily.error) || (needsFollow && !follow.data && !!follow.error)

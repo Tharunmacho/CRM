@@ -128,6 +128,6 @@ test('the Data Bank asks the server for its own scope everywhere: list, Excel, s
   assert.match(page, /export default function DataBankRoute\(\) \{[\s\S]*?const target = travelLinkTarget\(location\.search\)\s*return target \? <Navigate to=\{target\} replace \/> : <DataBankPage \/>/)
   assert.match(page, /const requestedPool = poolFromLink\(searchParams\.get\('pool'\)\)/)
   assert.match(page, /const pool = recruiter && requestedPool === 'unassigned' \? 'all' : requestedPool/)
-  assert.match(page, /resetFilters = \(\) => \{[^\n]*changeScope\('', mineNew \? null : 'all'\) \}/)
+  assert.match(page, /resetFilters = \(\) => \{[\s\S]*?bankScopeParams\(withoutBankLinkFilters\(previous\), '', mineNew \? null : 'all'\)/)
   assert.doesNotMatch(page, /\.get\('travelled'\)|\.set\('travelled'|onTravel|parseTravel|'unmapped'/)
 })

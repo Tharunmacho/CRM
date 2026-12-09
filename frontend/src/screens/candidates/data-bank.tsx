@@ -29,7 +29,7 @@ import { fitColumns } from '@/features/candidates/components/column-fit'
 import { ColumnMenu, useColumnChoices } from '@/features/candidates/components/column-menu'
 import { Pager } from '@/features/candidates/components/db-parts'
 import { bankQueries, searchTerms } from '@/features/candidates/data-bank-search'
-import { ALL_CANDIDATES_LABEL, MY_NEW_LABEL, SHOW_ALL_LABEL, bankScopeParams, countLine, myNewEmptyCopy, startsOnMyNew } from '@/features/candidates/data-bank-scope'
+import { ALL_CANDIDATES_LABEL, MY_NEW_LABEL, SHOW_ALL_LABEL, bankFiltersFromLink, bankScopeParams, countLine, myNewEmptyCopy, startsOnMyNew, withoutBankLinkFilters } from '@/features/candidates/data-bank-scope'
 import {
   activeFilterCount, assignWaitingLabel, assignWaitingMessage, canAssignWaiting, canUnassignCandidate, emptyPoolCopy, poolCountsPath, poolFromLink, travelLinkTarget,
   type AssignWaitingResult, type DataBankPool, type PoolCounts,
@@ -91,7 +91,7 @@ function DataBankPage() {
   const mineNew = startsOnMyNew(store.me.role, requestedStaff, searchParams.get('pool'))
   const [chosenSort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' } | null>(null)
   const sort = chosenSort ?? { key: mineNew ? 'assigned' : 'new_first', dir: 'desc' as const }
-  const [columnFilters, setColumnFilters] = useState<Record<string, string>>({})
+  const [columnFilters, setColumnFilters] = useState(() => bankFiltersFromLink(searchParams))
   const [moreOpen, setMoreOpen] = useState(false)
   const [summaryOpen, setSummaryOpen] = useState(false)
   const [pageSize, setPageSize] = useState(20)
@@ -140,7 +140,10 @@ function DataBankPage() {
   const filterCount = activeFilterCount(columnFilters, recruiter ? '' : staffFilter, skills, skillStatus)
   const hasFilters = filterCount > 0 || Boolean(query.trim()) || pool !== 'all'
   const setColumnFilter = (key: string, value: string) => setColumnFilters(previous => ({ ...previous, [key]: value }))
-  const resetFilters = () => { setQuery(''); setSkills([]); setSkillStatus('all'); setSkillMode('all'); setColumnFilters({}); changeScope('', mineNew ? null : 'all') }
+  const resetFilters = () => {
+    setQuery(''); setSkills([]); setSkillStatus('all'); setSkillMode('all'); setColumnFilters({})
+    setSearchParams(previous => bankScopeParams(withoutBankLinkFilters(previous), '', mineNew ? null : 'all'))
+  }
 
   const { searched, facetParams, filterQuery } = bankQueries({
     query, pool, staff: staffFilter, mineNew, columnFilters,

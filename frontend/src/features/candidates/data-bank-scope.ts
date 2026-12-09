@@ -19,6 +19,29 @@ export function bankScopeParams(previous: URLSearchParams, staff: string, pool: 
   return next
 }
 
+const LINK_FILTERS = ['source', 'added_from', 'added_to'] as const
+
+export function bankFiltersFromLink(params: URLSearchParams): Record<string, string> {
+  const filters: Record<string, string> = {}
+  for (const key of LINK_FILTERS) {
+    const value = params.get(key)
+    if (!value) continue
+    if (key === 'source') {
+      if (value === 'email') filters.source = 'Email'
+      continue
+    }
+    const day = new Date(value + 'T12:00:00Z')
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(day.getTime()) && day.toISOString().startsWith(value)) filters[key] = value
+  }
+  return filters
+}
+
+export function withoutBankLinkFilters(params: URLSearchParams) {
+  const next = new URLSearchParams(params)
+  for (const key of LINK_FILTERS) next.delete(key)
+  return next
+}
+
 export const MY_NEW_LABEL = 'My new candidates'
 export const ALL_CANDIDATES_LABEL = 'All my candidates'
 export const SHOW_ALL_LABEL = 'Show all my candidates'

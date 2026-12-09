@@ -19,11 +19,15 @@ test('the workspace (Clients, Jobs, Candidates, Users, Settings) has a timer fal
   assert.doesNotMatch(store, /live\.subscribe\(WORKSPACE_TOPICS, reload/, 'the subscription alone left every workspace screen stale when the stream is down')
 })
 
-test('the numbers-to-ignore card and the dashboard Inbox card follow live changes', async () => {
+test('the numbers-to-ignore, Data Bank, Tasks and Inbox counts follow live changes', async () => {
   const card = await src('features/whatsapp/ignored-numbers.tsx')
   assert.match(card, /liveInterval\(\(\) => \{ if \(document\.visibilityState !== 'hidden'\) return load\(\) \}, 60_000, \['whatsapp'\]/)
   const dash = await src('screens/dashboard/dashboard.tsx')
-  assert.match(dash, /INGESTED_SUMMARY_PATH, store\.me\.id, '', INGESTED_SUMMARY_TOPICS/)
+  assert.match(dash, /poolCountsPath\(bankStaff\), store\.me\.id, '', \['candidates', 'applications', 'users'\]/)
+  const tasks = await src('screens/tasks/daily-work.tsx')
+  assert.match(tasks, /const currentCount = useCurrentProcessCount\(\{ staff: staffFilter, q \}\)/)
+  assert.match(tasks, /const currentTotal = currentCount\.data\?\.total/)
+  assert.match(tasks, /currentCount\.refresh\(\)/)
   const intake = await src('features/inbox/ingested-api.ts')
   assert.match(intake, /INGESTED_SUMMARY_TOPICS = \['mail', 'documents', 'candidates'\]/)
   const inbox = await src('features/inbox/use-ingested.ts')

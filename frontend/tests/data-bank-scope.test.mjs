@@ -32,6 +32,13 @@ test('dashboard links and pool changes retain recruiter scope, and staff can ret
   assert.equal(mine.toString(), 'from=dashboard')
 })
 
+test('an email tile link opens its Data Bank source and dates and clears only the link filters', () => {
+  const path = new URLSearchParams('staff=a&pool=all&source=email&added_from=2026-01-01&added_to=2026-12-09')
+  assert.deepEqual(scope.bankFiltersFromLink(path), { source: 'Email', added_from: '2026-01-01', added_to: '2026-12-09' })
+  assert.deepEqual(scope.bankFiltersFromLink(new URLSearchParams('source=other&added_to=2026-02-30')), {})
+  assert.equal(scope.withoutBankLinkFilters(path).toString(), 'staff=a&pool=all')
+})
+
 test('the count line describes new candidates or the current bank scope', () => {
   assert.equal(scope.countLine(false, 20, 140), 'Showing 20 of 140 candidates')
   assert.equal(scope.countLine(true, 1, 140), 'Showing 1 new candidate assigned to you')
