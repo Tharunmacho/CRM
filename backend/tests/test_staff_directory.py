@@ -174,10 +174,16 @@ def test_candidate_owner_drilldown_and_export_use_same_exact_filter(workspace):
     assert response.status_code == 200, response.text
     with ZipFile(BytesIO(response.content)) as archive:
         worksheet = ElementTree.fromstring(archive.read("xl/worksheets/sheet1.xml"))
-    rows = worksheet.findall("{*}sheetData/{*}row")
-    # the export starts with the name: no Care India ID, no Traveller ID, no CND reference column
-    assert [cell.find("{*}is/{*}t").text for cell in rows[0].findall("{*}c")[:2]][0] == "Name"
-    assert {row.findall("{*}c")[0].find("{*}is/{*}t").text for row in rows[1:]} == {"Candidate one", "Candidate two"}
+    header_row, *body = worksheet.findall("{*}sheetData/{*}row")
+    header = [cell.findtext("{*}is/{*}t") for cell in header_row.findall("{*}c")]
+    assert header[:2] == ["S.No", "Name"]
+    assert {"Care India ID", "Traveller ID", "CRM reference"}.isdisjoint(header)
+    serial_column = header.index("S.No")
+    name_column = header.index("Name")
+    cells = [row.findall("{*}c") for row in body]
+    serials = [row[serial_column] for row in cells]
+    assert [(cell.get("t", "n"), cell.findtext("{*}v")) for cell in serials] == [("n", "1"), ("n", "2")]
+    assert {row[name_column].findtext("{*}is/{*}t") for row in cells} == {"Candidate one", "Candidate two"}
     workspace.client.cookies.set(SESSION_COOKIE, "session-manager")
     assert workspace.client.get("/api/candidates?staff=staff").status_code == 200
     assert workspace.client.get("/api/candidates/export?staff=staff").status_code == 200, "the Data Bank export is for admin and MD alike"
