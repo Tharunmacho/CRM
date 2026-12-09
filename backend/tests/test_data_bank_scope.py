@@ -77,11 +77,11 @@ def test_each_row_carries_its_last_job_and_how_it_ended(bank):
     seed(bank)
     rows = {row['id']: row for row in search_candidates(bank, Search(bank=True), 0, 50)['items']}
     assert rows['never']['lastPlacement'] is None
-    assert rows['unmapped']['lastPlacement'] == {'job': 'Welder · Al Noor Contracting', 'client': 'Gulf Hiring Group', 'outcome': 'Unmapped', 'kind': 'unmapped'}
-    assert rows['declined']['lastPlacement'] == {'job': 'Welder · Al Noor Contracting', 'client': 'Gulf Hiring Group', 'outcome': 'Declined at 6 · Advance payment', 'kind': 'declined'}
+    assert rows['unmapped']['lastPlacement'] == {'job': 'Welder · Al Noor Contracting', 'client': 'Al Noor Contracting', 'outcome': 'Unmapped', 'kind': 'unmapped'}
+    assert rows['declined']['lastPlacement'] == {'job': 'Welder · Al Noor Contracting', 'client': 'Al Noor Contracting', 'outcome': 'Declined at 6 · Advance payment', 'kind': 'declined'}
     assert rows['rejected']['lastPlacement']['outcome'] == 'Rejected at 4 · Interview result'
     assert rows['not-interested']['lastPlacement']['outcome'] == 'Not interested'
-    assert rows['twice']['lastPlacement'] == {'job': 'Electrician · Qatar Steelworks', 'client': 'Doha Builders', 'outcome': 'Unmapped', 'kind': 'unmapped'}
+    assert rows['twice']['lastPlacement'] == {'job': 'Electrician · Qatar Steelworks', 'client': 'Qatar Steelworks', 'outcome': 'Unmapped', 'kind': 'unmapped'}
     # Only the bank's own list carries it.
     assert 'lastPlacement' not in search_candidates(bank, Search(), 0, 50)['items'][0]
 
@@ -107,12 +107,14 @@ def test_job_and_stage_sort_and_filter_on_the_last_placement(bank):
 
 def test_last_client_search_filter_and_sort_use_only_the_latest_placement(bank):
     seed(bank)
-    gulf = sorted(IN_THE_BANK - {'twice', 'never'})
-    assert bank_ids(bank, column_filters=json.dumps({'last_client': 'GuLf HiRiNg'})) == set(gulf)
-    assert bank_ids(bank, q='gulf hiring') == set(gulf)
-    matches = search_candidates(bank, Search(bank=True, q='dohabuilders', rank=True), 0, 50)['items']
+    al_noor = ['declined', 'not-interested', 'rejected', 'unmapped']  # candidate ID breaks ties in both directions
+    assert bank_ids(bank, column_filters=json.dumps({'last_client': 'AL nOoR'})) == set(al_noor)
+    assert bank_ids(bank, q='al noor contracting') == set(al_noor)
+    assert not bank_ids(bank, column_filters=json.dumps({'last_client': 'Doha Builders'}))
+    assert not bank_ids(bank, q='doha builders')
+    matches = search_candidates(bank, Search(bank=True, q='qatarsteelworks', rank=True), 0, 50)['items']
     assert [(row['id'], row['matchedIn']) for row in matches] == [('twice', 'details')]
-    for direction, expected in [('asc', ['twice', *gulf, 'never']), ('desc', [*gulf, 'twice', 'never'])]:
+    for direction, expected in [('asc', [*al_noor, 'twice', 'never']), ('desc', ['twice', *al_noor, 'never'])]:
         result = search_candidates(bank, Search(bank=True, sort='last_client', direction=direction), 0, 50)
         assert [row['id'] for row in result['items']] == expected
     current = search_candidates(bank, Search(q='doha builders'), 0, 50)['items']
@@ -135,8 +137,8 @@ def test_counts_facets_and_export_follow_the_same_rule(bank):
     assert [row[1] for row in rows[1:]] == [row['name'] for row in search_candidates(bank, filters, 0, 50)['items']]
     body = {row[header.index('Name')]: row for row in rows[1:]}
     assert set(body) == IN_THE_BANK
-    assert body['declined'][placement:placement + 3] == ['Welder · Al Noor Contracting', 'Gulf Hiring Group', 'Declined at 6 · Advance payment']
-    assert body['twice'][placement:placement + 3] == ['Electrician · Qatar Steelworks', 'Doha Builders', 'Unmapped']
+    assert body['declined'][placement:placement + 3] == ['Welder · Al Noor Contracting', 'Al Noor Contracting', 'Declined at 6 · Advance payment']
+    assert body['twice'][placement:placement + 3] == ['Electrician · Qatar Steelworks', 'Qatar Steelworks', 'Unmapped']
     assert body['twice'][header.index('Job title')] == 'Crane Operator'
     assert body['never'][placement:placement + 3] == ['', '', 'Never mapped']
     other_header = sheet_rows(export_candidates(bank, Search()))[0]
@@ -177,7 +179,7 @@ def test_real_closures_put_candidates_back_and_the_tasks_search_still_finds_mapp
     body = listing(desk, 'admin', '/api/candidates?bank=true&page_size=50')
     rows = {row['id']: row['lastPlacement'] for row in body['items']}
     assert set(rows) == {'c0', 'c1', 'c3', 'c10'}
-    assert rows['c0'] == {'job': 'Welder · Gulf Builders', 'client': 'Mr Contact', 'outcome': 'Declined at 5 · Offer letter', 'kind': 'declined'}
+    assert rows['c0'] == {'job': 'Welder · Gulf Builders', 'client': 'Gulf Builders', 'outcome': 'Declined at 5 · Offer letter', 'kind': 'declined'}
     assert rows['c1']['outcome'] == 'Rejected at 4 · Interview result' and rows['c3']['outcome'] == 'Unmapped'
     # The Tasks page is not the Data Bank: its search still finds the candidate on a job (Follow-up) and the one who travelled, and its tabs
     # list the same people as before.

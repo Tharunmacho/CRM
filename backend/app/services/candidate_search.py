@@ -112,14 +112,12 @@ def placement_ending(reason, stage) -> tuple[str, str]:
 
 
 def last_placement():
-    """One row for the latest application by (created_at, id), including its order's company and that company's client."""
+    """The latest application by (created_at, id), with its order's employer company as Last client."""
     placed, order, designation, company = aliased(Application), aliased(Order), aliased(Designation), aliased(Company)
-    client = aliased(Client)
-    return (select(order_label_sql(designation.title, company.name).label("job"), client.name.label("client"),
+    return (select(order_label_sql(designation.title, company.name).label("job"), company.name.label("client"),
                    placed.current_stage.label("stage"), placed.closure_reason.label("reason"))
             .select_from(placed).join(order, order.id == placed.order_id)
             .outerjoin(designation, designation.id == order.designation_id).outerjoin(company, company.id == order.company_id)
-            .outerjoin(client, client.id == company.client_id)
             .where(placed.candidate_id == Candidate.id).order_by(placed.created_at.desc(), placed.id.desc()).limit(1)
             .correlate(Candidate).lateral("last_placement"))
 
