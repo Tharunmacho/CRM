@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, ChevronDown, Download, FileText, GitBranch, History, Link2, Mail, MapPin, MessageCircle, Pencil, Phone, PhoneCall, Trash2, Unlink, UserCog, UserMinus, UserPlus, ListChecks, Lock } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
@@ -25,7 +25,7 @@ import { PersonAvatar } from '@/features/workflow/components/person-avatar'
 import { StageCaption, StageRail } from '@/features/workflow/components/stage-rail'
 import { CallDialog } from '@/features/candidates/components/call-dialog'
 import { MapToOrderDialog } from '@/features/candidates/components/map-dialog'
-import { CandidateSections, type CandidateOcr } from '@/features/candidates/components/profile-sections'
+import { CandidateSections, ProfileTabContext, TabGroup, type CandidateOcr } from '@/features/candidates/components/profile-sections'
 import { ProfileCard } from '@/features/candidates/components/fact-section'
 import { CandidateEditDialog } from '@/features/candidates/components/candidate-edit-dialog'
 import { candidateReviewIssues } from '@/features/candidates/candidate-review'
@@ -59,16 +59,12 @@ interface ProfileTab {
   label: string
 }
 
-/**
- * The tab bar follows the sections that actually rendered: each `[data-profile-tab]` group with
- * content becomes a tab, so a section with no data never gets one. The active tab follows scroll.
- */
-function useProfileTabs(root: RefObject<HTMLElement>, scroller: RefObject<HTMLElement>) {
+function useProfileTabs(root: RefObject<HTMLElement>) {
+  const location = useLocation()
   const [tabs, setTabs] = useState<ProfileTab[]>([])
-  const [active, setActive] = useState('')
-  const lockUntil = useRef(0)
+  const [selection, setSelection] = useState<{ key: string; id: string } | null>(null)
 
-  // Runs after every render of the page; the state only changes when the set of sections does.
+  // The panels stay mounted to preserve their state. Only panels with content get a tab.
   useLayoutEffect(() => {
     const container = root.current
     if (!container) return
@@ -78,68 +74,21 @@ function useProfileTabs(root: RefObject<HTMLElement>, scroller: RefObject<HTMLEl
     setTabs((previous) => (JSON.stringify(previous) === JSON.stringify(found) ? previous : found))
   })
 
-  const tabKey = tabs.map((tab) => tab.id).join('|')
-  useEffect(() => {
-    if (!tabKey) { setActive(''); return }
-    const ids = tabKey.split('|')
-    let frame = 0
-    const update = () => {
-      frame = 0
-      if (Date.now() < lockUntil.current) return
-      let current = ids[0]
-      let best = -Infinity
-      for (const id of ids) {
-        const el = document.getElementById(id)
-        if (!el) continue
-        const top = el.getBoundingClientRect().top
-        if (top <= 150 && top > best) { best = top; current = id }
-      }
-      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) current = ids[ids.length - 1]
-      setActive(current)
+  const anchor = location.hash.slice(1)
+  const linkedTab = tabs.find(({ id }) => id === anchor || id === `profile-${anchor}`)
+  const selectedTab = selection?.key === location.key ? tabs.find(({ id }) => id === selection.id) : undefined
+  const active = (selectedTab ?? linkedTab ?? tabs[0])?.id ?? 'profile-documents'
+
+  useLayoutEffect(() => {
+    if (!selectedTab) return
+    const body = root.current
+    const tabBar = body?.previousElementSibling
+    if (body && tabBar && body.getBoundingClientRect().top < tabBar.getBoundingClientRect().bottom) {
+      body.scrollIntoView({ block: 'start', behavior: 'instant' })
     }
-    const onScroll = () => { if (!frame) frame = window.requestAnimationFrame(update) }
-    window.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('resize', onScroll)
-    update()
-    return () => {
-      window.removeEventListener('scroll', onScroll)
-      window.removeEventListener('resize', onScroll)
-      if (frame) window.cancelAnimationFrame(frame)
-    }
-  }, [tabKey])
+  }, [root, selectedTab])
 
-  // Keep the active tab visible when the bar scrolls sideways on a narrow screen.
-  useEffect(() => {
-    const bar = scroller.current?.querySelector<HTMLElement>('.ui-tabs')
-    if (!bar || !active || bar.scrollWidth <= bar.clientWidth) return
-    const button = bar.querySelector<HTMLElement>('[aria-selected="true"]')
-    if (!button) return
-    bar.scrollTo({ left: button.offsetLeft - (bar.clientWidth - button.offsetWidth) / 2, behavior: 'smooth' })
-  }, [active, scroller])
-
-  const go = useCallback((id: string) => {
-    const el = document.getElementById(id)
-    if (!el) return
-    setActive(id)
-    lockUntil.current = Date.now() + 1000
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
-  }, [])
-
-  const location = useLocation()
-  const opened = useRef<string | null>(null)
-  useEffect(() => {
-    if (!tabKey || opened.current === location.key) return
-    const anchor = location.hash.slice(1) || 'profile-documents'
-    const target = document.getElementById(anchor) ?? document.getElementById(`profile-${anchor}`)
-    if (!target || !root.current?.contains(target)) return
-    opened.current = location.key
-    lockUntil.current = Date.now() + 1000
-    setActive(target.closest<HTMLElement>('[data-profile-tab]')?.id ?? target.id)
-    target.scrollIntoView({ behavior: 'instant', block: 'start' })
-  }, [location.key, location.hash, tabKey, root])
-
-  return { tabs, active, go }
+  return { tabs, active, select: (id: string) => setSelection({ key: location.key, id }) }
 }
 
 /* ------------------------------------------------------------------ Identity */
@@ -281,8 +230,7 @@ export default function CandidateProfilePage() {
     : cand), [cand, fullText, id])
   const model = useMemo(() => (profileCandidate ? buildProfileModel(profileCandidate, ocr, FORMAT) : null), [profileCandidate, ocr])
   const bodyRef = useRef<HTMLDivElement>(null)
-  const barRef = useRef<HTMLDivElement>(null)
-  const { tabs, active: activeTab, go } = useProfileTabs(bodyRef, barRef)
+  const { tabs, active: activeTab, select: selectTab } = useProfileTabs(bodyRef)
 
   if (!store.workspaceLoaded) return <WorkspaceLoading error={store.workspaceError} onRetry={store.retryWorkspace} variant="detail" />
 
@@ -376,11 +324,6 @@ export default function CandidateProfilePage() {
           </div>
         </div>
         <ContactChips contacts={model.contacts} />
-        {candidateReviewIssues(cand).length > 0 && <div className="cp-review-note" role="note">
-          <strong>Profile details to check</strong>
-          <ul>{candidateReviewIssues(cand).map(issue => <li key={issue.key}><b>{issue.label}.</b> {issue.action}</li>)}</ul>
-          {candidateReviewIssues(cand).some(issue => issue.key !== 'review') && <p>After checking the details, select “Mark the review as done” in Edit profile and save.</p>}
-        </div>}
         <LeadOriginBadge candidateId={cand.id} />
         {tracked && (
           <div className="cp-track">
@@ -395,15 +338,14 @@ export default function CandidateProfilePage() {
 
       {readOnlyReason && <p role="note" className="cp-readonly"><Lock className="h-4 w-4" aria-hidden="true" /><span>{readOnlyReason} You can look at everything here, but you cannot change it.</span></p>}
 
-      <div ref={barRef} className="cp-tabs">
+      <div className="cp-tabs">
         <nav aria-label="Profile sections">
-          <Tabs tabs={tabs.map((tab) => ({ key: tab.id, label: tab.label }))} active={activeTab} onChange={go} />
+          <Tabs tabs={tabs.map((tab) => ({ key: tab.id, label: tab.label }))} active={activeTab} onChange={selectTab} />
         </nav>
       </div>
 
-      {/* Each section uses the available width, so a long history cannot leave an empty details column. */}
-      <div ref={bodyRef} className="cp-grid">
-        <section id="profile-documents" data-profile-tab="Documents" aria-label="Documents" className="cp-group">
+      <ProfileTabContext.Provider value={activeTab}><div ref={bodyRef} className="cp-grid">
+        <TabGroup id="documents" label="Documents">
           <ProfileCard title="Documents" icon={<FileText size={17} />} meta={canWork ? DOCUMENT_HELP : undefined}>
             <div className="cp-docs">
               <DocumentList
@@ -434,8 +376,6 @@ export default function CandidateProfilePage() {
               <CandidateIntakeEvidence candidateId={cand.id} />
             </div>
           </ProfileCard>
-        </section>
-        <div className="cp-main">
           {evidenceLoading && <p role="status" className="cp-note">Loading documents…</p>}
           {evidenceError && (
             <Panel>
@@ -443,14 +383,13 @@ export default function CandidateProfilePage() {
               <Button className="mt-3" onClick={() => setEvidenceRetry(value => value + 1)}>Try again</Button>
             </Panel>
           )}
-          <CandidateSections cand={{ ...displayCandidate, resumeText: fullText?.id === id ? fullText.text : '' }} model={model} ocr={ocr} canViewFullIdNumbers={store.can('work_any_candidate')} />
-        </div>
-        <section id="profile-recruitment" data-profile-tab="Recruitment" aria-label="Recruitment" className="cp-group">
+        </TabGroup>
+        <CandidateSections cand={{ ...displayCandidate, resumeText: fullText?.id === id ? fullText.text : '' }} model={model} ocr={ocr} canViewFullIdNumbers={store.can('work_any_candidate')} />
+        <TabGroup id="recruitment" label="Recruitment">
           {(apps.length > 0 || !deployed) && <ProfileCard title="Recruitment pipeline" icon={<GitBranch size={17} />} meta={apps.length ? `${apps.length} ${apps.length === 1 ? 'order' : 'orders'}` : undefined}>
             {apps.length === 0 ? (
               <div>
                 <p className="cp-empty-title">Not matched to any order</p>
-                <p className="cp-empty-text">Until this candidate is matched to an order, there are no stages to work on.</p>
                 {!deployed && mapBlocker && <p id="map-blocker" role="note" className="cp-warn-text">{mapBlocker}</p>}
               </div>
             ) : (
@@ -511,7 +450,7 @@ export default function CandidateProfilePage() {
               </>
             ) : (
               <p className="cp-empty-text is-plain">
-                No call recorded yet.{initialTask ? ' The initial call task is done once you save the result.' : ''}
+                No call recorded.
               </p>
             )}
           </ProfileCard>}
@@ -531,12 +470,12 @@ export default function CandidateProfilePage() {
             </div>
           </ProfileCard>
           </div>
-        </section>
+        </TabGroup>
 
-          {activity.length > 0 && <div id="profile-activity" data-profile-tab="Activity" className="cp-group">
-            <ActivityCard events={activity} />
-          </div>}
-      </div>
+        {activity.length > 0 && <TabGroup id="activity" label="Activity">
+          <ActivityCard events={activity} />
+        </TabGroup>}
+      </div></ProfileTabContext.Provider>
 
       <CallDialog open={calling} onClose={() => setCalling(false)} candidateId={cand.id} />
       {editing && <CandidateEditDialog candidate={cand} onClose={() => setEditing(false)} />}
@@ -576,7 +515,7 @@ function ActivityCard({ events }: { events: ReturnType<typeof buildActivity> }) 
   const [all, setAll] = useState(false)
   const shown = all ? events : events.slice(0, 6)
   return (
-    <ProfileCard title="Activity" icon={<History size={17} />} meta="Newest first">
+    <ProfileCard title="Activity" icon={<History size={17} />}>
       <ol className="cp-activity">
         {shown.map((event) => (
           <li key={event.id} className={ACTIVITY_TONE[event.tone]}>

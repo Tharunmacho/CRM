@@ -78,11 +78,11 @@ a.cp-contact:hover { border-color: var(--border-hover); background: var(--tint-2
 .cp-tabs .ui-tabs-line { padding: 0; }
 
 /* Full-width section flow keeps documents and activity useful even on short profiles. */
-.cp-grid { display: grid; align-items: start; gap: 20px; grid-template-columns: minmax(0, 1fr); }
-.cp-main, .cp-group { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.cp-grid { display: grid; grid-template-columns: minmax(0, 1fr); scroll-margin-top: 128px; }
+.cp-group { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.cp-group[hidden] { display: none; }
 .cp-recruitment-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; gap: 16px; }
 .cp-call-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.cp-group { scroll-margin-top: 128px; }
 .cp-note { font-size: 14px; color: var(--text-muted); }
 
 /* Cards */
@@ -268,10 +268,6 @@ a.cp-contact:hover { border-color: var(--border-hover); background: var(--tint-2
 .cp-unmap { display: grid; gap: 14px; }
 .cp-unmap-route { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--border-faint); border-radius: 10px; background: var(--tint-1); }
 
-.cp-review-note { margin-top: 16px; padding: 14px 16px; border: 1px solid var(--warning-border, #f3d49f); border-radius: 12px; background: var(--warning-fill); color: var(--text-main); font-size: 13px; line-height: 1.6; }
-.cp-review-note > strong { display: block; color: var(--warning-ink); }
-.cp-review-note ul { margin: 6px 0 0; padding-left: 18px; list-style: disc; }
-.cp-review-note p { margin-top: 6px; color: var(--text-muted); }
 
 /* ---- Lists that read as a table (Experience, Education, Documents): the same lines as every table (tokens in theme.css) ----
    a 2px var(--table-line-strong) frame around the list, a var(--table-line) line under every row (the last too), the radius kept. */
