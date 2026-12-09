@@ -28,7 +28,7 @@ from app.core.config import get_settings
 from app.services import agency_settings, client_routing
 from app.services.lead_xlsx import build_workbook
 from app.services.order_label import order_label, order_label_sql
-from app.services.desk_snapshot import row_defaults, snapshot_reads
+from app.services.desk_snapshot import read_snapshot, row_defaults
 from app.services.encoded_response import Frame, JSONText
 from app.services.intake_attention import unread_counts
 from app.services.parallel_reads import parallel_reads
@@ -281,7 +281,7 @@ def warm_desk(people: int = 3) -> int:
 
 @router.get("/bootstrap")
 def bootstrap(request: Request, db: Session = Depends(get_db), user: User = Depends(current_user), compact: bool = False, slim: bool = False) -> Response:
-    """A fresh desk snapshot: its statements run side by side after the session check.
+    """A fresh desk snapshot: the collections share a single statement snapshot.
 
     `compact=true` leaves out resume text. `slim=true` (implies compact) is the lean form the current front end asks for:
     rows without their default-valued keys, per-slot file counts instead of every candidate's files, and a `revision`
@@ -303,26 +303,20 @@ def _inbox_unread(session: Session) -> dict:
 
 
 def _bootstrap(db: Session, user: User, compact: bool = False, slim: bool = False) -> dict[str, Any]:
-    """The desk body, key by key. The placements, tasks and remarks are `JSONText` written by PostgreSQL.
+    """Read the consistent workspace and the independently refreshed unread badge in parallel."""
+    user_id = user.id
 
-    The snapshot's three statements and the sidebar's unread badge run side by side (so the page needs no separate
-    /api/inbox/pulse right after it loads), and the first statement's rows become wire values in its own worker thread
-    while PostgreSQL is still writing the other two."""
-    summary, *written = snapshot_reads(user.id, compact=compact, slim=slim)
-    me = UserOut.model_validate(user).model_dump(by_alias=True, mode="json")
-    head, placements, work, unread = parallel_reads(db, lambda session: _desk_rows(summary(session), slim), *written, _inbox_unread)
+    def workspace(session: Session) -> dict[str, Any]:
+        snapshot = read_snapshot(session, user_id, compact=compact, slim=slim)
+        return _desk_rows(snapshot, slim)
+
+    rows, unread = parallel_reads(db, workspace, _inbox_unread)
     body = {
-        "me": me,
-        "ingestionRevision": head.pop("ingestionRevision"),
+        "me": UserOut.model_validate(user).model_dump(by_alias=True, mode="json"),
+        "ingestionRevision": rows.pop("ingestionRevision"),
         "inboxUnread": unread,
         "agencyTimezone": get_settings().agency_timezone,
-        "settings": head.pop("settings"),
-        **{name: head[name] for name in ("users", "clients", "companies", "designations", "orders", "candidates")},
-        "applications": JSONText(placements["applications"]),
-        "tasks": JSONText(work["tasks"]),
-        "remarks": JSONText(work["remarks"]),
-        "todos": head["todos"],
-        "notifications": head["notifications"],
+        **rows,
     }
     if slim:
         _shrink(body)
@@ -330,7 +324,7 @@ def _bootstrap(db: Session, user: User, compact: bool = False, slim: bool = Fals
 
 
 def _desk_rows(snapshot: dict[str, Any], slim: bool) -> dict[str, Any]:
-    """The snapshot's row collections in their wire form (everything but the three PostgreSQL writes itself)."""
+    """Assemble all workspace collections, keeping the three large wire-JSON collections encoded."""
     from app.services.document_status import statuses_by_candidate
     manual_records = statuses_by_candidate(snapshot.get("manual_documents"))
 
@@ -356,6 +350,9 @@ def _desk_rows(snapshot: dict[str, Any], slim: bool) -> dict[str, Any]:
         "orders": [OrderOut.model_validate(o).model_dump(by_alias=True, mode="json") for o in snapshot["orders"]],
         "candidates": ([_candidate_summary_json(c) for c in snapshot["candidates"]] if slim
                        else [_candidate_json(c, files, manual_records.get(c["id"])) for c in snapshot["candidates"]]),
+        "applications": JSONText(snapshot["applications"]),
+        "tasks": JSONText(snapshot["tasks"]),
+        "remarks": JSONText(snapshot["remarks"]),
         "todos": [TodoOut.model_validate(t).model_dump(by_alias=True, mode="json") for t in snapshot["todos"]],
         "notifications": [NotificationOut.model_validate(n).model_dump(by_alias=True, mode="json") for n in snapshot["notifications"]],
     }

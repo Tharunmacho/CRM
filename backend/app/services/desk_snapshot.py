@@ -12,7 +12,6 @@ as they are. Turning them into rows and passing every row through its Pydantic m
 """
 
 import json
-from collections.abc import Callable
 from typing import Any
 
 from fastapi.encoders import jsonable_encoder
@@ -38,7 +37,6 @@ from app.services import agency_settings
 from app.services.notification_scope import visible_notifications
 from app.services.ingestion_revision import revision_expression
 from app.services.document_status import latest_statement as manual_documents_statement
-from app.services.parallel_reads import parallel_reads
 
 
 def _fields(model, schema, *extra):
@@ -195,15 +193,9 @@ def document_counts():
     return per_candidate, func.coalesce(per_candidate.c.counts, cast(literal("{}"), JSONB)).label("document_counts")
 
 
-def snapshot_statements(user_id: str, *, compact: bool = False, slim: bool = False, settings: bool = True,
-                        categories: bool = True) -> list[Select]:
-    """The desk snapshot as three statements PostgreSQL answers side by side: everything but the big three, the
-    placements, and the tasks with their remarks.
-
-    One statement runs in one server process, and writing the two large collections is most of the work, so splitting
-    them off cuts the wait to the slowest part. Each part is still one consistent snapshot of what it reads; the
-    ingestion revision stays beside the candidates, so the token always describes exactly the candidates it came with.
-    """
+def snapshot_statement(user_id: str, *, compact: bool = False, slim: bool = False, settings: bool = True,
+                       categories: bool = True) -> Select:
+    """Read related desk collections and their revision at one PostgreSQL statement snapshot."""
     supervisor = select(User.role.in_(ADMIN_LEVEL_ROLES)).where(User.id == user_id).scalar_subquery()
     owned_candidates = select(Candidate.id).where(Candidate.owner_id == user_id)
     visible_tasks = or_(supervisor, Task.owner_id == user_id)
@@ -263,7 +255,7 @@ def snapshot_statements(user_id: str, *, compact: bool = False, slim: bool = Fal
     if settings and categories:
         settings_columns.append(_rows("categories", select(JobCategory.id, JobCategory.name, JobCategory.is_active, JobCategory.sort_order),
                                       ("sort_order", False), ("name", False)))
-    summary = select(
+    return select(
         # Use the candidates' SQL snapshot, so a completion between bootstrap
         # and the first browser poll cannot be mistaken for an initial baseline.
         revision_expression().label("ingestionRevision"),
@@ -289,71 +281,52 @@ def snapshot_statements(user_id: str, *, compact: bool = False, slim: bool = Fal
             ("created_at", True), ("id", False),
         ),
         *settings_columns,
-    )
-    # Finished JSON text (see the module docstring): each placement with its stage history inside, tasks and their remarks.
-    placements = select(_wire_column("applications", select(_wire_list(application_row))))
-    work = select(
+        _wire_column("applications", select(_wire_list(application_row))),
         _wire_column("tasks", select(_wire_list(wire_object(TaskOut, Task.__table__.c, row_defaults(TaskOut) if slim else None)))
                      .where(visible_tasks)),
         # Remarks were never trimmed in the slim desk, so they always carry every key.
         _wire_column("remarks", select(_wire_list(wire_object(RemarkOut, Remark.__table__.c, None)))
                      .where(Remark.deleted_at.is_(None), Remark.task_id.in_(select(Task.id).where(visible_tasks)))),
     )
-    return [summary, placements, work]
-
-
-def snapshot_reads(user_id: str, *, compact: bool = False, slim: bool = False) -> list[Callable[[Session], dict[str, Any]]]:
-    """The snapshot's statements as reads for `parallel_reads`, each answering {column: value} (see `read_snapshot`)."""
-    use_settings = agency_settings.assume_present()
-    use_categories = use_settings and agency_settings.assume_categories_present()
-    statements = snapshot_statements(user_id, compact=compact, slim=slim, settings=use_settings, categories=use_categories)
-
-    def summary(db: Session) -> dict[str, Any]:
-        settings, categories = use_settings, use_categories
-        try:
-            row = db.execute(statements[0]).mappings().one()
-        except ProgrammingError as error:
-            if not settings:
-                raise
-            if agency_settings.is_missing_table(error):
-                # An un-migrated database: read the desk without the settings and remember that for a little while.
-                db.rollback()
-                agency_settings.mark_present(False)
-                settings = categories = False
-            elif categories and agency_settings.is_missing_categories(error):
-                # Settings are there, the category list (migration 0019) is not yet.
-                db.rollback()
-                agency_settings.mark_categories_present(False)
-                categories = False
-            else:
-                raise
-            retry = snapshot_statements(user_id, compact=compact, slim=slim, settings=settings, categories=categories)[0]
-            row = db.execute(retry).mappings().one()
-            if settings:
-                agency_settings.mark_present(True)
-        else:
-            if settings:
-                agency_settings.mark_present(True)
-            if categories:
-                agency_settings.mark_categories_present(True)
-        snapshot = {name: rows or [] for name, rows in row.items() if name not in ("agency", "categories")}
-        snapshot["agency"] = row["agency"] if "agency" in row else None
-        # None (not an empty list) says the server has no category table.
-        snapshot["categories"] = (row["categories"] or []) if "categories" in row else None
-        agency_settings.note_snapshot(snapshot["agency"])
-        return snapshot
-
-    def written(statement: Select) -> Callable[[Session], dict[str, Any]]:
-        return lambda db: dict(db.execute(statement).mappings().one())
-
-    return [summary, *(written(statement) for statement in statements[1:])]
 
 
 def read_snapshot(db: Session, user_id: str, *, compact: bool = False, slim: bool = False) -> dict[str, Any]:
-    """The whole desk snapshot, its three statements run at once (see `snapshot_statements`).
+    """Applications, tasks and remarks arrive as wire JSON text. The other collections arrive as rows."""
+    settings = agency_settings.assume_present()
+    categories = settings and agency_settings.assume_categories_present()
 
-    `applications`, `tasks` and `remarks` are finished JSON text in the wire form; everything else is rows."""
-    snapshot: dict[str, Any] = {}
-    for part in parallel_reads(db, *snapshot_reads(user_id, compact=compact, slim=slim)):
-        snapshot.update(part)
+    def read():
+        statement = snapshot_statement(user_id, compact=compact, slim=slim, settings=settings, categories=categories)
+        return db.execute(statement).mappings().one()
+
+    try:
+        row = read()
+    except ProgrammingError as error:
+        if not settings:
+            raise
+        if agency_settings.is_missing_table(error):
+            # An un-migrated database: read the desk without the settings and remember that for a little while.
+            db.rollback()
+            agency_settings.mark_present(False)
+            settings = categories = False
+        elif categories and agency_settings.is_missing_categories(error):
+            # Settings are there, the category list (migration 0019) is not yet.
+            db.rollback()
+            agency_settings.mark_categories_present(False)
+            categories = False
+        else:
+            raise
+        row = read()
+        if settings:
+            agency_settings.mark_present(True)
+    else:
+        if settings:
+            agency_settings.mark_present(True)
+        if categories:
+            agency_settings.mark_categories_present(True)
+    snapshot = {name: rows or [] for name, rows in row.items() if name not in ("agency", "categories")}
+    snapshot["agency"] = row["agency"] if "agency" in row else None
+    # None (not an empty list) says the server has no category table.
+    snapshot["categories"] = (row["categories"] or []) if "categories" in row else None
+    agency_settings.note_snapshot(snapshot["agency"])
     return snapshot

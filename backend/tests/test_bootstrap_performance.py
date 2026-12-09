@@ -1,4 +1,4 @@
-"""Keep the desk snapshot complete, private, fresh, and bounded to a fixed set of statements (three, run side by side).
+"""Keep the desk snapshot complete, private, fresh, and bounded to a single snapshot statement.
 
 PostgreSQL cases reuse the existing guarded crm_schema_test* fixture. They never
 read backend/.env and skip unless an explicit disposable TEST_DATABASE_URL is set.
@@ -27,7 +27,7 @@ from app.db.models import (
     Designation, Notification, Order, Remark, Session as SessionRow, Task,
     TodoItem, User,
 )
-from app.services.desk_snapshot import read_snapshot, snapshot_statements
+from app.services.desk_snapshot import read_snapshot, snapshot_statement
 from app.services.ingestion_revision import read_revision
 from test_database_naming import (
     PREVIOUS, _migrate, _seed_previous_schema, schema_database,
@@ -43,8 +43,8 @@ SNAPSHOT_COLLECTIONS = {
 WIRE_COLLECTIONS = SNAPSHOT_COLLECTIONS - {"files", "agreements", "manual_documents"}
 # PostgreSQL writes these as finished wire JSON (each placement with its stage history inside).
 WRITTEN_COLLECTIONS = {"applications", "tasks", "remarks"}
-# A cold desk request: the sign-in check, then side by side the snapshot's three statements and the unread badge.
-DESK_STATEMENTS = 5
+# A cold desk request: the sign-in check, then side by side the snapshot and the unread badge.
+DESK_STATEMENTS = 3
 # The agency profile, currency list and job category list ride in the same statement (migrations 0017 and 0019 seed them).
 SETTINGS_COLUMNS = {"agency", "currencies", "categories"}
 # Email completions, WhatsApp completions and candidate changes: count:epoch each.
@@ -79,20 +79,16 @@ def assert_select_budget(statements, expected):
     assert all(sql.lstrip().upper().startswith("SELECT") for sql in statements)
 
 
-def columns_of(statements):
-    return set().union(*(statement.selected_columns.keys() for statement in statements))
-
-
 def test_snapshot_compilation_uses_an_explicit_public_projection():
-    statements = snapshot_statements("projection-only-user")
-    compiled = [statement.compile(dialect=postgresql.dialect()) for statement in statements]
-    sql = "\n".join(str(part) for part in compiled)
-    params = [value for part in compiled for value in part.params.values()]
+    statement = snapshot_statement("projection-only-user")
+    compiled = statement.compile(dialect=postgresql.dialect())
+    sql = str(compiled)
+    params = compiled.params.values()
 
-    assert columns_of(statements) == SNAPSHOT_COLLECTIONS | SETTINGS_COLUMNS | {"ingestionRevision"}
-    assert columns_of(snapshot_statements("projection-only-user", settings=False)) == SNAPSHOT_COLLECTIONS | {"ingestionRevision"}
-    # The revision is read in the same statement as the candidates it describes.
-    assert {"ingestionRevision", "candidates"} <= set(statements[0].selected_columns.keys())
+    # All related collections and their revision must be projected by the same statement.
+    assert set(statement.selected_columns.keys()) == SNAPSHOT_COLLECTIONS | SETTINGS_COLUMNS | {"ingestionRevision"}
+    without_settings = snapshot_statement("projection-only-user", settings=False)
+    assert set(without_settings.selected_columns.keys()) == SNAPSHOT_COLLECTIONS | {"ingestionRevision"}
     assert "projection-only-user" not in sql
     assert "projection-only-user" in params
     assert "SELECT *" not in sql.upper()
@@ -458,12 +454,12 @@ def test_bootstrap_isolates_personal_data_for_each_current_user(desk_engine, des
         assert_no_private_data(body)
 
 
-def test_empty_snapshot_returns_empty_collections_with_three_side_by_side_queries(schema_database):
+def test_empty_snapshot_returns_empty_collections_with_one_statement(schema_database):
     _migrate(schema_database, "head")
     with Session(schema_database) as db:
         with recorded_statements(schema_database) as statements:
             snapshot = read_snapshot(db, "no-account")
-    assert_select_budget(statements, 3)
+    assert_select_budget(statements, 1)
     agency, currencies, categories = snapshot.pop("agency"), snapshot.pop("currencies"), snapshot.pop("categories")
     assert snapshot == {**{key: [] for key in SNAPSHOT_COLLECTIONS - WRITTEN_COLLECTIONS},
                         **{key: "[]" for key in WRITTEN_COLLECTIONS}, "ingestionRevision": EMPTY_REVISION}
@@ -474,7 +470,7 @@ def test_snapshot_query_count_stays_constant_and_committed_changes_are_visible(d
     with Session(desk_engine) as db:
         with recorded_statements(desk_engine) as statements:
             initial = read_snapshot(db, "schema-user")
-        assert_select_budget(statements, 3)
+        assert_select_budget(statements, 1)
         assert len(initial["candidates"]) == 1
 
         with desk_engine.begin() as connection:
@@ -513,7 +509,7 @@ def test_snapshot_query_count_stays_constant_and_committed_changes_are_visible(d
             )
         with recorded_statements(desk_engine) as statements:
             updated = read_snapshot(db, "schema-user")
-        assert_select_budget(statements, 3)
+        assert_select_budget(statements, 1)
 
     assert len(updated["candidates"]) == 25
     assert len(updated["files"]) == 27

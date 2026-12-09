@@ -133,7 +133,7 @@ def test_profile_and_single_query_snapshot_include_manual_status_without_version
     assert passport["manualStatus"]["by"]["name"] == "Staff"
     with desk.sessions() as db, recorded_statements(engine) as statements:
         snapshot = read_snapshot(db, "staff")
-    assert len(statements) == 3  # the snapshot's three statements, side by side
+    assert len(statements) == 1  # all desk collections share one statement snapshot
     assert statuses_by_candidate(snapshot["manual_documents"])["candidate"]["passport"]["uploaded"]
 
 

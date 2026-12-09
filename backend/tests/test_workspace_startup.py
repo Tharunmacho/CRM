@@ -17,7 +17,7 @@ def test_combined_startup_matches_bootstrap_with_the_same_queries(desk_engine, d
     assert response.status_code == 200
     assert response.headers['cache-control'] == 'no-store'
     assert response.json() == expected
-    assert_select_budget(statements, DESK_STATEMENTS)  # sign-in check, then the snapshot's statements and the unread badge side by side
+    assert_select_budget(statements, DESK_STATEMENTS)  # sign-in check, then the snapshot and the unread badge side by side
     assert_no_private_data(response.json())
 
 
@@ -30,7 +30,7 @@ def test_compact_startup_omits_only_resume_text(desk_engine, desk_client):
     with recorded_statements(desk_engine) as statements:
         compact = desk_client.get('/api/auth/session?workspace=true&compact=true')
     assert compact.status_code == 200
-    assert_select_budget(statements, DESK_STATEMENTS)  # sign-in check, then the snapshot's statements and the unread badge side by side
+    assert_select_budget(statements, DESK_STATEMENTS)  # sign-in check, then the snapshot and the unread badge side by side
     expected = full.json()
     assert expected['candidates'][0]['resumeText'] == resume
     for row in expected['candidates']:
@@ -76,7 +76,7 @@ def test_slim_startup_is_the_full_desk_without_resume_text_and_with_document_cou
     with recorded_statements(desk_engine) as statements:
         compact = desk_client.get('/api/auth/session?workspace=true&compact=true&slim=true')
     assert compact.status_code == 200
-    assert_select_budget(statements, DESK_STATEMENTS)  # sign-in check, then the snapshot's statements and the unread badge side by side
+    assert_select_budget(statements, DESK_STATEMENTS)  # sign-in check, then the snapshot and the unread badge side by side
     assert full.json()['candidates'][0]['resumeText'] == resume
     expected = summary_of(full.json())
     assert any(row['documentCounts'] for row in expected['candidates'])  # the fixture's passport scan
