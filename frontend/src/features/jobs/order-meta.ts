@@ -18,21 +18,21 @@ const dayStart = (value: string | Date) => {
 }
 
 /** Whole days from today to the deadline: negative once it has passed. */
-export function daysToDeadline(deadline: string | null | undefined, now: Date = new Date()): number | null {
+export function daysToDeadline(deadline: string | null | undefined, now: Date | string = new Date()): number | null {
   if (!deadline) return null
   return Math.round((dayStart(deadline) - dayStart(now)) / DAY)
 }
 
-export const isOverdue = (order: Pick<Order, 'status' | 'deadline'>) => {
-  const days = daysToDeadline(order.deadline)
+export const isOverdue = (order: Pick<Order, 'status' | 'deadline'>, today?: string) => {
+  const days = daysToDeadline(order.deadline, today)
   return order.status === 'open' && days !== null && days < 0
 }
 
-export const orderStatusKey = (order: Pick<Order, 'status' | 'deadline'>): OrderStatusKey => (isOverdue(order) ? 'overdue' : order.status)
+export const orderStatusKey = (order: Pick<Order, 'status' | 'deadline'>, today?: string): OrderStatusKey => (isOverdue(order, today) ? 'overdue' : order.status)
 
 /** "Due in 5 days", "Due today", "3 days overdue": empty when there is no deadline. */
-export function deadlineNote(order: Pick<Order, 'status' | 'deadline'>): string {
-  const days = daysToDeadline(order.deadline)
+export function deadlineNote(order: Pick<Order, 'status' | 'deadline'>, today?: string): string {
+  const days = daysToDeadline(order.deadline, today)
   if (days === null) return ''
   if (order.status === 'filled' || order.status === 'closed') return ''
   if (days < 0) return `${-days} ${days === -1 ? 'day' : 'days'} overdue`
@@ -41,7 +41,7 @@ export function deadlineNote(order: Pick<Order, 'status' | 'deadline'>): string 
 }
 
 /** Moves a deadline forward from the later of today and its current date (as the reference product does). */
-export function extendedDeadline(deadline: string | null | undefined, days: number, now: Date = new Date()): string {
+export function extendedDeadline(deadline: string | null | undefined, days: number, now: Date | string = new Date()): string {
   const today = new Date(dayStart(now))
   const current = deadline ? new Date(dayStart(deadline)) : null
   const base = current && current.getTime() > today.getTime() ? current : today

@@ -27,7 +27,7 @@ test('every ops table sits under ops-fit and loads the one sheet', async () => {
   }
 })
 
-test('these ops tables have no bounded vertical scroll box or a country flag in a cell', async () => {
+test('no ops table has a fixed-height scroll box or a country flag in a cell', async () => {
   for (const file of ['screens/clients/clients.tsx', 'screens/jobs/jobs.tsx', 'screens/users/currency-card.tsx']) {
     assert.doesNotMatch(await read(file), /sticky maxHeight|<DataTable[^>]* sticky/, `${file}: the page scrolls`)
   }
@@ -35,13 +35,13 @@ test('these ops tables have no bounded vertical scroll box or a country flag in 
   assert.doesNotMatch(await read('screens/jobs/jobs.tsx'), /<Flag/)
 })
 
-test('the column shares of each list add up to 100 per cent, so the table fills its panel on wide screens', async () => {
+test('the column shares of each list add up to 100 per cent, including the actions column', async () => {
   const sum = (source, from, to) => [...source.slice(source.indexOf(from), source.indexOf(to)).matchAll(/width: '(\d+)%'/g)].reduce((n, m) => n + Number(m[1]), 0)
-  const actions = { clients: 21, agencies: 15, jobs: 21, users: 13 }
+  const actions = { clients: 21, agencies: 15, users: 13 }
   const clients = await read('screens/clients/clients.tsx')
   assert.equal(sum(clients, 'function clientColumns(', 'function ClientTable(') + actions.clients, 100)
   assert.equal(sum(clients, 'function agencyColumns(', 'function AgencyTable(') + actions.agencies, 100)
-  assert.equal(sum(await read('screens/jobs/jobs.tsx'), 'function JobTable(', 'function Skeleton(') + actions.jobs, 100)
+  assert.equal(sum(await read('screens/jobs/jobs.tsx'), 'function JobTable(', 'function Skeleton('), 100)
   assert.equal(sum(await read('screens/users/users.tsx'), 'const columns: Column<User>[]', 'const toggleStatus') + actions.users, 100)
 })
 
@@ -68,7 +68,24 @@ test('fee collections keeps every monetary column available in its narrow-screen
   assert.doesNotMatch(css, /\.ops-fees[^{}]*\{ display: none;/)
 })
 
-test('the client-detail candidate list is framed with the thin 6px frame inside the job card', async () => {
+test('client detail: the jobs and their candidates are two shared ops tables, each with its Excel download, filling their panels', async () => {
+  const source = await read('screens/clients/client-detail.tsx')
+  assert.match(source, /@\/styles\/ops-tables\.css/)
+  assert.match(source, /<Panel flush className="cd-jobs tb-blue ops-fit">/)
+  assert.match(source, /<Panel flush className="cd-candidates tb-blue ops-fit"/)
+  assert.doesNotMatch(source, /<table|cd-cands|cd-order-list/, 'no hand-made table or job boxes: the shared DataTable')
+  assert.equal([...source.matchAll(/<DataTable\b/g)].length, 2)
+  assert.doesNotMatch(source, /serial=\{false\}/)
+  assert.equal(source.match(/<ExcelButton table=/g).length, 2)
+  const sum = (from, to) => [...source.slice(source.indexOf(from), source.indexOf(to)).matchAll(/width: '(\d+)%'/g)].reduce((n, m) => n + Number(m[1]), 0)
+  assert.equal(sum('const jobColumns', 'const candidateColumns'), 100)
+  assert.equal(sum('const candidateColumns', 'const jobsExcel'), 100)
+  for (const view of ['jobView', 'candidateView']) {
+    assert.ok(source.includes('onView={' + view + '.onView}'))
+    assert.ok(source.includes(view + '.rows()'))
+  }
   const css = await read('styles/ops-tables.css')
-  assert.match(css, /\.cd-order-list \.cd-cands \{[^}]*border: var\(--table-frame-width, 1px\) solid var\(--table-line-strong[^}]*border-radius: var\(--table-frame-radius, 6px\); overflow: hidden;/)
+  const scoped = ':is(.ops-jobs, .ops-matched, .cd-jobs, .cd-candidates)'
+  assert.ok(css.includes(scoped + ' .ui-table-scroll { overflow-x: auto; }'))
+  assert.ok(css.includes(scoped + ' .ui-data-table .ui-table-scroll > table { min-width: max(var(--job-table-min), var(--tbl-min, 0px)); }'))
 })

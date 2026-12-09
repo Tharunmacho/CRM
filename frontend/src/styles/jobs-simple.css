@@ -1,43 +1,30 @@
-/* Jobs page and the New job dialog. The page reuses the Clients page's layout, search panel, table and cards (clients-simple.css; the page
-   root carries both classes); this file adds only what is specific to jobs. Every selector sits under .jobs-simple. The dialog is portaled
-   out of the page, so its <form> carries the class too. */
+/* Jobs page, the New job dialog and the job page's requirements form. The page reuses the Clients page's layout, search panel and table
+   (clients-simple.css; the page root carries both classes); this file adds only what is specific to jobs. Every selector sits under
+   .jobs-simple. The dialog is portaled out of the page, so its <form> carries the class too. */
 
-/* ---------- Table and card cells ---------- */
+/* ---------- Table cells ---------- */
 .jobs-simple .js-openings { display: grid; gap: 5px; min-width: 0; width: 100%; max-width: 170px; font-size: 13px; }
 .jobs-simple .js-openings .cl-progress { gap: 0; }
-.jobs-simple .js-client { display: grid; min-width: 0; line-height: 1.4; }
-.jobs-simple .js-client b { overflow-wrap: anywhere; font-size: 13px; font-weight: 600; }
-.jobs-simple .js-client small { font-size: 12.5px; color: var(--text-muted); overflow-wrap: anywhere; }
-/* The card's icon chip is neutral: a soft grey tile, not a colour. */
-.jobs-simple .js-chip { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border: 1px solid var(--border-main); border-radius: 12px; background: var(--tint-1); color: var(--text-muted); }
-.jobs-simple .js-facts > div { grid-template-columns: 78px minmax(0, 1fr); }
-.jobs-simple .js-facts dd { align-items: flex-start; }
+/* The job's title opens its page: it reads as the bold title until pointed at. */
+.jobs-simple .cl-cell .js-title-link { display: inline; min-height: 0; color: inherit; text-decoration: none; }
+.jobs-simple .cl-cell .js-title-link:hover { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
+.jobs-simple .cl-cell .js-title-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
 .jobs-simple .js-salary { font-variant-numeric: tabular-nums; }
 .jobs-simple .js-salary b { white-space: normal; overflow-wrap: anywhere; }
-@media (min-width: 1280px) {
-  :root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid :is(th, td).ui-actions-cell { width: 12rem; min-width: 12rem; }   /* edit + delete + Open need about 155px plus padding: a narrower cell clipped the Open button */
-}
-
-/* The jobs table: 44 px header with single-line uppercase 11.5px/600 labels, rows of at least 56 px with every cell centred, 14 px side padding on header
-   and cells alike, a line under every row, and the Actions header and buttons centred under it. */
-@media (min-width: 1280px) {
-  :root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid thead th { height: 44px; padding: 0 14px; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; line-height: 1.2; text-align: center; text-transform: none; white-space: nowrap; }
-  :root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid thead th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
-  :root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid tbody td { height: 56px; padding: 8px 14px; vertical-align: middle; border-bottom: var(--table-line-width) solid var(--table-line); }
-  :root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid tbody tr:last-child > td { border-bottom: var(--table-line-width) solid var(--table-line); }
-  :root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid :is(th, td):is(:first-child, :last-child, .ui-actions-cell) { padding-left: 14px; padding-right: 14px; }
-  :root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid :is(th, td).ui-actions-cell { text-align: center; }
-  :root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid tbody td { text-align: center; }
-  .jobs-simple .js-jobs-table .cs-row-actions { justify-content: center; }
-  .jobs-simple .js-jobs-table .js-openings { margin-inline: auto; }
-}
-/* A job just saved: a soft tint that fades, always next to the job itself. */
+:root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid thead th { height: 44px; padding: 0 14px; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; line-height: 1.2; text-align: center; text-transform: none; white-space: normal; }
+:root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid thead th button { font: inherit; letter-spacing: inherit; text-transform: inherit; white-space: normal; }
+:root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid tbody td { height: 56px; padding: 8px 14px; vertical-align: middle; border-bottom: var(--table-line-width) solid var(--table-line); }
+:root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid tbody tr:last-child > td { border-bottom: var(--table-line-width) solid var(--table-line); }
+:root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid :is(th, td):is(:first-child, :last-child, .ui-actions-cell) { padding-left: 14px; padding-right: 14px; }
+:root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid :is(th, td).ui-actions-cell { text-align: center; }
+:root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid tbody td { text-align: center; }
+:root:root .jobs-simple .js-jobs-table .cs-row-actions { justify-content: center; }
+.jobs-simple .js-jobs-table .js-openings { margin-inline: auto; }
+/* Jobs just created: a soft tint that fades, always next to the job itself. */
 .jobs-simple tr.js-new > td { animation: js-new-fade 6s ease-out; }
-.jobs-simple .cs-card.js-new { animation: js-new-card 6s ease-out; }
 @keyframes js-new-fade { 0%, 60% { background-color: color-mix(in srgb, var(--primary) 9%, transparent); } 100% { background-color: transparent; } }
-@keyframes js-new-card { 0%, 60% { border-color: var(--primary); } 100% { border-color: var(--border-main); } }
 
-/* ---------- New job / Edit job dialog ---------- */
+/* ---------- Job fields (New job dialog, the job page's requirements form) ---------- */
 .jobs-simple .js-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
 .jobs-simple .ui-field-hint, .jobs-simple .ui-field-error { display: block; margin-top: 6px; }
 
@@ -68,8 +55,25 @@
 .jobs-simple .js-none { padding: 12px 10px; font-size: 13px; color: var(--text-muted); }
 
 @media (prefers-reduced-motion: reduce) {
-  .jobs-simple tr.js-new > td, .jobs-simple .cs-card.js-new { animation: none; }
+  .jobs-simple tr.js-new > td { animation: none; }
 }
+
+/* ---------- New job, step 2: the chosen title, then the clients as a checklist (the recruiter checklist's look, clients-simple.css) ---------- */
+.jobs-simple .js-new-job { display: grid; gap: 14px; }
+.jobs-simple .js-chosen { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 14px; border: 1px solid var(--border-main); border-radius: 12px; background: var(--tint-1); }
+.jobs-simple .js-chosen-text { display: grid; flex: 1; min-width: 0; line-height: 1.3; }
+.jobs-simple .js-chosen-text small { font-size: 12px; color: var(--text-muted); }
+.jobs-simple .js-chosen-text b { overflow: hidden; font-size: 15px; font-weight: 600; color: var(--text-main); text-overflow: ellipsis; white-space: nowrap; }
+.jobs-simple .js-chosen-tag { flex: none; padding: 2px 10px; border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border-main)); border-radius: 999px; background: color-mix(in srgb, var(--primary) 8%, var(--bg-card)); color: var(--primary); font-size: 12px; font-weight: 600; line-height: 1.5; }
+.jobs-simple .js-chosen .cs-textbtn { flex: none; }
+.jobs-simple .js-pick-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
+.jobs-simple .js-pick-head .ui-field-label { margin: 0; }
+.jobs-simple .js-client-list .js-opt-text em { font-size: 12.5px; font-style: normal; line-height: 1.4; color: var(--error-ink); white-space: normal; }
+/* A client that already has this job, or whose job was just made here, is listed but cannot be ticked. */
+.jobs-simple .js-client-list .cs-rec.is-off { background: var(--tint-1); cursor: default; }
+.jobs-simple .js-client-list .cs-rec.is-off input { cursor: default; }
+.jobs-simple .js-client-list .cs-rec.is-off.is-on { border-color: color-mix(in srgb, var(--success-ink) 40%, var(--border-main)); background: color-mix(in srgb, var(--success-ink) 7%, var(--bg-card)); }
+.jobs-simple .js-client-list .js-opt-jobs.is-done { font-weight: 600; color: var(--success-ink); }
 
 /* ---------- Filters in the search panel ---------- */
 .jobs-simple .js-filter { flex: none; }
@@ -126,10 +130,9 @@
   .jobs-simple .js-picker.is-popover .js-panel { width: 100%; max-width: 100%; }
   .jobs-simple .js-panel ul[role='listbox'] { max-height: min(232px, 40dvh); }
   .jobs-simple .js-combo-list { max-height: min(208px, 40dvh); }
-  .jobs-simple .js-facts > div { grid-template-columns: 72px minmax(0, 1fr); }
   .jobs-simple .js-openings { max-width: none; }
+  .jobs-simple .js-client-list .cs-rec { flex-wrap: wrap; row-gap: 2px; }
+  .jobs-simple .js-client-list .js-opt-jobs { flex-basis: 100%; padding-left: 34px; }   /* under the name, past the 22px box and its 12px gap */
 }
 
-/* Below the width where the table turns into cards, the page scrolls as a whole (no second scroll box inside it). */
-@media (max-width: 1279px) { .jobs-simple .js-jobs-table .ui-table-scroll.is-sticky { max-height: none !important; overflow-y: visible; } }
 @media (max-width: 1023px), (pointer: coarse) { .jobs-simple .js-picker.is-compact .js-trigger { height: 44px; min-height: 44px; } }

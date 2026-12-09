@@ -8,15 +8,19 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const css = (name) => readFile(path.join(root, 'src/styles', name), 'utf8')
 const src = (relative) => readFile(path.join(root, 'src', relative), 'utf8')
 
-test('every table follows one set of rules: 44 px header, single-line uppercase 11.5px labels, 56 px rows, 14 px side padding', async () => {
-  const travelled = await css('travelled.css')
-  assert.match(travelled, /\.tv-table th \{[^}]*position: sticky;[^}]*height: 44px;[^}]*padding: 0 8px;[^}]*font-size: 11\.5px;[^}]*text-transform: uppercase;[^}]*white-space: nowrap;/)
-  assert.match(travelled, /\.tv-table td \{[^}]*height: 56px; padding: 8px;[^}]*vertical-align: middle;/)
+test('Jobs headers wrap within native columns and keep their row spacing at every width', async () => {
   const jobs = await css('jobs-simple.css')
-  assert.match(jobs, /\.js-jobs-table \.ui-data-table\.is-grid thead th \{ height: 44px; padding: 0 14px; font-size: 11\.5px;[^}]*text-transform: uppercase; white-space: nowrap; \}/)
+  assert.match(jobs, /\.js-jobs-table \.ui-data-table\.is-grid thead th \{ height: 44px; padding: 0 14px; font-size: 11\.5px;[^}]*text-transform: none; white-space: normal; \}/)
   assert.match(jobs, /\.js-jobs-table \.ui-data-table\.is-grid tbody td \{ height: 56px; padding: 8px 14px; vertical-align: middle;/)
+  assert.match(jobs, /\.js-jobs-table \.ui-data-table\.is-grid thead th button \{[^}]*white-space: normal;/)
+})
+
+test('Travelled and settings tables use a 44 px header and 56 px rows', async () => {
+  const travelled = await css('travelled.css')
+  assert.match(travelled, /\.tv-table th \{[^}]*position: sticky;[^}]*height: 44px;[^}]*padding: 0 8px;[^}]*font-size: 11\.5px;[^}]*text-transform: none;[^}]*white-space: nowrap;/)
+  assert.match(travelled, /\.tv-table td \{[^}]*height: 56px; padding: 8px;[^}]*vertical-align: middle;/)
   const settings = await css('agency-settings.css')
-  assert.match(settings, /\.as-currencies \.ui-data-table\.is-grid thead th \{ height: 44px; padding: 0 14px; font-size: 11\.5px;[^}]*text-transform: uppercase; white-space: nowrap; \}/)
+  assert.match(settings, /\.as-currencies \.ui-data-table\.is-grid thead th \{ height: 44px; padding: 0 14px; font-size: 11\.5px;[^}]*text-transform: none; white-space: nowrap; \}/)
   assert.match(settings, /\.as-currencies \.ui-data-table\.is-grid tbody td \{ height: 56px; padding: 8px 14px; vertical-align: middle;/)
   assert.match(settings, /@media \(min-width: 1024px\) \{\s*:root:root \.as-currencies \.ui-data-table\.is-grid :is\(thead th, tbody td, :is\(th, td\)\.ui-actions-cell\) \{ text-align: center; \}/, 'heading and cells centred from the table width')
 })

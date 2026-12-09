@@ -1,6 +1,7 @@
 /**
- * Pure helpers behind the New job / Edit job dialog: the client list it offers, the job-title decision (use a saved title or
- * add a new one), validation, the request body and the mapping of server errors to the right box. No React, so they are unit tested.
+ * Pure helpers behind the job forms (the New job dialog and the requirements form on the job's own page): the client list,
+ * the job-title decision (use a saved title or add a new one), validation, the request body and the mapping of server errors to
+ * the right box. No React, so they are unit tested.
  */
 import { clientOptionLabel } from '@/features/clients/client-label'
 import { filterByText } from './job-search'
@@ -104,7 +105,7 @@ export function clientFilterOptions(input: { clients: ClientLike[]; companies: C
 
 /* ------------------------------------------------------------------- the form */
 
-/** Everything typed in the dialog, as strings. */
+/** Everything typed in the form, as strings. */
 export interface JobForm {
   companyId: string
   title: string
@@ -190,6 +191,71 @@ export function buildJobPayload(form: JobForm, designationId: string) {
     deadline: form.deadline || null,
     status: form.status || 'open',
   }
+}
+
+/** A saved job, as much of it as the form needs. */
+export interface SavedJob {
+  companyId: string
+  openings: number
+  country: string | null
+  city: string | null
+  salary: number | null
+  currency: string
+  benefits: string[]
+  contractPeriod: string | null
+  interviewDate?: string | null
+  deadline: string | null
+  status: string
+  ageRequirement?: string | null
+  genderRequirement?: string | null
+  educationRequirement?: string | null
+}
+
+/** The form for a saved job: its own terms and its job title's shared requirements. `properCountry` spells the country the way the list does. */
+export function formOfJob(order: SavedJob, designation: DesignationLike | null | undefined, properCountry: (typed: string) => string = (typed) => typed): JobForm {
+  return {
+    companyId: order.companyId, title: designation?.title ?? '', ...requirementsOf(designation),
+    openings: String(order.openings), country: properCountry(order.country ?? ''), city: order.city ?? '',
+    salary: order.salary === undefined || order.salary === null ? '' : String(order.salary), currency: order.currency, deadline: order.deadline ?? '',
+    benefits: order.benefits.join(', '), contractPeriod: order.contractPeriod ?? '', interviewDate: order.interviewDate ?? '', status: order.status,
+    ageRequirement: order.ageRequirement ?? '', genderRequirement: order.genderRequirement ?? '', educationRequirement: order.educationRequirement ?? '',
+  }
+}
+
+/**
+ * Whether two drafts say the same thing, read the way saving reads them (spaces around a value do not count). Cancel and leaving the
+ * page only ask first when they do not.
+ */
+export function sameJobForm(a: JobForm, b: JobForm): boolean {
+  return (Object.keys(a) as (keyof JobForm)[]).every((key) => key === 'skills'
+    ? cleanSkills(a.skills).join('\n') === cleanSkills(b.skills).join('\n')
+    : String(a[key] ?? '').trim() === String(b[key] ?? '').trim())
+}
+
+/** A status the select shows but cannot take now: Filled needs every opening deployed, Closed needs no active candidate. */
+export function statusBlocked(status: string, counts: JobCounts, openings: string): boolean {
+  return status === 'filled' ? counts.deployed < Number(openings) : status === 'closed' ? counts.active > 0 : false
+}
+
+/**
+ * The draft after the job title box changes: choosing another saved title shows that title's requirements, typing a title that is
+ * not saved clears them (a new title starts empty), and typing on within the same title keeps what is there. `shown` is the saved
+ * title whose requirements are showing ('' for none); its new value comes back with the draft.
+ */
+export function withTitle(form: JobForm, typed: string, designations: DesignationLike[], created: ReadonlyMap<string, string> | undefined, shown: string): { form: JobForm; shown: string } {
+  const pick = decideTitle(typed, designations, created)
+  const saved = pick.kind === 'existing' ? designations.find((item) => item.id === pick.id) : undefined
+  const next = { ...form, title: typed }
+  if (saved && saved.id !== shown) Object.assign(next, requirementsOf(saved))
+  else if (!saved && shown) Object.assign(next, requirementsOf(null))
+  return { form: next, shown: saved?.id ?? '' }
+}
+
+/** The line on the shared requirements: they belong to the job title, so every client's job with it shows (and changes with) them. */
+export function sharedTitleNote(title: string, jobs: number): string {
+  const name = cleanTitle(title)
+  const owner = name ? `every client's “${name}” job` : 'every job with this title'
+  return jobs > 1 ? `Shared by ${owner} (${jobs} jobs). A change here applies to all of them.` : `Shared by ${owner}.`
 }
 
 /* -------------------------------------------------------------- server errors */

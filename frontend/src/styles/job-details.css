@@ -1,0 +1,48 @@
+/* The job page's details panel (features/jobs/components/job-details-panel.tsx). View mode and edit mode share one grid, so every
+   value sits where its box will be: three columns on a wide panel, two on a tablet, one on a phone (container queries on the panel
+   body, so the side menu's width does not matter). Colours come from the theme tokens, so dark mode follows. */
+.jd-panel { margin-bottom: 20px; }
+.jd-body { container-type: inline-size; padding: 20px var(--jv-pad, 24px) var(--jv-pad, 24px); }
+.jd-form { display: grid; min-width: 0; }
+.jd-fields { display: grid; gap: 28px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.jd-sec .ui-fs-grid { grid-template-columns: minmax(0, 1fr); }
+.jd-full { grid-column: 1 / -1; }
+@container (min-width: 560px) {
+  .jd-sec .ui-fs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .jd-two, .jd-tall { grid-column: 1 / -1; }
+}
+@container (min-width: 880px) {
+  .jd-sec .ui-fs-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .jd-two { grid-column: span 2; }
+  /* Education sits in the third column beside age, gender, salary and currency; its box grows to the height of those two rows. */
+  .jd-tall { grid-column: 3; grid-row: 1 / span 2; align-self: stretch; }
+  .jobs-simple .js-fields .ui-field.jd-tall { display: flex; flex-direction: column; }
+  .jobs-simple .js-fields .ui-field.jd-tall textarea.ui-input { flex: 1 1 auto; }
+}
+
+/* ---------- View mode: the label as on the form, the value under it ---------- */
+.jd-value { min-height: 22px; font-size: 14.5px; font-weight: 500; line-height: 1.5; color: var(--text-main); overflow-wrap: anywhere; }
+.jd-value.is-empty { font-weight: 400; color: var(--text-light); }
+.jd-text { white-space: pre-wrap; }
+.jd-value a { color: inherit; text-decoration: underline; text-decoration-color: var(--border-hover); text-underline-offset: 3px; }
+.jd-value a:hover { color: var(--primary); text-decoration-color: currentColor; }
+.jd-value a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+.jd-value .jv-chips { padding-top: 2px; }
+.jd-value .jv-status { font-size: 14px; }
+.jd-client { display: grid; line-height: 1.4; }
+.jd-client small { font-size: 12.5px; font-weight: 400; color: var(--text-muted); }
+
+/* ---------- Notes ---------- */
+.jd-note { margin: 0; padding: 8px 12px; border: 1px solid var(--border-faint); border-radius: 8px; background: var(--tint-1); font-size: 13px; line-height: 1.45; color: var(--text-muted); }
+.jd-banner { margin: 0 0 20px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border-main)); border-radius: 10px; background: color-mix(in srgb, var(--primary) 7%, var(--bg-card)); font-size: 13.5px; font-weight: 500; line-height: 1.5; color: var(--text-main); }
+
+/* ---------- Save / Cancel: always in view at the bottom of the window while the form is open ---------- */
+.jd-foot { position: sticky; bottom: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 14px var(--jv-pad, 24px); border-top: 1px solid var(--border-faint); border-radius: 0 0 12px 12px; background: var(--bg-card); box-shadow: 0 -4px 16px rgba(15, 23, 42, .08); }
+[data-theme='dark'] .jd-foot { box-shadow: 0 -4px 16px rgba(0, 0, 0, .4); }   /* the application form's action bar shadow, both themes */
+.jd-foot-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.jd-state { font-size: 13px; color: var(--text-muted); }
+.jd-error { flex: 1 1 260px; margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--error-ink); }
+@media (max-width: 640px) {
+  .jd-foot-actions { width: 100%; }
+  .jd-foot-actions > .ui-button { flex: 1 1 0; }
+}

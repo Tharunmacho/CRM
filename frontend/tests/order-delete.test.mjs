@@ -83,11 +83,10 @@ test('removing a job nobody refers to keeps the other lists as they are', () => 
   assert.equal(next.todos, data.todos)
 })
 
-test('the Jobs list and the job page offer the delete button to an admin only, in both views', async () => {
+test('the Jobs list (a table only) and the job page offer the delete button to an admin only', async () => {
   const page = await source('../src/screens/jobs/jobs.tsx')
   assert.match(page, /const canDelete = canDeleteOrder\(store\.me\?\.role\)/)
-  assert.match(page, /onDelete=\{canDelete \? setDeleting : undefined\}/g)
-  assert.equal(page.match(/onDelete=\{canDelete \? setDeleting : undefined\}/g).length, 2)
+  assert.equal(page.match(/onDelete=\{canDelete \? setDeleting : undefined\}/g).length, 1)
   assert.match(page, /<DeleteJobDialog orderId=\{deleting\.id\}/)
   assert.match(page, /\{onDelete && <button type="button" className="cs-icon-act is-danger"/)
   assert.match(page, /aria-label=\{`Delete \$\{row\.title\} at \$\{row\.company\}`\} title="Delete"/)

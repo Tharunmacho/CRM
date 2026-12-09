@@ -1,10 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { canWorkCandidate } from '@/features/candidates/candidate-access'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApplicationFormButton } from '@/features/application-form/components/application-form-button'
-import { AlertTriangle, ArrowLeft, ArrowRight, BriefcaseBusiness, Building2, CalendarClock, CalendarX2, ClipboardCopy, Coins, FileText, Gift, Globe2, History, Link2, MapPin, Pause, Pencil, Play, Target, Trash2, Unlink, UserCheck, Users, Wallet } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRight, ClipboardCopy, History, Link2, Pause, Play, Target, Trash2, Unlink, UserCheck, Users } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
-import { dateLabel, dateTimeLabel, money } from '@/shared/lib/format'
+import { useAgencyToday } from '@/features/daily-report/use-agency-today'
+import { browserTimeZone } from '@/shared/lib/task-time'
+import { dateOnlyLabel, dateTimeLabel } from '@/shared/lib/format'
+import { excelFileName, excelTable } from '@/shared/lib/excel-table'
 import { useStore } from '@/shared/state/crm-store'
 import { closureLabels, stageByNo } from '@/shared/workflow/stages'
 import type { ClosureReason } from '@/shared/model/types'
@@ -12,16 +15,18 @@ import type { Application } from '@/shared/model/types'
 import { EmptyState, PageHeader, Panel, PanelHeader } from '@/shared/ui/display'
 import { Button, SearchInput } from '@/shared/ui/primitives'
 import { SummaryCards } from '@/shared/ui/workspace'
-import { DataTable, type Column } from '@/shared/ui/table'
+import { DataTable, useTableView, type Column } from '@/shared/ui/table'
+import { ExcelButton } from '@/shared/ui/excel-button'
 import '@/styles/table-theme.css'
 import { StageModal } from '@/features/workflow/components/stage-modal'
 import { DeleteJobDialog } from '@/features/jobs/components/delete-job-dialog'
 import { canDeleteOrder } from '@/features/jobs/order-delete'
 import { CandidateMatchDrawer } from '@/features/jobs/components/candidate-match-drawer'
-import { OrderDialog, UnmapCandidateDialog } from '@/features/jobs/components/job-dialogs'
-import { Avatar, Flag, StageMini } from '@/features/jobs/components/identity'
-import { ActionMenu, DueChip, MenuButton, OrderStatusText, useMinWidth } from '@/features/jobs/components/order-parts'
-import { deadlineNote, daysToDeadline, isOverdue } from '@/features/jobs/order-meta'
+import { UnmapCandidateDialog } from '@/features/jobs/components/job-dialogs'
+import { JobDetailsPanel } from '@/features/jobs/components/job-details-panel'
+import { Avatar, StageMini } from '@/features/jobs/components/identity'
+import { ActionMenu, DueChip, MenuButton, OrderStatusText } from '@/features/jobs/components/order-parts'
+import { daysToDeadline, isOverdue } from '@/features/jobs/order-meta'
 import { useOrderActions } from '@/features/jobs/use-order-actions'
 import { isMatched, isSelected, orderCounts } from '@/features/jobs/order-counts'
 import { RecordAudit } from '@/features/master-data/components/record-audit'
@@ -40,12 +45,24 @@ const APP_STATUS: Record<Application['status'], { text: string; tone: string }> 
   closed: { text: 'Closed', tone: 's-closed' },
 }
 
+/** One job's page. Keyed by the job, so moving from one job to another starts clean (no half-made edit carries over). */
 export default function OrderDetailPage() {
   const { id } = useParams()
+  return <OrderDetail key={id} id={id} />
+}
+
+/**
+ * The job: its progress, its details (shown, and edited in place: Edit, or ?edit=1 when the New job dialog has just made it) and the
+ * candidates matched to it, as a table with an Excel download.
+ */
+function OrderDetail({ id }: { id?: string }) {
   const store = useStore()
+  const today = useAgencyToday(store.agencyTimezone || browserTimeZone())
   const snapshot = useWorkspaceReady(id ? `order:${id}` : null)
   const navigate = useNavigate()
-  const actions = useOrderActions()
+  const location = useLocation()
+  const [params, setParams] = useSearchParams()
+  const actions = useOrderActions(today)
   const order = store.orders.find((o) => o.id === id)
 
   const [matching, setMatching] = useState(false)
@@ -54,12 +71,22 @@ export default function OrderDetailPage() {
   const [unmapSaving, setUnmapSaving] = useState(false)
   const [unmapError, setUnmapError] = useState('')
   const [deleting, setDeleting] = useState(false)
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState(() => params.get('edit') === '1' && store.can('manage_records'))
+  // Just made by the New job dialog: the details form says what to fill in, and its currency follows the country until one is picked.
+  const [fresh, setFresh] = useState(() => !!(location.state as { newJob?: unknown } | null)?.newJob)
   const [history, setHistory] = useState(false)
   const [filter, setFilter] = useState<AppFilter>('all')
   const [query, setQuery] = useState('')
-  const [cardLimit, setCardLimit] = useState(12)
-  const wideScreen = useMinWidth(1280)
+
+  // ?edit=1 opens the details form once (for someone who may edit jobs); it is then taken off the address, so a reload or Back shows
+  // the saved job.
+  useEffect(() => {
+    if (params.get('edit') !== '1') return
+    if (store.can('manage_records')) setEditing(true)
+    const next = new URLSearchParams(params)
+    next.delete('edit')
+    setParams(next, { replace: true })
+  }, [params, setParams])
 
   const orderId = order?.id
   const apps = useMemo(() => store.applications.filter((a) => a.orderId === orderId), [store.applications, orderId])
@@ -75,6 +102,7 @@ export default function OrderDetailPage() {
       return [candidate?.name, candidate?.phone, store.user(candidate?.ownerId ?? '')?.name].some((value) => (value ?? '').toLowerCase().includes(q))
     })
   }, [apps, filter, query, store.candidates, store.users])
+  const matchedView = useTableView(visibleApps)
 
   if (!snapshot.ready) return <SnapshotState variant="detail" error={snapshot.error} onRetry={snapshot.retry} retryLabel="Try again" label="Loading job" />
   if (!order) {
@@ -94,12 +122,15 @@ export default function OrderDetailPage() {
   const counts = orderCounts(apps)
   const deployedCount = counts.deployed
   const unmapApp = apps.find((a) => a.id === unmapping)
-  const activeApps = apps.filter(isMatched)
   const place = [order.city, order.country].filter(Boolean).join(', ')
-  const note = deadlineNote(order)
-  const overdue = isOverdue(order)
-  const late = daysToDeadline(order.deadline)
+  const overdue = isOverdue(order, today)
+  const late = daysToDeadline(order.deadline, today)
   const busy = actions.busyId === order.id
+  const startEdit = () => {
+    setEditing(true)
+    window.requestAnimationFrame(() => document.getElementById('job-details')?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+  }
+  const doneEditing = () => { setEditing(false); setFresh(false) }
 
   const copyShortlist = async () => {
     const lines = apps.filter((a) => a.status !== 'closed').map((a, index) => {
@@ -117,13 +148,15 @@ export default function OrderDetailPage() {
     catch { store.notify('The shortlist could not be copied. Copy it from the table instead.', 'warn') }
   }
 
+  // Column shares include space for all three row actions.
   const matchedColumns: Column<Application>[] = [
     {
       key: 'candidate',
+      pin: 'none',
       header: 'Candidate',
       sortable: true,
       align: 'center',
-      width: '23%',
+      width: '22%',
       value: (a) => store.candidate(a.candidateId)?.name ?? '',
       render: (a) => {
         const c = store.candidate(a.candidateId)
@@ -141,7 +174,7 @@ export default function OrderDetailPage() {
     {
       key: 'stage',
       header: 'Stage',
-      width: '24%',
+      width: '22%',
       sortable: true,
       filterable: true,
       value: (a) =>
@@ -170,7 +203,7 @@ export default function OrderDetailPage() {
     {
       key: 'updated',
       header: 'Updated',
-      width: '15%',
+      width: '12%',
       sortable: true,
       value: (a) => a.updatedAt,
       render: (a) => <span className="jv-updated">{dateTimeLabel(a.updatedAt)}</span>,
@@ -178,7 +211,7 @@ export default function OrderDetailPage() {
     {
       key: 'status',
       header: 'Status',
-      width: '11%',
+      width: '14%',
       filterable: true,
       value: (a) => a.status,
       render: (a) => <span className={cn('jv-status', APP_STATUS[a.status].tone)}><i aria-hidden="true" />{APP_STATUS[a.status].text}</span>,
@@ -187,7 +220,8 @@ export default function OrderDetailPage() {
       key: 'actions',
       header: 'Actions',
       actions: true,
-      width: '13%',
+      width: '16%',
+      pin: 'none',
       render: (a) => (
         <div className="jv-row-actions" onClick={(e) => e.stopPropagation()}>
           {a.status === 'active' && store.can('map_candidates') && canWorkCandidate(store.me, store.candidate(a.candidateId)) && (
@@ -210,6 +244,17 @@ export default function OrderDetailPage() {
     },
   ]
 
+  // The Excel download holds the candidates as the table lists them (the status chips, the search, its sort and column filters applied),
+  // with the phone in its own column.
+  const matchedExcel = () => excelTable(excelFileName(`${designation.title} ${client.name} candidates`), [
+    { header: 'Candidate', value: (a: Application) => store.candidate(a.candidateId)?.name ?? 'Candidate not found' },
+    { header: 'Phone', value: (a: Application) => store.candidate(a.candidateId)?.phone ?? '' },
+    { header: 'Stage', value: (a: Application) => a.status === 'closed' && a.closureReason ? closureText(a.closureReason) : `${a.currentStage}. ${stageByNo(a.currentStage).title}` },
+    { header: 'Recruiter', value: (a: Application) => store.user(store.candidate(a.candidateId)?.ownerId ?? '')?.name ?? 'Not assigned' },
+    { header: 'Updated', value: (a: Application) => dateTimeLabel(a.updatedAt) },
+    { header: 'Status', value: (a: Application) => APP_STATUS[a.status].text },
+  ], matchedView.rows(), 'Candidates')
+
   return (
     <div className="jv">
       <Link to="/jobs" className="jv-back">
@@ -223,7 +268,6 @@ export default function OrderDetailPage() {
         actions={
           <>
             <Button variant="primary" icon={<Link2 className="h-4 w-4" />} disabled={!canMatch} title={canMatch ? undefined : 'Matching is off while the job is not open'} onClick={() => setMatching(true)}>Match candidates</Button>
-            <Button icon={<Pencil className="h-4 w-4" />} onClick={() => setEditing(true)}>Edit job</Button>
             <Button icon={<History className="h-4 w-4" />} onClick={() => setHistory(true)}>History</Button>
             <ActionMenu label="More actions for this job" text="More">
               {(close) => (
@@ -239,8 +283,8 @@ export default function OrderDetailPage() {
         }
       >
         <div className="jv-meta">
-          <OrderStatusText order={order} />
-          <DueChip order={order} />
+          <OrderStatusText order={order} today={today} />
+          <DueChip order={order} today={today} />
           <span className="jv-meta-progress" title={`${deployedCount} of ${order.openings} openings deployed`}>
             <span className="jv-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, order.openings ? (deployedCount / order.openings) * 100 : 0)}%` }} /></span>
             {deployedCount} of {order.openings} deployed
@@ -254,13 +298,13 @@ export default function OrderDetailPage() {
             <AlertTriangle size={18} aria-hidden="true" />
             <div>
               <strong>{late === 0 ? 'This job is due today' : `The deadline passed ${Math.abs(late ?? 0)} ${Math.abs(late ?? 0) === 1 ? 'day' : 'days'} ago`}</strong>
-              <span>The deadline was {dateLabel(order.deadline)}. Extend it, or use Edit job to put the job on hold or close it.</span>
+              <span>The deadline was {dateOnlyLabel(order.deadline)}. Extend it, or edit the job to put it on hold or close it.</span>
             </div>
           </div>
           <div className="jv-alert-actions">
             <span>Extend by</span>
             {[7, 15, 30].map((days) => <Button key={days} size="sm" disabled={busy} onClick={() => void actions.extend(order, days)}>+{days} days</Button>)}
-            <Button size="sm" disabled={busy} onClick={() => setEditing(true)}>Choose date</Button>
+            <Button size="sm" disabled={busy} onClick={startEdit}>Choose date</Button>
           </div>
         </div>
       )}
@@ -268,56 +312,24 @@ export default function OrderDetailPage() {
       <SummaryCards
         items={[
           { label: 'Openings', value: order.openings, detail: 'People needed', icon: Users },
-          { label: 'Matched', value: counts.matched, detail: 'Candidates on this job', icon: Link2, onSelect: () => setFilter(filter === 'active' ? 'all' : 'active'), active: filter === 'active' },
+          { label: 'Matched', value: counts.matched, detail: 'Active applications', icon: Link2, onSelect: () => setFilter(filter === 'active' ? 'all' : 'active'), active: filter === 'active' },
           { label: 'Selected', value: counts.selected, detail: 'Past the interview stage', icon: Target, onSelect: () => setFilter(filter === 'selected' ? 'all' : 'selected'), active: filter === 'selected' },
-          { label: 'Deployed', value: deployedCount, detail: `${apps.filter((a) => a.status === 'closed').length} closed`, icon: UserCheck, onSelect: () => setFilter(filter === 'deployed' ? 'all' : 'deployed'), active: filter === 'deployed' },
+          { label: 'Deployed', value: deployedCount, detail: `${counts.closed} closed`, icon: UserCheck, onSelect: () => setFilter(filter === 'deployed' ? 'all' : 'deployed'), active: filter === 'deployed' },
         ]}
       />
 
-      <div className="jv-detail-grid">
-        <Panel flush>
-          <PanelHeader title="Job details" action={<OrderStatusText order={order} />} />
-          <div className="jv-card-body">
-            <dl className="jv-fields">
-              <div className="jv-field"><dt><Building2 size={14} aria-hidden="true" />Client</dt><dd><Link to={`/clients/${client.clientId}`}>{client.name}</Link></dd></div>
-              <div className="jv-field"><dt><BriefcaseBusiness size={14} aria-hidden="true" />Job title</dt><dd>{designation.title}</dd></div>
-              <div className="jv-field"><dt><Users size={14} aria-hidden="true" />Number of openings</dt><dd className="tnum">{order.openings}</dd></div>
-              <div className="jv-field"><dt><Globe2 size={14} aria-hidden="true" />Work country</dt><dd>{order.country ? <span className="jv-place"><Flag country={order.country} />{order.country}</span> : <i>Not set</i>}</dd></div>
-              <div className="jv-field"><dt><MapPin size={14} aria-hidden="true" />Work city</dt><dd>{order.city || <i>Not set</i>}</dd></div>
-              <div className="jv-field"><dt><Wallet size={14} aria-hidden="true" />Salary</dt><dd className="tnum">{order.salary !== null && order.salary !== undefined ? `${money(order.salary, order.currency)} / month` : <i>Not set</i>}</dd></div>
-              <div className="jv-field"><dt><Coins size={14} aria-hidden="true" />Currency</dt><dd>{order.currency}</dd></div>
-              <div className="jv-field"><dt><FileText size={14} aria-hidden="true" />Contract period</dt><dd>{order.contractPeriod || <i>Not set</i>}</dd></div>
-              <div className="jv-field"><dt><CalendarClock size={14} aria-hidden="true" />Interview date</dt><dd>{order.interviewDate ? dateLabel(order.interviewDate) : <i>Not set</i>}</dd></div>
-              <div className="jv-field"><dt><CalendarX2 size={14} aria-hidden="true" />Deadline</dt><dd className={cn(overdue && 'jv-late')}>{order.deadline ? dateLabel(order.deadline) : <i>No deadline</i>}</dd></div>
-              <div className="jv-field"><dt><Gift size={14} aria-hidden="true" />Benefits</dt><dd>{order.benefits.length ? <span className="jv-chips">{order.benefits.map((b) => <span key={b}>{b}</span>)}</span> : <i>None added</i>}</dd></div>
-            </dl>
-          </div>
-        </Panel>
-
-        <Panel flush>
-          <PanelHeader title="Candidate requirements" action={<Button className="whitespace-nowrap" onClick={() => navigate(`/clients/${client.clientId}`)}>View client</Button>} />
-          <div className="jv-card-body">
-            <p className="jv-require-title">{designation.title}<span>{designation.minExperience > 0 ? `${designation.minExperience}+ years experience` : 'Any experience'}</span></p>
-            <p className="jv-subtle">Responsibilities</p>
-            <p className="jv-require-copy">{designation.description || 'No responsibilities added'}</p>
-            <p className="jv-subtle">Required / additional skills</p>
-            <div className="jv-chips">{designation.requiredSkills.length ? designation.requiredSkills.map((skill) => <span key={skill}>{skill}</span>) : <i>No skills added</i>}</div>
-            <dl className="jv-eligibility">
-              <div><dt>Age</dt><dd>{order.ageRequirement || <i>Not specified</i>}</dd></div>
-              <div><dt>Gender</dt><dd>{order.genderRequirement || <i>Not specified</i>}</dd></div>
-              <div><dt>Education</dt><dd>{order.educationRequirement || <i>Not specified</i>}</dd></div>
-            </dl>
-            {!canMatch && <p role="status" className="jv-pause">You cannot match new candidates because this job is {order.status === 'on_hold' ? 'on hold' : order.status}. Candidates already matched stay on the job.</p>}
-          </div>
-        </Panel>
-      </div>
+      <JobDetailsPanel order={order} stats={counts} today={today} editing={editing} fresh={fresh} onEdit={startEdit} onDone={doneEditing} />
 
       <Panel flush className="jv-matched tb-blue ops-fit ops-matched">
         <PanelHeader
           title="Matched candidates"
-          meta={`${apps.length} ${apps.length === 1 ? 'candidate' : 'candidates'} on this job, with their stage and recruiter`}
-          action={<Button variant="primary" icon={<Link2 className="h-4 w-4" />} disabled={!canMatch} onClick={() => setMatching(true)}>Match candidates</Button>}
+          meta={`${counts.profiles} ${counts.profiles === 1 ? 'profile' : 'profiles'} on this job · ${apps.length} ${apps.length === 1 ? 'application' : 'applications'} including history`}
+          action={<>
+            <ExcelButton table={matchedExcel} disabled={visibleApps.length === 0} />
+            <Button variant="primary" icon={<Link2 className="h-4 w-4" />} disabled={!canMatch} onClick={() => setMatching(true)}>Match candidates</Button>
+          </>}
         />
+        {!canMatch && <div role="status" className="jv-notice"><p>You cannot match new candidates because this job is {order.status === 'on_hold' ? 'on hold' : order.status}. Candidates already matched stay on the job.</p></div>}
         {apps.length > 0 && (
           <div className="jv-matched-tools">
             <span className="jv-filters-label">Filters</span>
@@ -340,44 +352,16 @@ export default function OrderDetailPage() {
             description="Try a different status or search. Or show everyone on this job."
             action={<Button onClick={() => { setFilter('all'); setQuery('') }}>Show all candidates</Button>}
           />
-        ) : !wideScreen ? (
-          <>
-            <ul className="jv-mcards">
-              {visibleApps.slice(0, cardLimit).map((a) => {
-                const c = store.candidate(a.candidateId)
-                const owner = store.user(c?.ownerId ?? '')?.name
-                return (
-                  <li key={a.id} className="jv-mcard">
-                    <div className="jv-mcard-head">
-                      <div className="jv-person"><Avatar name={c?.name ?? '?'} /><div className="jv-cell"><p className="jv-cell-title">{c?.name ?? 'Candidate not found'}</p><p className="jv-cell-sub ident">{c?.phone ?? a.candidateId}</p></div></div>
-                      <span className={cn('jv-status', APP_STATUS[a.status].tone)}><i aria-hidden="true" />{APP_STATUS[a.status].text}</span>
-                    </div>
-                    <StageMini no={a.currentStage} closed={a.status === 'closed'} />
-                    {a.status === 'closed' && a.closureReason && <p className="jv-stage-note">{closureText(a.closureReason)}</p>}
-                    <dl className="jv-mcard-meta">
-                      <div><dt>Recruiter</dt><dd>{owner ? <span className="jv-owner" title={owner}><Avatar name={owner} size="sm" />{owner.split(' ')[0]}</span> : 'Not assigned'}</dd></div>
-                      <div><dt>Updated</dt><dd>{dateTimeLabel(a.updatedAt)}</dd></div>
-                    </dl>
-                    <div className="jv-mcard-foot">
-                      {a.status === 'active' && store.can('map_candidates') && canWorkCandidate(store.me, store.candidate(a.candidateId)) && <Button size="sm" icon={<Unlink className="h-3.5 w-3.5" />} onClick={() => { setUnmapping(a.id); setUnmapError('') }}>Remove from job</Button>}
-                      <ApplicationFormButton size="sm" candidateId={a.candidateId} orderId={a.orderId} />
-                      <Button size="sm" variant="primary" onClick={() => setOpenApp(a.id)}>Open stages</Button>
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-            {visibleApps.length > cardLimit && <div className="jv-more"><Button size="sm" onClick={() => setCardLimit((value) => value + 12)}>Show more candidates</Button></div>}
-          </>
         ) : (
           <DataTable
-            stackBelow={1024}
+            stackBelow={false}
             rows={visibleApps}
             columns={matchedColumns}
             rowKey={(a) => a.id}
             onRowClick={(a) => setOpenApp(a.id)}
             pageSize={15}
             resetPageKey={`${filter}:${query}`}
+            onView={matchedView.onView}
           />
         )}
       </Panel>
@@ -401,14 +385,13 @@ export default function OrderDetailPage() {
       )}
 
       <StageModal applicationId={openApp} open={!!openApp} onClose={() => setOpenApp(null)} />
-      {editing && <OrderDialog order={order} onClose={() => setEditing(false)} />}
       {history && <RecordAudit kind="order" id={order.id} onClose={() => setHistory(false)} />}
       <DeleteJobDialog
         orderId={order.id}
         open={deleting}
         onClose={() => setDeleting(false)}
         onDeleted={() => navigate('/jobs')}
-        onEdit={() => setEditing(true)}
+        onEdit={startEdit}
       />
     </div>
   )

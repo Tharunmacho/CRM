@@ -160,45 +160,26 @@ tr:hover .cl-open { border-color: var(--primary); color: var(--primary); }
 .cd-orders-head h2 { font-size: 17px; font-weight: 600; letter-spacing: -.02em; color: var(--text-main); }
 .cd-orders-head p { margin-top: 2px; font-size: 13px; color: var(--text-muted); }
 .cd-orders-head .custom-select { width: 220px; }
-.cd-order-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
-.cd-cands-scroll { min-width: 0; max-width: 100%; margin: 0 20px 20px; }
-@media screen {
-  .cd-cands-scroll { overflow-x: auto; overscroll-behavior-x: contain; }
-  .cd-cands-scroll .cd-cands { min-width: 56rem; }
-}
-.cd-order-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px 14px; }
-.cd-order-head h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 15.5px; font-weight: 600; line-height: 1.35; letter-spacing: -.01em; color: var(--text-main); }
-.cd-order-head h3 button { color: inherit; font: inherit; text-align: left; }
-.cd-order-head h3 button:hover { color: var(--primary); text-decoration: underline; }
-.cd-order-head h3 button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 3px; }
-.cd-order-head h3 > span { padding: 1px 8px; border: 1px solid var(--border-main); border-radius: 6px; background: var(--tint-1); font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--text-muted); }
-.cd-order-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; margin-top: 3px; font-size: 13px; color: var(--text-muted); }
-.cd-order-side { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.cd-progress { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(180px, 1.6fr); align-items: center; gap: 0; margin: 0 20px 16px; border: 1px solid var(--border-faint); border-radius: 10px; background: var(--tint-1); }
-.cd-progress > div { display: grid; gap: 1px; padding: 10px 16px; border-right: 1px solid var(--border-faint); }
-.cd-progress > div > span { font-size: 12.5px; color: var(--text-muted); }
-.cd-progress > div > strong { font-size: 20px; font-weight: 600; line-height: 1.25; letter-spacing: -.02em; color: var(--text-main); }
-.cd-progress > .cl-progress { padding: 10px 16px; }
-.cd-progress > .cl-progress > small { font-size: 12.5px; }
-.cd-no-candidates { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--border-faint); font-size: 14px; color: var(--text-muted); }
-
-.cd-cands { width: 100%; table-layout: fixed; border-collapse: collapse; border-top: var(--table-line-width) solid var(--table-line); }
-.cd-cands th { padding: 9px 8px; font-size: 12.5px; font-weight: 500; line-height: 1.4; text-align: left; color: var(--text-muted); border-bottom: var(--table-line-width) solid var(--table-line); }
-.cd-cands td { padding: 10px 8px; font-size: 13px; vertical-align: middle; color: var(--text-main); border-bottom: var(--table-line-width) solid var(--table-line); }
-.cd-cands tbody tr:last-child td { border-bottom: var(--table-line-width) solid var(--table-line); }
-.cd-cands :is(th, td):first-child { padding-left: 20px; }
-.cd-cands :is(th, td):last-child { padding-right: 20px; text-align: right; }
-.cd-cands tbody tr { cursor: pointer; transition: background-color .12s; }
-.cd-cands tbody tr:hover { background: var(--tint-1); }
-.cd-cands tbody tr.is-closed td:not(:first-child, :last-child) { opacity: .75; }
+.cd-orders-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* The client's jobs and their candidates: two shared tables (ops-fit, the Tasks look), each with its Excel download. */
+.cd-tables { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.cd-openings { display: grid; gap: 5px; width: 100%; max-width: 170px; font-size: 13px; }
+.cd-openings .cl-progress { gap: 0; }
+.cd-tables tr.is-closed > td:not(.ui-actions-cell) { opacity: .75; }
+/* The stage: the bar, then the stage number and its name in full under it (one line is too narrow for both in a table cell). */
+.cd-tables .ui-data-table .cl-track { flex-direction: column; align-items: flex-start; gap: 6px; }
+.cd-tables .ui-data-table .cl-track-label > span { overflow: visible; text-overflow: clip; white-space: normal; }
+/* every cell is centred (ops-tables.css); the row-shaped cells centre their content under the heading too, and names wrap instead of being cut */
+:root:root .cd-tables .ui-data-table td :is(.cd-cand, .cd-owner) { justify-content: center; }
+:root:root .cd-tables .ui-data-table td .cl-track { align-items: center; }
+:root:root .cd-tables .ui-data-table td .cd-openings { margin-inline: auto; }
+.cd-tables .ui-data-table .cd-cand-text > :is(b, small), .cd-tables .ui-data-table .cd-owner > span:last-child { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: break-word; }
 .cd-cand { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; text-align: left; }
-.cd-cand:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 6px; }
 .cd-cand-text { display: grid; min-width: 0; line-height: 1.35; }
 .cd-cand-text > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 600; color: var(--text-main); }
 .cd-cand-text > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-muted); }
 .cd-owner { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
 .cd-owner > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cd-muted { color: var(--text-muted); }
 .cd-profile { display: inline-flex; align-items: center; height: 30px; padding: 0 10px; border: 1px solid var(--border-control); border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--text-main); transition: border-color .12s, color .12s; }
 .cd-profile:hover { border-color: var(--primary); color: var(--primary); }
 .cd-profile:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
@@ -239,9 +220,6 @@ tr:hover .cl-open { border-color: var(--primary); color: var(--primary); }
   .cl-toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .cl-toolbar > .ui-search { grid-column: 1 / -1; }
   .cl-toolbar.is-companies { grid-template-columns: minmax(0, 1fr); }
-  .cd-progress { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .cd-progress > .cl-progress { grid-column: 1 / -1; border-top: 1px solid var(--border-faint); }
-  .cd-progress > div:nth-child(4) { border-right: 0; }
 }
 @media (max-width: 767px) {
   .cl-toolbar { grid-template-columns: minmax(0, 1fr); padding: 14px 16px; }
@@ -252,12 +230,8 @@ tr:hover .cl-open { border-color: var(--primary); color: var(--primary); }
   .cd-head-actions, .cd-head-actions > .ui-button { width: 100%; }
   .cd-head-actions > .ui-button { flex: 1 1 auto; }
   .cd-orders-head .custom-select { width: 100%; }
-  .cd-order-head { padding: 14px 16px 12px; }
-  .cd-progress { margin: 0 16px 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cd-progress > div:nth-child(2) { border-right: 0; }
-  .cd-progress > div:nth-child(-n+2) { border-bottom: 1px solid var(--border-faint); }
-  .cd-progress > div:nth-child(4) { border-right: 0; }
-  .cd-no-candidates { padding: 14px 16px; }
+  .cd-orders-tools { width: 100%; }
+  .cd-orders-tools > .ui-button { flex: 1 1 auto; }
 }
 
 /* Row action menu (drawn in a portal) */
@@ -297,9 +271,7 @@ tr:hover .cl-open { border-color: var(--primary); color: var(--primary); }
 
   /* Client detail */
   .cd-back { display: inline-flex; align-items: center; min-height: 40px; margin-bottom: 8px; }
-  /* Every value row is 40px high, so links and buttons are real 40px targets and values line up. */
-  .cd-order-head h3 button { display: inline-flex; align-items: center; min-height: 40px; }
-  .cd-cand { min-height: 44px; }
+  /* Links and buttons are real 40px targets. */
   .cd-profile { min-height: 40px; padding: 0 14px; }
   .cd-orders-head .custom-select-trigger { min-height: 44px; }
 }
@@ -339,8 +311,6 @@ tr:hover .cl-open { border-color: var(--primary); color: var(--primary); }
   .cd-head-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; width: 100%; }
   .cd-head-actions > .ui-button { width: 100%; }
   .cd-head-actions svg { display: none; }
-  .cd-order-side { width: 100%; justify-content: space-between; }
-  .cd-no-candidates > .ui-button { width: 100%; }
   .cd-orders-head .custom-select { width: 100%; }
 }
 @media (max-width: 359px) {
@@ -352,22 +322,5 @@ tr:hover .cl-open { border-color: var(--primary); color: var(--primary); }
   .cl-bar > i { transition: none; }
 }
 .cd-profile-actions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
-.cd-cands th:last-child, .cd-cands td.c-profile { width: 132px; }
-
-/* The candidates of an order read as the shared grid table: banded header, hairline dividers, zebra rows, centred cells. */
-@media (min-width: 901px) {
-  :root:root .cd-cands { border-collapse: separate; border-spacing: 0; border-top: var(--table-line-width) solid var(--table-line); }
-  :root:root .cd-cands thead th { height: 46px; padding: 6px 10px; text-align: center; font-size: 12.5px; font-weight: 500; color: var(--text-muted); background: color-mix(in srgb, var(--tint-2) 60%, var(--bg-card)); border-bottom: var(--table-line-width) solid var(--table-line); border-right: 0; box-shadow: none; }
-  :root:root .cd-cands tbody tr { background: var(--bg-card); }
-  :root:root .cd-cands tbody tr:nth-child(even) { background: color-mix(in srgb, var(--text-main) 3.5%, var(--bg-card)); }
-  :root:root .cd-cands tbody tr:hover { background: color-mix(in srgb, var(--primary) 6%, var(--bg-card)); }
-  :root:root .cd-cands tbody td { height: 64px; padding: 8px 10px; text-align: center; border-bottom: var(--table-line-width) solid var(--table-line); border-right: 0; }
-  :root:root .cd-cands :is(th, td):last-child { padding-right: 12px; padding-left: 12px; text-align: center; border-right: 0; }
-  :root:root .cd-cands :is(th, td):first-child { padding-left: 20px; text-align: left; }
-  :root:root .cd-cands tbody tr:last-child td { border-bottom: var(--table-line-width) solid var(--table-line); }
-  .cd-cands td.c-stage { text-align: center; }
-  .cd-cands td.c-stage > * { margin-inline: auto; }
-  .cd-cands .cd-profile-actions { justify-content: center; }
-}
 
 /* Who looks after this client (CRM staff) and the client's own staff details. */

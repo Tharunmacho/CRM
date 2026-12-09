@@ -37,11 +37,10 @@
 :root:root .ops-fit .ui-data-table td :is(.ui-badge, .ui-badge-chip, .ui-badge-dot) { white-space: nowrap; }
 :root:root .ops-fit .js-openings { max-width: none; }
 
-/* the Actions column is a share of the table (the DataTable cannot give an actions header a width) */
+/* Default Actions shares for tables without a width on the column. */
 :root:root .ops-fit .ui-data-table table.is-fixed th.ui-actions-cell { width: 20%; min-width: 0; }
 :root:root .ops-fit.ops-clients .ui-data-table table.is-fixed th.ui-actions-cell { width: 21%; }
 :root:root .ops-fit.ops-agencies .ui-data-table table.is-fixed th.ui-actions-cell { width: 15%; }
-:root:root .ops-fit.ops-jobs .ui-data-table table.is-fixed th.ui-actions-cell { width: 21%; }
 :root:root .ops-fit.ops-users .ui-data-table table.is-fixed th.ui-actions-cell { width: 13%; }
 :root:root .ops-fit.ops-currencies .ui-data-table table.is-fixed th.ui-actions-cell { width: 25%; }
 :root:root .ops-fit .ui-data-table :is(th, td).ui-actions-cell { min-width: 0; }
@@ -80,18 +79,15 @@
   .ops-fees thead th, .ops-fees tbody td { padding-inline: 8px; }
 }
 
-/* ---------- client detail: the candidates of a job, the same look inside the job card ---------- */
-.cd-order-list .cd-cands { box-sizing: border-box; width: 100%; border-collapse: separate; border-spacing: 0; border: var(--table-frame-width, 1px) solid var(--table-line-strong, var(--border-control)); border-radius: var(--table-frame-radius, 6px); overflow: hidden; }
-:root:root .cd-order-list .cd-cands thead th { box-sizing: border-box; height: 44px; padding: 0 10px; background: var(--primary); color: var(--on-primary); font-size: 11.5px; font-weight: 700; letter-spacing: .04em; line-height: 1; text-align: center; text-transform: none; white-space: nowrap; overflow: hidden; border-top: 0; border-bottom: var(--table-frame-width, 1px) solid var(--table-line-strong, var(--border-control)); }
-:root:root .cd-order-list .cd-cands thead th:not(:last-child) { border-right: var(--table-line-width, 1px) solid var(--table-header-line); }
-:root:root .cd-order-list .cd-cands tbody td { height: 56px; padding: 8px 10px; vertical-align: middle; text-align: center; overflow-wrap: break-word; border-bottom: var(--table-line-width, 1px) solid var(--table-line); }
-:root:root .cd-order-list .cd-cands tbody td:not(:last-child) { border-right: var(--table-line-width, 1px) solid var(--table-column-line, color-mix(in srgb, var(--border-main) 55%, var(--bg-card))); }
-:root:root .cd-order-list .cd-cands :is(th, td):first-child { padding-left: 10px; }
-:root:root .cd-order-list .cd-cands :is(th, td):last-child { padding-right: 10px; text-align: center; }
-.cd-order-list .cd-cands .cd-cand-text > :is(b, small), .cd-order-list .cd-cands .cd-owner > span:last-child { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: break-word; }
-.cd-order-list .cd-cands .cd-profile-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; }
-@media (max-width: 760px) {
-  .cd-cands-scroll { margin: 0 16px 16px; }
+/* Jobs and their related lists keep all columns accessible inside their own scroll area. */
+@media screen {
+  .ops-jobs, .cd-jobs { --job-table-min: 1200px; }
+  .ops-matched, .cd-candidates { --job-table-min: 1080px; }
+  :root:root .ops-fit:is(.ops-jobs, .ops-matched, .cd-jobs, .cd-candidates) { min-width: 0; max-width: 100%; }
+  :root:root .ops-fit:is(.ops-jobs, .ops-matched, .cd-jobs, .cd-candidates) .ui-data-table .ui-table-scroll > table { min-width: max(var(--job-table-min), var(--tbl-min, 0px)); }
+  :root:root .ops-fit:is(.ops-jobs, .ops-matched, .cd-jobs, .cd-candidates) .ui-table-scroll { overflow-x: auto; }
+  :root:root .ops-fit.cd-jobs .ui-data-table th button { white-space: normal; }
+  :root:root .ops-fit:is(.ops-matched, .cd-jobs, .cd-candidates) .ui-data-table th:has(.ui-th-filter) { overflow: visible; }
 }
 
 /* ---------- order detail: matched candidates ---------- */
@@ -106,12 +102,3 @@
 :root:root:root .ops-fit .ui-data-table td :is(.wa-state, .cl-place.is-stacked) { align-items: center; }
 :root:root:root .ops-fit .ui-data-table td :is(.js-openings, .uv-flags, .jv-tracker-bar) { margin-inline: auto; }
 :root:root:root .ops-fit .ui-data-table td[data-label='Message or document'] { text-align: left; }   /* a file name and its caption are free text: they read from the left (the heading stays centred) */
-
-/* Alignment for the client-detail candidate list. */
-@media (min-width: 761px) {
-  :root:root:root .cd-order-list .cd-cands :is(th, td) { text-align: center; }
-  :root:root:root .cd-order-list .cd-cands :is(.cd-cand, .cd-owner, .cd-profile-actions) { justify-content: center; text-align: center; }
-  :root:root:root .cd-order-list .cd-cands :is(.cd-cand-text, .jv-tracker, .jv-tracker-label) { justify-items: center; justify-content: center; text-align: center; }
-  :root:root:root .cd-order-list .cd-cands .jv-tracker-bar { margin-inline: auto; }
-  .cd-order-list .cd-cands :is(.jv-tracker-label, .jv-tracker-label span) { overflow: visible; text-overflow: clip; white-space: normal; }
-}

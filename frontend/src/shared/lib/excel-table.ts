@@ -26,7 +26,9 @@ const pad = (n: number) => String(n).padStart(2, '0')
 /** "Clients 2026-12-09.xlsx": the list's name and the day the file was taken (the browser's own day). */
 export function excelFileName(base: string, day: Date = new Date()): string {
   const name = base.trim().replace(/\.xlsx$/i, '').replace(/\s+/g, ' ').trim() || 'Export'
-  return `${name} ${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}.xlsx`
+  const suffix = ` ${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}.xlsx`
+  // The table export endpoint accepts 150 Unicode characters, including the suffix.
+  return Array.from(name).slice(0, 150 - suffix.length).join('').trimEnd() + suffix
 }
 
 /** Whatever a cell shows as plain text or a number: lists join with commas, blanks stay blank, words lose stray spacing. */

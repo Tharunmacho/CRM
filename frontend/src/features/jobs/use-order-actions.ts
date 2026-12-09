@@ -10,7 +10,7 @@ import { extendedDeadline, orderPayload } from '@/features/jobs/order-meta'
  * deadline out. They send the same payload the job dialog does, so the server applies the
  * same rules (for example a job whose openings are all deployed cannot be reopened).
  */
-export function useOrderActions() {
+export function useOrderActions(today: string) {
   const store = useStore()
   const [busyId, setBusyId] = useState<string | null>(null)
 
@@ -28,7 +28,7 @@ export function useOrderActions() {
   }, [busyId, store])
 
   const setStatus = useCallback((order: Order, status: OrderStatus) => save(order, { status }, status === 'on_hold' ? 'Job is on hold' : 'Job is open again'), [save])
-  const extend = useCallback((order: Order, days: number) => save(order, { deadline: extendedDeadline(order.deadline, days) }, `Deadline extended by ${days} days`), [save])
+  const extend = useCallback((order: Order, days: number) => save(order, { deadline: extendedDeadline(order.deadline, days, today) }, `Deadline extended by ${days} days`), [save, today])
 
   return { busyId, setStatus, extend }
 }

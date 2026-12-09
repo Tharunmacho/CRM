@@ -7,8 +7,8 @@ import type { Application } from '@/shared/model/types'
  *  - matched  = applications that are still active on the order (not closed, not yet deployed)
  *  - selected = active applications past stage 4 "Interview result", i.e. the client picked them
  *  - deployed = applications that finished stage 12
- * Closed applications (unmapped, rejected, not interested, ...) never count. The backend keeps the
- * same rule in app/services/reporting.py (`order_counts`).
+ * Profiles count each candidate once across nonclosed placements, as in the Jobs workbook.
+ * Closed history is counted separately. Backend reporting uses the same placement rules.
  */
 export const SELECTED_PAST_STAGE = 4
 
@@ -18,16 +18,23 @@ export const isMatched = (application: Counted) => application.status === 'activ
 export const isSelected = (application: Counted) => application.status === 'active' && application.currentStage > SELECTED_PAST_STAGE
 export const isDeployed = (application: Counted) => application.status === 'deployed'
 
-export interface OrderCounts { matched: number; selected: number; deployed: number }
+export interface OrderCounts { matched: number; selected: number; deployed: number; profiles: number; closed: number }
 
-export function orderCounts(applications: Counted[]): OrderCounts {
+export function orderCounts(applications: (Counted & Pick<Application, 'candidateId'>)[]): OrderCounts {
+  const candidates = new Set<string>()
+  let closed = 0
   let matched = 0
   let selected = 0
   let deployed = 0
   for (const application of applications) {
+    if (application.status === 'closed') {
+      closed += 1
+      continue
+    }
+    candidates.add(application.candidateId)
     if (isMatched(application)) matched += 1
     if (isSelected(application)) selected += 1
     if (isDeployed(application)) deployed += 1
   }
-  return { matched, selected, deployed }
+  return { matched, selected, deployed, profiles: candidates.size, closed }
 }

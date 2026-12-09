@@ -11,7 +11,7 @@ All three roles can map/unmap under the application rules. Recruiter stage-edit 
 1. Open the order and choose **Match candidates**. Review **What this order needs**: saved designation, required skills and minimum experience.
 2. Search current backend candidates by designation, experience, exact skills, current location, passport number availability and assigned recruiter. Resume text can also be searched.
 3. Select **Use designation requirements** to apply all saved requirements, or deliberately adjust/clear the filters. ALL and ANY skill matching have different meanings.
-4. Inspect each result's required skills recorded, requirements not recorded, full profile skills and experience shortfall. Open **View profile** in a new tab without losing the drawer's filters.
+4. Inspect each result's required skills recorded, requirements not recorded, full profile skills and experience shortfall. The results table shows the stored job title and preferred jobs in separate columns. Scroll horizontally for skill evidence and notes, or open **View profile** in a new tab.
 5. Select visible candidates and choose **Match … and start stage 1**. The result creates applications and stage tasks; it does not merely mark a shortlist.
 6. Open an application from the order's candidate table. Inspect current stage, owner and last update.
 7. To move a candidate, choose **Unmap** on the active application and confirm. The application closes as Unmapped, its open tasks are cancelled and history remains.
@@ -19,7 +19,7 @@ All three roles can map/unmap under the application rules. Recruiter stage-edit 
 
 ## Screen and backend contract
 
-The matching drawer uses a bounded database query, not the browser's bootstrap collection. Skill evidence is exact saved evidence, without scores, invented experience or industry aliases. Missing skills mean not recorded. Filters/page changes clear selection so hidden candidates cannot be mapped accidentally.
+The matching drawer uses a bounded database query, not the browser's bootstrap collection. Skill evidence is exact saved evidence, without scores, invented experience or industry aliases. Missing skills mean not recorded. Changing the page or filters clears the matching selection. S.No continues across pages. Excel includes every result of the current job and filters in name order, up to the workbook limit of 50,000 rows. Recruiter restrictions still apply when selecting candidates to match.
 
 From a candidate profile, **Map to an order** first checks current candidate/order state. Each open order shows its designation match separately from exact required-skill matches and experience. A title match is never labelled a complete profile match. Changing the search clears the previous selection; the selected job and employer remain visible before confirmation. An unassigned/inactive owner explains the assignment prerequisite. Skill or experience shortfalls remain review evidence, not additional backend eligibility restrictions.
 

@@ -186,13 +186,17 @@ test('the Tasks list scrolls inside its frame with column headers on phones', as
   assert.doesNotMatch(tasks, /\.tk-table thead \{ display: none;/)
 })
 
-test('the client-detail candidate list has native headings and scrolls inside its panel', async () => {
-  const css = await read('styles/clients.css')
-  assert.doesNotMatch(css, /\.cd-cands thead \{ display: none;/)
-  assert.match(css, /\.cd-cands-scroll \{ overflow-x: auto;/)
+test('client-detail jobs and candidates inherit native column headings and paged S.No', async () => {
   const screen = await read('screens/clients/client-detail.tsx')
-  assert.match(screen, /<SerialHead \/>/)
-  assert.match(screen, /<SerialCell n=\{index \+ 1\} \/>/)
+  for (const rows of ['jobRows', 'candidateRows']) {
+    assert.ok(screen.includes('rows={' + rows + '}'))
+  }
+  assert.doesNotMatch(screen, /serial=\{false\}/)
+  const table = await read('shared/ui/table.tsx')
+  assert.match(table, /serial = true/)
+  assert.match(table, /scope="col"[\s\S]*?<span className="ui-th-inner">S\.No<\/span>/)
+  assert.match(table, /firstSerial = serialOf\(0, safePage, pageSize, serialStart\)/)
+  assert.match(table, /\{firstSerial \+ rowIndex\}/)
 })
 
 test('the import files table scrolls within its border', async () => {

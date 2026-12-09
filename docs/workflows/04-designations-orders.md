@@ -1,6 +1,6 @@
 # Designations and job orders
 
-A designation describes a type of job. An order records a particular employer's openings and terms for that designation. Source: PRD page 3. Requirement: **JOB-01**.
+A designation describes a type of job (the job title). An order records a particular employer's openings and terms for that designation (the client's job). Source: PRD page 3. Requirement: **JOB-01**.
 
 ## Roles and preparation
 
@@ -8,22 +8,25 @@ All three roles can create designations and orders. Prepare an active employer a
 
 ## User journey
 
-1. Open **Jobs** and create a designation, such as Welder. Enter title, category, description, required skills and minimum experience.
-2. Save and reopen the designation to check that duplicate case/spacing variants of a skill have been normalized without losing distinct skills.
-3. Create an order for the designation. Select the employer and record openings, work country/city, salary and currency, benefits, contract period, interview date and deadline.
-4. Saving a new order opens its detail. Confirm the employer, designation, terms and counts before matching anyone. **Candidate requirements** shows the saved skills and minimum experience alongside the commercial terms; the back link returns to that employer's hiring workspace.
-5. Use **Match candidates** to move into the [matching workflow](13-order-matching.md). Each successful match creates an application rather than merely adding a name to a shortlist.
-6. Change an order to **On hold** when new matching should pause. Reopen it when appropriate. Existing application history remains visible.
-7. Review selected and deployed counts separately. The final ticket stage determines deployment and filled status; a selection or submission does not fill an opening.
-8. Close or delete only when the server permits it. A designation or employer with linked history cannot be casually removed.
+1. Open **Jobs** and choose **New job**. Step 1 asks only for the job title: choose a saved title (each shows how many clients already have a job with it) or type a new one. Titles match ignoring case and spacing, so "welder" reuses "Welder" and a title is never saved twice. A title can have up to 160 characters.
+2. Step 2 gives the title to clients. Tick one or more active clients; **New client** adds one and ticks it. A client that already has an open or on-hold job with this title shows **Already has this job** and cannot be ticked; a filled or closed job does not stop a new one. Started from a client's page, that client is ticked already.
+3. **Create job** makes one job per ticked client with plain defaults: one opening, the client's country and city, and the currency of that country when the agency offers it (otherwise the agency's default). A new title is saved once, without requirements. If some clients fail, the dialog names them and keeps the jobs already made; **Try again** retries only the rest, and a job whose answer was lost shows as already made instead of being created twice.
+4. One job opens on its page with the details form open and the note "Fill in the requirements for this client's job". Several jobs open the Jobs list filtered to the title, the new rows lit up; open each one to fill it in.
+5. On the job page, **Job details** shows every field. **Edit** (also the row's Edit on the Jobs list) turns the same grid into the form: the job (title, client, status), then **Responsibilities and skills** (responsibilities, required/additional skills, minimum experience), **Candidate requirements and salary** (age, gender, education, salary per month, currency), **Location and openings** (country, city, openings, deadline, contract period, benefits) and **Interview** (interview date). The title and client can change only while the job has no candidates. Errors stay under their boxes. Cancel, a link inside the app, or closing the tab asks before unsaved changes are lost (the browser's Back button cannot be held).
+6. Use **Match candidates** to move into the [matching workflow](13-order-matching.md). Each successful match creates an application rather than merely adding a name to a shortlist.
+7. Change an order to **On hold** when new matching should pause. Reopen it when appropriate. Existing application history remains visible.
+8. Review selected and deployed counts separately. The final ticket stage determines deployment and filled status; a selection or submission does not fill an opening.
+9. Close or delete only when the server permits it. A designation or employer with linked history cannot be casually removed.
 
 ## Screen and backend contract
 
-Designation editing must expose the saved skills and minimum experience used by matching. Order forms validate numeric openings/amounts and supplied dates, maintain explicit currency and require valid active parents. Orders carry no generated number: an order is named by its job title and company ("Welder · Al Noor"). Editing must preserve the application relationships.
+Responsibilities (the designation description), required/additional skills and minimum experience belong to the job title and are shared by every client's job with it; the job page says so ("Shared by every client's “Welder” job (3 jobs). A change here applies to all of them.") and saving a change updates the title. Salary/currency and the optional `ageRequirement`, `genderRequirement` and `educationRequirement` belong to the individual order. Age and gender accept up to 120 characters each; education accepts 2,000. Free text preserves the employer's wording, including age ranges, without inventing a requirement or adding a matching gate. The optional interview date falls on or before the deadline when both are set.
 
-The Jobs list includes salary and currency. In the job form, responsibilities (the designation description), required/additional skills and minimum experience remain shared by every job with that title. The form labels this scope. Salary/currency and optional `ageRequirement`, `genderRequirement` and `educationRequirement` belong to the individual order. Age and gender accept up to 120 characters each; education accepts 2,000. Free text preserves the employer's wording, including age ranges, without inventing a requirement or adding a matching gate. The optional interview date remains available.
+Order forms validate numeric openings/amounts and supplied dates, maintain explicit currency and require valid active parents. Orders carry no generated number: an order is named by its job title and company ("Welder · Al Noor"). Editing must preserve the application relationships. The server does not refuse a second order for the same employer and title; the New job dialog keeps a client from getting a second live one.
 
 `POST /api/orders` and `PUT /api/orders/{id}` return these fields in the same camelCase shape as the workspace/bootstrap order list. Blank or null requirements clear the corresponding value; omitting a new field on an existing-client PUT preserves its saved value. Changes appear in the order audit history. Migration `0037_order_requirements` adds three nullable columns to `crm_job_orders` without defaults or backfill; existing jobs and designation requirements remain unchanged.
+
+The Jobs list, the job page's matched candidates and the client page's jobs and candidates keep their column headers and scroll horizontally inside their panels on narrow screens. Each Excel download includes all rows matching the table filters, in displayed order across pages. Number of profiles counts each candidate once per job across active and deployed applications. Filled counts deployed placements. The Jobs list uses `POST /api/orders/export` with the ids in their on-screen order: S.No, Job, Client, Location, Salary (per month), Currency, Openings, Filled, Number of profiles, Deadline and Status (**Overdue** when an open job's deadline has passed in the agency's time zone). The other tables use the shared table download (`POST /api/exports/table`).
 
 The order page shows openings, active matched applications, selected candidates, deployed candidates and closed history. **Filled** depends on deployments against openings. Closing requires resolution of active applications. Lowering capacity cannot bypass existing deployment constraints. Concurrent final-stage completions recheck capacity under the order lock.
 
@@ -33,15 +36,19 @@ Invalid amounts, dates or parent choices stay visible for correction. If an orde
 
 ## Acceptance checklist
 
-- [ ] Create and edit a designation with several distinct skills and an experience threshold.
-- [ ] Create an order with all employment terms and reopen it without data loss.
+- [ ] Create a job with a new title for two clients: the title is saved once and each client gets its own job.
+- [ ] Start a second job with the same title: a client with an open or on-hold one shows **Already has this job**.
+- [ ] Fill in a new job's requirements on its page and reopen it without data loss.
+- [ ] Change the shared skills on one job and see them on the other client's job with the same title.
+- [ ] Try to leave the job page with unsaved changes and confirm it asks first.
 - [ ] Hold the order and verify a stale matching attempt fails clearly.
 - [ ] Confirm selected candidates do not increment deployed count.
 - [ ] Complete two final stages competing for the last opening; capacity cannot be exceeded.
 - [ ] Attempt parent/designation deletion with linked history and verify protection.
+- [ ] Download the Jobs list to Excel and compare it with the rows on screen.
 
 ## Current implementation and remaining acceptance
 
-Designation/order CRUD, validation, active-parent checks, history protection and deployment rules are implemented and covered by master-data/application tests. The employer filter scopes order counts and lists; creation from that workspace preselects the employer. Missing active employers produces a direct **Manage employers** handoff. Order detail refreshes its context before showing actions and explains why a held/closed/filled order cannot accept new matches. Currency and commercial terms still need owner review with actual agency examples.
+Designation/order CRUD, validation, active-parent checks, history protection and deployment rules are implemented and covered by master-data/application tests. The employer filter scopes order counts and lists; creating from a client's page ticks that client. Order detail refreshes its context before showing actions and explains why a held/closed/filled order cannot accept new matches. Currency and commercial terms still need owner review with actual agency examples.
 
-Implementation: [Jobs screen](../../frontend/src/screens/jobs/jobs.tsx), [order detail](../../frontend/src/screens/jobs/order-detail.tsx), [job dialogs](../../frontend/src/features/jobs/components/job-dialogs.tsx), [application API](../../backend/app/api/routers/applications.py).
+Implementation: [Jobs screen](../../frontend/src/screens/jobs/jobs.tsx), [New job dialog](../../frontend/src/features/jobs/components/job-dialogs.tsx) and [its rules](../../frontend/src/features/jobs/new-job.ts), [order detail](../../frontend/src/screens/jobs/order-detail.tsx), [job details form](../../frontend/src/features/jobs/components/job-details-panel.tsx), [client detail](../../frontend/src/screens/clients/client-detail.tsx), [Jobs export](../../backend/app/api/routers/data.py), [application API](../../backend/app/api/routers/applications.py).

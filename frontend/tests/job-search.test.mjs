@@ -58,10 +58,24 @@ test('an open job past its deadline shows as overdue and still answers to open',
   assert.equal(matchesJob({ title: 'Cook', statuses: late }, 'open'), true)
 })
 
+test('overdue search, the displayed status and deadline extensions use the agency day', async () => {
+  const { orderStatusKey, deadlineNote, extendedDeadline } = await load('../src/features/jobs/order-meta.ts')
+  const order = { status: 'open', deadline: '2026-12-09' }
+  assert.equal(orderStatusKey(order, '2026-12-09'), 'open')
+  assert.equal(deadlineNote(order, '2026-12-09'), 'Due today')
+  assert.equal(orderStatusKey(order, '2026-12-10'), 'overdue')
+  assert.equal(deadlineNote(order, '2026-12-10'), '1 day overdue')
+  for (const status of ['closed', 'filled', 'on_hold']) {
+    assert.equal(orderStatusKey({ ...order, status }, '2026-12-10'), status)
+  }
+  assert.equal(orderStatusKey({ ...order, deadline: null }, '2026-12-10'), 'open')
+  assert.equal(extendedDeadline(order.deadline, 7, '2026-12-10'), '2026-12-17')
+})
+
 test('openings read as "3 of 5 filled" with a share for the bar', () => {
   assert.equal(openingsText(3, 5), '3 of 5 filled')
   assert.equal(openingsText(0, 4), '0 of 4 filled')
-  assert.equal(openingsText(9, 5), '5 of 5 filled')
+  assert.equal(openingsText(9, 5), '9 of 5 filled')
   assert.equal(openingsShare(3, 5), 60)
   assert.equal(openingsShare(0, 4), 0)
   assert.equal(openingsShare(9, 5), 100)
