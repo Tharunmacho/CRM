@@ -15,6 +15,8 @@ import { Dialog, Tabs } from '@/shared/ui/overlay'
 import { StageModal } from '@/features/workflow/components/stage-modal'
 import { applicationFormHref } from '@/features/application-form/form-model'
 import { RecordIdentity, SummaryCards } from '@/shared/ui/workspace'
+import { ExcelButton } from '@/shared/ui/excel-button'
+import { excelFileName, excelLines, excelTable } from '@/shared/lib/excel-table'
 import { ReassignCandidatesDialog } from '@/features/staff/reassign-candidates-dialog'
 import { completedInPeriod, taskViewFromParams, validDateFilter, type TaskView } from '@/features/staff/task-filters'
 import { useDeadlineClock, useWorkspaceRead } from '@/features/staff/use-workspace-read'
@@ -22,7 +24,7 @@ import { ClockCell, RemarkPanel, clockOf } from './task-parts'
 import { DailyWork } from './daily-work'
 import { useBucketCounts, useOpenBucket } from './tasks-tabs'
 import { bucketTabs, isDailyView } from '@/features/daily-work/daily-work-model'
-import { Flag, OwnerTag, StageTrack } from './task-identity'
+import { Flag, OwnerTag, StageTrack, stageText } from './task-identity'
 import '@/styles/tasks-page.css'
 import { isAdminLevel } from '@/shared/model/role-labels'
 
@@ -222,6 +224,21 @@ function TaskList() {
   }
   const now = new Date(clock)
   const visible = rows.slice(0, shown)
+  // Excel: every task of this view (its search, recruiter, quick view and order), not only the rows shown so far; S.No is added by the download.
+  const taskExcel = () => excelTable(excelFileName(`Tasks ${tabs.find((item) => item.key === tab)?.label ?? ''}`), [
+    { header: 'Candidate', value: (t: Task) => excelLines(store.candidate(t.candidateId)?.name ?? t.title, t.title) },
+    { header: 'Order', value: (t: Task) => { const order = orderOf(t); return order ? excelLines(store.designation(order.designationId)?.title ?? 'Job', store.company(order.companyId)?.name ?? 'Company') : 'Not matched to an order' } },
+    { header: 'Stage', value: (t: Task) => stageText(t.stage) },
+    { header: 'Assigned to', value: (t: Task) => store.user(t.ownerId)?.name ?? '' },
+    { header: 'Created', value: (t: Task) => dateTimeLabel(new Date(t.createdAt)) },
+    { header: 'Due', value: (t: Task) => t.cancelledAt ? '' : dateTimeLabel(new Date(dueMs(t))) },
+    { header: 'Time left', value: (t: Task) => { const state = clockOf(t, now); return excelLines(state.label, state.note) } },
+    { header: 'Daily update', value: (t: Task) => {
+      const remarks = store.remarksFor(t.id).length
+      const open = !t.completedAt && !t.cancelledAt
+      return excelLines(open ? (store.updatedToday(t.id) ? 'Updated today' : 'Not updated today') : t.completedAt ? 'Closed' : 'Cancelled', remarks > 0 && `${remarks} ${remarks === 1 ? 'remark' : 'remarks'}`)
+    } },
+  ], rows)
   const nextUp = [...buckets.open].sort((a, b) => dueMs(a) - dueMs(b))[0]
   const nextName = nextUp ? store.candidate(nextUp.candidateId)?.name ?? nextUp.title : ''
   const quickViews = [
@@ -307,6 +324,7 @@ function TaskList() {
             <label className="tk-date">To<Input type="date" value={completedTo} min={completedFrom || undefined} onChange={event => updateFilter('to', event.target.value)} aria-label="Completed to" /></label>
           </>}
           <span className="tk-count" role="status">{rows.length} {rows.length === 1 ? 'task' : 'tasks'}</span>
+          <ExcelButton disabled={!rows.length} table={taskExcel} />
         </div>
 
         {rows.length === 0 ? (
@@ -314,12 +332,12 @@ function TaskList() {
         ) : (
           <div className="tk-table-wrap">
             <table className="tk-table" aria-label="Tasks">
-              <colgroup>{COLUMNS.map((c) => <col key={c.key} style={{ width: `${c.width}%` }} />)}</colgroup>
+              <colgroup><col className="tk-col-serial" />{COLUMNS.map((c) => <col key={c.key} style={{ width: `${c.width}%` }} />)}</colgroup>
               <thead>
-                <tr>{COLUMNS.map((c) => <th key={c.key} scope="col" className={cn(c.key === 'actions' && 'is-actions')}><span>{c.header}</span></th>)}</tr>
+                <tr><th scope="col" className="tk-serial">S.No</th>{COLUMNS.map((c) => <th key={c.key} scope="col" className={cn(c.key === 'actions' && 'is-actions')}><span>{c.header}</span></th>)}</tr>
               </thead>
               <tbody>
-                {visible.map((t) => {
+                {visible.map((t, index) => {
                   const clockState = clockOf(t, now)
                   const open = !t.completedAt && !t.cancelledAt
                   const dueAt = new Date(dueMs(t))
@@ -338,6 +356,7 @@ function TaskList() {
                         onKeyDown={(event) => onRowKey(event, t)}
                         aria-label={`${candidateName}, ${t.title}`}
                       >
+                        <td className="tk-serial tnum" data-label="S.No">{index + 1}</td>
                         <td className="tk-cell-candidate" data-label="">
                           <RecordIdentity name={candidateName} detail={t.title} />
                         </td>
@@ -391,7 +410,7 @@ function TaskList() {
                       </tr>
                       {isOpen && (
                         <tr className="tk-expand-row">
-                          <td colSpan={COLUMNS.length}>
+                          <td colSpan={COLUMNS.length + 1}>
                             <RemarkPanel
                               task={t}
                               onReassign={open && canReassign ? () => setReassigning(t) : undefined}

@@ -23,6 +23,11 @@ export function OwnerTag({ name }: { name?: string }) {
   )
 }
 
+/** The stage as the tracker labels it ("3 Medical"), or "Initial call" before a stage starts; the Excel download uses it too. */
+export function stageText(no?: number) {
+  return no ? `${no} ${STAGES[Math.max(0, Math.min(TOTAL_STAGES, no) - 1)].title}` : 'Initial call'
+}
+
 /** The 12-stage tracker: one segment per stage, passed stages filled, the current one marked. */
 export function StageTrack({ no }: { no?: number }) {
   if (!no) {
