@@ -6,6 +6,7 @@ import type { User } from '@/shared/model/types'
 import { Field, Input, Select } from '@/shared/ui/primitives'
 import { PRD_COLUMNS, type DataBankPool } from '@/features/candidates/data-bank-pools'
 import { NEVER_MAPPED } from '@/features/candidates/data-bank-fields'
+import { OTHERS_LABEL, exactJobTitle } from '@/features/candidates/job-title-summary'
 import { poolChoices, scopeValue, staffForScope, visibleFilters } from '@/features/candidates/data-bank-stats'
 import { SOURCE_LABEL } from '@/features/candidates/components/data-bank-columns'
 import type { SkillCoverage } from '@/features/candidates/use-skill-facets'
@@ -55,6 +56,8 @@ export function DataBankFilters(props: Props) {
   const { me, filters, onFilter, pool, onPool, staff, onStaff, users, skills, onSkills, skillMode, onSkillMode, skillStatus, onSkillStatus, coverage, moreOpen, onMoreToggle, canClear, onClear } = props
   const facets = coverage.data?.skills ?? []
   const moreActive = hasMoreFilters(filters, skills, skillStatus, pool)
+  // A title picked in the Job title summary (an exact filter) shows as a chip, so the list's narrowing is seen without opening More filters.
+  const exactTitle = exactJobTitle(filters.job_title)
   const shown = visibleFilters(me.role)
   const scope = scopeValue(staff, me.id)
   const today = new Date().toISOString().slice(0, 10)
@@ -108,8 +111,13 @@ export function DataBankFilters(props: Props) {
         </div>
       </div>
 
-      {skills.length > 0 && (
-        <div className="db-chips" aria-label="Skills in use">
+      {(skills.length > 0 || exactTitle !== null) && (
+        <div className="db-chips" aria-label="Filters in use">
+          {exactTitle !== null && (
+            <button type="button" className="db-chip" aria-label={`Remove the job title filter: ${exactTitle || 'no job title'}`} onClick={() => onFilter('job_title', '')}>
+              Job title: {exactTitle || `${OTHERS_LABEL} (no job title)`}<X size={12} aria-hidden="true" />
+            </button>
+          )}
           {skills.map((key) => {
             const label = facets.find((facet) => facet.key === key)?.label ?? key
             return <button type="button" key={key} className="db-chip" aria-label={`Remove skill ${label}`} onClick={() => onSkills(skills.filter((skill) => skill !== key))}>{label}<X size={12} aria-hidden="true" /></button>

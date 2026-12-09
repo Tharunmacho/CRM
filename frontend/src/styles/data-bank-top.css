@@ -24,13 +24,14 @@
 .dbs-card.is-muted:not(.is-on) .dbs-chip { background: var(--tint-2); color: var(--text-light); }
 .dbs-card.is-muted:not(.is-on) .dbs-value { color: var(--text-light); }
 
-/* ---------- Toolbar: search (wide), sort, By job | All resumes, refresh ---------- */
+/* ---------- Toolbar: search (wide), sort, By job | All resumes, Job title summary, refresh ---------- */
 .dbt-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 18px 22px 14px; }
 .dbt-toolbar .db-search { flex: 1 1 320px; max-width: none; height: 44px; border-radius: 10px; }
 .dbt-sort { flex: 0 0 200px; min-width: 0; }
 .dbt-toolbar .dbp-mode { box-sizing: border-box; height: 44px; align-items: center; border-radius: 10px; }
 .dbt-toolbar .dbp-mode button { height: 36px; }
 .dbt-toolbar .db-refresh { width: 44px; height: 44px; border-radius: 10px; }
+.dbt-toolbar .dbt-summary { flex: none; height: 44px; min-height: 44px; border-radius: 10px; white-space: nowrap; }
 .dbt-toolbar .custom-select, .dbt-bar .custom-select { display: block; width: 100%; }
 :is(.dbt-toolbar, .dbt-bar) .custom-select-trigger { width: 100%; height: 44px; min-height: 44px; padding-inline: 12px; border: 1px solid var(--border-control); border-radius: 10px; background: var(--bg-card); font-size: 13.5px; box-shadow: none; }
 
@@ -64,6 +65,8 @@
 @media (max-width: 420px) {
   .dbs-label { white-space: normal; }
   .dbt-bar > .custom-select { flex-basis: 100%; }
+  /* a phone: sort and refresh share a line, the summary button takes the next one */
+  .dbt-toolbar .dbt-summary { flex: 1 1 100%; order: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .dbs-card { transition: none; } }
 

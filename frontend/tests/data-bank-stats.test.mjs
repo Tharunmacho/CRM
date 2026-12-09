@@ -14,6 +14,12 @@ const statsSource = await readFile(new URL('../src/features/candidates/data-bank
 const statsJs = ts.transpileModule(statsSource, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText.replace("'./data-bank-pools'", `'${poolsUrl}'`)
 const stats = await import(`data:text/javascript;base64,${Buffer.from(withRoleLabels(statsJs)).toString('base64')}`)
 const pools = await import(poolsUrl)
+// The filters read the exact job title rule from job-title-summary.ts, which imports only the pure excel-table helpers.
+const esm = source => ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
+const dataUrl = js => `data:text/javascript;base64,${Buffer.from(js).toString('base64')}`
+const excelUrl = dataUrl(esm(await readFile(new URL('../src/shared/lib/excel-table.ts', import.meta.url), 'utf8')))
+const summary = await import(dataUrl(esm(await readFile(new URL('../src/features/candidates/job-title-summary.ts', import.meta.url), 'utf8'))
+  .replace("'@/shared/lib/excel-table'", `'${excelUrl}'`)))
 
 // Exercise the real filter component without loading its CSS or unrelated column dialogs.
 const columnSource = await readFile(new URL('../src/features/candidates/components/data-bank-columns.tsx', import.meta.url), 'utf8')
@@ -32,6 +38,7 @@ const filterJs = ts.transpileModule(filterTree.statements.filter(statement => !t
 }).outputText
 const components = {}
 const bindings = { ...stats, ...labels, PRD_COLUMNS: pools.PRD_COLUMNS, NEVER_MAPPED: 'Never mapped to a job', ChevronDown: 'svg', X: 'svg',
+  exactJobTitle: summary.exactJobTitle, OTHERS_LABEL: summary.OTHERS_LABEL,
   Select: 'select', Field: 'label', Input: 'input', cn: (...values) => values.filter(Boolean).join(' '),
   stageByNo: number => ({ title: `Workflow ${number}` }), TOTAL_STAGES: 12 }
 new Function('exports', 'React', ...Object.keys(bindings), filterJs)(components, React, ...Object.values(bindings))
@@ -86,6 +93,21 @@ test('the last stage filter offers Never mapped first, then the stages; there is
     // nobody in the Data Bank is on a job or has travelled: the status filter offers only what a Data Bank row can be
     assert.deepEqual(descendants(findLabel(tree, 'Filter by Status')).filter(node => node.type === 'option').map(node => node.props.children), ['Any status', 'New', 'Closed'])
   }
+})
+
+test('a title picked in the Job title summary shows as a chip that clears it; a typed job title stays in More filters', () => {
+  const changes = []
+  const tree = components.DataBankFilters(filterProps({ filters: { job_title: '"Chef"' }, onFilter: (...args) => changes.push(args) }))
+  const chip = findLabel(tree, 'Remove the job title filter: Chef')
+  assert.equal(chip.props.className, 'db-chip')
+  assert.deepEqual(React.Children.toArray(chip.props.children).filter(child => typeof child === 'string'), ['Job title: ', 'Chef'])
+  chip.props.onClick()
+  assert.deepEqual(changes, [['job_title', '']])
+  const others = findLabel(components.DataBankFilters(filterProps({ filters: { job_title: '""' } })), 'Remove the job title filter: no job title')
+  assert.ok(React.Children.toArray(others.props.children).includes('Others (no job title)'))
+  const typed = components.DataBankFilters(filterProps({ filters: { job_title: 'chef' } }))
+  assert.equal(descendants(typed).some(node => node.props.className === 'db-chips'), false)
+  assert.ok(findLabel(typed, 'Some of these filters are active'))
 })
 
 const counts = { all: 4, unassigned: 3 }

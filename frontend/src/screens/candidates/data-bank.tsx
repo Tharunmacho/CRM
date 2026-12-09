@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { cn } from '@/shared/lib/cn'
-import { ChevronsDownUp, ChevronsUpDown, Download, RefreshCw, Search, UserCog, UserMinus, UserPlus } from 'lucide-react'
+import { ChevronsDownUp, ChevronsUpDown, Download, ListOrdered, RefreshCw, Search, UserCog, UserMinus, UserPlus } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
 import { liveInterval } from '@/shared/state/live'
 import { withoutDeleted } from '@/shared/state/candidate-removal'
@@ -16,6 +16,8 @@ import { UnassignCandidatesDialog } from '@/features/staff/unassign-candidates-d
 import { bankColumnChoices, bankContext, dataBankColumns, formOrderId } from '@/features/candidates/components/data-bank-columns'
 import { applicationFormHref } from '@/features/application-form/form-model'
 import { DataBankExpanded } from '@/features/candidates/components/data-bank-expanded'
+import { JobTitleSummaryDrawer } from '@/features/candidates/components/job-title-summary-drawer'
+import { summaryQuery, type SummaryRow } from '@/features/candidates/job-title-summary'
 import { BANK_GROUPS, type BankCandidate } from '@/features/candidates/data-bank-fields'
 import { inDataBank } from '@/features/candidates/data-bank-assignment'
 import { useFormOptions } from '@/features/form-options/use-form-options'
@@ -93,6 +95,7 @@ function DataBankPage() {
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>(() => (mineNew ? { key: 'assigned', dir: 'desc' } : { key: 'new_first', dir: 'desc' }))
   const [columnFilters, setColumnFilters] = useState<Record<string, string>>({})
   const [moreOpen, setMoreOpen] = useState(false)
+  const [summaryOpen, setSummaryOpen] = useState(false)
   const [pageSize, setPageSize] = useState(20)
   const [boxRef, boxWidth] = useElementWidth<HTMLDivElement>()
   const [savedColumnChoices, setColumnChoices] = useColumnChoices('data-bank')
@@ -153,6 +156,11 @@ function DataBankPage() {
   else if (staffFilter) params.set('staff', staffFilter)
   skills.forEach(skill => params.append('skills', skill))
   const filterQuery = params.toString()
+  // A row of the Job title summary lists exactly its candidates: its title in quotes (exact), "" for Others, nothing for Total.
+  const pickJobTitle = (row: SummaryRow) => {
+    setColumnFilters(previous => { const next = { ...previous }; if (row.filter) next.job_title = row.filter; else delete next.job_title; return next })
+    setSummaryOpen(false)
+  }
   // Keep showing the previous page while a new search loads, so the list never blinks empty and the filters keep their place.
   const result = snapshot
   const stale = !!snapshot && snapshot.scope !== filterQuery
@@ -338,6 +346,7 @@ function DataBankPage() {
               {SORT_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </Select>
           </span>
+          <Button variant="secondary" className="dbt-summary" icon={<ListOrdered aria-hidden="true" />} aria-haspopup="dialog" onClick={() => setSummaryOpen(true)}>Job title summary</Button>
           <button type="button" className="db-refresh" title="Refresh the list" aria-label="Refresh the list" onClick={() => { setSelected([]); setReassigning(null); setRefreshToken(value => value + 1) }}><RefreshCw size={15} /></button>
         </div>
 
@@ -400,6 +409,8 @@ function DataBankPage() {
       {reassigning && <ReassignCandidatesDialog candidateIds={reassigning} onClose={() => setReassigning(null)} onSaved={() => { setSelected([]); reloadPage() }} />}
       {unassigning && <UnassignCandidatesDialog candidateIds={unassigning} onClose={() => setUnassigning(null)} onSaved={() => { setSelected([]); setRefreshToken(value => value + 1) }} />}
       {editing && <CandidateEditDialog candidate={editing} onClose={() => setEditing(null)} onSaved={() => reloadPage()} />}
+      <JobTitleSummaryDrawer open={summaryOpen} query={summaryQuery(filterQuery)} version={`${refreshToken}:${reload.n}`} current={columnFilters.job_title}
+        onPick={pickJobTitle} onClose={() => setSummaryOpen(false)} />
     </div>
   )
 }
