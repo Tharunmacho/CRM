@@ -356,7 +356,7 @@ async function request<T>(
 }
 
 /** A read the page started from index.html before this code had loaded (session + workspace, dashboard). */
-interface EarlyRead { path: string; startedAt: number; response: Promise<Response> }
+interface EarlyRead { path: string; startedAt: number; controller?: AbortController; response: Promise<Response> }
 
 declare global {
   interface Window { __crmEarly?: Record<string, EarlyRead | undefined> }
@@ -368,30 +368,55 @@ declare global {
  * shortly after page load. Any problem (not OK, not JSON, slow) returns null and the caller makes the normal
  * request, so this can only make startup faster, never different.
  */
-export async function takeEarlyRead<T>(key: string, path: string): Promise<T | null> {
+export async function takeEarlyRead<T>(key: string, path: string, signal?: AbortSignal): Promise<T | null> {
   const early = typeof window === 'undefined' ? undefined : window.__crmEarly?.[key]
-  if (!early) return replayEarlyRead<T>(key, path)
+  if (!early) return signal ? null : replayEarlyRead<T>(key, path)
   delete window.__crmEarly![key]
-  if (early.path !== path || Date.now() - early.startedAt > 20_000) return null
-  const answer = readEarly(early)
-  handedOver.set(key, { path, at: Date.now(), answer })
+  if (early.path !== path || Date.now() - early.startedAt > 20_000) {
+    early.controller?.abort()
+    return null
+  }
+  const answer = readEarly(early, signal)
+  // The store already shares its reads across StrictMode mounts. Only independent consumers need replay.
+  if (!signal) handedOver.set(key, { path, at: Date.now(), answer })
   return (await answer) as T | null
 }
 
-async function readEarly(early: EarlyRead): Promise<unknown | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  try {
-    const res = await Promise.race([
-      early.response,
-      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), 30_000) }),
-    ])
+async function readEarly(early: EarlyRead, signal?: AbortSignal): Promise<unknown | null> {
+  const cancel = () => early.controller?.abort()
+  const receive = async () => {
+    const res = await early.response
     if (!res.ok || res.status === 204) return null
     const payload = safeParse(await res.text())
     return payload !== null && typeof payload === 'object' ? payload : null
-  } catch {
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  signal?.addEventListener('abort', cancel, { once: true })
+  try {
+    if (signal?.aborted) { cancel(); signal.throwIfAborted() }
+    return await Promise.race([receive(), new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        cancel()
+        reject(new ApiError(0, 'The server took too long to respond. Please try again.'))
+      }, 30_000)
+    })])
+  } catch (error) {
+    signal?.throwIfAborted()
+    if (signal && error instanceof ApiError) throw error
     return null
   } finally {
-    if (timer !== undefined) clearTimeout(timer)
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', cancel)
+  }
+}
+
+/** Discard any unclaimed HTML reads on an account change, including a desk started before the bundle loaded. */
+export function discardEarlyReads() {
+  handedOver.clear()
+  if (typeof window === 'undefined' || !window.__crmEarly) return
+  for (const [key, early] of Object.entries(window.__crmEarly)) {
+    delete window.__crmEarly[key]
+    early?.controller?.abort()
   }
 }
 

@@ -5,7 +5,6 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import vm from 'node:vm'
-import { build } from 'esbuild'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import ts from 'typescript'
@@ -21,6 +20,7 @@ const read = (file) => readFile(path.join(root, file), 'utf8')
 const html = await read('index.html')
 const store = await read('src/shared/state/crm-store.tsx')
 const shell = await read('src/app/layout/app-shell.tsx')
+const workspace = await read('src/shared/state/workspace-read.ts')
 const loading = await read('src/shared/ui/page-loading.tsx')
 
 // The early-read script exactly as the dev server serves it (the build fills the same two placeholders).
@@ -35,7 +35,7 @@ function openPage({ pathname = '/', cookie = '', respond = () => Response.json({
     window,
     location: { pathname },
     document: { cookie, createElement: () => ({}), head: { appendChild() {} } },
-    Date,
+    Date, AbortController,
     fetch: (url, init) => { started.push({ url, init }); return Promise.resolve(respond(url)) },
   })
   context.window.fetch = context.fetch
@@ -66,11 +66,37 @@ test('an anonymous visit and the sign-in page start only the cheap session read,
   assert.doesNotMatch(earlyScript, /workspace=true/, 'the session read no longer waits for the workspace')
 })
 
+test('a signed-in session without a readable hint starts the desk before a slow bundle arrives', async () => {
+  const desk = Promise.withResolvers()
+  const { started } = openPage({ respond: url => {
+    if (url.endsWith(DESK)) desk.resolve()
+    return Response.json({ me: { id: 'user-1' } })
+  } })
+  assert.equal(started.length, 1)
+  await desk.promise
+  assert.deepEqual(started.map(call => call.url), [`/api${SESSION}`, `/api${DESK}`])
+})
+
+test('the hintless HTML fallback leaves a claimed session or an anonymous answer alone', async () => {
+  for (const claimed of [false, true]) {
+    const parsed = Promise.withResolvers()
+    const decoding = Promise.withResolvers()
+    const { started, early } = openPage({ respond: () => ({
+      ok: true, clone: () => ({ json: () => { decoding.resolve(); return parsed.promise } }),
+    }) })
+    await decoding.promise
+    if (claimed) delete early.session
+    parsed.resolve({ me: claimed ? { id: 'user-1' } : null })
+    await new Promise(setImmediate)
+    assert.deepEqual(started.map(call => call.url), ['/api/auth/session'])
+  }
+})
+
 test('the store takes over both early reads by the same paths, and reads alongside by the same rule', async () => {
   assert.match(store, new RegExp(`const sessionPath = '${SESSION}'`))
-  assert.match(store, /takeEarlyRead<\{ me: User \| null \}>\('session', sessionPath\)/)
-  assert.match(store, new RegExp(`const deskPath = '${DESK.replace(/[?]/g, '\\?')}'`))
-  assert.match(store, /early \? await takeEarlyRead<Bootstrap & DeskWire>\('desk', deskPath\) : null/)
+  assert.match(store, /takeEarlyRead<\{ me: User \| null \}>\('session', sessionPath, signal\)/)
+  assert.match(workspace, new RegExp(`const deskPath = '${DESK.replace(/[?]/g, '\\?')}'`))
+  assert.match(workspace, /early \? await takeEarlyRead<Bootstrap & DeskWire>\('desk', deskPath, signal\) : null/)
   assert.match(store, /signedInUserHint\(\) !== null && window\.location\.pathname\.replace\(\/\\\/\+\$\/, ''\) !== '\/login'/)
 
   // And the hand-over itself: what index.html started is what the store receives.
@@ -95,7 +121,7 @@ test('the store takes over both early reads by the same paths, and reads alongsi
 test('the session answer opens the shell; the workspace read is separate and its failure stays in the content area', () => {
   // The session check is its own request, apart from the workspace reads, and sets `ready` itself.
   assert.match(store, /const sessions = useRef\(createLatestRequest<User \| null>\(\)\)\.current/)
-  assert.match(store, /return sessions\.run\(/)
+  assert.match(store, /const checked = sessions\.run\(/)
   // Startup: both reads at once when the browser says someone is signed in.
   assert.match(store, /void startSession\(\{ background: Boolean\(hydrated\), early: true, alongside: workspaceExpected\(\) \}\)/)
   // Signing in completes on the session answer; the workspace is already on its way.
@@ -114,21 +140,25 @@ test('polls, the badge pulse and the live stream start only once the workspace h
   assert.match(store, /if \(!me\?\.id \|\| !ready \|\| !workspaceLoaded\) return/) // live workspace reloads
 })
 
-test('the shell gates only its content area on the workspace, with the shared skeleton and a retry of the workspace read', () => {
-  assert.match(shell, /\{store\.workspaceLoaded \? \(\s*<Suspense fallback=\{<PageLoading [^\n]*\/>\}>\s*<Outlet \/>\s*<\/Suspense>\s*\) : \(\s*<WorkspaceLoading error=\{store\.workspaceError\} onRetry=\{\(\) => void store\.retryWorkspace\(\)\}/)
-  assert.match(loading, /const WORKSPACE_SLOW_MS = 15_000/, 'the slow note waits for a genuinely long wait, not 6 seconds')
+test('dashboard and candidate profile start their reads behind their own workspace loading state', async () => {
+  assert.match(shell, /store\.workspaceLoaded \|\| loadsAlongsideWorkspace/)
+  assert.match(shell, /location\.pathname === '\/' \|\| !!matchPath\('\/candidates\/:id'/)
+  for (const screen of ['dashboard/dashboard', 'candidates/candidate-profile']) {
+    const page = await read(`src/screens/${screen}.tsx`)
+    assert.match(page, /if \(!store\.workspaceLoaded\) return <WorkspaceLoading error=\{store\.workspaceError\} onRetry=\{store\.retryWorkspace\}/)
+  }
+  assert.match(loading, /const WORKSPACE_SLOW_MS = 15_000/)
 })
 
-const bundle = await build({
-  entryPoints: [path.join(root, 'src/shared/ui/page-loading.tsx')],
-  bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic',
-  alias: { '@': path.join(root, 'src') },
-  external: ['react', 'react-dom', 'react/jsx-runtime', 'lucide-react'],
-  loader: { '.css': 'empty' }, logLevel: 'silent',
-})
-const compiled = { exports: {} }
-new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(createRequire(import.meta.url), compiled, compiled.exports)
-const { WorkspaceLoading } = compiled.exports
+// Render the loading component in isolation. The agency, theme and logo are used only by the full-screen splash.
+const js = ts.transpileModule(loading, {
+  fileName: 'page-loading.tsx',
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+}).outputText
+const require = createRequire(import.meta.url)
+const compiled = {}
+new Function('require', 'exports', js)(name => name.startsWith('@/') ? {} : require(name), compiled)
+const { WorkspaceLoading } = compiled
 const render = (props) => renderToStaticMarkup(React.createElement(WorkspaceLoading, { onRetry: () => {}, error: null, ...props }))
 
 test('while the workspace loads the content area shows the page skeleton, shaped like the page', () => {

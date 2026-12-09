@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { matchPath, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Bell,
   Briefcase,
@@ -147,6 +147,8 @@ export function AppShell() {
   const [barReady, setBarReady] = useState(false)
   const navRef = useRef<HTMLDivElement>(null)
   const location = useLocation()
+  // These screens can start their own reads from the confirmed session and URL.
+  const loadsAlongsideWorkspace = location.pathname === '/' || !!matchPath('/candidates/:id', location.pathname)
   const railRef = useRef<HTMLElement>(null)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const searchingRef = useRef(false)
@@ -376,8 +378,8 @@ export function AppShell() {
           <Topbar menuRef={menuButtonRef} menuAlert={hasOverdue || store.inboxUnread > 0} onMenu={() => setMobileOpen(true)} />
           <main className="workspace">
             <div className={cn('workspace-inner', location.pathname !== '/' && 'workspace-page')}>
-              {/* The shell opens as soon as the session answers; the page itself waits here for the workspace snapshot. */}
-              {store.workspaceLoaded ? (
+              {/* Screens that depend entirely on the snapshot wait here. */}
+              {store.workspaceLoaded || loadsAlongsideWorkspace ? (
                 <Suspense fallback={<PageLoading onRetry={() => window.location.reload()} retryLabel="Reload page" />}>
                   <Outlet />
                 </Suspense>

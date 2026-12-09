@@ -8,10 +8,9 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { ApiError, api, takeEarlyRead, type InboxUnreadCount } from '@/shared/api/client'
+import { ApiError, api, discardEarlyReads, invalidateReads, takeEarlyRead, type InboxUnreadCount } from '@/shared/api/client'
 import { createLatestRequest } from '@/shared/api/latest-request'
-import { readDesk } from '@/shared/api/desk-read'
-import { expandDesk, type DeskWire } from './desk-wire'
+import { readConfirmedWorkspace, WorkspaceIdentityChanged, type WorkspaceSnapshot } from './workspace-read'
 import { createIngestionRefresh } from '@/shared/api/ingestion-refresh'
 import { agencyDay } from '@/shared/lib/task-time'
 import { EMPTY_SETTINGS } from '@/shared/lib/agency'
@@ -70,7 +69,7 @@ interface Data {
 }
 
 /** `inboxUnread` rides along with the desk (the sidebar badge); older servers omit it and the first pulse supplies it. */
-type Bootstrap = Data & { me: User; inboxUnread?: InboxUnreadCount }
+export type Bootstrap = Data & { me: User; inboxUnread?: InboxUnreadCount }
 
 const EMPTY: Data = {
   settings: EMPTY_SETTINGS,
@@ -246,7 +245,7 @@ const FRESH_WHILE_LIVE_MS = 5 * 60_000
 
 /**
  * The last workspace this tab saw for the person the browser says is signed in, if any. It is painted
- * straight away and replaced by the server's answer a moment later (see snapshot-cache.ts for the rules).
+ * once the server confirms the account and replaced when the fresh snapshot arrives (see snapshot-cache.ts for the rules).
  */
 function remembered(): { payload: Bootstrap; savedAt: number } | null {
   const userId = signedInUserHint()
@@ -272,8 +271,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const { me: _who, inboxUnread: _unread, ...rest } = hydrated.payload
     return { ...EMPTY, ...rest }
   })
-  const [me, setMe] = useState<User | null>(hydrated?.payload.me ?? null)
-  const [ready, setReady] = useState(Boolean(hydrated))
+  const [me, setMe] = useState<User | null>(null)
+  const [ready, setReady] = useState(false)
   const [workspaceLoaded, setWorkspaceLoaded] = useState(Boolean(hydrated))
   const [workspaceError, setWorkspaceError] = useState<string | null>(null)
   /** `workspaceLoaded` for the read callbacks, which are not re-created when it changes. */
@@ -285,7 +284,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const readInboxUnread = useRef<() => Promise<void>>(() => Promise.resolve())
   /** The desk response already told us the unread count, so the first /inbox/pulse after load is not needed. */
   const unreadSeeded = useRef(false)
-  const requests = useRef(createLatestRequest<Bootstrap>()).current
+  const requests = useRef(createLatestRequest<WorkspaceSnapshot>()).current
   /** The session check ("who is signed in?"), kept apart from the workspace reads so it never waits for them. */
   const sessions = useRef(createLatestRequest<User | null>()).current
   const mounted = useRef(false)
@@ -299,9 +298,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
    * The snapshot last received from the server and the revision it came with. A re-read sends the revision back
    * (If-None-Match); "unchanged" (304) then applies this same snapshot again instead of downloading it. Memory only.
    */
-  const deskRef = useRef<{ revision: string; payload: Bootstrap } | null>(null)
-  /** The last read answered "unchanged" (304): the stored copy is already this snapshot, so it is not written to storage again. */
-  const unchangedRef = useRef(false)
+  const deskRef = useRef<WorkspaceSnapshot | null>(null)
+  const identity = useRef<User | null>(hydrated?.payload.me ?? null)
   const index = useMemo(() => indexWorkspace(data), [data.candidates, data.clients, data.companies,
     data.designations, data.orders, data.users, data.applications, data.tasks, data.remarks])
 
@@ -311,7 +309,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   /** Nobody is signed in, or the session ended: forget the person, their workspace and anything kept for them. */
   const clearSession = useCallback(() => {
+    identity.current = null
     deskRef.current = null
+    unreadSeeded.current = false
+    setInboxUnread(0)
+    discardEarlyReads()
+    invalidateReads()
     lastLoadedAt.current = 0
     loaded.current = false
     setMe(null)
@@ -327,32 +330,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
    * workspace on screen without an error; `early` (startup only) takes over the read index.html may already have started.
    */
   const loadWorkspace = useCallback(
-    ({ replace = false, background = false, early = false }: { replace?: boolean; background?: boolean; early?: boolean } = {}) =>
+    ({ replace = false, background = false, early = false, checked }: {
+      replace?: boolean; background?: boolean; early?: boolean; checked?: Promise<void>
+    } = {}) =>
       (replace ? requests.replace : requests.run)(
-        async (signal) => {
-          const accept = (wire: Bootstrap & DeskWire): Bootstrap => {
-            const { desk, revision } = expandDesk(wire)
-            deskRef.current = revision ? { revision, payload: desk } : null
-            unchangedRef.current = false
-            return desk
-          }
-          const deskPath = '/bootstrap?compact=true&slim=true'
-          const started = early ? await takeEarlyRead<Bootstrap & DeskWire>('desk', deskPath) : null
-          if (started?.me?.id) return accept(started)
-          const answer = await readDesk<Bootstrap & DeskWire>(deskPath, { signal, revision: deskRef.current?.revision })
-          if (answer.same) {
-            if (deskRef.current) { unchangedRef.current = true; return deskRef.current.payload }
-            throw new ApiError(502, 'The server returned an invalid workspace response.')
-          }
-          if (!answer.payload?.me?.id) {
-            throw new ApiError(502, 'The server returned an invalid workspace response.')
-          }
-          return accept(answer.payload)
-        },
-        (payload) => {
+        (signal) => readConfirmedWorkspace({ signal, early, previous: deskRef.current, identity: () => identity.current, checked }),
+        (snapshot) => {
+          const payload = snapshot.desk
+          const unchanged = snapshot === deskRef.current
+          deskRef.current = snapshot
           lastLoadedAt.current = Date.now()
           loaded.current = true
-          // The snapshot names its own person, so the name on screen and the records always come from the same answer.
           setMe((current) => keepIfSame(current, payload.me))
           const { me: _who, inboxUnread: unread, ...rest } = payload
           const seeded = deskUnread({ inboxUnread: unread })
@@ -361,17 +349,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           // A snapshot read before a delete finished must not bring the deleted candidate back.
           setData((current) => reconcile(current, dropDeleted({ ...EMPTY, ...rest })))
           // Serialising the whole workspace is not free: skip it when the server said nothing changed since the copy already stored.
-          if (!unchangedRef.current) persistSoon('bootstrap', payload.me.id, () => payload)
+          if (!unchanged) persistSoon('bootstrap', payload.me.id, () => payload)
           setWorkspaceLoaded(true)
           setWorkspaceError(null)
           setLoadError(null)
-          setReady(true)
         },
         (error) => {
           lastLoadedAt.current = 0
           const message = error instanceof Error ? error.message : 'The workspace could not be loaded.'
-          if (error instanceof ApiError && error.isUnauthorised) {
+          if (error instanceof WorkspaceIdentityChanged || (error instanceof ApiError && error.isUnauthorised)) {
+            authVersion.current += 1
             clearSession()
+            if (error instanceof WorkspaceIdentityChanged) setLoadError(message)
             setReady(true)
           } else if (!loaded.current) {
             // Nothing is on screen yet: the content area says what went wrong and offers a retry, and the sidebar stays usable.
@@ -405,13 +394,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
    */
   const startSession = useCallback(
     ({ background = false, early = false, alongside = false, required = false }: { background?: boolean; early?: boolean; alongside?: boolean; required?: boolean }) => {
-      const desk = alongside ? loadWorkspace({ background, early }) : null
-      void desk?.catch(() => { /* shown in the content area */ })
-      return sessions.run(
+      const checked = sessions.run(
         async (signal) => {
           const sessionPath = '/auth/session'
           // index.html has usually started this request already, before this code loaded.
-          const session = (early ? await takeEarlyRead<{ me: User | null }>('session', sessionPath) : null)
+          const session = (early ? await takeEarlyRead<{ me: User | null }>('session', sessionPath, signal) : null)
             ?? (await api.get<{ me: User | null }>(sessionPath, { signal }))
           if (session?.me === null) {
             if (required) throw new ApiError(401, 'You were signed in, but this browser did not keep the session. Allow cookies for this site and try again.')
@@ -422,26 +409,33 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         },
         (user) => {
           if (user) {
-            // A snapshot that landed first already named its person, together with its records: it is not overruled here.
-            setMe((current) => (current && current.id !== user.id ? current : keepIfSame(current, user)))
+            if (identity.current && (identity.current.id !== user.id || identity.current.role !== user.role)) {
+              authVersion.current += 1
+              clearSession()
+            }
+            identity.current = user
+            setMe((current) => keepIfSame(current, user))
             setLoadError(null)
-            if (!desk) void loadWorkspace({ background, early }).catch(() => { /* shown in the content area */ })
+            if (!alongside) void loadWorkspace({ background, early }).catch(() => { /* shown in the content area */ })
           } else {
+            authVersion.current += 1
             requests.invalidate() // a workspace read still on its way must not bring anything back
             clearSession()
           }
           setReady(true)
         },
         (error) => {
-          if (error instanceof ApiError && error.isUnauthorised) {
-            requests.invalidate()
-            clearSession()
-          } else if (!background) {
+          authVersion.current += 1
+          requests.invalidate()
+          clearSession()
+          if (!(error instanceof ApiError && error.isUnauthorised)) {
             setLoadError(error instanceof Error ? error.message : 'The session could not be checked.')
           }
           setReady(true)
         },
       )
+      if (alongside) void loadWorkspace({ background, early, checked }).catch(() => { /* shown in the content area */ })
+      return checked
     },
     [clearSession, loadWorkspace, requests, sessions],
   )
@@ -484,7 +478,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // StrictMode replays this effect in development. Both setups share the same requests.
   useEffect(() => {
     mounted.current = true
-    // With a remembered workspace on screen, a failed check keeps it instead of replacing it with an error.
     void startSession({ background: Boolean(hydrated), early: true, alongside: workspaceExpected() }).catch(() => {
       // The failure is displayed by the route/login screen.
     })
@@ -713,7 +706,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const value = useMemo<StoreValue>(() => {
     const version = authVersion.current
     const isCurrentSession = () =>
-      me !== null && version === authVersion.current && pendingAuthWrites.current === 0
+      me !== null && me.id === identity.current?.id && me.role === identity.current.role && version === authVersion.current && pendingAuthWrites.current === 0
     const openTasks = data.tasks.filter((t) => !t.completedAt && !t.cancelledAt)
     const can = (c: Capability) => (me ? MATRIX[c].includes(me.role) : false)
 

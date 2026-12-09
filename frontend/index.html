@@ -23,15 +23,27 @@
           if (base.indexOf('%') > -1) base = ''
           var early = (window.__crmEarly = {})
           var start = function (key, path) {
-            var response = fetch(base + '/api' + path, { credentials: 'include' })
+            var controller = new AbortController()
+            var response = fetch(base + '/api' + path, { credentials: 'include', signal: controller.signal })
             response.catch(function () {})
-            early[key] = { path: path, startedAt: Date.now(), response: response }
+            early[key] = { path: path, startedAt: Date.now(), controller: controller, response: response }
+            return early[key]
           }
           var here = location.pathname
           var signedIn = /(?:^|;\s*)crm_uid=[^;]/.test(document.cookie)
-          start('session', '/auth/session')
-          if (signedIn && here.replace(/\/+$/, '') !== '/login') start('desk', '/bootstrap?compact=true&slim=true')
-          /* The dashboard cards read the live workspace and one small lead count, so there is no dashboard request to start early. */
+          var session = start('session', '/auth/session')
+          if (here.replace(/\/+$/, '') !== '/login') {
+            var desk = function () { start('desk', '/bootstrap?compact=true&slim=true') }
+            if (signedIn) desk()
+            else session.response.then(function (response) {
+              // No readable hint: if the bundle is still loading, start the desk as soon as the server confirms the user.
+              // Once the store takes the session it owns this decision (including sign-out and retry).
+              if (early.session !== session || !response.ok) return
+              return response.clone().json().then(function (body) {
+                if (early.session === session && body && body.me && body.me.id) desk()
+              })
+            }).catch(function () {})
+          }
           /* Screen code for this URL, injected at build time; fetched alongside the entry bundle. */
           var chunks = __CRM_CHUNK_TABLE__
           var wanted = chunks[here.replace(/\/+$/, '') || '/'] || []

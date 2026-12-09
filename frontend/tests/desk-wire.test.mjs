@@ -7,11 +7,13 @@ function moduleUrl(source) {
   const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
   return `data:text/javascript;base64,${Buffer.from(js).toString('base64')}`
 }
-async function load(path, imports = {}) {
+async function sourceUrl(path, imports = {}) {
   let source = await readFile(new URL(path, import.meta.url), 'utf8')
   for (const [from, url] of Object.entries(imports)) source = source.replaceAll(`'${from}'`, `'${url}'`)
-  return import(moduleUrl(source))
+  return moduleUrl(source)
 }
+
+const load = async (path, imports) => import(await sourceUrl(path, imports))
 
 const { expandDesk } = await load('../src/shared/state/desk-wire.ts')
 const clientUrl = moduleUrl(`export class ApiError extends Error { constructor(status, message, detail) { super(message); this.status = status; this.detail = detail } }
@@ -116,4 +118,86 @@ test('readDesk passes a caller cancellation through untouched', async () => {
   const pending = readDesk('/bootstrap?compact=true&slim=true', { signal: controller.signal })
   controller.abort()
   await assert.rejects(pending, (error) => error.name === 'AbortError')
+})
+
+const actualClient = await sourceUrl('../src/shared/api/client.ts')
+const { readConfirmedWorkspace, WorkspaceIdentityChanged } = await load('../src/shared/state/workspace-read.ts', {
+  '@/shared/api/client': actualClient,
+  '@/shared/api/desk-read': await sourceUrl('../src/shared/api/desk-read.ts', { './client': actualClient }),
+  './desk-wire': await sourceUrl('../src/shared/state/desk-wire.ts'),
+})
+const staff = { id: 'staff', role: 'staff' }
+const payloadFor = me => ({ me, candidates: [{ id: me.id }], revision: me.id })
+const options = () => ({ previous: null, early: false, signal: new AbortController().signal, identity: () => staff })
+
+test('a fast desk waits for the session and discards another account or role before retrying', async () => {
+  for (const wrong of [{ id: 'other', role: 'staff' }, { ...staff, role: 'admin' }]) {
+    const { promise: checked, resolve } = Promise.withResolvers()
+    const calls = []
+    globalThis.fetch = async (_url, init) => {
+      calls.push(init)
+      return Response.json(payloadFor(calls.length === 1 ? wrong : staff))
+    }
+    const accepted = []
+    const result = readConfirmedWorkspace({ ...options(), checked }).then(value => accepted.push(value.desk))
+    await new Promise(setImmediate)
+    assert.equal(calls.length, 1)
+    assert.deepEqual(accepted, [])
+    resolve()
+    await result
+    assert.deepEqual(accepted, [payloadFor(staff)])
+    assert.equal(calls.length, 2)
+    assert.equal(calls[1].headers, undefined)
+  }
+})
+
+test('a desk that still disagrees with the session fails after one fresh read', async () => {
+  let calls = 0
+  globalThis.fetch = async () => { calls++; return Response.json(payloadFor({ ...staff, id: 'other' })) }
+  await assert.rejects(readConfirmedWorkspace({ ...options(), checked: Promise.resolve() }), WorkspaceIdentityChanged)
+  assert.equal(calls, 2)
+})
+
+test('a failed account-switch retry clears the uncertain workspace even on a background refresh', async () => {
+  let calls = 0
+  globalThis.fetch = async () => ++calls === 1
+    ? Response.json(payloadFor({ ...staff, id: 'other' }))
+    : new Response(null, { status: 503 })
+  await assert.rejects(readConfirmedWorkspace({ ...options(), checked: Promise.resolve() }), WorkspaceIdentityChanged)
+  assert.equal(calls, 2)
+})
+
+test('a discarded session cannot publish a fast desk after sign-out', async () => {
+  const { promise: checked, resolve } = Promise.withResolvers()
+  const controller = new AbortController()
+  globalThis.fetch = async () => Response.json(payloadFor(staff))
+  const result = readConfirmedWorkspace({ ...options(), checked, signal: controller.signal })
+  await new Promise(setImmediate)
+  controller.abort()
+  resolve()
+  await assert.rejects(result, { name: 'AbortError' })
+})
+
+test('retry aborts an adopted HTML response body before the replacement download', async () => {
+  const html = new AbortController()
+  const owner = new AbortController()
+  const { promise: readingBody, resolve: started } = Promise.withResolvers()
+  const response = { ok: true, status: 200, text: () => {
+    started()
+    return new Promise((_, reject) => html.signal.addEventListener('abort', () => reject(html.signal.reason)))
+  } }
+  globalThis.window = { __crmEarly: { desk: { path: '/bootstrap?compact=true&slim=true', startedAt: Date.now(), controller: html, response: Promise.resolve(response) } } }
+  let downloads = 0
+  globalThis.fetch = async () => { assert.ok(html.signal.aborted); downloads++; return Response.json(payloadFor(staff)) }
+  try {
+    const initial = readConfirmedWorkspace({ ...options(), early: true, signal: owner.signal })
+    await readingBody
+    owner.abort()
+    const replacement = readConfirmedWorkspace(options())
+    await assert.rejects(initial, { name: 'AbortError' })
+    assert.deepEqual((await replacement).desk, payloadFor(staff))
+    assert.equal(downloads, 1)
+  } finally {
+    delete globalThis.window
+  }
 })
