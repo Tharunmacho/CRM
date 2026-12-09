@@ -9,7 +9,7 @@ import {
 
 /**
  * The Lead sheet table: one table that always fits its box (DbTable `fit`). Widths are the least a column needs to show its
- * content in full; the table shares what is left over. Actions and Created keep their original left positions. Name, age and contact share one cell, followed by the job,
+ * content in full; the table shares what is left over. Actions stay at the right edge. Name, age and contact share one cell, followed by the job,
  * education, India/abroad/total experience and location. Workflow fields follow those facts.
  * When the minimums do not add up the table first tightens its spacing, then hides the columns with the highest `optional`
  * number; the Columns menu, the expandable row, the drawer and the cards still show every field. The rest of the sheet's
@@ -30,10 +30,9 @@ export const WORD_COLUMN_MIN = LONGEST_WORD_LETTERS * BOLD_LETTER_PX + CELL_PADD
 
 export function leadColumns(context: LeadColumnContext, extras: ExtraColumn[] = []): DbColumn<Lead>[] {
   const h = LEAD_HEADINGS
-  /** Only an admin or MD ticks rows (bulk actions), so only their first column has room for the tick box. */
+  /** Bulk selection needs one extra target beside the expand button and row menu. */
   const ticks = context.me ? context.me.role !== 'staff' : true
   const core: DbColumn<Lead>[] = [
-    { key: 'actions', header: h.actions, width: ticks ? 108 : 72, align: 'center', sticky: 'start', render: (l) => <LeadActions lead={l} context={context} /> },
     { key: 'created', header: h.created, sortKey: 'created', width: 88, sticky: 'start', group: 'Workflow', render: (l) => <CreatedCell lead={l} /> },
     { key: 'uploaded', header: h.uploaded, sortKey: 'uploaded', width: 92, sticky: 'start', optional: 12, group: 'Workflow', render: (l) => <UploadedCell lead={l} /> },
     { key: 'name', header: LEAD_SHORT_HEADINGS.name, headerTitle: h.name, sortKey: 'name', width: 162, align: 'center', className: 'ld-col-name', group: 'Person', sticky: 'start', render: (l) => <NameCell lead={l} /> },
@@ -58,5 +57,8 @@ export function leadColumns(context: LeadColumnContext, extras: ExtraColumn[] = 
     key: `${EXTRA_PREFIX}${column.key}`, header: column.label, width: 140, align: 'left', optional: 60 + index, off: true, group: 'Job answers',
     render: (l) => <ExtraAnswerCell lead={l} answerKey={column.key} />,
   }))
-  return [...core, ...fields, ...questions]
+  return [...core, ...fields, ...questions, {
+    key: 'actions', header: h.actions, width: ticks ? 112 : 76, fixed: true, align: 'center', sticky: 'end',
+    render: (lead) => <LeadActions lead={lead} context={context} />,
+  }]
 }

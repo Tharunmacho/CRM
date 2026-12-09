@@ -21,7 +21,7 @@
 :root:root .ld .db-tbl.is-grid.is-fit thead th :is(button, svg, .db-th-label) { color: inherit; }
 /* the shared compact skin (db-fit.css) tightens padding and height; the lead sheet keeps one geometry in both spacings */
 :root:root .ld .db-box.is-compact .db-tbl.is-grid.is-fit thead th { padding: 0 8px; font-size: 11.5px; }
-:root:root .ld .db-box.is-compact .db-tbl.is-grid.is-fit thead th.is-select { padding-left: 28px; }
+:root:root .ld .db-box.is-compact .db-tbl.is-grid.is-fit:not([aria-label='Leads']) thead th.is-select { padding-left: 28px; }
 :root:root .ld .db-box.is-compact .db-tbl.is-grid.is-fit tbody td { height: 60px; padding: 8px; }
 /* the sort button fills the cell: the label (never wrapped, never cut: the column is wide enough) and the caret that is always shown */
 .ld .db-tbl.is-fit thead th .db-th-sort { display: flex; align-items: center; justify-content: center; width: 100%; min-width: 0; padding: 0; font-size: inherit; font-weight: inherit; letter-spacing: inherit; text-transform: inherit; white-space: nowrap; color: inherit; }
@@ -31,10 +31,7 @@
 .ld .db-tbl.is-fit thead th .db-th-caret.is-idle { opacity: .72; }
 .ld .db-tbl.is-fit thead th .db-th-sort.is-on .db-th-caret.is-idle, .ld .db-tbl.is-fit thead th:hover .db-th-caret.is-idle { opacity: 1; }
 .ld .db-tbl.is-fit thead th .db-th-sort:focus-visible { outline: 2px solid var(--on-primary); outline-offset: 3px; border-radius: 4px; }
-/* the actions column has no heading of its own (its cells are the arrow, the tick box and the menu): the word stays for screen readers and the tooltip */
-:root:root .ld .db-tbl.is-grid.is-fit[aria-label='Leads'] thead th:first-child:not(.is-select) { font-size: 0; }   /* only the lead list: Campaigns and Uploads keep their first heading (Campaign, File) */
-/* the select-all box sits exactly over the row boxes (it skips the width of the row arrow) */
-:root:root .ld .db-tbl.is-grid.is-fit thead th.is-select { overflow: visible; padding-left: 28px; padding-right: 0; text-align: left; }
+:root:root .ld .db-tbl.is-grid.is-fit:not([aria-label='Leads']) thead th.is-select { overflow: visible; padding-left: 28px; padding-right: 0; text-align: left; }
 .ld .db-tbl.is-fit thead th .custom-checkbox { border-color: var(--on-primary); }
 .ld .db-tbl.is-fit thead th .custom-checkbox:checked, .ld .db-tbl.is-fit thead th .custom-checkbox:indeterminate { border-color: var(--on-primary); background-color: var(--on-primary); }
 .ld .db-tbl.is-fit thead th .custom-checkbox::after { background-color: var(--primary); }
@@ -101,13 +98,13 @@
 .ld .db-tbl.is-fit .ld-camp { text-align: center; }
 .ld .db-tbl.is-fit .ld-camp-text small { display: block; overflow: visible; overflow-wrap: break-word; text-overflow: clip; white-space: normal; line-height: 16px; }
 
-/* First cell: arrow, tick box and "..." menu, each a 36px target, centred on the row */
-.ld .db-tbl.is-fit .db-selcell { display: flex; align-items: center; justify-content: center; gap: 0; max-width: none; }
-.ld .db-tbl.is-fit .db-selcell .db-expand { width: 20px; height: 36px; margin-right: 0; border-radius: 8px; }
-.ld .db-tbl.is-fit .db-selcell > label, .ld .db-tbl.is-fit thead th.is-select > label { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 36px; height: 36px; cursor: pointer; }
+/* Keep the Actions controls together in both fitted and horizontally scrolling lead tables. */
+.ld .db-tbl:is(.is-fit, [aria-label='Leads']) .db-selcell { display: flex; align-items: center; justify-content: center; gap: 0; max-width: none; }
+.ld .db-tbl:is(.is-fit, [aria-label='Leads']) .db-selcell .db-expand { width: 20px; height: 36px; margin-right: 0; border-radius: 8px; }
+.ld .db-tbl:is(.is-fit, [aria-label='Leads']) .db-selcell > label, .ld .db-tbl.is-fit thead th.is-select > label { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 36px; height: 36px; cursor: pointer; }
 .ld .db-tbl.is-fit .db-selcell > label .custom-checkbox, .ld .db-tbl.is-fit thead th.is-select > label .custom-checkbox { margin: 0; }
 .ld .db-tbl.is-fit .db-selcell .db-acts { justify-content: center; }
-.ld .db-tbl.is-fit :is(.db-menu-trigger, .db-act) { width: 36px; min-width: 36px; height: 36px; }
+.ld .db-tbl:is(.is-fit, [aria-label='Leads']) :is(.db-menu-trigger, .db-act) { width: 36px; min-width: 36px; height: 36px; }
 .ld .db-tbl.is-fit .ld-acts { gap: 0; }
 
 /* the search takes the room the tools leave, so its placeholder reads whole */

@@ -6,7 +6,7 @@ import { createFirstValueFilter } from '@/shared/lib/first-value'
 import { useStore } from '@/shared/state/crm-store'
 import { EmptyState, PageHeader, Panel } from '@/shared/ui/display'
 import { Button, Select } from '@/shared/ui/primitives'
-import { DbTable, useElementWidth } from '@/features/candidates/components/db-table'
+import { DbTable, SERIAL_WIDTH, useElementWidth } from '@/features/candidates/components/db-table'
 import { CHOICE_COMPACT, fitColumns } from '@/features/candidates/components/column-fit'
 import { ColumnMenu, useColumnChoices } from '@/features/candidates/components/column-menu'
 import { KpiCards, Pager, ViewToggle, readView, saveView, type DbView } from '@/features/candidates/components/db-parts'
@@ -206,7 +206,7 @@ export default function LeadsPage() {
     onUploadResume: (lead, file) => { void uploadResume(lead, file).catch(() => {}) },
   }
   const allColumns = useMemo(() => leadColumns(context, extras), [me.id, me.role, gateMode, supervisor, canAssign, store.users, extras]) // eslint-disable-line react-hooks/exhaustive-deps
-  const fit = useMemo(() => fitColumns(allColumns, boxWidth, choices), [allColumns, boxWidth, choices])
+  const fit = useMemo(() => fitColumns(allColumns, boxWidth - SERIAL_WIDTH, { ...choices, actions: true }), [allColumns, boxWidth, choices])
   const shownKeys = fit.keys
   // Every heading is its own tooltip: a heading squeezed on a narrow table is cut with an ellipsis, and the hover still reads it whole.
   const columns = useMemo(() => allColumns.filter((column) => shownKeys.includes(column.key)).map((column) => (column.header ? { ...column, headerTitle: column.headerTitle ?? column.header } : column)), [allColumns, shownKeys])
@@ -221,6 +221,7 @@ export default function LeadsPage() {
   }
 
   const rows = data.page?.items ?? []
+  const serialStart = (data.page?.page ?? page) * (data.page?.pageSize ?? pageSize)
   const total = data.page?.total ?? 0
   const forceCards = boxWidth > 0 && (boxWidth < TABLE_MIN_WIDTH || !fit.fits)   // cards when even the required columns would not fit: never a cut word, never a sideways scroll
   const showCards = forceCards || view === 'cards'
@@ -314,9 +315,10 @@ export default function LeadsPage() {
             <div ref={boxRef} className={cn('db-box', fit.compact && 'is-compact', busy && rows.length > 0 && 'is-busy')} aria-busy={busy || undefined}>
               <SafeBoundary what="the lead table" resetKey={data.page} onRetry={refreshAll}>
               {listState === 'skeleton' ? <LeadsSkeleton rows={skeletonRows(pageSize)} columns={showCards ? 3 : 7} /> : rows.length === 0 ? emptyState : showCards ? (
-                <LeadCards rows={rows} context={context} onOpen={setOpen} selectable={supervisor} selected={bulk.selectedIds} onSelect={bulk.onSelectedChange} freshBatch={fresh} />
+                <LeadCards rows={rows} serialStart={serialStart} context={context} onOpen={setOpen} selectable={supervisor} selected={bulk.selectedIds} onSelect={bulk.onSelectedChange} freshBatch={fresh} />
               ) : (
                 <DbTable<Lead>
+                  serialStart={serialStart} controlsColumn="actions"
                   variant="grid" fit={!fit.wide} expandedIds={expanded} onToggleExpand={toggleExpand} renderExpanded={(lead) => <LeadExpanded lead={lead} extras={extras} context={context} />} label="Leads" rows={rows} columns={columns} rowKey={(l) => l.id}
                   selectable={supervisor} selected={bulk.selectedIds} onSelectedChange={bulk.onSelectedChange} onRowClick={setOpen}
                   rowClassName={(l) => cn(fresh && l.batchId === fresh && 'is-fresh')}

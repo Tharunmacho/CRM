@@ -8,8 +8,9 @@ import { CampaignCell, ContactStateText, EducationCell, ExperienceCell, Location
 import { leadMenuItems, workBlock, type LeadColumnContext } from './lead-actions'
 
 /** Stacked cards for narrow screens: the same lead facts and actions as the table row. */
-export function LeadCards({ rows, context, onOpen, selectable, selected, onSelect, freshBatch }: {
+export function LeadCards({ rows, serialStart, context, onOpen, selectable, selected, onSelect, freshBatch }: {
   rows: Lead[]
+  serialStart: number
   context: LeadColumnContext
   onOpen: (lead: Lead) => void
   selectable: boolean
@@ -19,12 +20,12 @@ export function LeadCards({ rows, context, onOpen, selectable, selected, onSelec
 }) {
   return (
     <ul className="db-grid ld-cards" aria-label="Leads">
-      {rows.map((lead) => <LeadCard key={lead.id} lead={lead} context={context} onOpen={onOpen} selectable={selectable} selected={selected} onSelect={onSelect} fresh={Boolean(freshBatch) && lead.batchId === freshBatch} />)}
+      {rows.map((lead, index) => <LeadCard key={lead.id} lead={lead} number={serialStart + index + 1} context={context} onOpen={onOpen} selectable={selectable} selected={selected} onSelect={onSelect} fresh={Boolean(freshBatch) && lead.batchId === freshBatch} />)}
     </ul>
   )
 }
 
-function LeadCard({ lead, context, onOpen, selectable, selected, onSelect, fresh }: { lead: Lead; context: LeadColumnContext; onOpen: (lead: Lead) => void; selectable: boolean; selected: string[]; onSelect: (ids: string[]) => void; fresh: boolean }) {
+function LeadCard({ lead, number, context, onOpen, selectable, selected, onSelect, fresh }: { lead: Lead; number: number; context: LeadColumnContext; onOpen: (lead: Lead) => void; selectable: boolean; selected: string[]; onSelect: (ids: string[]) => void; fresh: boolean }) {
   const input = useRef<HTMLInputElement>(null)
   const block = workBlock(context, lead)
   const owner = ownerNameOf(lead, context.userById)
@@ -39,6 +40,7 @@ function LeadCard({ lead, context, onOpen, selectable, selected, onSelect, fresh
         <div className="ld-card-who">
           {selectable && <span onClick={(event) => event.stopPropagation()}><Checkbox checked={selected.includes(lead.id)} aria-label={`Select ${lead.name}`} onChange={() => onSelect(selected.includes(lead.id) ? selected.filter((id) => id !== lead.id) : [...selected, lead.id])} /></span>}
           <div className="min-w-0">
+            <small className="ld-card-sub tnum">S.No {number}</small>
             <NameCell lead={lead} />
             {created && <small className="ld-card-sub">{date?.label === 'Imported' ? 'Imported ' : ''}{created.day} {created.year}</small>}
             {date?.label === 'Created' && uploaded && <small className="ld-card-sub">Uploaded {uploaded}</small>}

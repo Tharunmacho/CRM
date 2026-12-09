@@ -54,6 +54,10 @@ interface Props<T> {
    * that fit (column-fit.ts) and the rest are reachable from the Columns menu, the drawer and the cards.
    */
   fit?: boolean
+  /** Zero-based offset of this page's first row in the filtered list. */
+  serialStart?: number
+  /** Put expand and selection controls in this column alongside its content. */
+  controlsColumn?: string
   /** Fit mode: an expandable row. `expandedIds` are the open rows, `onToggleExpand` flips one; `renderExpanded` is the panel under the row. */
   expandedIds?: string[]
   onToggleExpand?: (id: string) => void
@@ -62,6 +66,7 @@ interface Props<T> {
 
 const CHECK = 32
 const GRID_CHECK = 42
+export const SERIAL_WIDTH = 56
 
 /** Whether the scroll box has more to show on its left / right, kept current as it scrolls or resizes. */
 function useScrollEdges(active: boolean) {
@@ -97,6 +102,7 @@ interface RowLayout<T> {
   selectable: boolean
   merged: boolean
   expandable: boolean
+  controlsKey?: string
   checkPinned: boolean
   cellClass: (column: DbColumn<T>) => string
   cellStyle: (column: DbColumn<T>) => CSSProperties | undefined
@@ -105,6 +111,7 @@ interface RowLayout<T> {
 interface RowProps<T> {
   row: T
   id: string
+  number?: number
   selected: boolean
   open: boolean
   extraClass?: string
@@ -120,8 +127,8 @@ interface RowProps<T> {
  * One body row. Memoised on the row, whether it is ticked or open, and the (stable) columns/layout/handlers: ticking one
  * checkbox or opening a popover re-renders that row, not every row on the page.
  */
-function DbRowView<T>({ row, id, selected, open, extraClass, columns, layout, clickable, onRowClick, onToggleExpand, onToggleSelect }: RowProps<T>) {
-  const { selectable, merged, expandable, checkPinned, cellClass, cellStyle } = layout
+function DbRowView<T>({ row, id, number, selected, open, extraClass, columns, layout, clickable, onRowClick, onToggleExpand, onToggleSelect }: RowProps<T>) {
+  const { selectable, merged, expandable, controlsKey, checkPinned, cellClass, cellStyle } = layout
   return (
     <tr className={cn(clickable && 'is-clickable', selected && 'is-selected', open && 'is-open', extraClass)}
       onClick={() => onRowClick(row)}
@@ -132,9 +139,10 @@ function DbRowView<T>({ row, id, selected, open, extraClass, columns, layout, cl
           <Checkbox checked={selected} aria-label="Select this row" onChange={() => onToggleSelect(id)} />
         </td>
       )}
-      {columns.map((column, index) => (
-        <td key={column.key} className={cn(cellClass(column), (merged || expandable) && index === 0 && 'is-select')} style={cellStyle(column)}>
-          {(merged || expandable) && index === 0
+      {number !== undefined && <td className="db-td-serial tnum is-center">{number}</td>}
+      {columns.map(column => (
+        <td key={column.key} className={cn(cellClass(column), column.key === controlsKey && 'is-select')} style={cellStyle(column)}>
+          {column.key === controlsKey
             ? (
               <span className="db-selcell" onClick={event => event.stopPropagation()}>
                 {expandable && (
@@ -158,19 +166,22 @@ export const DbRow = memo(DbRowView) as typeof DbRowView
  * One grid for header and body. Classic: fixed layout, equal cell padding, no inner horizontal scroll, long values truncate
  * in their own cell. Grid: see `variant`. Rows are keyboard-focusable and open on Enter or Space when `onRowClick` is set.
  */
-export function DbTable<T>({ rows, columns, rowKey, onRowClick, sort, onSort, selectable, selected = [], onSelectedChange, rowClassName, label, variant = 'classic', fit = false, expandedIds, onToggleExpand, renderExpanded }: Props<T>) {
+export function DbTable<T>({ rows, columns, rowKey, onRowClick, sort, onSort, selectable, selected = [], onSelectedChange, rowClassName, label, variant = 'classic', fit = false, serialStart, controlsColumn, expandedIds, onToggleExpand, renderExpanded }: Props<T>) {
   const grid = variant === 'grid'
   // A fit table whose columns all state their alignment (the Data Bank, the Lead sheet) is a flush table: header and cells share one padding and one alignment (centred; 'left' only for long free text).
   const flush = grid && fit && columns.length > 0 && columns.every(column => column.align !== undefined)
-  const merged = grid && fit && !!selectable  // fit mode: the checkbox lives inside the first column
-  const expandable = grid && fit && !!renderExpanded && !!onToggleExpand
+  const namedControls = controlsColumn !== undefined && columns.some(column => column.key === controlsColumn)
+  const merged = !!selectable && (namedControls || (grid && fit))
+  const expandable = (namedControls || (grid && fit)) && !!renderExpanded && !!onToggleExpand
+  const controlsKey = merged || expandable ? (namedControls ? controlsColumn : columns[0]?.key) : undefined
+  const serialWidth = serialStart === undefined ? 0 : SERIAL_WIDTH
   const [scrollRef, edges] = useScrollEdges(grid)
   const ids = useMemo(() => rows.map(rowKey), [rows, rowKey])
   const checkWidth = merged ? 0 : grid ? GRID_CHECK : CHECK
-  const total = columns.reduce((sum, column) => sum + column.width, selectable ? checkWidth : 0)
+  const total = columns.reduce((sum, column) => sum + column.width, serialWidth + (selectable ? checkWidth : 0))
   const share = (width: number) => `${((width / total) * 100).toFixed(3)}%`
   // A fixed column (the row buttons) keeps its pixels and the rest divide what is left. (A calc() in a <col> is ignored, so the shares are worked out from the measured box width.)
-  const fixedSum = fit && grid ? columns.reduce((sum, column) => sum + (column.fixed ? column.width : 0), 0) : 0
+  const fixedSum = fit && grid ? columns.reduce((sum, column) => sum + (column.fixed ? column.width : 0), serialWidth) : 0
   const fitWidth = (column: DbColumn<T>) => {
     if (!fixedSum || !(edges.width > fixedSum)) return share(column.width)
     if (column.fixed) return column.width
@@ -200,7 +211,7 @@ export function DbTable<T>({ rows, columns, rowKey, onRowClick, sort, onSort, se
     const lastStart = starts[starts.length - 1]?.key
     const firstEnd = ends[0]?.key
     return {
-      selectable: !!selectable, merged, expandable, checkPinned: grid && !!selectable && !merged && starts.length > 0,
+      selectable: !!selectable, merged, expandable, controlsKey, checkPinned: grid && !!selectable && !merged && starts.length > 0,
       cellClass: (column: DbColumn<T>) => cn(
         column.className,
         column.align === 'left' && 'is-left',
@@ -215,7 +226,7 @@ export function DbTable<T>({ rows, columns, rowKey, onRowClick, sort, onSort, se
         return column.sticky === 'start' ? { left: offsets.get(column.key) } : { right: offsets.get(column.key) }
       },
     }
-  }, [columns, fit, grid, selectable, merged, expandable, checkWidth, edges.width, edges.start, edges.end])
+  }, [columns, fit, grid, selectable, merged, expandable, controlsKey, checkWidth, edges.width, edges.start, edges.end])
   const { checkPinned, cellClass, cellStyle } = layout
 
   // Handlers the memoised rows hold. They read the newest props through a ref, so their identity never changes and a
@@ -231,6 +242,7 @@ export function DbTable<T>({ rows, columns, rowKey, onRowClick, sort, onSort, se
     <table className={cn('db-tbl', grid && 'is-grid', fit && grid && 'is-fit', flush && 'is-bank')} aria-label={label} style={grid && !fit ? { minWidth: total } : undefined}>
       <colgroup>
         {selectable && !merged && <col style={{ width: grid ? checkWidth : share(checkWidth) }} />}
+        {serialStart !== undefined && <col style={{ width: grid ? SERIAL_WIDTH : share(SERIAL_WIDTH) }} />}
         {columns.map(column => <col key={column.key} style={{ width: grid && !fit ? column.width : fitWidth(column) }} />)}
       </colgroup>
       <thead>
@@ -241,9 +253,11 @@ export function DbTable<T>({ rows, columns, rowKey, onRowClick, sort, onSort, se
                 onChange={() => onSelectedChange?.(allSelected ? selected.filter(id => !ids.includes(id)) : [...new Set([...selected, ...ids])])} />
             </th>
           )}
-          {columns.map((column, index) => {
+          {serialStart !== undefined && <th scope="col" className="db-th-serial is-center">S.No</th>}
+          {columns.map(column => {
             const active = !!column.sortKey && sort?.key === column.sortKey
-            const selectAll = merged && index === 0
+            const selectAll = merged && column.key === controlsKey
+            const groupedHeader = column.key === controlsKey && (namedControls ? selectAll : flush)
             const selectAllBox = (
               <Checkbox checked={allSelected} indeterminate={someSelected} aria-label="Select all rows on this page"
                 onChange={() => onSelectedChange?.(allSelected ? selected.filter(id => !ids.includes(id)) : [...new Set([...selected, ...ids])])} />
@@ -252,13 +266,15 @@ export function DbTable<T>({ rows, columns, rowKey, onRowClick, sort, onSort, se
               ? <button type="button" className={cn('db-th-sort', active && 'is-on')} onClick={() => onSort?.(column.sortKey!)}><span className="db-th-label">{column.header}</span>{fit ? <ChevronsUpDown className="db-th-caret is-idle" size={12} aria-hidden="true" /> : active ? (sort!.dir === 'asc' ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />) : null}</button>
               : column.header || <span className="sr-only">Actions</span>
             return (
-              <th key={column.key} className={cn(cellClass(column), (selectAll || (flush && expandable && index === 0)) && 'is-select')} style={cellStyle(column)} title={column.headerTitle}
+              <th key={column.key} className={cn(cellClass(column), (selectAll || (flush && expandable && column.key === controlsKey)) && 'is-select')} style={cellStyle(column)} title={column.headerTitle}
                 aria-sort={column.sortKey ? (active ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : 'none') : undefined}>
-                {selectAll && !flush
-                  ? selectAllBox
-                  : flush && index === 0 && (selectAll || expandable)
-                  ? <span className="db-selcell">{expandable && <span className="db-expand-gap" aria-hidden="true" />}{selectAll && selectAllBox}{typeof label === 'string' ? <span className="db-th-plain">{label}</span> : label}</span>
-                  : label}
+                {groupedHeader ? (
+                  <span className="db-selcell">
+                    {!namedControls && expandable && <span className="db-expand-gap" aria-hidden="true" />}
+                    {selectAll && selectAllBox}
+                    {typeof label === 'string' ? <span className="db-th-plain">{label}</span> : label}
+                  </span>
+                ) : selectAll ? selectAllBox : label}
               </th>
             )
           })}
@@ -269,11 +285,11 @@ export function DbTable<T>({ rows, columns, rowKey, onRowClick, sort, onSort, se
           const id = ids[index]
           const open = expandable && !!expandedIds?.includes(id)
           return [
-            <DbRow key={id} row={row} id={id} selected={selectedSet.has(id)} open={open} extraClass={rowClassName?.(row)} columns={columns} layout={layout}
+            <DbRow key={id} row={row} id={id} number={serialStart === undefined ? undefined : serialStart + index + 1} selected={selectedSet.has(id)} open={open} extraClass={rowClassName?.(row)} columns={columns} layout={layout}
               clickable={clickable} onRowClick={clickRow} onToggleExpand={toggleExpand} onToggleSelect={toggleSelect} />,
             open ? (
               <tr key={`${id}:more`} className="db-xrow">
-                <td colSpan={columns.length + (selectable && !merged ? 1 : 0)}>{renderExpanded!(row)}</td>
+                <td colSpan={columns.length + (selectable && !merged ? 1 : 0) + (serialStart !== undefined ? 1 : 0)}>{renderExpanded!(row)}</td>
               </tr>
             ) : null,
           ]

@@ -20,7 +20,7 @@ function rule(selector) {
 
 const shared = await read('../src/styles/candidate-tables.css')
 
-test('header: the Tasks blue on both palettes, 44px, one line, uppercase 11.5px / 600 / .04em, sticky, 8px edge', () => {
+test('header: the Tasks blue on both palettes, 44px, one line, original capitalization at 11.5px / 600 / .04em, sticky, 8px edge', () => {
   const sharedHead = shared.slice(shared.indexOf(':root:root:root .db-tbl.is-grid thead th {'), shared.indexOf('}', shared.indexOf(':root:root:root .db-tbl.is-grid thead th {')))
   assert.match(sharedHead, /background: var\(--primary\)/)
   assert.match(sharedHead, /color: var\(--on-primary\)/)
@@ -28,7 +28,7 @@ test('header: the Tasks blue on both palettes, 44px, one line, uppercase 11.5px 
   assert.match(sharedHead, /font-size: 11\.5px/)
   assert.match(sharedHead, /font-weight: 600/)
   assert.match(sharedHead, /letter-spacing: \.04em/)
-  assert.match(sharedHead, /text-transform: uppercase/)
+  assert.match(sharedHead, /text-transform: none/, 'preserve the S.No heading')
   assert.match(sharedHead, /white-space: nowrap/)
   assert.match(sharedHead, /padding: 0 8px/, 'header and cells share the 8px left edge')
   const head = rule(':root:root .ld .db-tbl.is-grid.is-fit thead th {')
@@ -112,8 +112,8 @@ test('phones: cards keep 44px targets and the filters stack', () => {
   assert.match(css, /\.ld \.db-panel-tools \.db-search \{ flex: 1 1 100%/)
 })
 
-test('the actions column has no visible heading and the cards drop empty rows', async () => {
-  assert.match(css, /\[aria-label='Leads'\] thead th:first-child:not\(\.is-select\) \{ font-size: 0; \}/)
+test('the first Lead Sheet heading stays visible and the cards drop empty rows', async () => {
+  assert.doesNotMatch(css, /th:first-child[^{]*\{[^}]*font-size: 0;/)
   const cards = await read('../src/features/leads/components/lead-cards.tsx')
   assert.match(cards, /\{lead\.countryInterest\?\.trim\(\) && /)
   assert.doesNotMatch(cards, /: '–'\}<\/dd>/, 'no dash-only Follow-up / Country rows')
