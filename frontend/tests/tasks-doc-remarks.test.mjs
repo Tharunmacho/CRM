@@ -421,6 +421,9 @@ test('an unmatched candidate can save and clear a pending DOC without changing m
   assert.deepEqual(buildSavePayload(base, saved), { application: { commencementDate: '2026-12-01' } })
   assert.deepEqual(buildSavePayload(saved, base), { application: { commencementDate: null } })
   assert.equal(normalizeForm({ ...payload(null), pendingCommencementDate: '2026-12-01' }).extras[path], '')
+  const historical = payload('2026-11-01')
+  assert.equal(normalizeForm({ ...historical, commencementDateScope: 'pending', pendingCommencementDate: '2026-12-01' }).extras[path], '2026-12-01')
+  assert.equal(normalizeForm({ ...historical, commencementDateScope: 'placement', pendingCommencementDate: '2026-12-01' }).extras[path], '2026-11-01')
 })
 
 test('a typed date survives a live refresh of the form (rebase keeps what was typed)', () => {

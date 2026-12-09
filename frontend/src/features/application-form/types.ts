@@ -324,6 +324,7 @@ export interface ApplicationFormData {
   candidate: { id: string; name: string; jobTitle: string; jobTitleSource: string; sourceDetail: string; status: string; needsReview: boolean; ownerId: string; ownerName: string; updatedAt: string; canEdit: boolean }
   application: ApplicationRef | null
   applications: ApplicationRef[]
+  commencementDateScope?: 'pending' | 'placement'
   personal: PersonalDetails
   passport: PassportDetails & { expiry: ExpiryInfo }
   education: EducationRow[]

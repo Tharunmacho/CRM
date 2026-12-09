@@ -224,19 +224,37 @@ def test_unmapped_date_survives_reload_and_belongs_only_to_the_first_mapping(des
     initial = save(desk, "asha", day, candidate="c3")
     assert initial.status_code == 200, initial.text
     assert initial.json()["application"] is None and initial.json()["applications"] == []
-    assert initial.json()["pendingCommencementDate"] == day
+    assert initial.json()["commencementDateScope"] == "pending" and initial.json()["pendingCommencementDate"] == day
     assert desk.client.put(path, json={"personal": {"fatherName": "Test parent"}}).status_code == 200
     assert desk.client.put(path + "/assignment", json={"orderId": "missing"}).status_code == 404
     assert get(desk, "asha", path).json()["pendingCommencementDate"] == day
 
     first = desk.client.put(path + "/assignment", json={"orderId": "order"})
     assert first.status_code == 200, first.text
+    assert first.json()["commencementDateScope"] == "placement"
     assert first.json()["application"]["commencementDate"] == day and first.json()["pendingCommencementDate"] is None
     assert first.json()["fieldSources"]["personal.fatherName"] == "manual"
     second = desk.client.put(path + "/assignment", json={"orderId": "order2"})
     assert second.status_code == 200, second.text
     assert second.json()["application"]["commencementDate"] is None
     assert {a["orderId"]: a["commencementDate"] for a in second.json()["applications"]} == {"order": day, "order2": None}
+
+
+def test_default_unmapped_form_keeps_the_next_doc_separate_from_closed_job_history(desk):
+    path = "/api/candidates/c1/application-form"
+    old_day, next_day = future(7), future(42)
+    assert save(desk, "asha", old_day).status_code == 200
+    assert desk.client.put(path + "/assignment", json={"orderId": None}).status_code == 200
+    waiting = save(desk, "asha", next_day).json()
+    assert waiting["assignment"]["job"] is None and waiting["commencementDateScope"] == "pending"
+    assert waiting["application"]["commencementDate"] == old_day and waiting["pendingCommencementDate"] == next_day
+    for selector in ("?applicationId=a-c1", "?orderId=order"):
+        history = get(desk, "asha", path + selector).json()
+        assert history["commencementDateScope"] == "placement" and history["application"]["commencementDate"] == old_day
+    assert save(desk, "asha", None, query="?applicationId=a-c1").status_code == 200
+    assert get(desk, "asha", path).json()["pendingCommencementDate"] == next_day
+    remapped = desk.client.put(path + "/assignment", json={"orderId": "order2"}).json()
+    assert {a["orderId"]: a["commencementDate"] for a in remapped["applications"]} == {"order": None, "order2": next_day}
 
 
 @pytest.mark.parametrize("clear_before_mapping", [False, True])

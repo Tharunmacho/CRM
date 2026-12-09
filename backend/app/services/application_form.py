@@ -634,6 +634,13 @@ def _pick(rows: list, application_id: str | None, order_id: str | None):
     return max(rows, key=lambda r: (r[0].status == ApplicationStatus.active, r[0].created_at, r[0].id), default=None)
 
 
+def _doc_target(application: Application | None, application_id: str | None, order_id: str | None) -> Application | None:
+    # A closed placement is shown for tracking on an unmapped form. Its own DOC is editable from its history entry.
+    if application and application.status == ApplicationStatus.closed and not (application_id or order_id):
+        return None
+    return application
+
+
 def build_form(db: Session, candidate_id: str, user: User, *, application_id: str | None = None, order_id: str | None = None) -> dict:
     """Everything the form shows, in two parallel rounds of reads.
 
@@ -731,6 +738,7 @@ def build_form(db: Session, candidate_id: str, user: User, *, application_id: st
     candidate, owner_name = found
     chosen = _pick(application_rows, application_id, order_id)
     application = chosen[0] if chosen else None
+    doc_target = _doc_target(application, application_id, order_id)
     selected_stages = [s for s in stages if application is not None and s.application_id == application.id]
 
     tz = _tz()
@@ -764,7 +772,8 @@ def build_form(db: Session, candidate_id: str, user: User, *, application_id: st
                          "commencementDate": _iso(application.commencement_date)}
                         if application is not None else None),
         "applications": listing,
-        "pendingCommencementDate": sources.get(form_assignment.PENDING_COMMENCEMENT) if application is None else None,
+        "commencementDateScope": "pending" if doc_target is None else "placement",
+        "pendingCommencementDate": sources.get(form_assignment.PENDING_COMMENCEMENT) if doc_target is None else None,
         "photo": slots["photo"]["current"],
         "personal": {
             "candidateName": candidate.name if candidate.name != fx.UNNAMED else "",
@@ -969,8 +978,7 @@ COMMENCEMENT_DAYS_AHEAD = 1830   # about five years, like the follow-up date
 
 
 def _commencement_placement(db: Session, candidate_id: str, application_id: str | None, order_id: str | None, value: date | None) -> Application | None:
-    """The placement whose date of commencement is being set (the one the form shows: by application, by order, else the newest
-    active one, else the newest), locked for the update. The date is checked first: 2000-01-01 to about five years ahead."""
+    """Validate the date and lock its selected placement. An unmapped form without a history selector uses the pending date."""
     today = datetime.now(_tz()).date()
     if value is not None and not COMMENCEMENT_FIRST <= value <= today + timedelta(days=COMMENCEMENT_DAYS_AHEAD):
         raise HTTPException(422, "Choose a date of commencement between 1 January 2000 and five years from today.")
@@ -980,7 +988,7 @@ def _commencement_placement(db: Session, candidate_id: str, application_id: str 
     elif order_id:
         query = query.where(Application.order_id == order_id)
     chosen = _pick(db.execute(query).all(), application_id, order_id)
-    return chosen[0] if chosen else None
+    return _doc_target(chosen[0] if chosen else None, application_id, order_id)
 
 
 def save_form(db: Session, user: User, candidate_id: str, body: dict, *, application_id: str | None = None,
@@ -988,7 +996,7 @@ def save_form(db: Session, user: User, candidate_id: str, body: dict, *, applica
     """Apply a partial manual save under the candidate row lock. Returns the changed form keys (caller rebuilds the form).
 
     `application.commencementDate` is the one placement-level field: it is saved on the placement `application_id` / `order_id`
-    selects. An unmapped form keeps it until the first mapping, under the same candidate lock."""
+    selects. An unmapped form keeps it until the next mapping, under the same candidate lock."""
     # The assignment cursor serialises candidate identity decisions (a phone, e-mail or passport number that may belong to someone else).
     # Only a save that touches one of them needs it, and it is taken first, before the candidate row, as everywhere else. Any other save
     # (the date of commencement, the follow-up date, the address ...) skips one round trip and does not queue behind other candidates.

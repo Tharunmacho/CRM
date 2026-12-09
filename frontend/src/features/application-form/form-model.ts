@@ -551,6 +551,7 @@ export function normalizeForm(raw: unknown): ApplicationFormData {
     },
     application,
     applications: list(root.applications).map(normaliseApplication).filter((item): item is ApplicationRef => item !== null),
+    commencementDateScope: root.commencementDateScope === 'pending' || !application ? 'pending' : 'placement',
     personal: {
       candidateName: str(personal.candidateName), fatherName: str(personal.fatherName),
       dateOfBirth: str(personal.dateOfBirth).slice(0, 10), maritalStatus: str(personal.maritalStatus),
@@ -633,7 +634,7 @@ function readExtras(root: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {}
   for (const def of EXTRA_FIELDS) {
     const [section, key] = def.path.split('.')
-    const value = def.path === COMMENCEMENT_PATH && root.application == null
+    const value = def.path === COMMENCEMENT_PATH && (root.commencementDateScope === 'pending' || root.application == null)
       ? root.pendingCommencementDate
       : rec(root[section])[key]
     out[def.path] = def.kind === 'list' ? languageList(value).join(', ') : def.kind === 'date' ? str(value).slice(0, 10) : str(value)
