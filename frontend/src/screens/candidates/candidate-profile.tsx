@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, BookUser, Briefcase, ChevronDown, Download, FileText, GitBranch, History, Link2, Mail, MapPin, MessageCircle, Pencil, Phone, PhoneCall, Trash2, Unlink, UserCog, UserMinus, UserPlus, ListChecks, Lock } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Download, FileText, GitBranch, History, Link2, Mail, MapPin, MessageCircle, Pencil, Phone, PhoneCall, Trash2, Unlink, UserCog, UserMinus, UserPlus, ListChecks, Lock } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { dateLabel, dateTimeLabel, money, smartTime } from '@/shared/lib/format'
 import { DOCUMENT_HELP, newestFileVersions } from '@/shared/lib/document-files'
@@ -10,9 +10,9 @@ import { waDigits } from '@/shared/lib/phone'
 import { live } from '@/shared/state/live'
 import { api } from '@/shared/api/client'
 import type { Candidate } from '@/shared/model/types'
-import { closureLabels, STAGES, stageByNo } from '@/shared/workflow/stages'
+import { closureLabels, stageByNo } from '@/shared/workflow/stages'
 import { Badge, EmptyState, Panel, StatusPill, type Tone } from '@/shared/ui/display'
-import { RecordIdentity, SummaryCards } from '@/shared/ui/workspace'
+import { RecordIdentity } from '@/shared/ui/workspace'
 import { Tabs } from '@/shared/ui/overlay'
 import { Button } from '@/shared/ui/primitives'
 import { FileLink } from '@/shared/ui/file-drop'
@@ -29,7 +29,7 @@ import { ProfileCard } from '@/features/candidates/components/fact-section'
 import { CandidateEditDialog } from '@/features/candidates/components/candidate-edit-dialog'
 import { candidateReviewIssues } from '@/features/candidates/candidate-review'
 import { CandidateAssignmentHistory } from '@/features/candidates/components/assignment-history'
-import { buildProfileModel, experienceLabel, SOURCE_LABEL, type ContactChip, type ProfileFormat } from '@/features/candidates/profile-view'
+import { buildProfileModel, SOURCE_LABEL, type ContactChip, type ProfileFormat } from '@/features/candidates/profile-view'
 import { loadApplicationForm } from '@/features/application-form/form-api'
 import { buildActivity, type ActivityTone } from '@/features/candidates/activity'
 import { passportExpiryNotice } from '@/features/candidates/passport-expiry'
@@ -315,8 +315,6 @@ export default function CandidateProfilePage() {
   const conversationId = whatsappConversation?.candidateId === cand.id ? whatsappConversation.conversationId : ''
   const photo = newestFileVersions(profileDocuments.find(document => document.key === 'photo')?.versions ?? [])[0]
   const unmapApp = apps.find((a) => a.id === unmapping)
-  const experience = experienceLabel(displayCandidate.totalExperience, displayCandidate.fieldSources?.['experience.totalExperience'])
-  const overseas = experienceLabel(displayCandidate.gulfExperience, displayCandidate.fieldSources?.['experience.experienceAbroad'], 'overseas')
   const pipelineLast = apps.length ? apps[apps.length - 1] : undefined
   const expiry = passportExpiryNotice(cand.passportExpiry)
   // The application the header's stage rail follows: the live one, else the most recent.
@@ -324,12 +322,6 @@ export default function CandidateProfilePage() {
   const trackedOrder = tracked ? store.order(tracked.orderId) : undefined
   const trackedReached = tracked ? [...new Set(tracked.stages.filter(record => !record.reopenedReason).map(record => record.stage))] : undefined
   const ownerRole = owner ? roleLabel(owner.role) : ''
-  const stats = [
-    { label: 'Recruiter', value: owner?.name || 'Not assigned', detail: owner ? `${ownerRole}${initialTask ? ' · initial call to do' : ''}` : 'Needs a recruiter', icon: UserCog, tone: owner ? undefined : 'amber' as const },
-    { label: 'Progress', value: active ? `Stage ${active.currentStage} of ${STAGES.length}` : deployed ? 'Deployed' : 'No order yet', detail: active ? `${stageByNo(active.currentStage).title} · ${store.orderLabel(active.orderId)}` : pipelineLast?.closureReason ? `Last: ${closureLabels[pipelineLast.closureReason]}` : deployed ? 'Recruitment finished' : 'Match to an open order', icon: GitBranch, tone: deployed ? 'green' as const : undefined },
-    { label: 'Experience', value: experience, detail: overseas, icon: Briefcase },
-    { label: 'Passport', value: cand.passportNo || 'Not saved', detail: expiry ? `${expiry.tone === 'expired' ? 'Expired' : 'Expires'} ${dateLabel(cand.passportExpiry)}` : cand.passportExpiry ? `Expires ${dateLabel(cand.passportExpiry)}` : 'No expiry saved', icon: BookUser, tone: expiry ? (expiry.tone === 'expired' ? 'red' as const : 'amber' as const) : undefined },
-  ]
   const activity = buildActivity(cand, apps, {
     stageTitle: (no) => stageByNo(no).title,
     closureLabel: (reason) => closureLabels[reason],
@@ -391,8 +383,6 @@ export default function CandidateProfilePage() {
       </header>
 
       {readOnlyReason && <p role="note" className="cp-readonly"><Lock className="h-4 w-4" aria-hidden="true" /><span>{readOnlyReason} You can look at everything here, but you cannot change it.</span></p>}
-
-      <SummaryCards items={stats} />
 
       <div ref={barRef} className="cp-tabs">
         <nav aria-label="Profile sections">

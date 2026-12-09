@@ -72,9 +72,6 @@ a.cp-contact:hover { border-color: var(--border-hover); background: var(--tint-2
 .cp-track-order b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
 .cp-track-order span { flex: none; font-size: 13px; color: var(--text-muted); }
 
-/* The four summary cards hold text values, so they run smaller than the numeric KPI figure. */
-.cp .summary-value { font-size: 24px; letter-spacing: -.03em; overflow-wrap: anywhere; }
-.cp .workspace-summary { margin-bottom: 0; }
 
 /* Section tabs: stick under the top bar; the shared line tabs supply the underline. */
 .cp-tabs { position: sticky; top: 64px; z-index: 20; background: var(--bg-main); }
@@ -199,7 +196,6 @@ a.cp-contact:hover { border-color: var(--border-hover); background: var(--tint-2
   .cp-actions > span { display: flex; }
   .cp-actions > span > .ui-button { width: 100%; }
   .cp-facts { grid-template-columns: minmax(0, 1fr); }
-  html:root:root:root .cp .summary-value { font-size: 20px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
