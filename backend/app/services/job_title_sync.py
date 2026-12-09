@@ -34,7 +34,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import PASSIVE_NO_INITIALIZE, get_history, set_committed_value
 
 from app.services import job_titles
-from app.services.job_titles import MANUAL, MAX_ADDITIONAL_DOCUMENTS, MAX_HISTORY_ROWS, PREFERENCE_KEY, Evidence
+from app.services.job_titles import MANUAL, MAX_ADDITIONAL_DOCUMENTS, MAX_HISTORY_ROWS, PREFERENCE_KEY, RESUME_CHARS, RESUME_PAGES, Evidence
 
 log = logging.getLogger("job_title_sync")
 _installed = False
@@ -42,7 +42,6 @@ _installed = False
 # Columns whose change can move the automatic title; of the two JSON maps only one key each matters.
 _INPUTS = ("designations", "work_history", "ocr_data", "skills", "resume_text", "source", "source_detail")
 _KEYED = (("field_sources", PREFERENCE_KEY), ("source_claims", "jobApplied"))
-RESUME_CHARS = 8000
 
 
 def _experience_sql(resume: str) -> str:
@@ -60,26 +59,32 @@ def _experience_sql(resume: str) -> str:
          WHERE jsonb_typeof(e) = 'object')"""
 
 
-# Read the primary headline and role fields from each CV. Later CVs are appended to additional_documents.
+def _resume_sql(resume: str) -> str:
+    """Carry only title evidence across the SQL boundary, including bounded OCR text for raw-only CVs."""
+    pages = f"{resume} -> 'pages'"
+    return f"""jsonb_build_object(
+        'designation', CASE WHEN jsonb_typeof({resume} -> 'designation') = 'string' THEN left({resume} ->> 'designation', 300) END,
+        'experience', {_experience_sql(resume)},
+        'page_text', CASE WHEN jsonb_typeof({pages}) = 'array' THEN (
+                      SELECT left(string_agg(left(p ->> 'text', {RESUME_CHARS}), chr(10) ORDER BY n), {RESUME_CHARS})
+                        FROM jsonb_path_query({pages}, '$[0 to {RESUME_PAGES - 1}]') WITH ORDINALITY AS pages(p, n)
+                       WHERE jsonb_typeof(p -> 'text') = 'string')
+                      WHEN jsonb_typeof({resume} -> 'page_text') = 'string' THEN left({resume} ->> 'page_text', {RESUME_CHARS}) END)"""
+
+
+# Read the primary and retained CVs in storage order.
 # Migration 0072 has a frozen copy of this projection.
 PROFILE_SQL = f"""
 SELECT c.id, c.updated_at, c.job_title, c.job_title_source, c.designations, c.skills, c.work_history, c.source, c.source_detail,
        c.field_sources ->> '{PREFERENCE_KEY}' AS preference_mark,
        c.source_claims ->> 'jobApplied' AS job_applied,
-       c.ocr_data -> 'resume' -> 'designation' AS headline,
-       {_experience_sql("c.ocr_data -> 'resume'")} AS resume_experience,
-       (SELECT jsonb_agg({_experience_sql("doc -> 'resume'")} ORDER BY doc_num)
+       {_resume_sql("c.ocr_data -> 'resume'")} AS primary_resume,
+       (SELECT jsonb_agg({_resume_sql("doc -> 'resume'")} ORDER BY doc_num)
           FROM jsonb_path_query(CASE WHEN jsonb_typeof(c.ocr_data -> 'additional_documents') = 'array'
                                      THEN c.ocr_data -> 'additional_documents' END,
                                 '$[last - {MAX_ADDITIONAL_DOCUMENTS - 1} to last]') WITH ORDINALITY AS docs(doc, doc_num)
-         WHERE jsonb_typeof(doc -> 'resume' -> 'experience') = 'array') AS additional_resume_histories,
-       em.subject AS email_subject,
-       (SELECT array_agg(f.file_name) FROM (SELECT a.file_name FROM email_attachments a WHERE a.message_id = em.id
-                                            ORDER BY a.file_name LIMIT 20) AS f) AS email_files,
-       left(wm.body, 500) AS whatsapp_text, wm.file_name AS whatsapp_file
+         WHERE jsonb_typeof(doc -> 'resume') = 'object') AS additional_resumes
   FROM crm_candidates c
-  LEFT JOIN email_messages em ON left(c.source_detail, 14) = 'email_message:' AND em.id = substr(c.source_detail, 15)
-  LEFT JOIN whatsapp_messages wm ON left(c.source_detail, 17) = 'whatsapp_message:' AND wm.id = substr(c.source_detail, 18)
 """
 # The save hook's read: the rows it decides on stay locked until the save commits.
 LOCKED_SQL = PROFILE_SQL + " WHERE c.id = ANY(:ids) ORDER BY c.id FOR UPDATE OF c"
@@ -113,11 +118,8 @@ def row_evidence(row) -> Evidence:
     channel, _message = job_titles.channel_of(row["source_detail"])
     return Evidence(
         designations=row["designations"], preference_mark=row["preference_mark"], work_history=row["work_history"],
-        resume_experience=row["resume_experience"], job_applied=row["job_applied"], headline=row["headline"], channel=channel,
-        additional_resume_histories=row["additional_resume_histories"], candidate_source=row["source"],
-        message_text=row["email_subject"] if channel == "email" else row["whatsapp_text"] if channel == "whatsapp" else None,
-        message_files=row["email_files"] if channel == "email" else [row["whatsapp_file"]] if channel == "whatsapp" else None,
-        skills=row["skills"],
+        job_applied=row["job_applied"], channel=channel, candidate_source=row["source"], skills=row["skills"],
+        **job_titles.resume_fields(row["primary_resume"], row["additional_resumes"]),
     )
 
 
@@ -196,14 +198,12 @@ def _evidence(candidate, row) -> Evidence:
 
     in_memory, ocr_data = held("ocr_data")
     if in_memory:
-        resume = _resume_part(ocr_data)
-        headline, experience = resume.get("designation"), resume.get("experience")
         documents = _key(ocr_data, "additional_documents")
-        additional = ([_resume_part(doc).get("experience") for doc in documents[-MAX_ADDITIONAL_DOCUMENTS:]]
+        additional = ([_resume_part(doc) for doc in documents[-MAX_ADDITIONAL_DOCUMENTS:]]
                       if isinstance(documents, list) else [])
+        resumes = job_titles.resume_fields(_resume_part(ocr_data), additional)
     else:
-        headline, experience = row["headline"], row["resume_experience"]
-        additional = row["additional_resume_histories"]
+        resumes = job_titles.resume_fields(row["primary_resume"], row["additional_resumes"])
     in_memory, sources = held("field_sources")
     mark = _key(sources, PREFERENCE_KEY) if in_memory else row["preference_mark"]
     in_memory, claims = held("source_claims")
@@ -212,29 +212,9 @@ def _evidence(candidate, row) -> Evidence:
         channel=job_titles.channel_of(_value(candidate, state, "source_detail", row))[0],
         candidate_source=_value(candidate, state, "source", row),
         designations=_value(candidate, state, "designations", row), preference_mark=mark,
-        work_history=_value(candidate, state, "work_history", row), resume_experience=experience, job_applied=applied,
-        additional_resume_histories=additional, headline=headline, skills=_value(candidate, state, "skills", row),
+        work_history=_value(candidate, state, "work_history", row), job_applied=applied,
+        skills=_value(candidate, state, "skills", row), **resumes,
     )
-
-
-def _messages(session: Session, pointers: set[tuple[str, str]]) -> dict[tuple[str, str], tuple[str | None, list[str]]]:
-    """(subject or caption, file names) of the intake messages, one statement per channel."""
-    from app.db.models import MailAttachment, MailMessage, WhatsAppMessage
-    found: dict[tuple[str, str], tuple[str | None, list[str]]] = {}
-    email = sorted(message for channel, message in pointers if channel == "email")
-    whatsapp = sorted(message for channel, message in pointers if channel == "whatsapp")
-    if email:
-        for message_id, subject, name in session.execute(
-                select(MailMessage.id, func.substr(MailMessage.subject, 1, 500), MailAttachment.file_name)
-                .outerjoin(MailAttachment, MailAttachment.message_id == MailMessage.id)
-                .where(MailMessage.id.in_(email)).order_by(MailMessage.id, MailAttachment.file_name)):
-            subject_now, names = found.get(("email", message_id), (subject, []))
-            found[("email", message_id)] = (subject_now, [*names, name] if name else names)
-    if whatsapp:
-        for message_id, body, name in session.execute(
-                select(WhatsAppMessage.id, func.substr(WhatsAppMessage.body, 1, 500), WhatsAppMessage.file_name).where(WhatsAppMessage.id.in_(whatsapp))):
-            found[("whatsapp", message_id)] = (body, [name] if name else [])
-    return found
 
 
 def _ident(candidate) -> str | None:
@@ -260,51 +240,32 @@ def recompute(session: Session, plans: list[tuple[Any, str]], today: date | None
     postgres = session.get_bind().dialect.name == "postgresql"
     ids = [_ident(candidate) for candidate, plan in plans if plan != "new"]
     rows = {row["id"]: row for row in session.execute(text(LOCKED_SQL), {"ids": ids}).mappings()} if postgres and ids else {}
-    waiting = []   # nothing on the profile names a job: the message, the resume text and the skills are read next
+    waiting = []   # finish these profiles after reading the bounded resume text
     for candidate, plan in plans:
         row = rows.get(_ident(candidate)) if plan != "new" else None
         if plan == "changed" and row is not None and row["job_title_source"] == MANUAL:
             _write(candidate, row["job_title"], MANUAL, row)   # a person typed a title since this candidate was loaded: keep it
             continue
         evidence = _evidence(candidate, row)
-        found = job_titles.profile_title(evidence, today)
+        found = job_titles.profile_title(evidence, today, resume_text_pending=True)
         if found:
             _write(candidate, *found, row)
         else:
-            waiting.append((candidate, plan, row, evidence))
+            waiting.append((candidate, row, evidence))
     if not waiting:
         return
-    pointers: dict[int, tuple[str, str]] = {}
-    lookups: set[tuple[str, str]] = set()
-    unread_text = []
-    for index, (candidate, plan, row, evidence) in enumerate(waiting):
-        state = sa_inspect(candidate)
-        pointer = job_titles.channel_of(_value(candidate, state, "source_detail", row))
-        if pointer[0]:
-            pointers[index] = pointer
-            if row is None or "source_detail" not in state.unloaded and state.dict.get("source_detail") != row["source_detail"]:
-                lookups.add(pointer)
-        if state.key is not None and "resume_text" in state.unloaded:
-            unread_text.append(_ident(candidate))
-    messages = _messages(session, lookups) if lookups else {}
+    unread_text = [_ident(candidate) for candidate, _, _ in waiting if "resume_text" in sa_inspect(candidate).unloaded
+                   and sa_inspect(candidate).persistent]
     texts = dict(session.execute(text(RESUME_SQL), {"ids": unread_text}).all()) if postgres and unread_text else {}
-    for index, (candidate, plan, row, evidence) in enumerate(waiting):
+    for candidate, row, evidence in waiting:
         state = sa_inspect(candidate)
-        if index in pointers:
-            channel = pointers[index][0]
-            evidence.channel = channel
-            if pointers[index] in messages:
-                evidence.message_text, evidence.message_files = messages[pointers[index]]
-            elif row is not None:
-                fresh = row_evidence(row)
-                evidence.message_text, evidence.message_files = fresh.message_text, fresh.message_files
         if state.key is not None and "resume_text" in state.unloaded:
             evidence.resume_text = texts.get(_ident(candidate)) if postgres else getattr(candidate, "resume_text")
         else:
             evidence.resume_text = state.dict.get("resume_text")
         if isinstance(evidence.resume_text, str):
             evidence.resume_text = evidence.resume_text[:RESUME_CHARS]
-        title, source = job_titles.text_title(evidence) or (None, None)
+        title, source = job_titles.text_title(evidence, today) or (None, None)
         _write(candidate, title, source, row)
 
 
@@ -375,7 +336,7 @@ def refresh_all(db: Session, *, batch_size: int = 1000, today: date | None = Non
                 continue
             try:
                 evidence = row_evidence(row)
-                found = job_titles.profile_title(evidence, today)
+                found = job_titles.profile_title(evidence, today, resume_text_pending=True)
                 if found:
                     results[row["id"]] = (found, row)
                 else:
@@ -388,7 +349,7 @@ def refresh_all(db: Session, *, batch_size: int = 1000, today: date | None = Non
             for candidate_id, (evidence, row) in waiting.items():
                 try:
                     evidence.resume_text = texts.get(candidate_id)
-                    results[candidate_id] = (job_titles.text_title(evidence) or (None, None), row)
+                    results[candidate_id] = (job_titles.text_title(evidence, today) or (None, None), row)
                 except Exception:
                     counts["skipped"] += 1
                     log.warning("Job title not worked out for one candidate", exc_info=True)

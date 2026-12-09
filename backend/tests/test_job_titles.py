@@ -1,5 +1,7 @@
 """The one job title per candidate: the pure rules (app/services/job_titles.py). No database."""
 from datetime import date
+from pathlib import Path
+from runpy import run_path
 
 import pytest
 
@@ -103,29 +105,29 @@ def test_new_cvs_have_their_own_role_limit_when_the_primary_history_is_full():
 
 # ------------------------------------------------------------------------------------------------------ the priorities
 
-@pytest.mark.parametrize("detail", [None, "person_review:review-1", "Gulf Agency", "email_message:first"])
-def test_email_source_without_a_receipt_uses_dated_experience(detail):
+@pytest.mark.parametrize("source", ["email", "whatsapp"])
+@pytest.mark.parametrize("detail", [None, "person_review:review-1", "Gulf Agency"])
+def test_intake_source_without_a_receipt_uses_cv_evidence(source, detail):
     from app.db.models import Candidate, Source
     from app.services import job_title_sync
 
-    candidate = Candidate(source=Source.email, source_detail=detail, designations=["Mason"],
-                          work_history=[{"title": "Driver"}])
+    candidate = Candidate(source=Source(source), source_detail=detail, designations=["Mason"])
+    assert derive_title(job_title_sync._evidence(candidate, None), TODAY) == (None, None)
+    candidate.field_sources = {"screening.jobPreference": "manual"}
     assert derive_title(job_title_sync._evidence(candidate, None), TODAY) == ("Mason", "preferred")
     candidate.ocr_data = {"additional_documents": [{"resume": {"experience": [{"title": "Painter", "end": "2024"}]}}]}
     assert derive_title(job_title_sync._evidence(candidate, None), TODAY) == ("Painter", "experience")
-    candidate.field_sources = {"screening.jobPreference": "manual"}
-    assert derive_title(job_title_sync._evidence(candidate, None), TODAY) == ("Mason", "preferred")
 
 
 def test_the_sources_in_priority_order():
     everything = dict(
         designations=["Mason"], preference_mark="manual", work_history=[{"designation": "Welder", "period": "2020 - Present"}], job_applied="Driver",
-        headline="Electrician", channel="email", message_text="Application for Plumber", resume_text="Position applied for: Painter",
+        headline="Electrician", resume_text="Position applied for: Painter",
         skills=["Carpentry"],
     )
     expected = [("Mason", "preferred"), ("Welder", "experience"), ("Driver", "resume"), ("Electrician", "resume"),
-                ("Plumber", "email"), ("Painter", "resume")]
-    for key, answer in zip(["designations", "work_history", "job_applied", "headline", "message_text", "resume_text"], expected):
+                ("Painter", "resume")]
+    for key, answer in zip(["designations", "work_history", "job_applied", "headline", "resume_text"], expected):
         assert title(**everything) == answer, key
         everything.pop(key)
     assert title(**everything) == ("Carpenter", "skills")
@@ -144,19 +146,51 @@ def test_a_job_preferred_copied_from_the_resume_headline_does_not_hide_the_lates
     assert title(designations=["Senior Software Developer"], preference_mark="extracted") == ("Software Developer", "resume")
 
 
-def test_an_email_subject_or_an_attachment_name_gives_the_title():
-    assert title(channel="email", message_text="Application for the post of Welder") == ("Welder", "email")
-    assert title(channel="email", message_text="Resume", message_files=["scan_1.jpg", "Pipe-Fitter_CV.pdf"]) == ("Fitter", "email")
-    # Catalogue titles only: a subject that names no known trade gives nothing (never the plausible-title fallback).
-    assert title(channel="email", message_text="Application for the post of Glass Glazier") == (None, None)
-    assert title(channel="email", message_text="Fwd: documents", message_files=["Labour Card.pdf"]) == (None, None)
+@pytest.mark.parametrize("channel", ["email", "whatsapp"])
+def test_intake_requires_role_evidence_and_compares_raw_dates_to_structured_history(channel):
+    intake = dict(channel=channel, message_text="Application for Welder", message_files=["Electrician CV.pdf"],
+                  designations=["Driver"], job_applied="Chef", skills=["Plumbing"],
+                  resume_text="Skills\nPlumber\nPlumbing. Plumbing. Plumbing.")
+    assert title(**intake) == (None, None)
+    intake["resume_text"] = "Job title: Mason\nWork Experience\nWelder at Gulf Steel (2022 - Present)\n2016 to 2020 | Driver"
+    assert title(**intake, headline="Driver") == ("Welder", "experience")
+    assert title(**intake, work_history=[{"title": "Painter", "period": "2025 - present"}]) == ("Painter", "experience")
+    intake["resume_text"] = "Position: Glass Glazier"
+    assert title(**intake) == ("Glass Glazier", "resume")
+    intake["resume_text"] = "Designation: Chef\nWork Experience\nWelder since Jan 2023\nMason | 2024"
+    assert title(**intake) == ("Welder", "experience")
+    intake["resume_text"] = "Education\nWelder | 2019 - 2022\nSkills\nPlumber"
+    assert title(**intake) == (None, None)
 
 
-def test_a_whatsapp_caption_or_file_name_gives_the_title():
-    assert title(channel="whatsapp", message_files=["Electrician CV.pdf"]) == ("Electrician", "whatsapp")
-    assert title(channel="whatsapp", message_text="my cv for steel fixer job", message_files=["IMG_2024.jpg"]) == ("Steel Fixer", "whatsapp")
-    # A chat line naming only a generic word ("manager", "helper") is not a title.
-    assert title(channel="whatsapp", message_text="I am the manager, sending my brother's CV") == (None, None)
+def test_a_merged_raw_cv_with_only_pages_can_supply_the_latest_job():
+    from app.db.models import Candidate
+    from app.services import job_title_sync
+
+    candidate = Candidate(source_detail="whatsapp_message:first", ocr_data={
+        "resume": {"designation": "Driver", "experience": [{"title": "Driver", "end": "2018"}]},
+        "additional_documents": [{"passport": {"pages": [{"text": "Role: Chef"}]}}, {"resume": {"pages": [
+            {"text": "Work Experience\nPipe Fitter\nJan 2020 - Mar 2024"}]}}],
+    })
+    assert derive_title(job_title_sync._evidence(candidate, None), TODAY) == ("Fitter", "experience")
+
+
+def test_migration_and_refresh_derive_the_same_intake_titles_from_projected_rows():
+    from app.services import job_title_sync
+
+    frozen = run_path(str(Path(__file__).resolve().parents[1] / "alembic/versions/0072_candidate_job_title.py"))
+    assert frozen["PROFILE_SQL"] == job_title_sync.PROFILE_SQL
+    row = dict(source_detail="person_review:old", designations=["Chef"], skills=["Welding"], preference_mark=None,
+               work_history=[], job_applied="Driver", primary_resume={}, additional_resumes=[])
+    for source in ("email", "whatsapp"):
+        for read, derive in ((job_title_sync.row_evidence, derive_title), (frozen["_row_evidence"], frozen["derive_title"])):
+            profile = dict(row, source=source)
+            assert derive(read(profile), TODAY) == (None, None)
+            assert derive(read(dict(profile, preference_mark="manual")), TODAY) == ("Chef", "preferred")
+            profile["primary_resume"] = {"designation": "Painter"}
+            assert derive(read(profile), TODAY) == ("Painter", "resume")
+            profile["additional_resumes"] = [{"page_text": "Work experience: Driver (2018 - 2020); TIG Welder (2022 - Present)"}]
+            assert derive(read(profile), TODAY) == ("Welder", "experience")
 
 
 def test_resume_text_labelled_line_headline_then_a_clear_most_frequent_trade():

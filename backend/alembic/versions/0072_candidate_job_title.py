@@ -5,8 +5,7 @@ Revises: 0071_issued_invoice_revision
 
 The two columns are added as nullable (instant: no table rewrite) with a CHECK on the source and an index on lower(job_title).
 Every existing candidate then gets its automatic title, a batch of 1,000 at a time: one narrow read (the stored document
-output is cut down in SQL to the resume's headline and the dates and titles of its jobs, the intake e-mail or WhatsApp message
-to its subject / caption and file names), one read of the first 8,000 characters of the resume text for the rows still
+output is cut down in SQL to CV headlines, job dates and titles, and bounded page text), one read of the first 8,000 characters of the resume text for the rows still
 without a title, and one UPDATE. A title typed by staff ("manual") is never written over, and an unchanged row is not touched,
 so running it again changes nothing.
 
@@ -80,6 +79,7 @@ def downgrade() -> None:
 
 PREFERENCE_KEY = "screening.jobPreference"
 RESUME_CHARS = 8000
+RESUME_PAGES = 16
 MAX_HISTORY_ROWS = 100
 MAX_ADDITIONAL_DOCUMENTS = 50
 
@@ -99,24 +99,32 @@ def _experience_sql(resume: str) -> str:
          WHERE jsonb_typeof(e) = 'object')"""
 
 
+def _resume_sql(resume: str) -> str:
+    """Carry only title evidence across the SQL boundary, including bounded OCR text for raw-only CVs."""
+    pages = f"{resume} -> 'pages'"
+    return f"""jsonb_build_object(
+        'designation', CASE WHEN jsonb_typeof({resume} -> 'designation') = 'string' THEN left({resume} ->> 'designation', 300) END,
+        'experience', {_experience_sql(resume)},
+        'page_text', CASE WHEN jsonb_typeof({pages}) = 'array' THEN (
+                      SELECT left(string_agg(left(p ->> 'text', {RESUME_CHARS}), chr(10) ORDER BY n), {RESUME_CHARS})
+                        FROM jsonb_path_query({pages}, '$[0 to {RESUME_PAGES - 1}]') WITH ORDINALITY AS pages(p, n)
+                       WHERE jsonb_typeof(p -> 'text') = 'string')
+                      WHEN jsonb_typeof({resume} -> 'page_text') = 'string' THEN left({resume} ->> 'page_text', {RESUME_CHARS}) END)"""
+
+
+# Read the primary and retained CVs in storage order.
+# Migration 0072 has a frozen copy of this projection.
 PROFILE_SQL = f"""
 SELECT c.id, c.updated_at, c.job_title, c.job_title_source, c.designations, c.skills, c.work_history, c.source, c.source_detail,
        c.field_sources ->> '{PREFERENCE_KEY}' AS preference_mark,
        c.source_claims ->> 'jobApplied' AS job_applied,
-       c.ocr_data -> 'resume' -> 'designation' AS headline,
-       {_experience_sql("c.ocr_data -> 'resume'")} AS resume_experience,
-       (SELECT jsonb_agg({_experience_sql("doc -> 'resume'")} ORDER BY doc_num)
+       {_resume_sql("c.ocr_data -> 'resume'")} AS primary_resume,
+       (SELECT jsonb_agg({_resume_sql("doc -> 'resume'")} ORDER BY doc_num)
           FROM jsonb_path_query(CASE WHEN jsonb_typeof(c.ocr_data -> 'additional_documents') = 'array'
                                      THEN c.ocr_data -> 'additional_documents' END,
                                 '$[last - {MAX_ADDITIONAL_DOCUMENTS - 1} to last]') WITH ORDINALITY AS docs(doc, doc_num)
-         WHERE jsonb_typeof(doc -> 'resume' -> 'experience') = 'array') AS additional_resume_histories,
-       em.subject AS email_subject,
-       (SELECT array_agg(f.file_name) FROM (SELECT a.file_name FROM email_attachments a WHERE a.message_id = em.id
-                                            ORDER BY a.file_name LIMIT 20) AS f) AS email_files,
-       left(wm.body, 500) AS whatsapp_text, wm.file_name AS whatsapp_file
+         WHERE jsonb_typeof(doc -> 'resume') = 'object') AS additional_resumes
   FROM crm_candidates c
-  LEFT JOIN email_messages em ON left(c.source_detail, 14) = 'email_message:' AND em.id = substr(c.source_detail, 15)
-  LEFT JOIN whatsapp_messages wm ON left(c.source_detail, 17) = 'whatsapp_message:' AND wm.id = substr(c.source_detail, 18)
 """
 UPDATE_SQL = """
 UPDATE crm_candidates AS c SET job_title = v.title, job_title_source = v.source
@@ -131,11 +139,8 @@ def _row_evidence(row) -> "Evidence":
     channel, _message = channel_of(row["source_detail"])
     return Evidence(
         designations=row["designations"], preference_mark=row["preference_mark"], work_history=row["work_history"],
-        resume_experience=row["resume_experience"], job_applied=row["job_applied"], headline=row["headline"], channel=channel,
-        additional_resume_histories=row["additional_resume_histories"], candidate_source=row["source"],
-        message_text=row["email_subject"] if channel == "email" else row["whatsapp_text"] if channel == "whatsapp" else None,
-        message_files=row["email_files"] if channel == "email" else [row["whatsapp_file"]] if channel == "whatsapp" else None,
-        skills=row["skills"],
+        job_applied=row["job_applied"], channel=channel, candidate_source=row["source"], skills=row["skills"],
+        **resume_fields(row["primary_resume"], row["additional_resumes"]),
     )
 
 
@@ -173,7 +178,7 @@ def backfill(bind, *, batch_size: int = BATCH, budget_seconds: float | None = BU
                     counts["manual"] += 1
                     continue
                 evidence = _row_evidence(row)
-                found = profile_title(evidence, today)
+                found = profile_title(evidence, today, resume_text_pending=True)
                 if found:
                     results[row["id"]] = (found, row)
                 else:
@@ -189,7 +194,7 @@ def backfill(bind, *, batch_size: int = BATCH, budget_seconds: float | None = BU
             for candidate_id, (evidence, row) in waiting.items():
                 try:
                     evidence.resume_text = texts.get(candidate_id)
-                    results[candidate_id] = (text_title(evidence) or (None, None), row)
+                    results[candidate_id] = (text_title(evidence, today) or (None, None), row)
                 except Exception:
                     counts["skipped"] += 1
         changes = [(candidate_id, title, source) for candidate_id, ((title, source), row) in results.items()
@@ -674,12 +679,36 @@ class Evidence:
     job_applied: Any = None           # source_claims.jobApplied
     headline: Any = None              # ocr_data.resume.designation (the resume's own title)
     channel: Any = None               # "email" / "whatsapp": the message that brought the candidate in (from source_detail)
-    message_text: Any = None          # the e-mail subject, or the WhatsApp caption / text
-    message_files: Any = None         # attachment / media file names (a list or one string)
+    message_text: Any = None          # accepted for older callers; never title evidence
+    message_files: Any = None
     resume_text: Any = None
     skills: Any = None
     additional_resume_histories: Any = None  # one experience array per additional CV, in stored order
     candidate_source: Any = None      # crm_candidates.source survives changes to the receipt pointer
+    additional_headlines: Any = None
+    resume_page_texts: Any = None
+
+
+def resume_fields(primary, additional) -> dict:
+    """Read the same title fields from stored OCR and the narrow SQL projection."""
+    def experience(resume):
+        rows = resume.get("experience")
+        return [row for row in rows[:MAX_HISTORY_ROWS] if isinstance(row, dict)] if isinstance(rows, list) else []
+
+    primary = primary if isinstance(primary, dict) else {}
+    extras = [doc for doc in additional[-MAX_ADDITIONAL_DOCUMENTS:] if isinstance(doc, dict)] if isinstance(additional, list) else []
+    texts = []
+    for resume in (primary, *extras):
+        page_text = resume.get("page_text")
+        pages = resume.get("pages")
+        if isinstance(pages, list):
+            page_text = "\n".join(page["text"][:RESUME_CHARS] for page in pages[:RESUME_PAGES]
+                                  if isinstance(page, dict) and isinstance(page.get("text"), str))
+        if isinstance(page_text, str) and page_text[:RESUME_CHARS].strip():
+            texts.append(page_text[:RESUME_CHARS])
+    return dict(headline=primary.get("designation"), resume_experience=experience(primary),
+                additional_resume_histories=[experience(doc) for doc in extras],
+                additional_headlines=[doc.get("designation") for doc in extras], resume_page_texts=texts)
 
 
 def channel_of(source_detail: Any) -> tuple[str | None, str | None]:
@@ -711,9 +740,12 @@ def _from_document(evidence: Evidence, designations: list[str]) -> bool:
     return mark != "manual" and _repeats_headline(designations, _text(evidence.headline, 300))
 
 
-def profile_title(evidence: Evidence, today: date | None = None) -> tuple[str, str] | None:
-    """Steps 1 to 3: the job preferred, the most recent job, the job applied for and the resume headline."""
+def profile_title(evidence: Evidence, today: date | None = None, *, resume_text_pending: bool = False) -> tuple[str, str] | None:
+    """Select a profile title, deferring intake when the caller still has to load the resume text."""
     today = today or date.today()
+    if _intake(evidence):
+        # The bounded text read can contain a newer dated job than the structured profile.
+        return None if resume_text_pending else _intake_title(evidence, today)
     designations = _strings(evidence.designations)
     from_document = bool(designations) and _from_document(evidence, designations)
     preferred = None
@@ -722,15 +754,12 @@ def profile_title(evidence: Evidence, today: date | None = None) -> tuple[str, s
             preferred = canonical_title(value)
             if preferred:
                 break
-    email = evidence.candidate_source == "email" or evidence.channel == "email"
-    if preferred and (not email or _text(evidence.preference_mark, 20).lower() == "manual"):
-        return preferred, "preferred"
-    latest = most_recent_title(evidence.work_history, today, evidence.resume_experience,
-                               additional_resume_histories=evidence.additional_resume_histories, dated_only=bool(preferred))
-    if latest:
-        return latest, "experience"
     if preferred:
         return preferred, "preferred"
+    latest = most_recent_title(evidence.work_history, today, evidence.resume_experience,
+                               additional_resume_histories=evidence.additional_resume_histories)
+    if latest:
+        return latest, "experience"
     for value in (_text(evidence.job_applied, 300), *(designations if from_document else ()), _text(evidence.headline, 300)):
         title = canonical_title(value) if value else None
         if title:
@@ -747,23 +776,112 @@ _LABELLED = re.compile(
 _ROLE_WORD = re.compile(r"\b(?:post|position|designation|title|profession|occupation|trade|applied|applying)\b", re.I)
 
 
-def _message_title(evidence: Evidence) -> tuple[str, str] | None:
-    channel = _text(evidence.channel, 20).lower()
-    if channel not in ("email", "whatsapp"):
+def _intake(evidence: Evidence) -> bool:
+    return evidence.candidate_source in ("email", "whatsapp") or evidence.channel in ("email", "whatsapp")
+
+
+_WORK_SECTION = re.compile(r"(?:(?:work(?:ing)?|professional|employment|career) experience|experience|employment(?: history)?|work history)(?: details)?\s*:?", re.I)
+_OTHER_SECTION = re.compile(r"(?:(?:technical|key|core|professional) skills|skills|education(?:al)?|qualifications|certifications?|training|interests|references)\b", re.I)
+_ROLE_LABEL = re.compile(r"^(?:role|job title|designation|position)\s*:\s*|^(?:worked|working|employed)\s+as\s+(?:an?\s+)?", re.I)
+_CV_TITLE_LABEL = re.compile(r"^(?:(?:current|present) )?(?:role|title|job title|designation|occupation|profession|trade|"
+                             r"(?:position|post)(?: applied for)?)\s*[:–-]\s*(.{2,80})$", re.I)
+
+
+def _role_phrase(value: str) -> str | None:
+    """A role in a dated CV row, such as 'Welder at Gulf Steel' or 'Role: Glass Glazier'."""
+    value = value.strip(" \t•|:()[],;-–—")
+    if not value:
         return None
-    text = _text(evidence.message_text, 500)
-    files = _strings(evidence.message_files, 20)
-    # Only catalogue titles here, never the plausible-title fallback: a subject line or a file name says too much else.
-    if channel == "email":
-        title = catalogue_title(text)
-    else:
-        title = catalogue_title(text, generic=False)    # a chat line: only a title that says something on its own
-    for name in files:
-        if title:
+    label = _ROLE_LABEL.match(value)
+    phrase = value[label.end():] if label else value
+    phrase = re.split(r"\s+(?:at|with|for|[-–—])\s+|\t+|\s{2,}|[|,;(]", phrase, maxsplit=1, flags=re.I)[0].strip()
+    if label:
+        return canonical_title(phrase)
+    words = _normal(_ascii(phrase)).split()
+    while words and words[0] in _SENIORITY:
+        words.pop(0)
+    normal = " ".join(words)
+    for title, pattern in _RULES:
+        # Also accept a trade and its role noun together, as in "TIG Welder".
+        if pattern.fullmatch(normal) or (normal.endswith(" " + title.lower()) and pattern.fullmatch(normal[:-(len(title) + 1)])):
+            return title
+    return None
+
+
+def _cv_roles(text: str) -> tuple[list, str | None]:
+    """Pair explicit roles with date ranges on the same line or the immediately following period line."""
+    roles, headline, previous = [], None, ""
+    section = "header"
+    lines = re.split(r"[\r\n;]+|(?<=\.)\s+(?=(?:worked|working|employed) as\b)", text[:RESUME_CHARS], flags=re.I)
+    for number, raw in enumerate(lines):
+        line = raw.strip()
+        section_name, separator, content = line.partition(":")
+        if separator and _WORK_SECTION.fullmatch(section_name):
+            section, previous, line = "work", "", content.strip()
+        if _WORK_SECTION.fullmatch(line):
+            section, previous = "work", ""
+            continue
+        if _OTHER_SECTION.match(line):
+            section, previous = "other", ""
+        if section == "other" or not line or len(line) > 300:
+            previous = ""
+            continue
+        dates = list(_DATE.finditer(line))
+        single = len(dates) == 1 and not dates[0]["present"]
+        pair = len(dates) == 2 and re.fullmatch(r"\s*(?:[-–—/]|to|until|through)\s*", line[dates[0].end():dates[1].start()], re.I)
+        if single or pair:
+            first, last = dates[0], dates[-1]
+            prefix = line[:first.start()]
+            period = line[first.start():last.end()]
+            if single and re.search(r"\bsince\s*$", prefix, re.I):
+                period = "since " + period
+            before = re.sub(r"\b(?:since|from|period|duration)\s*:?\s*$", "", prefix, flags=re.I)
+            after = line[last.end():]
+            role = _role_phrase(before) or _role_phrase(after)
+            if not role and not (before + after).strip(" \t•|:()[],;-–—"):
+                role = _role_phrase(previous)
+            if role:
+                roles.append({"title": role, "period": period})
+                previous = ""
+                continue
+        if not headline:
+            labelled = _CV_TITLE_LABEL.fullmatch(line)
+            if labelled:
+                headline = canonical_title(labelled[1])
+            elif section == "header" and number < 6:
+                headline = _BY_KEY.get(line.casefold())
+        previous = line
+        if len(roles) == MAX_HISTORY_ROWS:
             break
-        stem = re.sub(r"\.[A-Za-z0-9]{2,5}$", "", name)
-        title = catalogue_title(re.sub(r"[_.\-]+", " ", stem))
-    return (title, channel) if title else None
+    return roles, headline
+
+
+def _intake_title(evidence: Evidence, today: date) -> tuple[str, str] | None:
+    texts = [evidence.resume_text]
+    if isinstance(evidence.resume_page_texts, list):
+        texts.extend(evidence.resume_page_texts[:MAX_ADDITIONAL_DOCUMENTS + 1])
+    parsed = [_cv_roles(text) for text in dict.fromkeys(t[:RESUME_CHARS] for t in texts if isinstance(t, str) and t)]
+    extras = evidence.additional_resume_histories
+    histories = [evidence.resume_experience]
+    if isinstance(extras, list):
+        histories.extend(h for h in extras[-MAX_ADDITIONAL_DOCUMENTS:] if isinstance(h, list))
+    latest = most_recent_title(evidence.work_history, today, *histories, *(rows for rows, _ in parsed), dated_only=True)
+    if latest:
+        return latest, "experience"
+    for raw in (evidence.headline, *_strings(evidence.additional_headlines), *(headline for _, headline in parsed)):
+        title = canonical_title(raw)
+        if title:
+            return title, "resume"
+    latest = most_recent_title(evidence.work_history, today, *histories)
+    if latest:
+        return latest, "experience"
+    mark = _text(evidence.preference_mark, 20).lower()
+    if mark in ("manual", "extracted"):
+        for raw in _strings(evidence.designations):
+            title = canonical_title(raw)
+            if title:
+                return title, "preferred" if mark == "manual" else "resume"
+    return None
 
 
 def _resume_text_title(text: str) -> str | None:
@@ -793,11 +911,10 @@ def _resume_text_title(text: str) -> str | None:
     return None
 
 
-def text_title(evidence: Evidence) -> tuple[str, str] | None:
-    """Steps 4 to 6: the message that brought the resume in, the resume text, the skills."""
-    found = _message_title(evidence)
-    if found:
-        return found
+def text_title(evidence: Evidence, today: date | None = None) -> tuple[str, str] | None:
+    """Finish selection once the bounded resume text is available."""
+    if _intake(evidence):
+        return _intake_title(evidence, today or date.today())
     title = _resume_text_title(evidence.resume_text if isinstance(evidence.resume_text, str) else "")
     if title:
         return title, "resume"
@@ -810,5 +927,5 @@ def text_title(evidence: Evidence) -> tuple[str, str] | None:
 
 def derive_title(evidence: Evidence, today: date | None = None) -> tuple[str | None, str | None]:
     """(title, source) for a candidate, or (None, None) when nothing on the profile names a job."""
-    found = profile_title(evidence, today) or text_title(evidence)
+    found = profile_title(evidence, today, resume_text_pending=True) or text_title(evidence, today)
     return found if found else (None, None)

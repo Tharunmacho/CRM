@@ -31,7 +31,10 @@ ROWS = {
                           "work_history": [{"designation": "Rigger", "end": "2024"}]}, "Rigger", "experience"),
     "email-agency-manual": ({"source": "email", "source_detail": "Gulf Agency", "designations": ["Mason"],
                              "field_sources": {"screening.jobPreference": "manual"},
-                             "work_history": [{"title": "Driver", "end": "2024"}]}, "Mason", "preferred"),
+                             "work_history": [{"title": "Driver", "end": "2024"}]}, "Driver", "experience"),
+    "wa-reviewed": ({"source": "whatsapp", "source_detail": "person_review:old", "skills": ["Welding"],
+                     "ocr_data": {"resume": {"designation": "Driver", "pages": [{"text": "Welder | 2019 to 2024"}]}}},
+                    "Welder", "experience"),
     "merged-email": ({
         "source_detail": "email_message:mail-subject", "work_history": [{"title": "Mason", "end": "2021"}],
         "ocr_data": {"resume": {"experience": [{"title": "Painter", "end": "2020"}]}, "additional_documents": [
@@ -40,9 +43,9 @@ ROWS = {
             {"resume": {"designation": "Chef", "experience": [{"title": "Driver", "end": "2019"}]}},
         ]},
     }, "Rigger", "experience"),
-    "email-subject": ({"source_detail": "email_message:mail-subject"}, "Electrician", "email"),
-    "email-file": ({"source_detail": "email_message:mail-file"}, "Scaffolder", "email"),
-    "whatsapp-file": ({"source_detail": "whatsapp_message:wa-file"}, "Electrician", "whatsapp"),
+    "email-subject": ({"source_detail": "email_message:mail-subject"}, None, None),
+    "email-file": ({"source_detail": "email_message:mail-file"}, None, None),
+    "whatsapp-file": ({"source_detail": "whatsapp_message:wa-file"}, None, None),
     "resume-text": ({"resume_text": "CURRICULUM VITAE\nPosition applied for: Mason\nPhone 9000000001"}, "Mason", "resume"),
     "skills": ({"skills": ["MIG welding"]}, "Welder", "skills"),
     "nothing": ({}, None, None),
@@ -163,17 +166,22 @@ def test_a_failing_statement_or_the_time_limit_stops_the_backfill_without_failin
     # The real upgrade with a backfill that cannot read: logged, and the columns, the CHECK and the index are still created.
     _migrate(engine, BEFORE, downgrade=True)
     with engine.begin() as connection:
-        connection.execute(text("ALTER TABLE whatsapp_messages RENAME COLUMN file_name TO file_name_hidden"))
+        connection.execute(text("ALTER TABLE crm_candidates RENAME COLUMN ocr_data TO ocr_data_hidden"))
     _migrate(engine, "head")
     title, source, indexed, checked = schema(engine)
     assert title and source and indexed and checked
     assert set(titles(engine).values()) == {(None, None)}
     with engine.begin() as connection:
-        connection.execute(text("ALTER TABLE whatsapp_messages RENAME COLUMN file_name_hidden TO file_name"))
+        connection.execute(text("ALTER TABLE crm_candidates RENAME COLUMN ocr_data_hidden TO ocr_data"))
     from app.services.job_title_sync import refresh_all     # the CLI's refresh fills them afterwards
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE crm_candidates SET job_title = 'Welder', job_title_source = 'email' WHERE id = 'email-subject'"))
+        connection.execute(text("UPDATE crm_candidates SET job_title = 'Welder', job_title_source = 'whatsapp' WHERE id = 'whatsapp-file'"))
     with Session(engine) as db:
-        assert refresh_all(db)["updated"] == sum(1 for _columns, expected, _source in ROWS.values() if expected)
-    assert titles(engine)["whatsapp-file"] == ("Electrician", "whatsapp")
+        assert refresh_all(db)["updated"] == 2 + sum(1 for _columns, expected, _source in ROWS.values() if expected)
+    assert titles(engine)["email-subject"] == (None, None)
+    assert titles(engine)["whatsapp-file"] == (None, None)
+    assert titles(engine)["wa-reviewed"] == ("Welder", "experience")
     assert titles(engine)["merged-email"] == ("Rigger", "experience")
     assert titles(engine)["historical-email"] == ("Rigger", "experience")
-    assert titles(engine)["email-agency-manual"] == ("Mason", "preferred")
+    assert titles(engine)["email-agency-manual"] == ("Driver", "experience")

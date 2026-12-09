@@ -8,6 +8,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import event, select, text
@@ -170,16 +171,24 @@ def test_the_title_follows_the_profile_on_every_save_and_unrelated_saves_read_no
         event.remove(engine, "before_cursor_execute", listener)
 
 
-def test_email_source_change_without_receipt_recomputes_the_title(db):
+@pytest.mark.parametrize("source", [m.Source.email, m.Source.whatsapp])
+def test_intake_source_change_and_late_cv_without_a_receipt_recompute_the_title(db, source):
     candidate = m.Candidate(id="email-review", ref="EMAIL-REVIEW", name="Review", phone="9000000127",
                             source=m.Source.walk_in, source_detail="Gulf Agency", designations=["Mason"],
                             ocr_data={"additional_documents": [{"resume": {"experience": [{"title": "Rigger", "end": "2024"}]}}]})
     db.add(candidate)
     db.commit()
     assert stored(db, candidate.id) == ("Mason", "preferred")
-    candidate.source = m.Source.email
+    candidate.source = source
     db.commit()
     assert stored(db, candidate.id) == ("Rigger", "experience")
+    candidate.resume_text = "Work experience\nMason at Gulf Steel | 2025 - Present"
+    db.commit()
+    assert stored(db, candidate.id) == ("Mason", "experience")
+    assert job_title_sync.set_title(db, candidate, "Pipe Fitter")
+    candidate.resume_text = "Driver | 2025 - Present"
+    db.commit()
+    assert stored(db, candidate.id) == ("Pipe Fitter", "manual")
 
 
 def test_a_title_typed_after_another_save_loaded_the_candidate_is_kept(db):
