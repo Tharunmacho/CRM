@@ -9,7 +9,7 @@ import { ReminderBanner } from '@/features/daily-report/reminder-banner'
 import { useReportData } from '@/features/reports/report-api'
 import type { LeadSummaryResponse } from '@/features/leads/lead-api'
 import { DashboardGraphs } from '@/features/dashboard/components/source-graph'
-import { candidatesAfterPrescreening, inView } from '@/features/dashboard/summary'
+import { inView, mappedApplications } from '@/features/dashboard/summary'
 import { poolCountsPath, type PoolCounts } from '@/features/candidates/data-bank-pools'
 import { bankOverviewRows } from '@/features/dashboard/metrics'
 import { inboxCard, type InboxCardData } from '@/features/dashboard/inbox-card'
@@ -32,15 +32,15 @@ export default function DashboardPage() {
   const isTeam = isAdminLevel(store.me.role)
   // Candidates ingested from email (with how many need review and how many accounts feed them). A server that does not send the
   // intake numbers yet keeps the old card: the total number of messages across the connected accounts.
-  const mail = useReportData<InboxCardData>('/inbox?limit=1', store.me.id, '', ['mail', 'documents'], { noisyTopics: ['documents'], noisyGapMs: 10_000 })
+  const mail = useReportData<InboxCardData>('/inbox?limit=1', store.me.id, '', ['mail', 'documents', 'candidates'], { noisyTopics: ['documents'], noisyGapMs: 10_000 })
   const inbox = inboxCard(mail.data)
   const requirements = jobRequirementsCard(useReportData<JobRequirementsCardData>('/job-requirements?status=active&limit=1', store.me.id, '', ['job_requirements']).data)
   const leads = useReportData<LeadSummaryResponse>(`/leads/summary?scope=${isTeam ? 'all' : 'mine'}`, store.me.id, '', ['leads'])
 
   // Admin and MD see the whole team; staff see their own candidates.
   const candidates = useMemo(() => inView(store.candidates, { id: store.me.id, isTeam }), [store.candidates, isTeam, store.me.id])
-  // A candidate counts once they have been put through to prescreening or any later stage of an order.
-  const afterPrescreening = useMemo(() => candidatesAfterPrescreening(candidates.map(candidate => candidate.id), store.applications), [candidates, store.applications])
+  const inProgress = useMemo(() => mappedApplications(candidates.map(candidate => candidate.id), store.applications)
+    .filter(application => application.status === 'active').length, [candidates, store.applications])
   const bankStaff = isTeam ? undefined : store.me.id
   const bankPath = bankStaff ? `/data-bank?${new URLSearchParams({ staff: bankStaff })}` : '/data-bank'
   // The Data Bank holds the candidates with no job in progress and no flight; the server counts them, the loaded list is the fallback.
@@ -53,14 +53,14 @@ export default function DashboardPage() {
 
   const openTasks = useMemo(() => store.visibleTasks.filter(task => !task.completedAt && !task.cancelledAt).length, [store.visibleTasks])
   const cards: Card[] = [
-    { key: 'inbox', label: 'Inbox', value: inbox.value, note: inbox.note, detail: inbox.detail, icon: Mail, tone: 'blue', to: '/inbox' },
-    { key: 'requirements', label: 'Job requirements', value: requirements.value, note: requirements.note, danger: requirements.danger, icon: ClipboardPenLine, tone: 'blue', to: '/job-requirements' },
-    { key: 'clients', label: 'Clients', value: store.clients.length, note: `${noun(store.clients.length, 'client', 'clients')} created`, icon: Building2, tone: 'green', to: '/clients' },
-    { key: 'jobs', label: 'Jobs', value: store.orders.length, note: `${noun(store.orders.length, 'job', 'jobs')} created`, icon: BriefcaseBusiness, tone: 'amber', to: '/jobs' },
-    { key: 'candidates', label: 'Candidates', value: afterPrescreening, note: 'from prescreening onward', icon: UserCheck, tone: 'violet', to: '/mapped' },
+    { key: 'inbox', label: 'Email intake', value: inbox.value, note: inbox.note, detail: inbox.detail, icon: Mail, tone: 'blue', to: '/inbox' },
+    { key: 'requirements', label: 'Job requirements', value: requirements.value, note: requirements.note, danger: requirements.danger, icon: ClipboardPenLine, tone: 'blue', to: '/job-requirements?view=active' },
+    { key: 'clients', label: 'Clients', value: store.clients.length, note: `${noun(store.clients.length, 'client', 'clients')} created`, icon: Building2, tone: 'green', to: '/clients?all=1' },
+    { key: 'jobs', label: 'Jobs', value: store.orders.length, note: `${noun(store.orders.length, 'job', 'jobs')} created`, icon: BriefcaseBusiness, tone: 'amber', to: '/jobs?all=1' },
+    { key: 'candidates', label: 'Candidates', value: inProgress, note: 'in progress', icon: UserCheck, tone: 'violet', to: '/mapped' },
     { key: 'leads', label: 'Lead sheet', value: leadTotal, note: `${noun(leadTotal, 'lead', 'leads')} on the sheet`, icon: Users, tone: 'blue', to: '/leads' },
     { key: 'databank', label: 'Data Bank', value: bankTotal, note: `${noun(bankTotal, 'resume', 'resumes')} stored`, icon: Database, tone: 'blue', to: bankPath },
-    { key: 'tasks', label: 'Tasks', value: openTasks, note: 'open', icon: ListChecks, tone: 'blue', to: '/tasks' },
+    { key: 'tasks', label: 'Tasks', value: openTasks, note: 'open 48-hour tasks', icon: ListChecks, tone: 'blue', to: '/tasks' },
     { key: 'travelled', label: 'Travelled', value: travelledTotal, note: travelledTotal === null ? 'loading' : `${noun(travelledTotal, 'candidate', 'candidates')} deployed`, icon: Plane, tone: 'green', to: '/travelled' },
   ]
 

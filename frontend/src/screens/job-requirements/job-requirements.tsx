@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { AlertTriangle, CalendarPlus, ClipboardList, Clock3, Copy, FileSpreadsheet, History, Loader2, Lock, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
 import { isAdminLevel } from '@/shared/model/role-labels'
@@ -48,7 +49,16 @@ export default function JobRequirementsPage() {
   const admin = canDeleteBy(isAdminLevel(store.me.role))
   const [typed, setTyped] = useState('')
   const [filters, setFilters] = useState<ListFilters>(NO_FILTERS)
-  const [view, setView] = useState<RowFilter>('all')
+  const [params, setParams] = useSearchParams()
+  const requestedView = params.get('view')
+  const view = STATUS_TABS.find(entry => entry.key === requestedView)?.key
+    ?? (requestedView === 'dueSoon' || requestedView === 'overdue' ? requestedView : 'all')
+  const setView = (next: RowFilter) => setParams(previous => {
+    const search = new URLSearchParams(previous)
+    if (next === 'all') search.delete('view')
+    else search.set('view', next)
+    return search
+  }, { replace: true })
   const [dialog, setDialog] = useState<Dialogs>(null)
   const [creating, setCreating] = useState(false)
   const [boxWidth, setBoxWidth] = useState(0)
@@ -108,7 +118,7 @@ export default function JobRequirementsPage() {
   const addRow = async (body?: RequirementPatch) => {
     setCreating(true)
     try {
-      setView((current) => (current === 'closed' || current === 'dueSoon' || current === 'overdue' ? 'all' : current))
+      if (view === 'closed' || view === 'dueSoon' || view === 'overdue') setView('all')
       const id = await data.create(body)
       if (id) setFocusId(id)
     } catch (failure) {

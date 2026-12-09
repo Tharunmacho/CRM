@@ -23,7 +23,7 @@ test('the numbers-to-ignore card and the dashboard Inbox card follow live change
   const card = await src('features/whatsapp/ignored-numbers.tsx')
   assert.match(card, /liveInterval\(\(\) => \{ if \(document\.visibilityState !== 'hidden'\) return load\(\) \}, 60_000, \['whatsapp'\]/)
   const dash = await src('screens/dashboard/dashboard.tsx')
-  assert.match(dash, /'\/inbox\?limit=1', store\.me\.id, '', \['mail', 'documents'\]/)
+  assert.match(dash, /'\/inbox\?limit=1', store\.me\.id, '', \['mail', 'documents', 'candidates'\]/)
 })
 
 test('lists that other people change are re-read within a minute even if a live event is delayed (the 2-minute default is not left to them)', async () => {

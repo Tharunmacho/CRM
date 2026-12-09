@@ -43,9 +43,9 @@ test('the page uses the shared pieces and the admin-level helper, never the lite
   assert.match(page, /Assigned to/)
 })
 
-test('the dashboard has a Job requirements card that opens the page', () => {
+test('the dashboard Job requirements card opens Active requirements', () => {
   assert.match(dashboard, /key: 'requirements', label: 'Job requirements'/)
-  assert.match(dashboard, /to: '\/job-requirements'/)
+  assert.match(dashboard, /to: '\/job-requirements\?view=active'/)
   assert.ok(dashboard.includes("'/job-requirements?status=active&limit=1'"))
 })
 

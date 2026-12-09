@@ -6,7 +6,7 @@ import { PERIODS, bankChartCounts, type BankArrival, type Period } from '@/featu
 
 interface Slice { key: string; label: string; color: string; value: number }
 
-const percent = (part: number, total: number) => (total ? Math.round(part / total * 100) : 0)
+const percent = (part: number, total: number) => (total ? Math.round(part / total * 1000) / 10 : 0)
 
 const ASSIGNMENTS = [
   { key: 'assigned', label: 'Assigned', color: 'var(--ds-violet)' },

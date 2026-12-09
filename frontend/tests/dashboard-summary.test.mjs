@@ -5,12 +5,17 @@ import ts from 'typescript'
 
 const source = await readFile(new URL('../src/features/dashboard/summary.ts', import.meta.url), 'utf8')
 const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } })
-const { candidatesAfterPrescreening, inView } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`)
+const { mappedApplications, inView } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`)
 
-test('a candidate with several applications counts once, and only candidates in view count', () => {
-  const applications = [{ candidateId: 'a' }, { candidateId: 'a' }, { candidateId: 'b' }, { candidateId: 'z' }]
-  assert.equal(candidatesAfterPrescreening(['a', 'b', 'c'], applications), 2)
-  assert.equal(candidatesAfterPrescreening([], applications), 0)
+test('Dashboard and Candidates share the same placements for each viewer', () => {
+  const active = { candidateId: 'a', status: 'active' }
+  const old = { candidateId: 'a', status: 'closed' }
+  const closedOnly = { candidateId: 'b', status: 'closed' }
+  const applications = [active, old, closedOnly, { candidateId: 'z', status: 'active' }]
+  const visible = mappedApplications(['a', 'b', 'c'], applications)
+  assert.deepEqual(visible, [active, old, closedOnly])
+  assert.deepEqual(visible.filter(row => row.status === 'active'), [active])
+  assert.deepEqual(mappedApplications([], applications), [])
 })
 
 test('supervisors see everyone or the chosen recruiter, staff only their own', () => {

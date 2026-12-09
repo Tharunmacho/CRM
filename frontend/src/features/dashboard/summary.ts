@@ -1,9 +1,9 @@
 /** Counts behind the dashboard cards, as plain functions so they can be tested. */
 
-/** Candidates (once each) who have been put through to prescreening or any later stage of an order. */
-export function candidatesAfterPrescreening(candidateIds: Iterable<string>, applications: { candidateId: string }[]): number {
+/** Placements for the candidates in view. */
+export function mappedApplications<T extends { candidateId: string }>(candidateIds: Iterable<string>, applications: readonly T[]): T[] {
   const allowed = new Set(candidateIds)
-  return new Set(applications.filter(application => allowed.has(application.candidateId)).map(application => application.candidateId)).size
+  return applications.filter(application => allowed.has(application.candidateId))
 }
 
 /** A candidate belongs to the view when the viewer is a supervisor (optionally narrowed to one recruiter) or owns them. */

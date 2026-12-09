@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { canWorkCandidate } from '@/features/candidates/candidate-access'
+import { inView, mappedApplications } from '@/features/dashboard/summary'
 import { CircleCheck, Clock3, Eye, GitBranch, Pencil, Search, TimerOff, X } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { dateLabel, slaState } from '@/shared/lib/format'
@@ -7,6 +8,7 @@ import { taskClockStart } from '@/shared/lib/task-time'
 import { useStore } from '@/shared/state/crm-store'
 import { STAGES, closureLabels, stageByNo } from '@/shared/workflow/stages'
 import type { Application } from '@/shared/model/types'
+import { isAdminLevel } from '@/shared/model/role-labels'
 import { EmptyState, PageHeader, Panel } from '@/shared/ui/display'
 import { Button, Select } from '@/shared/ui/primitives'
 import { ExcelButton } from '@/shared/ui/excel-button'
@@ -59,6 +61,11 @@ export default function MappedCandidatesPage() {
   const [columnChoices, setColumnChoices] = useColumnChoices('mapped')
 
   const isSupervisor = store.can('all_reports')
+  const isTeam = isAdminLevel(store.me.role)
+  const mapped = useMemo(() => {
+    const candidates = inView(store.candidates, { id: store.me.id, isTeam })
+    return mappedApplications(candidates.map(candidate => candidate.id), store.applications)
+  }, [store.candidates, store.applications, store.me.id, isTeam])
 
   const designationOf = (a: Application) => { const o = store.order(a.orderId); return o ? (store.designation(o.designationId)?.title ?? '') : '' }
   const companyOf = (a: Application) => { const o = store.order(a.orderId); return o ? (store.company(o.companyId)?.name ?? '') : '' }
@@ -66,7 +73,7 @@ export default function MappedCandidatesPage() {
 
   const scoped = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return store.applications.filter((a) => {
+    return mapped.filter((a) => {
       const cand = store.candidate(a.candidateId)
       if (!cand) return false
       if (ownerFilter !== 'all' && cand.ownerId !== ownerFilter) return false
@@ -82,7 +89,7 @@ export default function MappedCandidatesPage() {
         store.orderLabel(a.orderId).toLowerCase().includes(q)
       )
     })
-  }, [store.applications, store.candidates, query, ownerFilter, designationFilter, companyFilter, sourceFilter])
+  }, [mapped, store.candidates, query, ownerFilter, designationFilter, companyFilter, sourceFilter])
 
   const buckets = useMemo(
     () => ({
@@ -104,10 +111,9 @@ export default function MappedCandidatesPage() {
 
   // Distinct choices for the designation, company and source filters, from every mapped application.
   const choices = useMemo(() => {
-    const all = store.applications.filter((a) => store.candidate(a.candidateId))
     const uniq = (values: string[]) => [...new Set(values.filter(Boolean))].sort((x, y) => x.localeCompare(y))
-    return { designations: uniq(all.map(designationOf)), companies: uniq(all.map(companyOf)), sources: uniq(all.map(sourceOf)) }
-  }, [store.applications, store.candidates, store.orders])
+    return { designations: uniq(mapped.map(designationOf)), companies: uniq(mapped.map(companyOf)), sources: uniq(mapped.map(sourceOf)) }
+  }, [mapped, store.candidates, store.orders])
 
   const sorters: Record<string, (a: Application) => string | number> = {
     candidate: (a) => store.candidate(a.candidateId)?.name ?? '',
@@ -142,7 +148,7 @@ export default function MappedCandidatesPage() {
   }, [buckets, tab, stageFilter, overdueOnly, sort, store.candidates, store.orders, store.tasks])
 
   useEffect(() => { setPage(0) }, [tab, overdueOnly, stageFilter, ownerFilter, designationFilter, companyFilter, sourceFilter, query, sort])
-  const onFile = store.applications.filter((a) => a.status === tab && store.candidate(a.candidateId)).length
+  const onFile = mapped.filter((a) => a.status === tab).length
   const hasFilters = Boolean(query.trim()) || stageFilter !== 'all' || ownerFilter !== 'all' || designationFilter !== 'all' || companyFilter !== 'all' || sourceFilter !== 'all' || overdueOnly
   const clearFilters = () => { setQuery(''); setStageFilter('all'); setOwnerFilter('all'); setDesignationFilter('all'); setCompanyFilter('all'); setSourceFilter('all'); setOverdueOnly(false) }
 
