@@ -45,7 +45,9 @@ test('the table uses the widths with spare room, and the Notes box keeps what wa
   assert.match(table, /<colgroup>\{effective\.map/)
   assert.match(table, /useState\(\(\) => getNoteDraft\(draftKey\)\)/, 'the box starts with the saved draft')
   assert.match(table, /setNoteDraft\(draftKey, value\)/, 'every keystroke is kept')
-  assert.match(table, /else setNoteDraft\(draftKey, ''\)/, 'a saved note leaves the draft store')
+  assert.match(table, /const result = await sendNote\(typed,/)
+  assert.match(table, /if \(result\.error\) \{ setError\(result\.error\); setText\(result\.body\) \} else \{\s*setNoteDraft\(draftKey, ''\)/,
+    'only an acknowledged note clears its draft, while a failed save restores the text')
 })
 
 test('drafts are kept per writer and candidate, empty ones are dropped, and the oldest go first', () => {

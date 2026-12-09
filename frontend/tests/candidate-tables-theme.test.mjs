@@ -6,7 +6,8 @@ const read = (relative) => readFile(new URL(`../src/${relative}`, import.meta.ur
 
 test('the Data Bank and Matched candidates tables use the blue header theme (the Tasks look)', async () => {
   const css = await read('styles/candidate-tables.css')
-  assert.match(css, /thead th \{[^}]*height: 44px;[^}]*padding: 0 8px;[^}]*white-space: nowrap;[^}]*background: var\(--primary\); color: var\(--on-primary\);[^}]*font-size: 11\.5px; font-weight: 600; letter-spacing: \.04em;[^}]*text-transform: uppercase;/)
+  assert.match(css, /thead \.db-th-sort \{[^}]*text-transform: inherit; text-align: center;/)
+  assert.match(css, /thead th \{[^}]*height: 44px;[^}]*padding: 0 8px;[^}]*white-space: nowrap;[^}]*background: var\(--primary\); color: var\(--on-primary\);[^}]*font-size: 11\.5px; font-weight: 600; letter-spacing: \.04em;[^}]*text-transform: none;/)
   assert.match(css, /tbody tr:not\(\.db-xrow\) > td \{[^}]*height: 60px;[^}]*padding: 8px;[^}]*vertical-align: middle;[^}]*overflow-wrap: break-word;[^}]*border-bottom: var\(--table-line-width\) solid var\(--table-line\);/)
   assert.match(css, /td:not\(:last-child\) \{ border-right: var\(--table-line-width\) solid var\(--table-column-line\); \}/, 'a LIGHT line between body columns, none after the last')
   assert.match(css, /thead th:not\(:last-child\) \{ border-right: var\(--table-line-width\) solid var\(--table-header-line\); \}/)

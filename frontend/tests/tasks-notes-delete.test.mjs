@@ -64,17 +64,17 @@ test('the server note carries its author id (byId) so the button knows who may d
 
 /* ------------------------------------------------------------------ the screen */
 
-test('every note of the NOTES list (table and phone card) has a "Delete note" icon button that asks first in a dialog (never window.confirm)', async () => {
+test('saved notes show a delete button to authorized users and delete only after confirmation', async () => {
   const table = await code('../src/screens/tasks/task-table.tsx')
   assert.match(table, /aria-label=\{DELETE_NOTE_LABEL\}/)
-  assert.equal((table.match(/<NoteDeleteButton /g) ?? []).length, 1, 'one button per note of the NOTES list (the table and the phone card are the same cell)')
-  assert.match(table, /mayDelete\(row, note\)/)
-  assert.match(table, /note\.id\.startsWith\(PENDING_NOTE\)/, 'a note that is not saved yet has no delete button')
+  assert.equal((table.match(/<NoteDeleteButton /g) ?? []).length, 1, 'the responsive table and phone view share the same action')
+  assert.match(table, /!note\.id\.startsWith\(PENDING_NOTE\) && onAsk && mayDelete\?\.\(row, note\) && <NoteDeleteButton/)
   assert.match(table, /<Dialog open=\{!!asking\}/)
   assert.match(table, /variant="danger"/)
   assert.doesNotMatch(table, /window\.confirm|confirm\(/)
   assert.match(table, /onDeleteNote\?\.\(target\.row, target\.note\)/, 'nothing is deleted before the dialog is confirmed')
   assert.match(table, /canDeleteNote\?\.\(row, note\)/, 'without the rule no button is drawn')
+  assert.match(table, /onClick=\{\(\) => setAsking\(null\)\}>Keep note/)
   assert.match(table, /onClear=\{onClearRemark && \(row\.taskId/)
 })
 

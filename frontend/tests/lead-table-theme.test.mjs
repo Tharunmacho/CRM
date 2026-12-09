@@ -20,7 +20,7 @@ function rule(selector) {
 
 const shared = await read('../src/styles/candidate-tables.css')
 
-test('header: the Tasks blue on both palettes, 44px, one line, uppercase 11.5px / 600 / .04em, sticky, 8px edge', () => {
+test('Lead headings preserve label case on one line with the sticky blue header and 8px padding', () => {
   const sharedHead = shared.slice(shared.indexOf(':root:root:root .db-tbl.is-grid thead th {'), shared.indexOf('}', shared.indexOf(':root:root:root .db-tbl.is-grid thead th {')))
   assert.match(sharedHead, /background: var\(--primary\)/)
   assert.match(sharedHead, /color: var\(--on-primary\)/)
@@ -28,7 +28,7 @@ test('header: the Tasks blue on both palettes, 44px, one line, uppercase 11.5px 
   assert.match(sharedHead, /font-size: 11\.5px/)
   assert.match(sharedHead, /font-weight: 600/)
   assert.match(sharedHead, /letter-spacing: \.04em/)
-  assert.match(sharedHead, /text-transform: uppercase/)
+  assert.match(sharedHead, /text-transform: none/)
   assert.match(sharedHead, /white-space: nowrap/)
   assert.match(sharedHead, /padding: 0 8px/, 'header and cells share the 8px left edge')
   const head = rule(':root:root .ld .db-tbl.is-grid.is-fit thead th {')

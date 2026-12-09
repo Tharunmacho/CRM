@@ -117,7 +117,7 @@ test('an older server: the lead tiles go back to the four-tile set', () => {
   assert.ok(!oldest.includes('<tfoot>')) // no Total row without the period figures
 })
 
-test('every table uses one column template: header and row cells line up, and numeric columns are right-aligned in both', () => {
+test('every table uses one column template and each numeric heading shares its alignment class with its cells', () => {
   const tables = {
     lead: render(views.LeadSheetView),
   }
@@ -143,14 +143,14 @@ test('every table uses one column template: header and row cells line up, and nu
   }
 })
 
-test('headings are the Tasks look: the primary blue band, bold uppercase 11.5px, one line; group bands bold', async () => {
+test('report headings preserve label case and wrap at spaces on the primary blue band, with bold group headings', async () => {
   const css = await readFile(new URL('../src/styles/daily-report.css', import.meta.url), 'utf8')
   const rule = /:root \.dwr \.dwr-table\.dw-table\.dw-main thead th \{([^}]*)\}/.exec(css)
   assert.ok(rule, 'no heading rule')
   assert.match(rule[1], /height: 44px/)
   assert.match(rule[1], /background: var\(--primary\); color: var\(--on-primary\)/)
   assert.match(rule[1], /font-size: 11\.5px; font-weight: 700/)
-  assert.match(rule[1], /text-transform: uppercase/)
+  assert.match(rule[1], /text-transform: none/)
   assert.match(rule[1], /white-space: normal/) // headings wrap at spaces (never cut), 44px at least
   assert.match(rule[1], /text-align: var\(--table-align, center\)/)
   const weightOf = selector => {

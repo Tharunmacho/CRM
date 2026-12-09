@@ -28,11 +28,20 @@ const read = (file) => readFile(new URL(file, import.meta.url), 'utf8')
 
 const person = { id: 'c1', name: 'Asha Rao', ref: 'CND-01096', careId: 'CI-078', travellerId: 'CI 94', dob: '1990-01-05', phone: '+910000000001', passportNo: 'P1234567' }
 
-test('the Data Bank row shows the name and the date of birth and no ID: no Data Bank ID, no CND reference, no Traveller ID', () => {
+test('the Data Bank row shows the name and passport while keeping retired IDs and date of birth out', () => {
   const html = render(CandidateCell, { candidate: person })
-  assert.match(html, /Asha Rao/)
-  assert.match(html, /05 Jan 1990/)
+  assert.match(html, /<strong[^>]*>Asha Rao<\/strong>[\s\S]*?<small[^>]*>P1234567<\/small>/)
+  assert.doesNotMatch(html, /05 Jan 1990/)
   assert.doesNotMatch(html, /CND-|CI-078|CI 94|Traveller|cid-main/)
+})
+
+test('the passport subline follows the saved passport and stays empty if it is missing', () => {
+  const withoutPassport = render(CandidateCell, { candidate: { ...person, passportNo: null } })
+  assert.doesNotMatch(withoutPassport, /<small class="dbt-sub ident"|05 Jan 1990/)
+
+  const corrected = render(CandidateCell, { candidate: { ...person, passportNo: 'P7654321' } })
+  assert.match(corrected, /<small class="dbt-sub ident">P7654321<\/small>/)
+  assert.doesNotMatch(corrected, /P1234567/)
 })
 
 test('an old row that still carries the retired IDs does not show them either', () => {

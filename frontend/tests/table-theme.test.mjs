@@ -14,10 +14,12 @@ const rule = (css, selector) => {
   return css.slice(at, css.indexOf('}', at))
 }
 
-test('the shared DataTable header is the primary blue: 44px, 700, uppercase 11.5px, .05em, one line, on-primary text', async () => {
+test('the shared DataTable header preserves label case on one line with bold on-primary text', async () => {
   const css = await read('styles/data-table.css')
   const head = rule(css, ':root:root .ui-data-table.is-grid thead th {')
-  for (const part of ['height: 44px', 'padding: 0 14px', 'font-size: 11.5px', 'font-weight: 700', 'letter-spacing: .05em', 'text-transform: uppercase', 'white-space: nowrap', 'color: var(--on-primary)', 'background: var(--primary)']) assert.ok(head.includes(part), part)
+  const sortButton = rule(css, ':root:root .ui-data-table.is-grid th button {')
+  assert.match(sortButton, /text-align: inherit;[^}]*text-transform: inherit;/)
+  for (const part of ['height: 44px', 'padding: 0 14px', 'font-size: 11.5px', 'font-weight: 700', 'letter-spacing: .05em', 'text-transform: none', 'white-space: nowrap', 'color: var(--on-primary)', 'background: var(--primary)']) assert.ok(head.includes(part), part)
   assert.match(css, /thead tr \{ border: 0; background: var\(--primary\); \}/)
   assert.match(css, /\.ui-data-table\.is-grid\.is-compact thead th \{ height: 44px;/)
   assert.match(css, /thead :is\(button, a, input, \[tabindex\]\):focus-visible \{ outline: 2px solid var\(--on-primary\)/)
@@ -161,10 +163,10 @@ test('the shared table has no explanatory captions: no "Showing" word in the pag
   assert.match(table, /!col\.actions && col\.align === 'text' \? 'text' : 'center'/) // every column is centred; only align: 'text' keeps its cell left
 })
 
-test('table-theme.css: the safety net for every other table, in tokens, after the old skin, low specificity', async () => {
+test('the default table theme preserves label case and uses low-specificity token rules after the old skin', async () => {
   const css = await read('styles/table-default.css')
   const head = rule(css, 'thead th {')
-  for (const part of ['height: 44px', 'padding: 0 14px', 'background: var(--primary)', 'color: var(--on-primary)', 'font-size: 11.5px', 'font-weight: 700', 'letter-spacing: .05em', 'text-transform: uppercase', 'white-space: nowrap']) assert.ok(head.includes(part), part)
+  for (const part of ['height: 44px', 'padding: 0 14px', 'background: var(--primary)', 'color: var(--on-primary)', 'font-size: 11.5px', 'font-weight: 700', 'letter-spacing: .05em', 'text-transform: none', 'white-space: nowrap']) assert.ok(head.includes(part), part)
   assert.match(css, /height: 56px;[^}]*border-bottom: var\(--table-line-width\) solid var\(--table-line\)/)
   assert.match(css, /@media \(min-width: 1280px\)/)
   assert.match(css, /:where\(:not\(\.ui-data-table\.is-grid table\)\)/)

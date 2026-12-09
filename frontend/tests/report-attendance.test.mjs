@@ -138,7 +138,11 @@ test('who is listed: one person when narrowed, admins and idle inactive accounts
   const att = attendance(person('z', 'Zed'), person('b', 'Bea', [session('s', '04:00', '08:00')]), person('adm', 'Admin', [], { role: 'admin' }), person('x', 'Old', [], { active: false }))
   assert.deepEqual(build(att, null).map((r) => r.name), ['Bea', 'Zed'])
   assert.deepEqual(build(att, null, { staff: 'adm' }).map((r) => r.name), ['Admin'])
-  assert.deepEqual(build(attendance(person('adm', 'Admin', [], { role: 'admin' })), null).map((r) => r.name), ['Admin'])
+  const adminHistory = attendance(person('adm', 'Admin', [session('s', '04:00', '08:00')], { role: 'admin' }))
+  const team = build(adminHistory, null)
+  assert.deepEqual(team, [])
+  assert.equal(m.boardFigures(team).loggedIn, 0)
+  assert.deepEqual(build(attendance(person('md', 'MD', [], { role: 'manager' })), null).map((r) => r.id), ['md'])
 })
 
 test('an inactive employee with a historical policy record still counts for that day', () => {

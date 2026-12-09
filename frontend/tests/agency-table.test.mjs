@@ -102,8 +102,8 @@ test('a switch saves at once, optimistically, with rollback and an inline error,
 
 test('the agencies header is the Tasks blue band, rows have a line under them (the last too), cells are centred and padded 14 px', async () => {
   const css = await read('src/styles/clients-simple.css')
-  assert.match(css, /\.cs-agency-table \.ui-data-table\.is-grid thead th \{[^}]*height: 44px;[^}]*background: var\(--primary\);[^}]*color: var\(--on-primary\);[^}]*font-size: 11\.5px;[^}]*font-weight: 700;[^}]*text-transform: uppercase;[^}]*white-space: nowrap;/)
-  assert.match(css, /tbody td \{ height: 56px; padding: 8px 14px; vertical-align: middle;[^}]*border-bottom: var\(--table-line-width\) solid var\(--table-line\);/)
+  assert.match(css, /\.cs-agency-table \.ui-data-table\.is-grid thead th \{[^}]*height: 44px;[^}]*background: var\(--primary\);[^}]*color: var\(--on-primary\);[^}]*font-size: 11\.5px;[^}]*font-weight: 700;[^}]*text-align: center;[^}]*text-transform: none;[^}]*white-space: nowrap;/)
+  assert.match(css, /\.cs-agency-table \.ui-data-table\.is-grid tbody td \{ height: 56px; padding: 8px 14px; vertical-align: middle; text-align: center;[^}]*border-bottom: var\(--table-line-width\) solid var\(--table-line\);/)
   assert.match(css, /tbody tr:last-child > td \{ border-bottom: var\(--table-line-width\) solid var\(--table-line\); \}/)
   assert.match(css, /\.cs-switch \{[^}]*height: 32px;/)
   const tasks = await read('src/styles/daily-work.css')

@@ -62,7 +62,7 @@ test('the Client tracker keeps the serial and heading cells inside its scroll fr
 
 test('the weekly staff report tables use the same look', async () => {
   const css = await read('styles/staff-report.css')
-  assert.match(css, /\.sw-table thead th \{[^}]*height: 44px;[^}]*background: var\(--primary\); color: var\(--on-primary\);[^}]*text-transform: uppercase;/)
+  assert.match(css, /\.sw-table thead th \{[^}]*height: 44px;[^}]*background: var\(--primary\); color: var\(--on-primary\);[^}]*text-transform: none;/)
   assert.match(css, /\.sw-scroll \{ border-radius: var\(--table-frame-radius, 6px\); \}/)
 })
 

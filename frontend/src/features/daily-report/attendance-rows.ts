@@ -225,8 +225,7 @@ export const NO_OWN_ATTENDANCE = new Set(['admin'])
  * name. Administrators are left out of an all-recruiters view (they do not clock in); a narrowed or own view is never emptied by that rule.
  */
 export function buildAttendanceRows({ day, today, staff = '', attendance, month, zone, nowMs }: { day: string; today: string; staff?: string; attendance: AttendanceResponse | null | undefined; month?: MonthlyAttendance | null; /** The agency's time zone: with it a late arrival is measured against the shift start. */ zone?: string; /** The clock to judge a live reading against (an online page whose last heartbeat is older than 90 s is not online). */ nowMs?: number }): AttendanceRow[] {
-  const people = (attendance?.staff ?? []).filter((person) => !staff || person.userId === staff)
-  const shown = people.filter((person) => !!staff || people.length === 1 || !NO_OWN_ATTENDANCE.has(person.role))
+  const shown = (attendance?.staff ?? []).filter((person) => staff ? person.userId === staff : !NO_OWN_ATTENDANCE.has(person.role))
   return shown.flatMap((person) => {
     const policy = policyDayOf(month, person.userId, day)
     if (!person.active && !person.attendance.sessions.length && !policy) return []

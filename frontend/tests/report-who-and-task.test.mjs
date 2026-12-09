@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { build } from 'esbuild'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 
 /*
  * The owner's Reports rules, read from the source of the screens: the Task report has no Completed / Stopped switch (its two period cards carry the
- * comparison), both reports share one lean toolbar with no client filter, and every recruiter list goes through the one shared reportPeople.
+ * comparison), Task and Lead share the recruiter roster, and Attendance uses its employee scope for the board, month and export.
  */
 const read = (path) => readFile(new URL(`../src/features/daily-report/${path}`, import.meta.url), 'utf8')
 const withoutComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1')
@@ -44,10 +49,46 @@ test('the reports carry no explanatory paragraphs, legends or helper sentences',
   }
 })
 
-test('every recruiter list of the report tabs goes through reportPeople, and no screen compares a role with the admin literal', async () => {
-  for (const file of ['report-task.tsx', 'lead-matrix.ts', 'daily-report-page.tsx', 'report-attendance-tab.tsx']) assert.match(await read(file), /reportPeople\(/, file)
+test('Task and Lead share the recruiter roster, and report screens use the shared Administrator rules', async () => {
+  for (const file of ['report-task.tsx', 'lead-matrix.ts', 'daily-report-page.tsx']) assert.match(withoutComments(await read(file)), /reportPeople\(/, file)
   for (const file of ['daily-report-view.ts', 'lead-matrix.ts', 'report-task.tsx', 'report-lead.tsx', 'report-attendance-tab.tsx'])
     assert.ok(!/role\s*(===|!==)\s*'admin'/.test(withoutComments(await read(file))), file)
+})
+
+test('Attendance opens on own records for staff and offers the employee roster to Admin and MD', async () => {
+  const src = fileURLToPath(new URL('../src/', import.meta.url))
+  const bundle = await build({
+    entryPoints: [src + 'features/daily-report/report-attendance-tab.tsx'], bundle: true, write: false,
+    platform: 'node', format: 'cjs', jsx: 'automatic', alias: { '@': src }, loader: { '.css': 'empty' },
+    define: { 'import.meta.env': '{}' },
+    external: ['react', 'react-dom', 'react/jsx-runtime', 'lucide-react', '*/crm-store', './use-attendance-data'],
+  })
+  const users = [
+    { id: 'asha', role: 'staff', name: 'Asha', active: true },
+    { id: 'md', role: 'manager', name: 'Director', active: true },
+    { id: 'former', role: 'staff', name: 'Former recruiter', active: false },
+    { id: 'deleted', role: 'staff', name: 'Deleted recruiter', deleted: true },
+    { id: 'admin', role: 'admin', name: 'Administrator', active: true },
+  ]
+  const require = createRequire(import.meta.url)
+  const loadTab = new Function('require', 'module', 'exports', bundle.outputFiles[0].text)
+  for (const me of users.filter(user => user.active)) {
+    const scopes = {}
+    const hooks = {
+      useDayAttendance: (_date, staff) => { scopes.day = staff; return { loading: true } },
+      useMonthAttendance: (_month, staff) => { scopes.month = staff; return { loading: true } },
+    }
+    const resolve = id => id.endsWith('/crm-store') ? { useStore: () => ({ me, users }) }
+      : id === './use-attendance-data' ? hooks : require(id)
+    const compiled = { exports: {} }
+    loadTab(resolve, compiled, compiled.exports)
+    const html = renderToStaticMarkup(React.createElement(compiled.exports.AttendanceReportTab))
+    const options = [...html.matchAll(/<option value="([^"]*)"[^>]*>/g)].map(match => match[1])
+    const self = me.role === 'staff'
+    assert.equal(html.includes('aria-label="Recruiter"'), !self, me.role)
+    assert.deepEqual(scopes, self ? { day: me.id, month: me.id } : { day: '', month: '' }, me.role)
+    assert.deepEqual(options, self ? [] : ['', 'asha', 'md', 'former'], me.role)
+  }
 })
 
 test('the matrix fits its panel: fixed layout, a slim Recruiter column, short stage headings', async () => {
