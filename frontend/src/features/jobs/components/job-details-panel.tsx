@@ -6,7 +6,7 @@ import type { Designation, Order } from '@/shared/model/types'
 import { useStore } from '@/shared/state/crm-store'
 import { activeCurrencies, currencyChoices, currencyLabel } from '@/shared/lib/agency'
 import { cn } from '@/shared/lib/cn'
-import { dateLabel, money } from '@/shared/lib/format'
+import { dateOnlyLabel, money } from '@/shared/lib/format'
 import { COUNTRY_NAMES, countryCode } from '@/shared/lib/country-flag'
 import { Button, Field, Input, Select, Textarea } from '@/shared/ui/primitives'
 import { DatePicker } from '@/shared/ui/date-picker'
@@ -22,6 +22,7 @@ import { ClientPicker } from '@/features/jobs/components/client-picker'
 import { OrderStatusText } from '@/features/jobs/components/order-parts'
 import { canonicalCountry, countryOptions } from '@/features/jobs/country-options'
 import { defaultCurrencyFor } from '@/features/jobs/country-currency'
+import type { OrderCounts } from '@/features/jobs/order-counts'
 import { isOverdue } from '@/features/jobs/order-meta'
 import {
   buildClientOptions, buildJobPayload, decideTitle, formOfJob, jobErrorsFromApi, planDesignation, sameJobForm, sharedTitleNote, skillSuggestions, statusBlocked,
@@ -53,7 +54,7 @@ const chips = (items: readonly string[]) => items.length > 0 && <span className=
  * to every client's job with that title. `fresh` (just created) shows a short "fill this in" line and lets the currency follow the country
  * until one is picked by hand. Unsaved changes are protected: Cancel and the page's links ask first, and closing the tab warns.
  */
-export function JobDetailsPanel({ order, editing, fresh, onEdit, onDone }: { order: Order; editing: boolean; fresh: boolean; onEdit: () => void; onDone: () => void }) {
+export function JobDetailsPanel({ order, stats, today, editing, fresh, onEdit, onDone }: { order: Order; stats: OrderCounts; today: string; editing: boolean; fresh: boolean; onEdit: () => void; onDone: () => void }) {
   const store = useStore()
   const navigate = useNavigate()
   const designation = store.designation(order.designationId)
@@ -85,9 +86,8 @@ export function JobDetailsPanel({ order, editing, fresh, onEdit, onDone }: { ord
     currencyTouched.current = !fresh
   }, [editing, saved, order.designationId, fresh])
 
-  const history = store.applications.filter((application) => application.orderId === order.id)
-  const counts = { deployed: history.filter((application) => application.status === 'deployed').length, active: history.filter((application) => application.status === 'active').length }
-  const locked = history.length > 0
+  const counts = { deployed: stats.deployed, active: stats.matched }
+  const locked = stats.profiles > 0 || stats.closed > 0
   const dirty = editing && !sameJobForm(form, saved)
   const options = useMemo(() => buildClientOptions({ clients: store.clients, companies: store.companies, orders: store.orders, keepCompanyId: order.companyId }),
     [store.clients, store.companies, store.orders, order.companyId])
@@ -219,7 +219,7 @@ export function JobDetailsPanel({ order, editing, fresh, onEdit, onDone }: { ord
                   <option value="closed" disabled={statusBlocked('closed', counts, form.openings)}>Closed</option>
                 </Select>
               </Field>
-              : <Fact label="Status"><OrderStatusText order={order} /></Fact>}
+              : <Fact label="Status"><OrderStatusText order={order} today={today} /></Fact>}
           </FormSection>
 
           <FormSection icon={<ListChecks size={18} />} title="Responsibilities and skills" className="jd-sec">
@@ -292,7 +292,7 @@ export function JobDetailsPanel({ order, editing, fresh, onEdit, onDone }: { ord
               : <Fact label="Openings"><span className="tnum">{order.openings}</span></Fact>}
             {editing
               ? <Field label="Deadline" error={errors.deadline}><DatePicker value={form.deadline} onChange={(value) => set('deadline', value)} /></Field>
-              : <Fact label="Deadline" empty="No deadline">{order.deadline && <span className={cn(isOverdue(order) && 'jv-late')}>{dateLabel(order.deadline)}</span>}</Fact>}
+              : <Fact label="Deadline" empty="No deadline">{order.deadline && <span className={cn(isOverdue(order, today) && 'jv-late')}>{dateOnlyLabel(order.deadline)}</span>}</Fact>}
             {editing
               ? <Field label="Contract period" error={errors.contractPeriod}><Input maxLength={60} value={form.contractPeriod} onChange={(event) => set('contractPeriod', event.target.value)} placeholder="Enter the agreed period" /></Field>
               : <Fact label="Contract period" empty="Not set">{order.contractPeriod}</Fact>}
@@ -306,7 +306,7 @@ export function JobDetailsPanel({ order, editing, fresh, onEdit, onDone }: { ord
           <FormSection icon={<CalendarDays size={18} />} title="Interview" className="jd-sec">
             {editing
               ? <Field label="Interview date" hint="Optional" error={errors.interviewDate}><DatePicker value={form.interviewDate} onChange={(value) => set('interviewDate', value)} /></Field>
-              : <Fact label="Interview date" empty="Not set">{order.interviewDate && dateLabel(order.interviewDate)}</Fact>}
+              : <Fact label="Interview date" empty="Not set">{order.interviewDate && dateOnlyLabel(order.interviewDate)}</Fact>}
           </FormSection>
         </fieldset>
       </form>

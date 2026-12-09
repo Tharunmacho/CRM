@@ -39,11 +39,10 @@
 :root:root .ops-fit .ui-data-table td :is(.ui-badge, .ui-badge-chip, .ui-badge-dot) { white-space: nowrap; }
 :root:root .ops-fit .js-openings { max-width: none; }
 
-/* the Actions column is a share of the table (the DataTable cannot give an actions header a width) */
+/* Default Actions shares for tables without a width on the column. */
 :root:root .ops-fit .ui-data-table table.is-fixed th.ui-actions-cell { width: 20%; min-width: 0; }
 :root:root .ops-fit.ops-clients .ui-data-table table.is-fixed th.ui-actions-cell { width: 21%; }
 :root:root .ops-fit.ops-agencies .ui-data-table table.is-fixed th.ui-actions-cell { width: 15%; }
-:root:root .ops-fit.ops-jobs .ui-data-table table.is-fixed th.ui-actions-cell { width: 21%; }
 :root:root .ops-fit.ops-users .ui-data-table table.is-fixed th.ui-actions-cell { width: 13%; }
 :root:root .ops-fit.ops-currencies .ui-data-table table.is-fixed th.ui-actions-cell { width: 25%; }
 :root:root .ops-fit .ui-data-table :is(th, td).ui-actions-cell { min-width: 0; }
@@ -80,6 +79,17 @@
   .ops-fees :is(col.fc-fee, col.fc-total, col.fc-invoice, col.fc-balance) { display: none; }
   .ops-fees tr > :is(:nth-child(3), :nth-child(4), :nth-child(6), :nth-child(9)) { display: none; }
   .ops-fees thead th, .ops-fees tbody td { padding-inline: 8px; }
+}
+
+/* Jobs and their related lists keep all columns accessible inside their own scroll area. */
+@media screen {
+  .ops-jobs, .cd-jobs { --job-table-min: 1200px; }
+  .ops-matched, .cd-candidates { --job-table-min: 1080px; }
+  :root:root .ops-fit:is(.ops-jobs, .ops-matched, .cd-jobs, .cd-candidates) { min-width: 0; max-width: 100%; }
+  :root:root .ops-fit:is(.ops-jobs, .ops-matched, .cd-jobs, .cd-candidates) .ui-data-table table { min-width: var(--job-table-min); }
+  :root:root .ops-fit:is(.ops-jobs, .ops-matched, .cd-jobs, .cd-candidates) .ui-table-scroll { overflow-x: auto; }
+  :root:root .ops-fit.cd-jobs .ui-data-table th button { white-space: normal; }
+  :root:root .ops-fit:is(.ops-matched, .cd-jobs, .cd-candidates) .ui-data-table th:has(.ui-th-filter) { overflow: visible; }
 }
 
 /* ---------- order detail: matched candidates ---------- */

@@ -202,8 +202,6 @@
 .jv-chips i { font-style: normal; font-size: 13.5px; color: var(--text-light); }
 .jv-matched-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 14px 22px; border-bottom: 1px solid var(--border-faint); }
 .jv-matched-tools .jv-search { margin-left: auto; }
-/* Matched candidates: the actions are at most three icon buttons (about 110px), so 15% holds them from 1280px up and leaves the status pill its room. */
-:root:root .ops-fit.ops-matched .ui-data-table table.is-fixed th.ui-actions-cell { width: 15%; }
 .jv-person { display: flex; align-items: center; gap: 12px; min-width: 0; }
 
 /* ---------- Dialog sections (order and designation forms) ---------- */

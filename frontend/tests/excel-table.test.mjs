@@ -14,6 +14,9 @@ const m = await import(moduleUrl(await read('../src/shared/lib/excel-table.ts'))
 test('the file name says what the list is and the day it was taken', () => {
   assert.equal(m.excelFileName('Clients', new Date(2026, 11, 9)), 'Clients 2026-12-09.xlsx')
   assert.equal(m.excelFileName('  Staff   directory.xlsx ', new Date(2026, 0, 5)), 'Staff directory 2026-01-05.xlsx')
+  const long = m.excelFileName('🛠'.repeat(170) + ' candidates', new Date(2026, 11, 9))
+  assert.equal(Array.from(long).length, 150)
+  assert.ok(long.endsWith(' 2026-12-09.xlsx'))
   assert.equal(m.excelFileName('', new Date(2026, 0, 5)), 'Export 2026-01-05.xlsx')
 })
 

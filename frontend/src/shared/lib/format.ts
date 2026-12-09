@@ -50,6 +50,11 @@ export function dateLabel(value?: string | Date | null) {
   return format(new Date(value), 'd MMM yyyy')
 }
 
+// A calendar date from a date input or the API has no UTC offset.
+export function dateOnlyLabel(value?: string | null) {
+  return dateLabel(value ? new Date(`${value}T00:00:00`) : null)
+}
+
 export function dateTimeLabel(value?: string | Date | null) {
   if (!value) return '—'
   return format(new Date(value), 'd MMM yyyy, HH:mm')

@@ -15,6 +15,12 @@ test('the Jobs list is a table only: no card view, no layout switch, the title o
   assert.match(page, /downloadApiFile\('\/orders\/export', excelFileName\('Jobs'\), undefined, matched\.map\(row => row\.order\.id\)\)/, 'Excel holds the rows on screen, in their order')
   assert.match(page, /\{adding && <NewJobDialog onClose=\{\(\) => setAdding\(false\)\} \/>\}/)
   assert.match(page, /newJobIds/, 'jobs just created are lit up')
+  const columns = page.slice(page.indexOf('const columns: Column<JobRow>[]'), page.indexOf('return <Panel flush'))
+  assert.deepEqual([...columns.matchAll(/header: '([^']+)'/g)].map(match => match[1]),
+    ['Job', 'Client', 'Location', 'Salary', 'Openings', 'Number of profiles', 'Deadline', 'Status', 'Actions'])
+  assert.match(columns, /row\.profiles/)
+  assert.match(columns, /dateTime=\{row.order.deadline\}/)
+  assert.match(page, /stackBelow=\{false\}/)
   const css = await read('styles/jobs-simple.css')
   assert.doesNotMatch(css, /\.js-facts|\.js-chip\b|js-new-card/, 'no card rules left')
 })
@@ -38,18 +44,18 @@ test('New job: step 1 is the job title only, step 2 the clients; no other field 
 test('the job page edits the job in place: ?edit=1 opens the form, and the matched candidates are a table with Excel', async () => {
   const detail = await read('screens/jobs/order-detail.tsx')
   assert.match(detail, /useState\(\(\) => params\.get\('edit'\) === '1' && store\.can\('manage_records'\)\)/)
-  assert.match(detail, /<JobDetailsPanel order=\{order\} editing=\{editing\} fresh=\{fresh\} onEdit=\{startEdit\} onDone=\{doneEditing\} \/>/)
+  assert.match(detail, /<JobDetailsPanel order=\{order\} stats=\{counts\} today=\{today\} editing=\{editing\} fresh=\{fresh\} onEdit=\{startEdit\} onDone=\{doneEditing\} \/>/)
   assert.match(detail, /<ExcelButton table=\{matchedExcel\} disabled=\{visibleApps\.length === 0\} \/>/)
   assert.doesNotMatch(detail, /OrderDialog|jv-mcard|useMinWidth|jv-detail-grid/, 'no dialog and no card view')
   assert.doesNotMatch(await read('features/jobs/components/order-parts.tsx'), /export function useMinWidth/)
-  // The matched table's shares and its actions share (jobs.css) add up to 100, so it fills its panel; the actions column gives no width
-  // of its own, which would override that share.
   const start = detail.indexOf('const matchedColumns: Column<Application>[]')
   const columns = detail.slice(start, detail.indexOf('const matchedExcel', start))
   const shares = [...columns.matchAll(/width: '(\d+)%'/g)].reduce((sum, match) => sum + Number(match[1]), 0)
-  assert.match(await read('styles/jobs.css'), /:root:root \.ops-fit\.ops-matched \.ui-data-table table\.is-fixed th\.ui-actions-cell \{ width: 15%; \}/)
-  assert.equal(shares + 15, 100)
-  assert.doesNotMatch(columns.slice(columns.indexOf("key: 'actions'")), /width:/)
+  assert.equal(shares, 100)
+  assert.match(columns, /key: 'actions',\s+header: 'Actions',\s+actions: true,\s+width: '16%'/)
+  assert.match(detail, /stackBelow=\{false\}/)
+  assert.match(detail, /onView=\{matchedView.onView\}/)
+  assert.match(detail, /matchedView\.rows\(\), 'Candidates'/)
 })
 
 test('the job page form shows the job, then the four groups of requirements, and guards unsaved changes', async () => {
@@ -76,6 +82,10 @@ test('client detail: New job opens the dialog with the client ticked; jobs and c
   assert.equal(page.match(/disabled=\{!!jobOff\} title=\{jobOff\}/g).length, 2, 'both New job buttons say why they are off')
   assert.doesNotMatch(page, /OrderDialog|cd-order-list|cd-progress|<table/)
   assert.doesNotMatch(page, /align: '(left|right)'/, 'every column is centred')
+  for (const [header, field] of [['Number of profiles', 'profiles'], ['Matched', 'matched'], ['Selected', 'selected']]) {
+    assert.ok(page.includes("header: '" + header + "', value: (row: JobRow) => row." + field))
+    assert.ok(page.includes('render: (row) => <span className="tnum">{row.' + field + '}</span>'))
+  }
   const css = await read('styles/clients.css')
   assert.doesNotMatch(css, /\.cd-cands\b|\.cd-order-|\.cd-progress|\.cd-no-candidates/, 'the job box rules are gone')
 })

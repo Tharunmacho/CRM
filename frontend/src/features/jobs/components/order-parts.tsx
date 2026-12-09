@@ -3,24 +3,24 @@ import { createPortal } from 'react-dom'
 import { CalendarClock, MoreHorizontal } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import type { Order } from '@/shared/model/types'
-import { dateLabel } from '@/shared/lib/format'
+import { dateOnlyLabel } from '@/shared/lib/format'
 import { daysToDeadline, deadlineNote, ORDER_STATUS_TEXT, orderStatusKey } from '@/features/jobs/order-meta'
 import '@/styles/jobs.css'
 
 /** Soft-filled status pill with a small dot. */
-export function OrderStatusText({ order, className }: { order: Pick<Order, 'status' | 'deadline'>; className?: string }) {
-  const key = orderStatusKey(order)
+export function OrderStatusText({ order, today, className }: { order: Pick<Order, 'status' | 'deadline'>; today?: string; className?: string }) {
+  const key = orderStatusKey(order, today)
   return <span className={cn('jv-status', `s-${key}`, className)}><i aria-hidden="true" />{ORDER_STATUS_TEXT[key]}</span>
 }
 
 /** The deadline as a chip: neutral, amber in the last week, red once it has passed. */
-export function DueChip({ order, short }: { order: Pick<Order, 'status' | 'deadline'>; short?: boolean }) {
+export function DueChip({ order, short, today }: { order: Pick<Order, 'status' | 'deadline'>; short?: boolean; today?: string }) {
   if (!order.deadline) return <span className="jv-due"><CalendarClock size={14} aria-hidden="true" />No deadline</span>
-  const days = daysToDeadline(order.deadline)
+  const days = daysToDeadline(order.deadline, today)
   const finished = order.status === 'filled' || order.status === 'closed'
   const tone = finished ? '' : days !== null && days < 0 ? 'is-late' : days !== null && days <= 7 ? 'is-soon' : ''
-  const note = deadlineNote(order)
-  return <span className={cn("jv-due", tone)} title={note || undefined}><CalendarClock size={14} aria-hidden="true" />{dateLabel(order.deadline)}{!short && note && <small>{note}</small>}</span>
+  const note = deadlineNote(order, today)
+  return <span className={cn("jv-due", tone)} title={note || undefined}><CalendarClock size={14} aria-hidden="true" />{dateOnlyLabel(order.deadline)}{!short && note && <small>{note}</small>}</span>
 }
 
 /* ---------------------------------------------------------------- Menus */

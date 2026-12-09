@@ -2,14 +2,16 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ApplicationFormButton } from '@/features/application-form/components/application-form-button'
 import { ArrowLeft, ArrowRight, History, Pencil, Plus, Trash2, UserRound } from 'lucide-react'
-import { ago, dateLabel, dateTimeLabel, money } from '@/shared/lib/format'
+import { useAgencyToday } from '@/features/daily-report/use-agency-today'
+import { browserTimeZone } from '@/shared/lib/task-time'
+import { ago, dateOnlyLabel, dateTimeLabel, money } from '@/shared/lib/format'
 import { excelFileName, excelTable } from '@/shared/lib/excel-table'
 import type { Application, Candidate, Order } from '@/shared/model/types'
 import { useStore } from '@/shared/state/crm-store'
 import { closureLabels, stageByNo } from '@/shared/workflow/stages'
 import { EmptyState, Panel, PanelHeader, StatusPill } from '@/shared/ui/display'
 import { Button, Select } from '@/shared/ui/primitives'
-import { DataTable, type Column } from '@/shared/ui/table'
+import { DataTable, useTableView, type Column } from '@/shared/ui/table'
 import { ExcelButton } from '@/shared/ui/excel-button'
 import { SnapshotState } from '@/shared/ui/page-loading'
 import { StageModal } from '@/features/workflow/components/stage-modal'
@@ -28,7 +30,7 @@ import '@/styles/clients.css'
 import '@/styles/table-theme.css'
 import '@/styles/ops-tables.css'
 
-interface JobRow { order: Order; title: string; company: string; matched: number; selected: number; deployed: number }
+interface JobRow { order: Order; title: string; company: string; profiles: number; matched: number; selected: number; deployed: number }
 interface CandidateRow { app: Application; candidate: Candidate; title: string; company: string; owner: string }
 
 const APP_STATUS_TEXT: Record<Application['status'], string> = { active: 'Active', deployed: 'Deployed', closed: 'Closed' }
@@ -41,6 +43,7 @@ const stageText = (app: Application) => app.status === 'closed' && app.closureRe
 export default function ClientDetailPage() {
   const { id } = useParams()
   const store = useStore()
+  const today = useAgencyToday(store.agencyTimezone || browserTimeZone())
   const snapshot = useWorkspaceReady(id ? `client:${id}` : null)
   const navigate = useNavigate()
   const client = store.clients.find((c) => c.id === id)
@@ -51,6 +54,10 @@ export default function ClientDetailPage() {
   const [addingCompany, setAddingCompany] = useState(false)
   const [addingJob, setAddingJob] = useState(false)
   const [employer, setEmployer] = useState('')
+  // The rows each table lists (its sort and column filters applied), which it reports each time it draws: an Excel button only shows with
+  // its table, so the download always has them.
+  const jobView = useTableView<JobRow>([])
+  const candidateView = useTableView<CandidateRow>([])
 
   const companies = useMemo(() => store.companies.filter((co) => co.clientId === id), [store.companies, id])
   const orders = useMemo(() => {
@@ -98,7 +105,7 @@ export default function ClientDetailPage() {
     const counts = orderCounts(appsByOrder.get(order.id) ?? [])
     return {
       order, title: store.designation(order.designationId)?.title ?? 'Job', company: store.company(order.companyId)?.name ?? '',
-      matched: counts.matched, selected: counts.selected, deployed: counts.deployed,
+      profiles: counts.profiles, matched: counts.matched, selected: counts.selected, deployed: counts.deployed,
     }
   })
   const candidateRows: CandidateRow[] = jobRows.flatMap((job) => (appsByOrder.get(job.order.id) ?? []).flatMap((app) => {
@@ -107,13 +114,14 @@ export default function ClientDetailPage() {
     return [{ app, candidate, title: job.title, company: job.company, owner: store.user(candidate.ownerId ?? app.ownerId)?.name ?? '' }]
   })).sort((a, b) => STATUS_RANK[a.app.status] - STATUS_RANK[b.app.status] || b.app.updatedAt.localeCompare(a.app.updatedAt))
 
+  // Column shares include Actions. The panel scrolls on narrow screens.
   const jobColumns: Column<JobRow>[] = [
     {
-      key: 'job', header: 'Job', width: '19%', sortable: true, value: (row) => row.title,
+      key: 'job', header: 'Job', width: '16%', pin: 'none', sortable: true, value: (row) => row.title,
       render: (row) => <div className="cl-cell"><b title={row.title}>{row.title}</b>{manyCompanies && row.company && <span title={row.company}>{row.company}</span>}</div>,
     },
     {
-      key: 'location', header: 'Location', width: '12%', sortable: true, value: (row) => [row.order.country, row.order.city].filter(Boolean).join(', '),
+      key: 'location', header: 'Location', width: '11%', sortable: true, value: (row) => [row.order.country, row.order.city].filter(Boolean).join(', '),
       render: (row) => row.order.country || row.order.city
         ? <div className="cl-cell"><b>{row.order.country || row.order.city}</b>{row.order.country && row.order.city && <span>{row.order.city}</span>}</div>
         : <span className="cl-quiet" aria-label="Location not set">—</span>,
@@ -125,31 +133,33 @@ export default function ClientDetailPage() {
         : <span className="tnum" title="per month">{money(row.order.salary, row.order.currency)}</span>,
     },
     {
-      key: 'openings', header: 'Openings', width: '12%', sortable: true, value: (row) => row.order.openings,
-      render: (row) => <span className="cd-openings"><span className="tnum">{openingsText(row.deployed, row.order.openings)}</span><Progress done={Math.min(row.deployed, row.order.openings)} total={row.order.openings} /></span>,
+      key: 'openings', header: 'Openings', width: '10%', sortable: true, value: (row) => row.order.openings,
+      render: (row) => <span className="cd-openings"><span className="tnum">{openingsText(row.deployed, row.order.openings)}</span><Progress done={row.deployed} total={row.order.openings} /></span>,
     },
-    { key: 'matched', header: 'Matched', width: '11%', sortable: true, value: (row) => row.matched, render: (row) => <span className="tnum">{row.matched}</span> },
+    { key: 'profiles', header: 'Number of profiles', width: '9%', sortable: true, value: (row) => row.profiles, render: (row) => <span className="tnum">{row.profiles}</span> },
+    { key: 'matched', header: 'Matched', width: '8%', sortable: true, value: (row) => row.matched, render: (row) => <span className="tnum">{row.matched}</span> },
+    { key: 'selected', header: 'Selected', width: '8%', sortable: true, value: (row) => row.selected, render: (row) => <span className="tnum">{row.selected}</span> },
     {
-      key: 'deadline', header: 'Deadline', width: '11%', sortable: true, value: (row) => row.order.deadline ?? '',
-      render: (row) => row.order.deadline ? <span className="tnum">{dateLabel(row.order.deadline)}</span> : <span className="cl-quiet" aria-label="No deadline">—</span>,
+      key: 'deadline', header: 'Deadline', width: '10%', sortable: true, value: (row) => row.order.deadline ?? '',
+      render: (row) => row.order.deadline ? <span className="tnum">{dateOnlyLabel(row.order.deadline)}</span> : <span className="cl-quiet" aria-label="No deadline">—</span>,
     },
-    { key: 'status', header: 'Status', width: '13%', filterable: true, value: (row) => ORDER_STATUS_TEXT[orderStatusKey(row.order)], render: (row) => <OrderStatusText order={row.order} /> },
+    { key: 'status', header: 'Status', width: '9%', filterable: true, value: (row) => ORDER_STATUS_TEXT[orderStatusKey(row.order, today)], render: (row) => <OrderStatusText order={row.order} today={today} /> },
     {
-      key: 'actions', header: 'Actions', actions: true,
+      key: 'actions', header: 'Actions', actions: true, pin: 'none', width: '9%',
       render: (row) => <button type="button" className="cl-open" onClick={(event) => { event.stopPropagation(); navigate(`/orders/${row.order.id}`) }} aria-label={`Open ${row.title}`}>Open<ArrowRight size={14} aria-hidden="true" /></button>,
     },
   ]
 
   const candidateColumns: Column<CandidateRow>[] = [
     {
-      key: 'candidate', header: 'Candidate', width: '17%', sortable: true, value: (row) => row.candidate.name,
+      key: 'candidate', header: 'Candidate', width: '15%', pin: 'none', sortable: true, value: (row) => row.candidate.name,
       render: (row) => <span className="cd-cand">
         <Avatar name={row.candidate.name} size="sm" />
         <span className="cd-cand-text"><b title={row.candidate.name}>{row.candidate.name}</b><small title={row.candidate.phone || row.candidate.email || undefined}>{row.candidate.phone || row.candidate.email}</small></span>
       </span>,
     },
     {
-      key: 'job', header: 'Job', width: '14%', sortable: true, filterable: true, value: (row) => manyCompanies ? `${row.title} · ${row.company}` : row.title,
+      key: 'job', header: 'Job', width: '13%', sortable: true, filterable: true, value: (row) => manyCompanies ? `${row.title} · ${row.company}` : row.title,
       render: (row) => <div className="cl-cell"><b title={row.title}>{row.title}</b>{manyCompanies && row.company && <span title={row.company}>{row.company}</span>}</div>,
     },
     {
@@ -160,10 +170,10 @@ export default function ClientDetailPage() {
       key: 'owner', header: 'Recruiter', width: '14%', sortable: true, filterable: true, value: (row) => row.owner,
       render: (row) => row.owner ? <span className="cd-owner"><Avatar name={row.owner} size="sm" /><span title={row.owner}>{row.owner.split(' ')[0]}</span></span> : <span className="cl-quiet" aria-label="Not assigned">—</span>,
     },
-    { key: 'updated', header: 'Updated', width: '11%', sortable: true, value: (row) => row.app.updatedAt, render: (row) => <span className="cl-quiet" title={dateTimeLabel(row.app.updatedAt)}>{ago(row.app.updatedAt)}</span> },
-    { key: 'status', header: 'Status', width: '13%', filterable: true, value: (row) => APP_STATUS_TEXT[row.app.status], render: (row) => <StatusPill status={row.app.status} /> },
+    { key: 'updated', header: 'Updated', width: '12%', sortable: true, value: (row) => row.app.updatedAt, render: (row) => <span className="cl-quiet" title={dateTimeLabel(row.app.updatedAt)}>{ago(row.app.updatedAt)}</span> },
+    { key: 'status', header: 'Status', width: '14%', filterable: true, value: (row) => APP_STATUS_TEXT[row.app.status], render: (row) => <StatusPill status={row.app.status} /> },
     {
-      key: 'actions', header: 'Actions', actions: true,
+      key: 'actions', header: 'Actions', actions: true, pin: 'none', width: '15%',
       render: (row) => <span className="cd-profile-actions" onClick={(event) => event.stopPropagation()}>
         <ApplicationFormButton size="sm" iconOnly candidateId={row.candidate.id} orderId={row.app.orderId} />
         <Link to={`/candidates/${row.candidate.id}`} className="cd-profile" aria-label={`Open profile of ${row.candidate.name}`}>Profile</Link>
@@ -171,7 +181,8 @@ export default function ClientDetailPage() {
     },
   ]
 
-  // Each Excel file holds what its table lists (the company filter applied), numbers as numbers and dates as plain dates.
+  // Each Excel file holds what its table lists (the company filter, the table's sort and column filters applied), numbers as numbers and
+  // dates as plain dates.
   const jobsExcel = () => excelTable(excelFileName(`${title} jobs`), [
     { header: 'Job', value: (row: JobRow) => row.title },
     { header: 'Company', value: (row: JobRow) => row.company },
@@ -180,11 +191,12 @@ export default function ClientDetailPage() {
     { header: 'Currency', value: (row: JobRow) => row.order.currency },
     { header: 'Openings', value: (row: JobRow) => row.order.openings },
     { header: 'Filled', value: (row: JobRow) => row.deployed },
+    { header: 'Number of profiles', value: (row: JobRow) => row.profiles },
     { header: 'Matched', value: (row: JobRow) => row.matched },
     { header: 'Selected', value: (row: JobRow) => row.selected },
-    { header: 'Deadline', value: (row: JobRow) => row.order.deadline ? dateLabel(row.order.deadline) : '' },
-    { header: 'Status', value: (row: JobRow) => ORDER_STATUS_TEXT[orderStatusKey(row.order)] },
-  ], jobRows, 'Jobs')
+    { header: 'Deadline', value: (row: JobRow) => row.order.deadline ? dateOnlyLabel(row.order.deadline) : '' },
+    { header: 'Status', value: (row: JobRow) => ORDER_STATUS_TEXT[orderStatusKey(row.order, today)] },
+  ], jobView.rows(), 'Jobs')
   const candidatesExcel = () => excelTable(excelFileName(`${title} candidates`), [
     { header: 'Candidate', value: (row: CandidateRow) => row.candidate.name },
     { header: 'Phone', value: (row: CandidateRow) => row.candidate.phone ?? '' },
@@ -194,7 +206,7 @@ export default function ClientDetailPage() {
     { header: 'Recruiter', value: (row: CandidateRow) => row.owner || 'Not assigned' },
     { header: 'Updated', value: (row: CandidateRow) => dateTimeLabel(row.app.updatedAt) },
     { header: 'Status', value: (row: CandidateRow) => APP_STATUS_TEXT[row.app.status] },
-  ], candidateRows, 'Candidates')
+  ], candidateView.rows(), 'Candidates')
 
   return (
     <div className="cd-page">
@@ -252,15 +264,15 @@ export default function ClientDetailPage() {
           <div className="cd-tables">
             <Panel flush className="cd-jobs tb-blue ops-fit">
               <PanelHeader title="Jobs" meta={`${jobRows.length} ${jobRows.length === 1 ? 'job' : 'jobs'} for this ${employer ? 'company' : 'client'}`} action={<ExcelButton table={jobsExcel} />} />
-              <DataTable compact stackBelow={1280} rows={jobRows} columns={jobColumns} rowKey={(row) => row.order.id} onRowClick={(row) => navigate(`/orders/${row.order.id}`)} pageSize={10} resetPageKey={employer} />
+              <DataTable compact stackBelow={false} rows={jobRows} columns={jobColumns} rowKey={(row) => row.order.id} onRowClick={(row) => navigate(`/orders/${row.order.id}`)} pageSize={10} resetPageKey={employer} onView={jobView.onView} />
             </Panel>
             <Panel flush className="cd-candidates tb-blue ops-fit">
-              <PanelHeader title="Candidates" meta={`${candidateRows.length} ${candidateRows.length === 1 ? 'candidate' : 'candidates'} on these jobs, with their stage and recruiter`}
+              <PanelHeader title="Candidates" meta={`${candidateRows.length} ${candidateRows.length === 1 ? 'application' : 'applications'} on these jobs, including history`}
                 action={<ExcelButton table={candidatesExcel} disabled={candidateRows.length === 0} />} />
               {candidateRows.length === 0
                 ? <EmptyState title="No candidates matched yet" description="Open a job and use Match candidates to add people to it." />
-                : <DataTable compact stackBelow={1280} rows={candidateRows} columns={candidateColumns} rowKey={(row) => row.app.id} onRowClick={(row) => setOpenApp(row.app.id)}
-                  rowClassName={(row) => row.app.status === 'closed' ? 'is-closed' : undefined} pageSize={15} resetPageKey={employer} />}
+                : <DataTable compact stackBelow={false} rows={candidateRows} columns={candidateColumns} rowKey={(row) => row.app.id} onRowClick={(row) => setOpenApp(row.app.id)}
+                  rowClassName={(row) => row.app.status === 'closed' ? 'is-closed' : undefined} pageSize={15} resetPageKey={employer} onView={candidateView.onView} />}
             </Panel>
           </div>
         )}

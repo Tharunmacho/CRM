@@ -5,7 +5,9 @@ import { useStore } from '@/shared/state/crm-store'
 import type { Order } from '@/shared/model/types'
 import { downloadApiFile } from '@/shared/api/download'
 import { excelFileName } from '@/shared/lib/excel-table'
-import { money } from '@/shared/lib/format'
+import { useAgencyToday } from '@/features/daily-report/use-agency-today'
+import { browserTimeZone } from '@/shared/lib/task-time'
+import { dateOnlyLabel, money } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/primitives'
 import { Panel } from '@/shared/ui/display'
 import { DataTable, type Column } from '@/shared/ui/table'
@@ -38,6 +40,7 @@ interface JobRow {
   country: string
   city: string
   deployed: number
+  profiles: number
   /** Raw status and company, for the filters. */
   status: string
   companyId: string
@@ -66,7 +69,7 @@ function Location({ country, city, query }: { country: string; city: string; que
 function Openings({ row }: { row: JobRow }) {
   return <span className="js-openings" title={`${row.deployed} deployed, ${row.order.openings} openings`}>
     <span className="cs-tnum">{openingsText(row.deployed, row.order.openings)}</span>
-    <Progress done={Math.min(row.deployed, row.order.openings)} total={row.order.openings} />
+    <Progress done={row.deployed} total={row.order.openings} />
   </span>
 }
 
@@ -76,26 +79,26 @@ function Salary({ order }: { order: Order }) {
     : <span className="cl-cell js-salary" title="per month"><b>{money(order.salary, order.currency)}</b></span>
 }
 
-/**
- * The jobs list: the shared DataTable (the Clients page's look and column alignment); below 1280px it stacks into labelled rows. The
- * job's title opens its page; Edit opens the same page with its requirements ready to change.
- */
-function JobTable({ rows, query, loading, newIds, onOpen, onEdit, onDelete }: { rows: JobRow[]; query: string; loading: boolean; newIds: readonly string[]; onOpen: (o: Order) => void; onEdit?: (o: Order) => void; onDelete?: (o: Order) => void }) {
+function JobTable({ rows, today, query, loading, newIds, onOpen, onEdit, onDelete }: { rows: JobRow[]; today?: string; query: string; loading: boolean; newIds: readonly string[]; onOpen: (o: Order) => void; onEdit?: (o: Order) => void; onDelete?: (o: Order) => void }) {
   const columns: Column<JobRow>[] = [
     {
-      key: 'job', header: 'Job', width: '17%', align: 'center',
+      key: 'job', header: 'Job', width: '15%', pin: 'none', align: 'center',
       render: (row) => <div className="cl-cell"><b title={row.title}><Link to={`/orders/${row.order.id}`} className="js-title-link" onClick={(event) => event.stopPropagation()}><Hi text={row.title} query={query} /></Link></b></div>,
     },
     {
-      key: 'client', header: 'Client', width: '16%', align: 'center',
+      key: 'client', header: 'Client', width: '14%', align: 'center',
       render: (row) => <div className="cl-cell"><b title={row.company}><Hi text={row.company} query={query} /></b></div>,
     },
-    { key: 'location', header: 'Location', width: '11%', align: 'center', render: (row) => <Location country={row.country} city={row.city} query={query} /> },
-    { key: 'salary', header: 'Salary', width: '10%', align: 'center', render: (row) => <Salary order={row.order} /> },
-    { key: 'openings', header: 'Openings', width: '12%', align: 'center', render: (row) => <Openings row={row} /> },
-    { key: 'status', header: 'Status', width: '13%', align: 'center', render: (row) => <OrderStatusText order={row.order} /> },
+    { key: 'location', header: 'Location', width: '10%', align: 'center', render: (row) => <Location country={row.country} city={row.city} query={query} /> },
+    { key: 'salary', header: 'Salary', width: '9%', align: 'center', render: (row) => <Salary order={row.order} /> },
+    { key: 'openings', header: 'Openings', width: '9%', align: 'center', render: (row) => <Openings row={row} /> },
+    { key: 'profiles', header: 'Number of profiles', width: '8%', align: 'center', render: (row) => <span className="tnum">{row.profiles}</span> },
+    { key: 'deadline', header: 'Deadline', width: '9%', align: 'center', render: (row) => row.order.deadline
+      ? <time dateTime={row.order.deadline}>{dateOnlyLabel(row.order.deadline)}</time>
+      : <span className="cl-quiet" aria-label="No deadline">—</span> },
+    { key: 'status', header: 'Status', width: '9%', align: 'center', render: (row) => <OrderStatusText order={row.order} today={today} /> },
     {
-      key: 'actions', header: 'Actions', actions: true,
+      key: 'actions', header: 'Actions', actions: true, width: '17%', pin: 'none',
       render: (row) => <span className="cs-row-actions">
         {onEdit && <button type="button" className="cs-icon-act" onClick={(event) => { event.stopPropagation(); onEdit(row.order) }} aria-label={`Edit ${row.title} at ${row.company}`} title="Edit"><Pencil size={14} aria-hidden="true" /></button>}
         {onDelete && <button type="button" className="cs-icon-act is-danger" onClick={(event) => { event.stopPropagation(); onDelete(row.order) }} aria-label={`Delete ${row.title} at ${row.company}`} title="Delete"><Trash2 size={14} aria-hidden="true" /></button>}
@@ -103,7 +106,7 @@ function JobTable({ rows, query, loading, newIds, onOpen, onEdit, onDelete }: { 
       </span>,
     },
   ]
-  return <Panel flush className="js-jobs-table tb-blue ops-fit ops-jobs"><DataTable compact stackBelow={1280} loading={loading} resetPageKey={query} rows={rows} columns={columns} rowKey={(row) => row.order.id} rowClassName={(row) => newIds.includes(row.order.id) ? 'js-new' : undefined} onRowClick={(row) => onOpen(row.order)} /></Panel>
+  return <Panel flush className="js-jobs-table tb-blue ops-fit ops-jobs"><DataTable compact stackBelow={false} loading={loading} resetPageKey={query} rows={rows} columns={columns} rowKey={(row) => row.order.id} rowClassName={(row) => newIds.includes(row.order.id) ? 'js-new' : undefined} onRowClick={(row) => onOpen(row.order)} /></Panel>
 }
 
 function Skeleton() {
@@ -121,6 +124,7 @@ export default function JobsPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const stats = useOrderStats()
+  const today = useAgencyToday(store.agencyTimezone || browserTimeZone())
   const [params, setParams] = useSearchParams()
   const query = params.get('q') ?? ''
   const showAll = params.get('all') === '1'
@@ -180,19 +184,20 @@ export default function JobsPage() {
     const designation = store.designation(order.designationId)
     const company = store.company(order.companyId)
     const client = company ? store.client(company.clientId) : undefined
+    const { deployed, profiles } = stats.of(order.id)
     const row = {
       order, title: designation?.title ?? 'Unknown job', company: company?.name ?? '', contact: client?.name ?? '',
-      country: order.country ?? '', city: order.city ?? '', deployed: stats.of(order.id).deployed, status: order.status, companyId: order.companyId,
+      country: order.country ?? '', city: order.city ?? '', deployed, profiles, status: order.status, companyId: order.companyId,
     }
     return {
       ...row,
       search: {
         title: row.title, contact: row.contact, company: row.company, country: row.country, city: row.city,
-        statuses: statusWords(order.status, orderStatusKey(order) === 'overdue'), skills: designation?.requiredSkills ?? [],
+        statuses: statusWords(order.status, orderStatusKey(order, today) === 'overdue'), skills: designation?.requiredSkills ?? [],
       },
     }
   // the store's lookups are rebuilt with its lists
-  }), [store.orders, store.designations, store.companies, store.clients, stats]) // eslint-disable-line react-hooks/exhaustive-deps
+  }), [store.orders, store.designations, store.companies, store.clients, stats, today]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const searching = query.trim().length > 0
   // A filter is an alternative to typing: with one set the list shows, even without search text.
@@ -271,7 +276,7 @@ export default function JobsPage() {
         </div>
       </div>
     }
-    return <JobTable rows={matched} query={query} loading={false} newIds={newIds} onOpen={open} onEdit={canEdit ? edit : undefined} onDelete={canDelete ? setDeleting : undefined} />
+    return <JobTable rows={matched} today={today} query={query} loading={false} newIds={newIds} onOpen={open} onEdit={canEdit ? edit : undefined} onDelete={canDelete ? setDeleting : undefined} />
   }
 
   return (

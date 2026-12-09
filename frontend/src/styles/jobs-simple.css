@@ -11,23 +11,15 @@
 .jobs-simple .cl-cell .js-title-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
 .jobs-simple .js-salary { font-variant-numeric: tabular-nums; }
 .jobs-simple .js-salary b { white-space: normal; overflow-wrap: anywhere; }
-@media (min-width: 1280px) {
-  :root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid :is(th, td).ui-actions-cell { width: 12rem; min-width: 12rem; }   /* edit + delete + Open need about 155px plus padding: a narrower cell clipped the Open button */
-}
-
-/* The jobs table: 44 px header with single-line uppercase 11.5px/600 labels, rows of at least 56 px with every cell centred, 14 px side padding on header
-   and cells alike, a line under every row, and the Actions header and buttons centred under it. */
-@media (min-width: 1280px) {
-  :root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid thead th { height: 44px; padding: 0 14px; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; line-height: 1.2; text-align: center; text-transform: none; white-space: nowrap; }
-  :root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid thead th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
-  :root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid tbody td { height: 56px; padding: 8px 14px; vertical-align: middle; border-bottom: var(--table-line-width) solid var(--table-line); }
-  :root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid tbody tr:last-child > td { border-bottom: var(--table-line-width) solid var(--table-line); }
-  :root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid :is(th, td):is(:first-child, :last-child, .ui-actions-cell) { padding-left: 14px; padding-right: 14px; }
-  :root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid :is(th, td).ui-actions-cell { text-align: center; }
-  :root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid tbody td { text-align: center; }
-  .jobs-simple .js-jobs-table .cs-row-actions { justify-content: center; }
-  .jobs-simple .js-jobs-table .js-openings { margin-inline: auto; }
-}
+:root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid thead th { height: 44px; padding: 0 14px; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; line-height: 1.2; text-align: center; text-transform: none; white-space: normal; }
+:root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid thead th button { font: inherit; letter-spacing: inherit; text-transform: inherit; white-space: normal; }
+:root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid tbody td { height: 56px; padding: 8px 14px; vertical-align: middle; border-bottom: var(--table-line-width) solid var(--table-line); }
+:root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid tbody tr:last-child > td { border-bottom: var(--table-line-width) solid var(--table-line); }
+:root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid :is(th, td):is(:first-child, :last-child, .ui-actions-cell) { padding-left: 14px; padding-right: 14px; }
+:root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid :is(th, td).ui-actions-cell { text-align: center; }
+:root:root .jobs-simple .js-jobs-table .ui-data-table.is-grid tbody td { text-align: center; }
+:root:root .jobs-simple .js-jobs-table .cs-row-actions { justify-content: center; }
+.jobs-simple .js-jobs-table .js-openings { margin-inline: auto; }
 /* Jobs just created: a soft tint that fades, always next to the job itself. */
 .jobs-simple tr.js-new > td { animation: js-new-fade 6s ease-out; }
 @keyframes js-new-fade { 0%, 60% { background-color: color-mix(in srgb, var(--primary) 9%, transparent); } 100% { background-color: transparent; } }
@@ -143,6 +135,4 @@
   .jobs-simple .js-client-list .js-opt-jobs { flex-basis: 100%; padding-left: 34px; }   /* under the name, past the 22px box and its 12px gap */
 }
 
-/* Below the width where the table turns into cards, the page scrolls as a whole (no second scroll box inside it). */
-@media (max-width: 1279px) { .jobs-simple .js-jobs-table .ui-table-scroll.is-sticky { max-height: none !important; overflow-y: visible; } }
 @media (max-width: 1023px), (pointer: coarse) { .jobs-simple .js-picker.is-compact .js-trigger { height: 44px; min-height: 44px; } }

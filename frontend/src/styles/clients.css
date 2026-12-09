@@ -162,23 +162,18 @@ tr:hover .cl-open { border-color: var(--primary); color: var(--primary); }
 .cd-orders-head .custom-select { width: 220px; }
 .cd-orders-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* The client's jobs and their candidates: two shared tables (ops-fit, the Tasks look), each with its Excel download. */
-.cd-tables { display: grid; gap: 20px; }
+.cd-tables { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 .cd-openings { display: grid; gap: 5px; width: 100%; max-width: 170px; font-size: 13px; }
 .cd-openings .cl-progress { gap: 0; }
 .cd-tables tr.is-closed > td:not(.ui-actions-cell) { opacity: .75; }
 /* The stage: the bar, then the stage number and its name in full under it (one line is too narrow for both in a table cell). */
 .cd-tables .ui-data-table .cl-track { flex-direction: column; align-items: flex-start; gap: 6px; }
 .cd-tables .ui-data-table .cl-track-label > span { overflow: visible; text-overflow: clip; white-space: normal; }
-/* the Actions share of each table (the DataTable cannot give an actions header a width): one Open button; the form and Profile buttons */
-:root:root .ops-fit.cd-jobs .ui-data-table table.is-fixed th.ui-actions-cell { width: 12%; }
-:root:root .ops-fit.cd-candidates .ui-data-table table.is-fixed th.ui-actions-cell { width: 14%; }
-@media (min-width: 1280px) {
-  /* every cell is centred (ops-tables.css); the row-shaped cells centre their content under the heading too, and names wrap instead of being cut */
-  :root:root .cd-tables .ui-data-table td :is(.cd-cand, .cd-owner) { justify-content: center; }
-  :root:root .cd-tables .ui-data-table td .cl-track { align-items: center; }
-  :root:root .cd-tables .ui-data-table td .cd-openings { margin-inline: auto; }
-  .cd-tables .ui-data-table .cd-cand-text > :is(b, small), .cd-tables .ui-data-table .cd-owner > span:last-child { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: break-word; }
-}
+/* every cell is centred (ops-tables.css); the row-shaped cells centre their content under the heading too, and names wrap instead of being cut */
+:root:root .cd-tables .ui-data-table td :is(.cd-cand, .cd-owner) { justify-content: center; }
+:root:root .cd-tables .ui-data-table td .cl-track { align-items: center; }
+:root:root .cd-tables .ui-data-table td .cd-openings { margin-inline: auto; }
+.cd-tables .ui-data-table .cd-cand-text > :is(b, small), .cd-tables .ui-data-table .cd-owner > span:last-child { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: break-word; }
 .cd-cand { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; text-align: left; }
 .cd-cand-text { display: grid; min-width: 0; line-height: 1.35; }
 .cd-cand-text > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 600; color: var(--text-main); }

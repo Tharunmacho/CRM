@@ -2,8 +2,8 @@ import { useMemo } from 'react'
 import { useStore } from '@/shared/state/crm-store'
 import { orderCounts, type OrderCounts } from '@/features/jobs/order-counts'
 
-export interface OrderStats extends OrderCounts { closed: number; total: number }
-const NONE: OrderStats = { matched: 0, selected: 0, deployed: 0, closed: 0, total: 0 }
+export interface OrderStats extends OrderCounts { total: number }
+const NONE: OrderStats = { ...orderCounts([]), total: 0 }
 
 /**
  * One pass over the applications gives every order its numbers (matched, selected, deployed, closed),
@@ -19,7 +19,7 @@ export function useOrderStats() {
     }
     const stats = new Map<string, OrderStats>()
     for (const [orderId, list] of byOrder) {
-      stats.set(orderId, { ...orderCounts(list), closed: list.filter((application) => application.status === 'closed').length, total: list.length })
+      stats.set(orderId, { ...orderCounts(list), total: list.length })
     }
     return { of: (orderId: string): OrderStats => stats.get(orderId) ?? NONE }
   }, [store.applications]) // eslint-disable-line react-hooks/exhaustive-deps

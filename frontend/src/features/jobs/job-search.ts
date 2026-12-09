@@ -41,10 +41,10 @@ export function statusWords(status: string, overdue: boolean): string[] {
   return overdue ? ['Overdue', text] : [text]
 }
 
-/** "3 of 5 filled": the deployed people against the openings (never more than the openings). */
+/** "3 of 5 filled": the recorded deployments against the openings. */
 export function openingsText(deployed: number, openings: number): string {
   const total = Math.max(0, Math.round(openings))
-  const done = Math.max(0, Math.min(total, Math.round(deployed)))
+  const done = Math.max(0, Math.round(deployed))
   return `${done} of ${total} filled`
 }
 
