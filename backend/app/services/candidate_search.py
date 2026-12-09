@@ -1,7 +1,7 @@
 """Bounded Data Bank query and export use the same parameterized predicates."""
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -176,6 +176,19 @@ def displayed_applications():
     ).subquery("current_app")
 
 
+def job_title_key():
+    """A candidate's stored job title as the Job title summary groups it and its exact filter matches it: trimmed, in any case;
+    NULL when there is none (the summary's Others). One expression for both, so a summary row's count is what its click lists."""
+    return func.nullif(func.lower(func.trim(Candidate.job_title)), "")
+
+
+def exact_job_title(term: str) -> str | None:
+    """The title of an exact job title filter: one written in double quotes ('"Chef"', as a summary row opens the list), and '""'
+    for no title (the summary's Others). None for an ordinary filter, which matches part of the title."""
+    term = term.strip()
+    return term[1:-1].strip() if len(term) >= 2 and term[0] == term[-1] == '"' else None
+
+
 def search_statement(filters: Search):
     app = displayed_applications()
     source = case((Candidate.source == "email", "Email"), (Candidate.source == "whatsapp", "WhatsApp"),
@@ -330,6 +343,10 @@ def search_statement(filters: Search):
             # One calendar day in the agency timezone (the old filter compared text in the database timezone).
             query = query.where(Candidate.created_at >= agency_midnight(term, "Added on"), Candidate.created_at < agency_midnight(term, "Added on", days=1))
             continue
+        if key == "job_title" and (exact := exact_job_title(term)) is not None:
+            # Exactly that title, in any case: clicking Chef in the summary must not also list a Pastry Chef. "" lists those without one.
+            query = query.where(job_title_key() == func.lower(exact) if exact else job_title_key().is_(None))
+            continue
         expression = expressions[key]
         if key == "status":
             query = query.where(or_(*status_matches(term.strip().lower())))
@@ -374,6 +391,35 @@ def position_groups(db, filters: Search):
     groups = [{"orderId": row.order_id, "title": row.title, "company": row.company, "client": row.client, "country": row.country,
                "city": row.city, "orderStatus": row.order_status.value if row.order_status else None, "resumes": row.resumes} for row in rows]
     return {"groups": groups, "positions": sum(1 for group in groups if group["orderId"]), "resumes": sum(group["resumes"] for group in groups)}
+
+
+def summary_search(filters: Search) -> Search:
+    """The search the Job title summary counts: the list's own, minus the job title filter (the summary is where a title is picked,
+    so every title stays in it) and the sort (counts have no order). Column filters that do not parse are passed on as they are, for
+    search_statement to refuse in its usual words."""
+    column_filters = filters.column_filters
+    try:
+        parsed = json.loads(column_filters)
+    except (ValueError, TypeError):
+        parsed = None
+    if isinstance(parsed, dict) and "job_title" in parsed:
+        parsed.pop("job_title")
+        column_filters = json.dumps(parsed, sort_keys=True)
+    return replace(filters, column_filters=column_filters, sort="new_first", direction="desc")
+
+
+def job_title_summary(db, filters: Search) -> dict:
+    """The Job Title-wise Resume Summary: how many candidates the search finds per job title, most first then A to Z; Others (no
+    title) and the total apart. ONE grouped statement over the list's own predicates (see summary_search). A title stored in two
+    spellings is one row, in the spelling most of its candidates have."""
+    pool = (search_statement(summary_search(filters)).order_by(None)
+            .with_only_columns(job_title_key().label("key"), Candidate.job_title.label("title")).subquery("title_pool"))
+    resumes = func.count()
+    groups = db.execute(select(pool.c.key, func.mode().within_group(pool.c.title).label("title"), resumes.label("resumes"))
+                        .group_by(pool.c.key).order_by(resumes.desc(), pool.c.key)).all()
+    rows = [{"title": group.title.strip(), "count": group.resumes} for group in groups if group.key is not None]
+    others = sum(group.resumes for group in groups if group.key is None)
+    return {"rows": rows, "others": others, "total": others + sum(row["count"] for row in rows)}
 
 
 def pool_counts(db, staff: str | None = None) -> dict[str, int]:

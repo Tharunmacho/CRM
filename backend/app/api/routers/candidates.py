@@ -31,7 +31,8 @@ from app.services.candidate_identity import identity_matches, enrich_empty, norm
 from app.services.candidate_intake_binding import bind_intake, lock_intake_group, saved_candidate, saved_candidate_id
 from app.services.candidate_ref import new_candidate_ref
 from app.services.candidate_review import UNNAMED
-from app.services.candidate_search import Pool, Search, search_candidates, export_candidates, candidate_skill_facets, pool_counts, position_groups
+from app.services.candidate_search import (Pool, Search, search_candidates, export_candidates, candidate_skill_facets, job_title_summary, pool_counts,
+                                           position_groups, summary_search)
 from app.services.candidate_matching import match_candidates
 from app.services.invoice_access import can_see_invoices
 from app.services.parallel_reads import parallel_reads
@@ -153,6 +154,16 @@ def candidate_pool_counts(response: Response, staff: str | None = Query(default=
     supervisor can see how many candidates are still waiting for a recruiter."""
     response.headers["Cache-Control"] = "private, no-store"
     return cached(("pool-counts", scope_of(db), staff or None), BANK_TOPICS, BANK_SECONDS, lambda: pool_counts(db, staff or None))
+
+
+@router.get("/job-title-summary")
+def candidate_job_title_summary(response: Response, filters: Search = Depends(candidate_filters),
+                                db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """The Job Title-wise Resume Summary: resumes per job title for the list's own search (its job title filter left out), Others and
+    the total. Kept and dropped like the list, keyed on the search it counts, so a click on a title (which filters the list) reuses it."""
+    response.headers["Cache-Control"] = "private, no-store"
+    search = summary_search(filters)
+    return cached(("job-title-summary", scope_of(db), repr(search)), BANK_TOPICS, 15, lambda: job_title_summary(db, search))
 
 
 @router.get("/job-title-options")
