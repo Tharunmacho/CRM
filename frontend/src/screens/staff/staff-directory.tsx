@@ -3,14 +3,16 @@ import { useSearchParams } from 'react-router-dom'
 import { Button } from '@/shared/ui/primitives'
 import { EmptyState, PageHeader, Panel } from '@/shared/ui/display'
 import { SummaryCards } from '@/shared/ui/workspace'
-import { DirectoryCards, DirectoryFeedback, DirectoryFilters, DirectoryTable, DirectoryUpdated, SectionHead, ViewToggle, useDirectoryView } from '@/features/staff-directory/components'
+import { ExcelButton } from '@/shared/ui/excel-button'
+import { dataTableExcel } from '@/shared/ui/table-excel'
+import { excelFileName } from '@/shared/lib/excel-table'
+import { DirectoryFeedback, DirectoryFilters, DirectoryTable, DirectoryUpdated, SectionHead, directoryColumns } from '@/features/staff-directory/components'
 import { useStaffDirectory } from '@/features/staff-directory/use-staff-directory'
 import '@/features/staff-directory/staff-directory.css'
 import '@/styles/table-theme.css'
 
 export default function StaffDirectoryPage() {
   const { result, lastResult, loading, refreshing, error, params, updateParam, refresh } = useStaffDirectory()
-  const [directoryView, setDirectoryView] = useDirectoryView()
   const view = result ?? lastResult
   const [, setParams] = useSearchParams()
   const search = params.get('search') ?? ''
@@ -36,11 +38,11 @@ export default function StaffDirectoryPage() {
         { label: 'Overdue tasks', value: total('overdueTasks'), detail: 'Open tasks past their deadline', icon: Clock3, tone: 'red' },
       ]} />
       <Panel flush className="staff-card-panel tb-blue">
-        <SectionHead title="Team overview" action={<><DirectoryUpdated generatedAt={view.generatedAt} timezone={view.timezone} /><ViewToggle view={directoryView} onChange={setDirectoryView} /></>} />
+        <SectionHead title="Team overview" action={<><DirectoryUpdated generatedAt={view.generatedAt} timezone={view.timezone} /><ExcelButton size="sm" disabled={!rows.length} table={() => dataTableExcel(excelFileName('Recruiter directory'), directoryColumns(''), rows)} /></>} />
         <DirectoryFilters employees={all} search={search} employee={employee} availability={availability} onChange={filter} />
         {!rows.length
           ? <EmptyState title={all.length ? 'No employees match these filters' : 'No employees yet'} description={all.length ? 'Try another name, employee or setting.' : 'Employees will show here once they have been added.'} action={all.length ? <Button onClick={() => filter('clear', '')}>Clear filters</Button> : undefined} />
-          : directoryView === 'cards' ? <DirectoryCards employees={rows} query={params.toString()} /> : <DirectoryTable employees={rows} query={params.toString()} />}
+          : <DirectoryTable employees={rows} query={params.toString()} />}
       </Panel>
     </>}
   </div>

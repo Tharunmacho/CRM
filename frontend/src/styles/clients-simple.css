@@ -97,10 +97,7 @@
 .clients-simple .cs-facts dd > a { min-width: 0; color: var(--text-main); overflow-wrap: anywhere; text-decoration: none; }
 .clients-simple .cs-facts dd > a:hover { color: var(--primary); text-decoration: underline; }
 .clients-simple .cs-tnum { font-variant-numeric: tabular-nums; }
-.clients-simple .cs-staff { display: grid; gap: 7px; margin-top: auto; padding: 12px 16px; border-top: 1px solid var(--border-faint); }
-.clients-simple .cs-staff-label { font-size: 12.5px; color: var(--text-muted); }
 .clients-simple .cs-card > footer { display: flex; gap: 8px; margin-top: auto; padding: 12px 16px; border-top: 1px solid var(--border-faint); }
-.clients-simple .cs-staff + footer { margin-top: 0; }
 .clients-simple .cs-wide { flex: 1 1 0; justify-content: center; height: 34px; }
 
 /* ---------- Dialogs ---------- */
@@ -286,14 +283,14 @@
   .clients-simple .cs-layout { order: 3; margin-left: auto; }
 }
 
-/* Clients table: the two columns that start with an avatar (Company and Recruiter) read from the column's left edge, so the avatars and the
-   names line up row after row; centring a cell whose content has a different width in every row made them jump about. The other columns
-   keep the table's centred look. */
-:root:root:root:root:root .ops-clients .ui-data-table :is(th, td):is(:nth-child(1), :nth-child(4)) { text-align: left; }
-:root:root:root:root:root .ops-clients .ui-data-table td:is(:nth-child(1), :nth-child(4)) > :where(div, span, .record-identity, .cs-stack) { margin-inline: 0; width: auto; max-width: 100%; justify-content: flex-start; }
-:root:root:root:root:root .ops-clients .ui-data-table td:nth-child(1) .record-identity { display: flex; align-items: center; justify-content: flex-start; gap: 12px; }
-:root:root:root:root:root .ops-clients .ui-data-table td:nth-child(1) .record-avatar { flex: none; }
-:root:root:root:root:root .ops-clients .ui-data-table td:nth-child(1) :is(.record-name, .record-identity > div) { text-align: left; }
+/* Clients table: the two columns that start with an avatar (Company and Recruiter, cells 2 and 5 after S.No) read from the column's left edge,
+   so the avatars and the names line up row after row; centring a cell whose content has a different width in every row made them jump about.
+   The other columns keep the table's centred look. */
+:root:root:root:root:root .ops-clients .ui-data-table :is(th, td):is(:nth-child(2), :nth-child(5)) { text-align: left; }
+:root:root:root:root:root .ops-clients .ui-data-table td:is(:nth-child(2), :nth-child(5)) > :where(div, span, .record-identity, .cs-stack) { margin-inline: 0; width: auto; max-width: 100%; justify-content: flex-start; }
+:root:root:root:root:root .ops-clients .ui-data-table td:nth-child(2) .record-identity { display: flex; align-items: center; justify-content: flex-start; gap: 12px; }
+:root:root:root:root:root .ops-clients .ui-data-table td:nth-child(2) .record-avatar { flex: none; }
+:root:root:root:root:root .ops-clients .ui-data-table td:nth-child(2) :is(.record-name, .record-identity > div) { text-align: left; }
 
 @media (max-width: 480px) {
   .clients-simple .cs-facts > div,

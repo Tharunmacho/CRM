@@ -39,8 +39,8 @@ test('the column shares of each list add up to 100 per cent, so the table fills 
   const sum = (source, from, to) => [...source.slice(source.indexOf(from), source.indexOf(to)).matchAll(/width: '(\d+)%'/g)].reduce((n, m) => n + Number(m[1]), 0)
   const actions = { clients: 21, agencies: 15, jobs: 21, users: 13 }
   const clients = await read('screens/clients/clients.tsx')
-  assert.equal(sum(clients, 'function ClientTable(', 'function AgencyTable(') + actions.clients, 100)
-  assert.equal(sum(clients, 'function AgencyTable(', 'function Skeleton(') + actions.agencies, 100)
+  assert.equal(sum(clients, 'function clientColumns(', 'function ClientTable(') + actions.clients, 100)
+  assert.equal(sum(clients, 'function agencyColumns(', 'function AgencyTable(') + actions.agencies, 100)
   assert.equal(sum(await read('screens/jobs/jobs.tsx'), 'function JobTable(', 'function Skeleton(') + actions.jobs, 100)
   assert.equal(sum(await read('screens/users/users.tsx'), 'const columns: Column<User>[]', 'const toggleStatus') + actions.users, 100)
 })

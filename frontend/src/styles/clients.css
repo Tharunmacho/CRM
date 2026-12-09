@@ -43,12 +43,6 @@
 .cl-copy:hover { background: var(--tint-2); color: var(--text-main); }
 .cl-copy:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 
-.cl-view { display: inline-flex; align-items: center; gap: 2px; height: 40px; padding: 3px; border: 1px solid var(--border-control); border-radius: 8px; background: var(--bg-card); }
-.cl-view > button { display: grid; place-items: center; width: 34px; height: 32px; border-radius: 6px; color: var(--text-muted); transition: background-color .12s, color .12s; }
-.cl-view > button:hover:not([aria-pressed='true']) { background: var(--tint-2); color: var(--text-main); }
-.cl-view > button[aria-pressed='true'] { background: var(--primary); color: var(--on-primary); }
-.cl-view > button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
-
 /* The 12-stage tracker */
 .cl-track { display: inline-flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; }
 .cl-track-bar { display: inline-grid; flex: none; grid-auto-flow: column; gap: 2px; }

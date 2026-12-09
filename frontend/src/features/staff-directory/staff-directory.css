@@ -24,11 +24,6 @@
 .staff-toolbar .ui-field > span:first-child { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 500; line-height: 1.5; color: var(--text-main); }
 .staff-toolbar .ui-search { width: 100%; }
 .staff-clear { white-space: nowrap; }
-.staff-view-toggle { display: inline-flex; gap: 4px; padding: 3px; border: 1px solid var(--border-main); border-radius: 10px; background: var(--bg-card); }
-.staff-view-toggle > button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--text-muted); font-family: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; transition: background-color .14s, color .14s; }
-.staff-view-toggle > button:hover:not([aria-pressed='true']) { background: var(--tint-2); color: var(--text-main); }
-.staff-view-toggle > button[aria-pressed='true'] { background: var(--primary); color: var(--on-primary); }
-.staff-view-toggle > button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 
 /* ---------- Identity, counts, tags, buttons ---------- */
 .staff-identity { min-width: 0; color: inherit; }
@@ -56,16 +51,6 @@ a.staff-tag:hover { border-color: var(--border-hover); }
 .staff-link-button.is-primary { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
 .staff-link-button.is-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
 .staff-directory-workspace .ui-data-table th.ui-actions-cell { width: auto; }
-
-/* ---------- Card view ---------- */
-.staff-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; padding: 20px; }
-.staff-card { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 16px; border: 1px solid var(--border-main); border-radius: 12px; background: var(--bg-card); }
-.staff-card dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--border-faint); border-radius: 10px; background: var(--tint-1); }
-.staff-card dl > div { padding: 10px 12px; border-left: 1px solid var(--border-faint); }
-.staff-card dl > div:first-child { border-left: 0; }
-.staff-card dt { font-size: 12px; line-height: 1.4; color: var(--text-muted); }
-.staff-card dd { margin-top: 2px; }
-.staff-card footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 14px; border-top: 1px solid var(--border-faint); }
 
 /* ---------- Loading and errors ---------- */
 .staff-skeleton { display: grid; gap: 20px; }
@@ -134,7 +119,6 @@ a.staff-perf-stat:hover { background: var(--tint-1); }
   .staff-toolbar { grid-template-columns: minmax(0, 1fr); padding: 16px; }
   .staff-head, .staff-queue-list > a { padding-inline: 16px; }
   .staff-note { padding-inline: 16px; }
-  .staff-cards { grid-template-columns: minmax(0, 1fr); padding: 16px; }
   .staff-profile-card { grid-template-columns: minmax(0, 1fr); padding: 18px 16px; }
   .staff-period { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 16px; }
   .staff-period .ui-field { width: auto; min-width: 0; }
@@ -153,7 +137,6 @@ a.staff-perf-stat:hover { background: var(--tint-1); }
 /* ---------- Phones: 40px tap targets ---------- */
 @media (max-width: 767px) {
   .staff-directory-workspace .ui-button { min-height: 40px; }
-  .staff-view-toggle > button { min-height: 40px; }
   .staff-identity { min-height: 44px; align-items: center; }
   .staff-count-link { min-height: 40px; min-width: 44px; margin: -8px 0; justify-content: flex-start; }
   a.staff-tag { height: 40px; padding: 0 12px; }
@@ -167,13 +150,12 @@ a.staff-perf-stat:hover { background: var(--tint-1); }
   .staff-directory-workspace .ui-table-stack-1280 tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; padding: 16px; }
   .staff-directory-workspace .ui-table-stack-1280 tbody td { display: block; min-width: 0; padding: 0; text-align: left; }
   .staff-directory-workspace .ui-table-stack-1280 tbody td::before { display: block; margin-bottom: 4px; font-size: 12px; }
-  .staff-directory-workspace .ui-table-stack-1280 tbody td:is([data-label='Employee'], [data-label='New candidates'], [data-label='Needs attention'], [data-label='Record']) { grid-column: 1 / -1; }
-  .staff-directory-workspace .ui-table-stack-1280 tbody td[data-label='Record']::before { display: none; }
+  .staff-directory-workspace .ui-table-stack-1280 tbody td:is([data-label='Employee'], [data-label='New candidates'], [data-label='Needs attention']) { grid-column: 1 / -1; }
 }
 @media (max-width: 359px) { .staff-directory-workspace .workspace-summary { grid-template-columns: minmax(0, 1fr); } }
 
 @media (pointer: coarse) and (min-width: 768px) and (max-width: 1279px) {
-  .staff-directory-workspace .ui-button, .staff-view-toggle > button, .staff-link-button, .staff-open, a.staff-tag { min-height: 40px; }
+  .staff-directory-workspace .ui-button, .staff-link-button, .staff-open, a.staff-tag { min-height: 40px; }
   .staff-count-link { min-height: 40px; min-width: 40px; margin: -8px 0; }
   .staff-identity { min-height: 44px; align-items: center; }
   .staff-directory-workspace :is(input, select) { font-size: 16px; }
@@ -183,6 +165,5 @@ a.staff-perf-stat:hover { background: var(--tint-1); }
 @media screen and (max-width: 480px) {
   .staff-period { grid-template-columns: minmax(0, 1fr); }
   .staff-period input { width: 100%; min-width: 0; }
-  .staff-head-actions .staff-view-toggle { max-width: 100%; }
-  .staff-view-toggle > button, .staff-profile-contact a { min-height: 44px; }
+  .staff-profile-contact a { min-height: 44px; }
 }

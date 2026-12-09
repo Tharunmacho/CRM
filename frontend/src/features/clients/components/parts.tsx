@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, CheckCircle2, Copy, FileText, FileWarning, LayoutGrid, MoreHorizontal, Rows3 } from 'lucide-react'
+import { Check, CheckCircle2, Copy, FileText, FileWarning, MoreHorizontal } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { initials } from '@/shared/lib/format'
 import { websiteHref, websiteLabel } from '@/shared/lib/website'
@@ -148,29 +148,6 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
     >
       {done ? <Check size={13} /> : <Copy size={13} />}
     </button>
-  )
-}
-
-export type View = 'list' | 'cards'
-
-/** The saved list/cards choice for a screen; defaults to the list. */
-export function useSavedView(key: string): [View, (view: View) => void] {
-  const [view, setView] = useState<View>(() => {
-    try { return localStorage.getItem(key) === 'cards' ? 'cards' : 'list' } catch { return 'list' }
-  })
-  const save = (next: View) => {
-    setView(next)
-    try { localStorage.setItem(key, next) } catch { /* private window */ }
-  }
-  return [view, save]
-}
-
-export function ViewToggle({ view, onChange }: { view: View; onChange: (view: View) => void }) {
-  return (
-    <div className="cl-view" role="group" aria-label="Layout">
-      <button type="button" aria-pressed={view === 'list'} title="List" aria-label="List view" onClick={() => onChange('list')}><Rows3 size={16} /></button>
-      <button type="button" aria-pressed={view === 'cards'} title="Cards" aria-label="Card view" onClick={() => onChange('cards')}><LayoutGrid size={16} /></button>
-    </div>
   )
 }
 
