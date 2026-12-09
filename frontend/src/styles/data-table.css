@@ -71,6 +71,12 @@
 /* the narrow number column (S NO): 8px each side, so its header text never touches the frame */
 :root:root .ui-data-table.is-grid td:is([data-label='S NO' i], [data-label='S.NO' i], [data-label='S. NO' i], [data-label='SNO' i], [data-label='#'], .is-index) { padding-inline: 8px; }
 :root:root .ui-data-table.is-grid th:is(.is-index, :has(.ui-th-inner > button[title='S NO' i], .ui-th-inner > button[title='S.NO' i], .ui-th-inner > button[title='S. NO' i], .ui-th-inner > button[title='SNO' i], .ui-th-inner > button[title='#'])) { padding-inline: 8px; }
+/* the S.No column every DataTable draws (table.tsx `serial`): 56px in every layout, 8px each side, centred under its heading, the Tasks table's
+ * number look (12.5px, 500, muted, tabular figures). The long selector is on purpose: screen sheets that pad their first column (14 to 24px)
+ * must not squeeze it. With the identity column frozen, S.No is frozen beside it; only the last frozen cell draws the scroll shadow. */
+:root:root:root:root:root:root .ui-data-table :is(th, td).ui-serial-cell { box-sizing: border-box; width: 56px; min-width: 56px; max-width: 56px; padding-inline: 8px; text-align: center; }
+:root:root:root:root .ui-data-table tbody td.ui-serial-cell { font-size: 12.5px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--text-muted); white-space: nowrap; }
+.ui-data-table.is-grid :is(th, td).ui-serial-cell.is-pin-start::after { content: none; }
 :root:root .ui-data-table.is-grid:is(.is-zebra, :not(.is-zebra)) tbody tr:hover { background: color-mix(in srgb, var(--primary) 5%, var(--bg-card)); }
 :root:root .ui-data-table.is-grid tbody tr:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .ui-data-table.is-grid td .text-micro { color: var(--text-muted); }
@@ -153,6 +159,14 @@
   :root:root .ui-data-table.is-grid.ui-table-stack-768 .ui-skel-row td:not(:first-child) { display: none; }
   :root:root .ui-data-table.is-grid.ui-table-stack-768 tbody td .ui-button { height: 40px; min-height: 40px; }
   :root:root .ui-data-table.is-grid.ui-table-stack-768 .ui-table-pagination { border-top: var(--table-line-width) solid var(--table-line); }
+  /* S.No is one label/value pair of the card (the first); the identity cell after it opens the card, full width with no label */
+  :root:root:root:root:root:root:root .ui-data-table.ui-table-stack-768 tbody td.ui-serial-cell { width: auto; min-width: 0; max-width: none; padding: 0; text-align: left; grid-column: auto; order: -1; font-size: 13px; color: var(--text-main); }
+  :root:root .ui-data-table.ui-table-stack-768 tbody tr > td.ui-serial-cell::before { display: block; }
+  :root:root .ui-data-table.ui-table-stack-768 tbody tr > td.ui-serial-cell + td { grid-column: 1 / -1; order: -2; }
+  :root:root .ui-data-table.ui-table-stack-768 tbody tr > td.ui-serial-cell + td::before { display: none; }
+  :root:root:root .ui-data-table.ui-table-stack-768 tbody tr:has(> td[data-select], > td > .ui-row-open) > td.ui-serial-cell + td { padding-right: 44px; }
+  :root:root:root:root .ui-data-table.ui-table-stack-768 .ui-skel-row td.ui-serial-cell { display: none; }
+  :root:root:root:root .ui-data-table.ui-table-stack-768 .ui-skel-row td.ui-serial-cell + td { display: block; }
 }
 
 @media (max-width: 1023px) {
@@ -169,6 +183,14 @@
   :root:root .ui-data-table.is-grid.ui-table-stack-1024 .ui-skel-row td:not(:first-child) { display: none; }
   :root:root .ui-data-table.is-grid.ui-table-stack-1024 tbody td .ui-button { height: 40px; min-height: 40px; }
   :root:root .ui-data-table.is-grid.ui-table-stack-1024 .ui-table-pagination { border-top: var(--table-line-width) solid var(--table-line); }
+  /* S.No is one label/value pair of the card (the first); the identity cell after it opens the card, full width with no label */
+  :root:root:root:root:root:root:root .ui-data-table.ui-table-stack-1024 tbody td.ui-serial-cell { width: auto; min-width: 0; max-width: none; padding: 0; text-align: left; grid-column: auto; order: -1; font-size: 13px; color: var(--text-main); }
+  :root:root .ui-data-table.ui-table-stack-1024 tbody tr > td.ui-serial-cell::before { display: block; }
+  :root:root .ui-data-table.ui-table-stack-1024 tbody tr > td.ui-serial-cell + td { grid-column: 1 / -1; order: -2; }
+  :root:root .ui-data-table.ui-table-stack-1024 tbody tr > td.ui-serial-cell + td::before { display: none; }
+  :root:root:root .ui-data-table.ui-table-stack-1024 tbody tr:has(> td[data-select], > td > .ui-row-open) > td.ui-serial-cell + td { padding-right: 44px; }
+  :root:root:root:root .ui-data-table.ui-table-stack-1024 .ui-skel-row td.ui-serial-cell { display: none; }
+  :root:root:root:root .ui-data-table.ui-table-stack-1024 .ui-skel-row td.ui-serial-cell + td { display: block; }
 }
 
 @media (max-width: 1279px) {
@@ -185,6 +207,14 @@
   :root:root .ui-data-table.is-grid.ui-table-stack-1280 .ui-skel-row td:not(:first-child) { display: none; }
   :root:root .ui-data-table.is-grid.ui-table-stack-1280 tbody td .ui-button { height: 40px; min-height: 40px; }
   :root:root .ui-data-table.is-grid.ui-table-stack-1280 .ui-table-pagination { border-top: var(--table-line-width) solid var(--table-line); }
+  /* S.No is one label/value pair of the card (the first); the identity cell after it opens the card, full width with no label */
+  :root:root:root:root:root:root:root .ui-data-table.ui-table-stack-1280 tbody td.ui-serial-cell { width: auto; min-width: 0; max-width: none; padding: 0; text-align: left; grid-column: auto; order: -1; font-size: 13px; color: var(--text-main); }
+  :root:root .ui-data-table.ui-table-stack-1280 tbody tr > td.ui-serial-cell::before { display: block; }
+  :root:root .ui-data-table.ui-table-stack-1280 tbody tr > td.ui-serial-cell + td { grid-column: 1 / -1; order: -2; }
+  :root:root .ui-data-table.ui-table-stack-1280 tbody tr > td.ui-serial-cell + td::before { display: none; }
+  :root:root:root .ui-data-table.ui-table-stack-1280 tbody tr:has(> td[data-select], > td > .ui-row-open) > td.ui-serial-cell + td { padding-right: 44px; }
+  :root:root:root:root .ui-data-table.ui-table-stack-1280 .ui-skel-row td.ui-serial-cell { display: none; }
+  :root:root:root:root .ui-data-table.ui-table-stack-1280 .ui-skel-row td.ui-serial-cell + td { display: block; }
 }
 
 /* ---------- one frame, never two: a panel that holds the table edge to edge gives up its own border (the radius and size stay) while the

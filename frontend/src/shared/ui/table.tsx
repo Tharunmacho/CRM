@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsUpDown, ListFilter, MoreHorizontal, type LucideIcon } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { Checkbox } from './primitives'
 import { EmptyState } from './display'
+import { SERIAL_WIDTH, serialOf } from './table-serial'
 import '@/styles/data-table.css'
 
 export interface Column<T> {
@@ -25,7 +26,10 @@ export interface Column<T> {
   minWidth?: string
   /** Columns marked `low` fold away below 1280px, `medium` below 1024px (put the fact in the identity cell's second line instead). */
   priority?: 'high' | 'medium' | 'low'
-  /** A row-actions column: fixed to its content, right-aligned, never wrapped or clipped. */
+  /**
+   * A row-actions column: as narrow as its buttons, never wrapped or clipped. Give it a `width` share when the other columns are shares
+   * too, so the shares add up to 100% (S.No's 56px then comes out of every column in proportion, not out of this one).
+   */
   actions?: boolean
   /**
    * Header and cell alignment. EVERY heading and cell is centred (numbers too, in tabular figures): 'left', 'center' and 'right' all
@@ -79,12 +83,39 @@ interface DataTableProps<T> {
   zebra?: boolean
   /** Reset pagination for an external search without losing column filters or sort. */
   resetPageKey?: string
-  /** For bounded endpoints: sort/filter/page decisions are delegated to the server. */
+  /**
+   * The S.No column, on by default: each row's place in the list (1, 2, 3 ... carrying on across pages), right after the selection box,
+   * 56px wide in every layout. Columns given as percentages keep their shares of the rest (the browser takes the 56px from them in
+   * proportion), so a table whose shares add up to 100% still fits its panel. Off only where the first column already numbers the rows
+   * (an import preview's file row).
+   */
+  serial?: boolean
+  /** For a list paged outside the table (its own pager): how many rows come before this page, so S.No carries on (page 2 of 20 starts at 21). */
+  serialStart?: number
+  /**
+   * Called with every row the table lists, in the order shown (its sort and column filters applied, all pages), so an Excel download can
+   * take exactly that. Keep them in a ref (useTableView), not in state.
+   */
+  onView?: (rows: T[]) => void
+  /** For bounded endpoints: paging (and, when given, sorting and filtering) is delegated to the server. */
   server?: {
     page: number; total: number; onPageChange: (page: number) => void
-    sort: { key: string; dir: 'asc' | 'desc' }; onSortChange: (sort: { key: string; dir: 'asc' | 'desc' }) => void
-    filters: Record<string, string>; onFilterChange: (key: string, value: string) => void
+    sort?: { key: string; dir: 'asc' | 'desc' }; onSortChange?: (sort: { key: string; dir: 'asc' | 'desc' }) => void
+    filters?: Record<string, string>; onFilterChange?: (key: string, value: string) => void
   }
+}
+
+/** The width of the selection column. */
+const SELECT_WIDTH = 44
+
+/**
+ * The rows a DataTable lists, kept for an Excel download: pass `onView` to the table and call `rows()` when the button is pressed.
+ * Until the table has reported (or when it is not on screen), `rows()` gives `fallback`, the rows handed to the table.
+ */
+export function useTableView<T>(fallback: T[]) {
+  const shown = useRef<T[] | null>(null)
+  const onView = useCallback((rows: T[]) => { shown.current = rows }, [])
+  return { onView, rows: () => shown.current ?? fallback }
 }
 
 export function DataTable<T>({
@@ -109,6 +140,9 @@ export function DataTable<T>({
   plain = false,
   zebra = true,
   resetPageKey,
+  serial = true,
+  serialStart = 0,
+  onView,
   server,
 }: DataTableProps<T>) {
   const [localSort, setLocalSort] = useState<{ key: string; dir: 'asc' | 'desc' } | null>(null)
@@ -153,6 +187,9 @@ export function DataTable<T>({
       return sort.dir === 'asc' ? cmp : -cmp
     })
   }, [filtered, sort, columns, server, rows])
+
+  // The Excel download reads the rows as listed; a ref on the screen's side keeps this from causing a render.
+  useEffect(() => { onView?.(sorted) })
 
   const total = server?.total ?? sorted.length
   const pageCount = Math.max(1, Math.ceil(total / pageSize))
@@ -212,16 +249,21 @@ export function DataTable<T>({
   }
   const widthOf = (col: Column<T>) => {
     const raw = col.minWidth ?? col.width ?? ''
-    const px = /^([d.]+)px$/.exec(raw)
+    const px = /^([\d.]+)px$/.exec(raw)
     if (px) return Number(px[1])
-    const rem = /^([d.]+)rem$/.exec(raw)
+    const rem = /^([\d.]+)rem$/.exec(raw)
     if (rem) return Number(rem[1]) * 16
     return col.actions ? 96 : 120
   }
   const minWidthFor = (skip: (col: Column<T>) => boolean) =>
-    columns.filter((col) => !skip(col)).reduce((sum, col) => sum + widthOf(col), 0) + (selectable ? 44 : 0) + (openColumn ? 64 : 0)
+    columns.filter((col) => !skip(col)).reduce((sum, col) => sum + widthOf(col), 0) + (selectable ? SELECT_WIDTH : 0) + (serial ? SERIAL_WIDTH : 0) + (openColumn ? 64 : 0)
+  // The frozen block at the start: the selection box, S.No and the identity column stay in view together while the rows scroll sideways.
+  const selectWidth = selectable ? SELECT_WIDTH : 0
+  const pinSerial = serial && columns.length > 0 && pinOf(columns[0], 0) === 'start'
   const pinStyle = (pin: 'start' | 'end' | undefined): React.CSSProperties | undefined =>
-    pin === 'start' ? { left: selectable ? 44 : 0 } : pin === 'end' ? { right: 0 } : undefined
+    pin === 'start' ? { left: selectWidth + (pinSerial ? SERIAL_WIDTH : 0) } : pin === 'end' ? { right: 0 } : undefined
+  const serialStyle: React.CSSProperties = { width: SERIAL_WIDTH, ...(pinSerial ? { left: selectWidth } : {}) }
+  const firstSerial = serialOf(0, safePage, pageSize, serialStart)
   const tableVars = grid
     ? ({
         '--tbl-min': `${minWidthFor(() => false)}px`,
@@ -253,11 +295,20 @@ export function DataTable<T>({
                   />
                 </th>
               )}
+              {serial && (
+                <th
+                  scope="col"
+                  style={serialStyle}
+                  className={cn('ui-serial-cell is-index relative align-middle text-[13px] font-medium text-ink-500', headPad, rule, grid ? ['ui-c-center', pinSerial && 'is-pin-start'] : 'text-center')}
+                >
+                  <span className="ui-th-inner">S.No</span>
+                </th>
+              )}
               {columns.map((col, colIndex) => {
                 const al = alignOf(col, colIndex)
                 const pin = pinOf(col, colIndex)
                 const isSorted = sort?.key === col.key
-                const active = server ? !!server.filters[col.key] : (filters[col.key] ?? []).length > 0
+                const active = server ? !!server.filters?.[col.key] : (filters[col.key] ?? []).length > 0
                 return (
                   <th
                     key={col.key}
@@ -268,7 +319,7 @@ export function DataTable<T>({
                           : 'none'
                         : undefined
                     }
-                    style={{ width: col.actions ? undefined : col.width, minWidth: col.minWidth, ...pinStyle(pin) }}
+                    style={{ width: col.width, minWidth: col.minWidth, ...pinStyle(pin) }}
                     className={cn(
                       'relative align-middle text-[13px] font-medium text-ink-500',
                       headPad,
@@ -288,7 +339,7 @@ export function DataTable<T>({
                         onClick={() => {
                           if (!col.sortable) return
                           const next = { key: col.key, dir: sort?.key === col.key && sort.dir === 'asc' ? 'desc' as const : 'asc' as const }
-                          if (server) server.onSortChange(next)
+                          if (server) server.onSortChange?.(next)
                           else setLocalSort(next)
                         }}
                         className={cn(
@@ -325,7 +376,7 @@ export function DataTable<T>({
 
                     {openFilter === col.key && (
                       <div className="absolute left-2 top-full z-30 mt-1 w-56 rounded-[10px] border border-rule bg-white p-1 shadow-pop">
-                        {server ? <div className="p-2"><label className="block text-[13px] text-ink-500">Filter {col.header}<input autoFocus value={server.filters[col.key] || ''} onChange={event => server.onFilterChange(col.key, event.target.value)} className="ui-input mt-2 h-9 w-full rounded-control border bg-white px-2.5 text-[14px] text-ink" placeholder={['experience', 'stage'].includes(col.key) ? 'Type a number' : 'Type to filter'} /></label><button className="mt-2 text-[13px] font-medium text-ink underline-offset-2 hover:underline" onClick={() => setOpenFilter(null)}>Done</button></div> : <div className="scrollbar-thin max-h-64 overflow-y-auto">
+                        {server ? <div className="p-2"><label className="block text-[13px] text-ink-500">Filter {col.header}<input autoFocus value={server.filters?.[col.key] || ''} onChange={event => server.onFilterChange?.(col.key, event.target.value)} className="ui-input mt-2 h-9 w-full rounded-control border bg-white px-2.5 text-[14px] text-ink" placeholder={['experience', 'stage'].includes(col.key) ? 'Type a number' : 'Type to filter'} /></label><button className="mt-2 text-[13px] font-medium text-ink underline-offset-2 hover:underline" onClick={() => setOpenFilter(null)}>Done</button></div> : <div className="scrollbar-thin max-h-64 overflow-y-auto">
                           {distinct(col).map((v) => {
                             const on = (filters[col.key] ?? []).includes(v)
                             return (
@@ -348,7 +399,7 @@ export function DataTable<T>({
                         </div>}
                         {active && (
                           <button
-                            onClick={() => server ? server.onFilterChange(col.key, '') : setFilters((f) => ({ ...f, [col.key]: [] }))}
+                            onClick={() => server ? server.onFilterChange?.(col.key, '') : setFilters((f) => ({ ...f, [col.key]: [] }))}
                             className="mt-1 w-full border-t border-rule-soft px-2 py-1.5 text-left text-[13px] text-ink-500 hover:text-ink"
                           >
                             Clear filter
@@ -366,6 +417,7 @@ export function DataTable<T>({
             {loading && skeletonRows.map((_, rowIndex) => (
               <tr key={`skeleton-${rowIndex}`} className="ui-skel-row" aria-hidden="true">
                 {selectable && <td className="ui-select-cell is-pin-start" data-label="" />}
+                {serial && <td className={cn('ui-serial-cell is-index ui-c-center', pinSerial && 'is-pin-start')} data-label="S.No" data-serial="" style={pinSerial ? { left: selectWidth } : undefined}><span className="ui-skel" style={{ width: '60%' }} /></td>}
                 {columns.map((col, colIndex) => (
                   <td key={col.key} data-label={col.header} className={cn(`ui-c-${alignOf(col, colIndex)}`, col.priority && `col-p-${col.priority}`, col.actions && 'ui-actions-cell')}>
                     <span className="ui-skel" style={{ width: `${46 + ((rowIndex * 7 + colIndex * 13) % 40)}%` }} />
@@ -374,7 +426,7 @@ export function DataTable<T>({
                 {openColumn && <td className="ui-actions-cell ui-c-center" data-label="" />}
               </tr>
             ))}
-            {!loading && pageRows.map((row) => {
+            {!loading && pageRows.map((row, rowIndex) => {
               const id = rowKey(row)
               const isSelected = selected.includes(id)
               return (
@@ -410,6 +462,16 @@ export function DataTable<T>({
                           )
                         }
                       />
+                    </td>
+                  )}
+                  {serial && (
+                    <td
+                      data-label="S.No"
+                      data-serial=""
+                      style={pinSerial ? { left: selectWidth } : undefined}
+                      className={cn('ui-serial-cell is-index align-middle tnum', pad, rule, grid ? ['ui-c-center', pinSerial && 'is-pin-start'] : 'text-center')}
+                    >
+                      {firstSerial + rowIndex}
                     </td>
                   )}
                   {columns.map((col, colIndex) => {

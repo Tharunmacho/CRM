@@ -29,7 +29,8 @@ function ImportRows({ preview }: { preview: AgencyImportPreview }) {
       <span className={`ai-status is-${row.status}`}>{AGENCY_IMPORT_STATUS[row.status]}</span><span>{row.message}</span>
     </div> },
   ]
-  return <div className="tb-blue ops-fit ops-import"><DataTable compact pageSize={10} rows={preview.rows} rowKey={row => String(row.rowNumber)} columns={columns} resetPageKey={preview.previewHash} /></div>
+  // An import preview names each line by its row in the file (the Row column): a second running number (S.No) would only confuse.
+  return <div className="tb-blue ops-fit ops-import"><DataTable compact serial={false} pageSize={10} rows={preview.rows} rowKey={row => String(row.rowNumber)} columns={columns} resetPageKey={preview.previewHash} /></div>
 }
 
 /** A read-only preview followed by an explicit, hash-bound import. Failed confirmations must be re-previewed. */

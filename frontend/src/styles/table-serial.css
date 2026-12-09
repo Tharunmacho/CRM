@@ -1,0 +1,10 @@
+/*
+ * S.No in the hand-built tables (shared/ui/table-serial.tsx: SerialCol, SerialHead, SerialCell), loaded with them wherever they are used:
+ * the reports, the statements, fee collections, the drill-down list and the To Do report. It is the DataTable's S.No look (data-table.css):
+ * 56px, 8px each side, centred, the number muted in tabular figures (12.5px, 500).
+ * The long selector is on purpose: every report sheet pads and aligns its first column its own way, and S.No must not take that look.
+ * A sheet that turns its rows into labelled cards sets --serial-align (left or right, like its other values) and --serial-pad: 0 on the
+ * S.No cell there, so the number sits in the card's value column.
+ */
+:root:root:root:root:root:root:root th.tbl-serial { box-sizing: border-box; width: 56px; padding-left: 8px; padding-right: 8px; text-align: center; }
+:root:root:root:root:root:root:root td.tbl-serial { padding-left: var(--serial-pad, 8px); padding-right: var(--serial-pad, 8px); text-align: var(--serial-align, center); font-size: 12.5px; font-weight: 500; white-space: nowrap; color: var(--text-muted); font-variant-numeric: tabular-nums; }

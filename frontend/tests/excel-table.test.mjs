@@ -60,6 +60,23 @@ test('DataTable columns export their headings and values, never the actions colu
   assert.match(source, /column\.header\.trim\(\) !== ''/)
   assert.match(source, /column\.exportValue \?\? column\.value/)
   const button = await read('../src/shared/ui/excel-button.tsx')
-  assert.match(button, /downloadTableExcel\(table\(\)\)/)
+  assert.match(button, /downloadTableExcel\(await table\(\)\)/)
   assert.match(button, /'warn'/)
+})
+
+test('a list the server pages is read in full for its download, page after page, and a list too long is refused', async () => {
+  const items = Array.from({ length: 53 }, (_, index) => ({ id: `r${index}` }))
+  const asked = []
+  const fetchPage = async (index) => { asked.push(index); return { rows: items.slice(index * 20, index * 20 + 20), total: items.length } }
+  const rows = await m.collectPages(fetchPage)
+  assert.deepEqual(rows.map(row => row.id), items.map(row => row.id))
+  assert.deepEqual([...asked].sort((a, b) => a - b), [0, 1, 2], 'three pages of 20 hold 53 rows')
+  await assert.rejects(m.collectPages(fetchPage, { cap: 50 }), /53 rows; one Excel file takes up to 50/)
+  const single = await m.collectPages(async () => ({ rows: [{ id: 'a' }], total: 1 }))
+  assert.deepEqual(single, [{ id: 'a' }])
+  const empty = await m.collectPages(async () => ({ rows: [], total: 0 }))
+  assert.deepEqual(empty, [])
+  // the list moved while it was read: a row pushed onto the next page is kept once
+  const moved = await m.collectPages(async (index) => ({ rows: index === 0 ? [{ id: 'a' }, { id: 'b' }] : [{ id: 'b' }, { id: 'c' }], total: 4 }), { keyOf: row => row.id })
+  assert.deepEqual(moved.map(row => row.id), ['a', 'b', 'c'])
 })
