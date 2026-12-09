@@ -525,6 +525,7 @@ export function normalizeForm(raw: unknown): ApplicationFormData {
   const experience = rec(root.experience)
   const recruitment = rec(root.recruitment)
   const candidate = rec(root.candidate)
+  const screening = rec(root.screening)
   const header = rec(root.header)
   const application = normaliseApplication(root.application)
 
@@ -544,6 +545,7 @@ export function normalizeForm(raw: unknown): ApplicationFormData {
     },
     candidate: {
       id: str(candidate.id), name: str(candidate.name), status: str(candidate.status),
+      jobTitle: str(screening.jobTitle), jobTitleSource: str(screening.jobTitleSource), sourceDetail: str(recruitment.sourceDetail),
       needsReview: candidate.needsReview === true, ownerId: str(candidate.ownerId), ownerName: str(candidate.ownerName),
       updatedAt: str(candidate.updatedAt), canEdit: candidate.canEdit === true,
     },

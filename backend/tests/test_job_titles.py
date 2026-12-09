@@ -59,6 +59,30 @@ def test_newest_role_across_the_saved_history_and_resume_wins():
                  resume_experience=[{"title": "Electrician", "start": "2020", "end": "present"}]) == ("Electrician", "experience")
 
 
+@pytest.mark.parametrize("source", ["email", "whatsapp"])
+def test_electrical_engineer_ocr_spelling_in_employer_rows_and_raw_resume(source):
+    from app.db.models import Candidate, Source
+    from app.services import form_extraction, job_title_sync
+
+    raw = {"designation": "Driver", "experience": [
+        {"company": "Old employer", "title": "Driver", "end": "2024"},
+        {"company": "Current employer", "title": "Eletrical Engineer", "start": "2025-05",
+         "end": "Present", "duration_human": "1 year 2 months"},
+    ]}
+    history = form_extraction.resume_values(raw)["work_history"]
+    assert history[1]["period"] == "2025-05 - Present (1 year 2 months)"
+    frozen = run_path(str(Path(__file__).resolve().parents[1] / "alembic/versions/0072_candidate_job_title.py"))
+    for saved_history, resume in ((history, {}), ([], raw)):
+        candidate = Candidate(source=Source(source), source_detail="person_review:old", work_history=saved_history,
+                              ocr_data={"resume": resume})
+        row = dict(source=source, source_detail=candidate.source_detail, work_history=saved_history, primary_resume=resume,
+                   additional_resumes=[], preference_mark=None, job_applied=None, designations=[], skills=[])
+        expected = ("Electrical Engineer", "experience")
+        assert derive_title(job_title_sync._evidence(candidate, None), TODAY) == expected
+        assert derive_title(job_title_sync.row_evidence(row), TODAY) == expected
+        assert frozen["derive_title"](frozen["_row_evidence"](row), TODAY) == expected
+
+
 def test_merged_email_resumes_compete_by_role_dates_on_save():
     from app.db.models import Candidate
     from app.services import job_title_sync

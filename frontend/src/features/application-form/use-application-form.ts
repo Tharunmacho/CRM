@@ -182,6 +182,17 @@ export function useApplicationForm(candidateId: string, target: FormTarget, comp
     }
   }, [candidateId, orderId, applicationId, apply])
 
+  const saveJobTitle = useCallback(async (jobTitle: string | null) => {
+    const saved = await saveApplicationForm(candidateId, {}, { screening: { jobTitle } })
+    // The title belongs to the person. A placement may have changed while this request was in flight.
+    if (!baseRef.current || baseFormRef.current?.candidate.id !== candidateId) return
+    seq.current += 1
+    lastSignature.current = ''
+    setForm(current => current?.candidate.id === candidateId ? {
+      ...current, candidate: { ...current.candidate, jobTitle: saved.candidate.jobTitle, jobTitleSource: saved.candidate.jobTitleSource },
+    } : current)
+  }, [candidateId])
+
   const discard = useCallback(() => {
     if (baseRef.current) setDraft(toDraft({ ...(form as ApplicationFormData) }))
     setSaveError(''); setEditing(false)
@@ -350,5 +361,5 @@ export function useApplicationForm(candidateId: string, target: FormTarget, comp
     }
   }, [candidateId, apply, reload])
 
-  return { form: view, draft, setDraft, editing, setEditing, loading, error, saving, saveError, dirty, errors, justUpdated, save, discard, reload, upload, markDocument, extractDocuments, readError, checkIdentity, reading, completeness, changeAssignment, assignmentSaving, assignmentErrors, sendFeedback, changeFeedback, removeFeedback, removeDocument, feedbackBusy, feedbackError }
+  return { form: view, draft, setDraft, editing, setEditing, loading, error, saving, saveError, dirty, errors, justUpdated, save, saveJobTitle, discard, reload, upload, markDocument, extractDocuments, readError, checkIdentity, reading, completeness, changeAssignment, assignmentSaving, assignmentErrors, sendFeedback, changeFeedback, removeFeedback, removeDocument, feedbackBusy, feedbackError }
 }

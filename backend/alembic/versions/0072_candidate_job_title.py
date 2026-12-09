@@ -303,7 +303,7 @@ CATALOGUE: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Draftsman", (r"draft(?:s|ing)?m[ae]n", r"draughts?m[ae]n", r"(?:auto ?)?cad (?:operator|operators|technician|technicians|designer|designers|draftsman|draughtsman)")),
     ("Civil Engineer", (r"civil (?:site |project |structural |design |planning )?engineers?",)),
     ("Mechanical Engineer", (r"mechanical (?:site |project |maintenance |design )?engineers?",)),
-    ("Electrical Engineer", (r"electrical (?:site |project |maintenance |design )?engineers?",)),
+    ("Electrical Engineer", (r"electrical (?:site |project |maintenance |design )?engineers?", r"eletrical engineers?")),
     ("Software Developer", (r"software (?:developer|developers|engineer|engineers|programmer|programmers|tester|testers|test engineer|test engineers)",
                             r"(?:web|java|python|php|dot ?net|android|ios|front ?end|back ?end|full ?stack|mobile|app|sql) (?:developer|developers|programmer|programmers)",
                             r"programmers?", r"developers?", r"coders?")),

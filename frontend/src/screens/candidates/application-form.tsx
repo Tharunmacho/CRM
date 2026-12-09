@@ -27,6 +27,7 @@ import type { DocumentKind, FeedbackData, FormDraft, MissingItem, TrackingRow } 
 import { FormErrorCard, FormSkeleton } from '@/features/application-form/components/form-states'
 import { SectionHeader } from '@/features/application-form/components/section-header'
 import { AssignmentBar } from '@/features/application-form/components/assignment-bar'
+import { CandidateJobTitleField } from '@/features/application-form/components/candidate-job-title-field'
 import { CommencementField } from '@/features/application-form/components/commencement-field'
 import { DocumentsSection } from '@/features/application-form/components/documents-section'
 import { MergeIntoPicker } from '@/features/application-form/components/candidate-merge'
@@ -327,6 +328,8 @@ export default function ApplicationFormPage() {
                 <div className="af-card af-assign-card" id="af-assignment">
                   <SectionHeader compact icon={<Building2 />} id="af-assignment-title" title="Client and recruitment details" />
                   <AssignmentBar assignment={form.assignment} saving={state.assignmentSaving} errors={state.assignmentErrors} onChange={(field, change) => void changeAssignment(field, change)} applications={form.applications} activeApplicationId={form.application?.id ?? ''} canManageJobs={isAdminLevel(me.role)} pickersLocked={pickersLocked(application?.currentStage, application?.status)} onUnmap={canWork && store.can('map_candidates') && application ? () => { if (!leaveStage()) return; setUnmapError(''); setUnmapOpen(true) } : undefined} onSwitchApplication={(applicationId) => { if (leaveStage()) navigate(applicationFormHref(id, null, applicationId), { replace: true }) }}
+                    sourceDetail={form.candidate.sourceDetail || candidate?.sourceDetail}
+                    jobTitleControl={<CandidateJobTitleField key={form.candidate.id} candidate={form.candidate} onSave={state.saveJobTitle} />}
                     stageControl={<><StageControl form={form} canOpen={Boolean(application) && !stageBusy} onOpen={selectStage} /><CommencementField ctx={ctx.fill} canWork={canWork} /></>} />
                   <div className="af-stage-workbench">
                   <RecruitmentStages form={form} canOpen={Boolean(application) && !stageBusy} selectedStage={selectedStage} onOpen={selectStage} prescreenOpen={!application} prescreenState={prescreenState} />

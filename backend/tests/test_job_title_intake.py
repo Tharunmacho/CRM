@@ -151,3 +151,40 @@ def test_a_title_typed_before_the_late_resume_read_stays(setup):
     assert (title, source) == ("Pipe Fitter", "manual")
     with sessions() as db:
         assert db.get(Candidate, "candidate").work_history == SOFTWARE_THEN_WELDER     # the read itself did fill the profile
+
+
+@pytest.mark.parametrize("channel", ["email", "whatsapp"])
+def test_older_resume_received_later_preserves_searchable_current_role_without_placement(channel, request, monkeypatch):
+    from app.db.models import Application
+    from app.services.candidate_search import Search, search_candidates
+
+    if channel == "email":
+        mailbox = request.getfixturevalue("intake")
+        sessions = mailbox.sessions
+    else:
+        sessions, settings = request.getfixturevalue("setup")
+
+    contact = {"name": "Example Person", "phone": "+919000000202", "email": "later@example.test"}
+    with sessions() as db:
+        db.add(Candidate(id="resume-return", ref="TEST-RETURN", source=Source(channel), **contact,
+                         work_history=[{"designation": "Electrical Engineer", "period": "2025-05 - Present (1 year 2 months)"}]))
+        db.commit()
+
+    old_cv = "Work history\nWelder | 2017 - 2019"
+    if channel == "email":
+        receipt = email_receipt(mailbox, "Welder application")
+        output = extraction(fields={**contact, **NO_JOB})
+        output["extractions"]["resume"]["raw"]["pages"][0]["text"] = old_cv
+        fake_extraction(monkeypatch, output)
+        run(mailbox, receipt)
+        with sessions() as db:
+            assert db.get(EmailIngestionJob, receipt).candidate_id == "resume-return"
+    else:
+        receipt = whatsapp_receipt(sessions, settings, message_id="wamid.older-cv", file_name="welder.pdf")
+        candidate_id, _, _ = read(sessions, receipt, settings, {**contact, **NO_JOB}, page_text=old_cv)
+        assert candidate_id == "resume-return"
+
+    with sessions() as db:
+        assert db.scalar(select(Application.id).where(Application.candidate_id == "resume-return")) is None
+        rows = search_candidates(db, Search(q="Electrical Engineer"), 0, 20)["items"]
+        assert any(row["id"] == "resume-return" and row["jobTitle"] == "Electrical Engineer" for row in rows)

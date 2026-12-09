@@ -321,7 +321,7 @@ export interface OptionalDocument { slot: string; label: string; uploaded: boole
 export interface ApplicationFormData {
   capabilities?: { deferredDocumentReading: boolean }
   header: { company: string; title: string; address: string; phone: string; email: string }
-  candidate: { id: string; name: string; status: string; needsReview: boolean; ownerId: string; ownerName: string; updatedAt: string; canEdit: boolean }
+  candidate: { id: string; name: string; jobTitle: string; jobTitleSource: string; sourceDetail: string; status: string; needsReview: boolean; ownerId: string; ownerName: string; updatedAt: string; canEdit: boolean }
   application: ApplicationRef | null
   applications: ApplicationRef[]
   personal: PersonalDetails

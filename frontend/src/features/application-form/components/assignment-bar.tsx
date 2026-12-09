@@ -7,6 +7,7 @@ import { Button, Select } from '@/shared/ui/primitives'
 import { SuggestInput } from '@/shared/ui/suggest-input'
 import { FORM_OPTION_CATEGORIES, labelFor } from '@/features/form-options/form-options-model'
 import { useFormOptions } from '@/features/form-options/use-form-options'
+import { fromResumeIntake } from '@/features/candidates/job-title'
 import { assignmentClientLabel } from '@/features/clients/client-label'
 import { FormOptionSelect } from './form-option-select'
 import { PICKERS_LOCKED_TEXT, cleanAgencyName, jobOptionText, jobUnavailableReason } from '../form-model'
@@ -45,6 +46,8 @@ export function AssignmentBar({
   activeApplicationId = '',
   onSwitchApplication,
   stageControl,
+  jobTitleControl,
+  sourceDetail,
   canManageJobs = false,
   pickersLocked = false,
   onUnmap,
@@ -57,6 +60,8 @@ export function AssignmentBar({
   applications?: ApplicationRef[]
   activeApplicationId?: string
   onSwitchApplication?: (applicationId: string) => void
+  sourceDetail?: string
+  jobTitleControl?: ReactNode
   stageControl?: ReactNode
   canManageJobs?: boolean
   /** The placement is past prescreening: Client and Job show as locked values (the server would refuse a change) and Unmap is offered. */
@@ -104,6 +109,9 @@ export function AssignmentBar({
   // sources follow here too. "Select a source" clears the value.
   const { options: formOptions } = useFormOptions()
   const sourceKey = assignment.source.key
+  const hasPlacement = assignment.job || applications.some(({ status }) => status === 'active' || status === 'deployed')
+  const clientOptional = !hasPlacement && fromResumeIntake({ source: sourceKey, sourceDetail })
+  const clientLabel = clientOptional ? 'Client (optional)' : 'Client'
   const sourceText = (sourceKey && labelFor(formOptions, FORM_OPTION_CATEGORIES.source, sourceKey) !== sourceKey ? labelFor(formOptions, FORM_OPTION_CATEGORIES.source, sourceKey) : assignment.source.label) || ''
 
   // With several applications the Job list starts with them (current ones first, the one on screen marked).
@@ -138,13 +146,14 @@ export function AssignmentBar({
   }
 
   return (
-    <section className="af-assign" aria-label="Client, job, source, agency and recruiter">
-      <Field id="client" label="Client" error={errors.client}
+    <section className="af-assign" aria-labelledby="af-assignment-title">
+      {jobTitleControl}
+      <Field id="client" label={clientLabel} error={errors.client}
         hint={editJob && clientId && clientId !== serverClientId ? 'Now choose a job for this client.' : undefined}>
         {locked ? (
           <p className="af-assign-locked" id="af-assign-client" aria-disabled="true"><Lock aria-hidden="true" /><span>{assignmentClientLabel(assignment.client) || NOT_SET}</span></p>
         ) : editJob ? (
-          <Select id="af-assign-client" searchable value={clientId} aria-label="Client" onChange={(event) => setClientId(event.target.value)}>
+          <Select id="af-assign-client" searchable value={clientId} aria-label={clientLabel} onChange={(event) => setClientId(event.target.value)}>
             <option value="">{assignment.client && !client ? assignmentClientLabel(assignment.client) : 'Select a client'}</option>
             {options.clients.map((item) => <option key={item.id} value={item.id}>{assignmentClientLabel(item)}</option>)}
           </Select>

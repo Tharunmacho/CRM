@@ -29,7 +29,7 @@ export interface DbColumn<T> {
   fixed?: boolean
   /** Extra class on the column's header and body cells (a screen's own alignment tweaks). */
   className?: string
-  render: (row: T) => ReactNode
+  render: (row: T, visibleColumns: readonly DbColumn<T>[]) => ReactNode
 }
 
 interface Props<T> {
@@ -183,10 +183,10 @@ function DbRowView<T>({ row, id, number, selected, open, extraClass, columns, la
               <span className="db-selcell" onClick={event => event.stopPropagation()}>
                 {inlineExpand && opener}
                 {merged && tick}
-                {column.render(row)}
+                {column.render(row, columns)}
               </span>
             )
-            : column.render(row)}
+            : column.render(row, columns)}
         </td>
       ))}
     </tr>

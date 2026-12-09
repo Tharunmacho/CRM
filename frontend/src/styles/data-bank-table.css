@@ -5,6 +5,7 @@
  */
 
 /* ---- cell content (table and job groups) */
+.dbp-mark { padding: 0 1px; border-radius: 3px; background: color-mix(in srgb, var(--warning-ink) 22%, transparent); color: inherit; }
 .dbt-stack { display: flex; flex: 1 1 auto; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; max-width: 100%; text-align: left; }
 .dbt-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .dbt-main { min-width: 0; font-size: 13px; line-height: 18px; overflow-wrap: break-word; color: var(--text-main); }

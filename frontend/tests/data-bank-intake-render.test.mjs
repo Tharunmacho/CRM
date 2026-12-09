@@ -11,11 +11,11 @@ import { StaticRouter } from 'react-router-dom/server.js'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const bundle = await build({
   stdin: { contents: `
-    export { SourceLine, dataBankColumns, bankContext } from './src/features/candidates/components/data-bank-columns'
+    export { SourceLine, dataBankColumns, bankContext, candidateSearchMarker } from './src/features/candidates/components/data-bank-columns'
     export { RowActions, JobTitleText, JOB_TITLE_COLUMN_WIDTH, bankColumnChoices } from './src/features/candidates/components/data-bank-columns'
     export { DataBankExpanded } from './src/features/candidates/components/data-bank-expanded'
     export { fitColumns } from './src/features/candidates/components/column-fit'
-    export { leadingWidth } from './src/features/candidates/components/db-table'
+    export { DbTable, leadingWidth } from './src/features/candidates/components/db-table'
   `, resolveDir: root, loader: 'tsx' },
   bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic',
   alias: { '@': path.join(root, 'src') },
@@ -24,7 +24,7 @@ const bundle = await build({
 })
 const compiled = { exports: {} }
 new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(createRequire(import.meta.url), compiled, compiled.exports)
-const { SourceLine, dataBankColumns, bankContext, RowActions, JobTitleText, JOB_TITLE_COLUMN_WIDTH, DataBankExpanded, fitColumns, bankColumnChoices, leadingWidth } = compiled.exports
+const { SourceLine, DbTable, candidateSearchMarker, dataBankColumns, bankContext, RowActions, JobTitleText, JOB_TITLE_COLUMN_WIDTH, DataBankExpanded, fitColumns, bankColumnChoices, leadingWidth } = compiled.exports
 const store = { me: { id: 'admin', role: 'admin' }, can: () => false, user: () => undefined, applicationsFor: () => [] }
 const handlers = { onOpen() {}, onReassign() {}, onEdit() {} }
 const candidate = { id: 'candidate', name: 'Candidate', ref: 'REF-1', phone: '', source: 'other', sourceDetail: '', status: 'new', ownerId: null }
@@ -105,7 +105,7 @@ const pageFit = (columns, box, saved = {}) => fitColumns(columns, box, { ...bank
 
 const renderTitle = change => renderToStaticMarkup(React.createElement(JobTitleText, { candidate: { ...candidate, ...change } }))
 
-test('the Job title column comes right after the name: shown by default, sorted on job_title, giving way only after Agency', () => {
+test('the Job title column comes right after the name: shown by default, sorted on job_title, retained at narrow widths', () => {
   const columns = dataBankColumns({ store, ...handlers })
   const column = columns.find(item => item.key === 'jobTitle')
   assert.equal(columns.indexOf(column), columns.findIndex(item => item.key === 'candidate') + 1)
@@ -173,6 +173,62 @@ test('the Job title cell: a worked-out title has a quiet sparkle with its source
   }
   assert.equal(renderTitle({}), empty, 'an older server without the field reads the same')
   assert.equal(renderTitle({ jobTitle: '   ', jobTitleSource: 'manual' }), empty)
+})
+
+function renderBankTable(width, choices, change, terms = []) {
+  const all = dataBankColumns({ store, ...handlers, mark: candidateSearchMarker(terms) })
+  const fit = pageFit(all, width, choices)
+  const columns = all.filter(column => fit.keys.includes(column.key))
+  const row = { ...candidate, name: 'Ravi', passportNo: 'P123', ...change }
+  return renderToStaticMarkup(React.createElement(StaticRouter, null, React.createElement(DbTable, {
+    rows: [row], columns, rowKey: c => c.id, label: 'Candidates', variant: 'grid', fit: !fit.wide,
+    overflow: !fit.fits, serialStart: 0, onToggleExpand() {}, renderExpanded: () => null,
+  })))
+}
+
+test('the fitted table shows the searchable title once, beside the name or above the passport', () => {
+  for (const width of [390, 1240]) {
+    for (const separate of [true, false]) {
+      for (const source of ['resume', 'manual']) {
+        const html = renderBankTable(width, separate ? {} : { jobTitle: false },
+          { jobTitle: 'Welder', jobTitleSource: source }, ['weld', 'ravi', 'P123'])
+        assert.match(html, /<table\b/)
+        assert.equal(html.includes('>Job title</'), separate)
+        const name = html.indexOf('>Ravi</mark>')
+        const passport = html.indexOf('>P123</mark>')
+        const title = html.indexOf('>Weld</mark>er')
+        assert.ok(name >= 0 && passport > name)
+        assert.equal(html.split('>Weld</mark>er').length - 1, 1)
+        assert.ok(separate ? title > passport : title > name && title < passport)
+        assert.equal(html.includes('class="sr-only">Job title: </span>'), !separate)
+      }
+    }
+  }
+  for (const source of ['email', 'whatsapp']) {
+    const html = renderBankTable(390, { jobTitle: false }, { source, jobTitle: ' ' }, ['P123'])
+    assert.match(html, />Review job title</)
+    assert.ok(html.indexOf('>Review job title<') < html.indexOf('>P123</mark>'))
+  }
+  assert.doesNotMatch(renderBankTable(390, { jobTitle: false }, {}), /Review job title|Job title: /)
+})
+
+test('the identity cell identifies resume-only matches while retaining the passport', () => {
+  for (const matchedIn of ['identity', 'details', 'resume', null]) {
+    const html = renderBankTable(390, {}, { matchedIn }, ['P123'])
+    assert.equal(html.includes('>Found in resume</small>'), matchedIn === 'resume')
+    assert.match(html, />P123<\/mark>/)
+  }
+})
+
+test('the phone table keeps intake provenance and referring agency distinct', () => {
+  const lead = renderBankTable(390, {}, { sourceDetail: 'lead_sheet:private-record-id' })
+  assert.match(lead, />Source</)
+  assert.match(lead, />Lead Sheet</)
+  assert.doesNotMatch(lead, />Stage<|private-record-id/)
+  const referral = renderBankTable(390, { __wide: true }, { source: 'referral', sourceDetail: 'Al Noor Agency' })
+  assert.match(referral, />Referral</)
+  assert.match(referral, />Agency</)
+  assert.match(referral, />Al Noor Agency</)
 })
 
 test('the expanded row shows the job title with the same cell', () => {

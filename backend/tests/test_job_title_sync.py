@@ -289,7 +289,7 @@ def test_the_background_fill_gives_missing_titles_only_and_keeps_staff_titles(db
     patch(api, typed, jobTitle="Rigger")
     settled = create(api, "9000000133", workHistory=SOFTWARE_THEN_WELDER)["id"]
     db.execute(text("UPDATE crm_candidates SET job_title = NULL, job_title_source = NULL WHERE id = :id"), {"id": missing})
-    # An automatic title already worked out is not the fill's business (only a full refresh revisits it).
+    # The missing-only pass leaves previously derived titles alone.
     db.execute(text("UPDATE crm_candidates SET job_title = 'Cook', job_title_source = 'skills' WHERE id = :id"), {"id": settled})
     db.commit()
     counts = job_title_sync.refresh_all(db, only_missing=True, batch_size=1)
@@ -298,6 +298,51 @@ def test_the_background_fill_gives_missing_titles_only_and_keeps_staff_titles(db
     assert stored(db, settled) == ("Cook", "skills")
     assert counts["manual"] == 0, "a staff title has a source, so the fill never even reads it"
     assert job_title_sync.refresh_all(db, only_missing=True)["updated"] == 0, "a second fill changes nothing"
+
+
+def test_background_repairs_automatic_intake_engineers_and_keeps_staff_api_edits(db):
+    role = {"company": "Test employer", "title": "Eletrical Engineer", "start": "2025-05", "end": "Present"}
+    history = [{"company": role["company"], "designation": role["title"], "period": "2025-05 - Present (1 year 2 months)"}]
+    raw = {"resume": {"designation": "Driver", "experience": [role]}}
+    candidates = [
+        ("email", m.Source.email, "person_review:old", history, {}, "Engineer", "experience"),
+        ("wa", m.Source.whatsapp, "Agency", [], raw, "Engineer", "resume"),
+        ("receipt", m.Source.other, "whatsapp_message:old", [], {"additional_documents": [raw]}, "Engineer", "whatsapp"),
+        ("headline", m.Source.email, None, [], {"resume": {"designation": role["title"]}}, "Engineer", "resume"),
+        ("generic", m.Source.email, None, [], {"resume": {"designation": "Engineer"}}, "Engineer", "resume"),
+        ("no-evidence", m.Source.email, None, [], {}, "Engineer", "experience"),
+        ("typed", m.Source.whatsapp, None, [], raw, "Engineer", "manual"),
+        ("walk-in", m.Source.walk_in, None, history, raw, "Engineer", "experience"),
+        ("other-title", m.Source.email, None, history, raw, "Driver", "resume"),
+    ]
+    # Reproduce stored rows directly so today's form and title save hooks cannot fill the OCR-only fixtures.
+    db.execute(m.Candidate.__table__.insert(), [
+        dict(id=candidate_id, ref=candidate_id, name="Synthetic candidate", phone="", owner_id="a",
+             source=source, source_detail=detail, work_history=jobs, ocr_data=ocr, job_title=title, job_title_source=origin)
+        for candidate_id, source, detail, jobs, ocr, title, origin in candidates
+    ])
+    db.commit()
+
+    opts = dict(only_missing=True, include_intake_engineers=True, batch_size=2)
+    counts = job_title_sync.refresh_all(db, **opts)
+    assert (counts["read"], counts["updated"], counts["skipped"]) == (6, 4, 0)
+    api = client(db, "a")
+    for candidate_id in ("email", "wa", "receipt", "headline"):
+        detail = api.get(f"/api/candidates/{candidate_id}").json()
+        assert detail["jobTitle"] == "Electrical Engineer"
+        assert detail["jobTitleSource"] == ("resume" if candidate_id == "headline" else "experience")
+        if candidate_id == "wa":
+            assert detail["workHistory"] == []
+    for candidate_id, *_, title, origin in candidates[4:]:
+        assert stored(db, candidate_id) == (title, origin)
+
+    typed = patch(api, "wa", jobTitle="Engineer")
+    assert (typed["jobTitle"], typed["jobTitleSource"]) == ("Engineer", "manual")
+    patch(api, "wa", workHistory=history)
+    again = job_title_sync.refresh_all(db, **opts)
+    assert (again["read"], again["updated"]) == (2, 0)
+    detail = api.get("/api/candidates/wa").json()
+    assert (detail["jobTitle"], detail["jobTitleSource"]) == ("Engineer", "manual")
 
 
 def test_the_background_fill_runs_in_one_process_at_a_time_and_never_raises(db, schema_database, monkeypatch):
@@ -312,7 +357,7 @@ def test_the_background_fill_runs_in_one_process_at_a_time_and_never_raises(db, 
         other.scalar(text("SELECT pg_advisory_unlock(:key)"), {"key": job_title_sync.FILL_LOCK_KEY})
         other.commit()
     job_title_sync.fill_missing_in_background(schema_database, sessions).join(10)
-    assert calls == [{"only_missing": True, "pause": 0.05}]
+    assert calls == [{"only_missing": True, "include_intake_engineers": True, "pause": 0.05}]
     with schema_database.connect() as after:   # and it let go of the lock
         assert after.scalar(text("SELECT pg_try_advisory_lock(:key)"), {"key": job_title_sync.FILL_LOCK_KEY})
         after.scalar(text("SELECT pg_advisory_unlock(:key)"), {"key": job_title_sync.FILL_LOCK_KEY})

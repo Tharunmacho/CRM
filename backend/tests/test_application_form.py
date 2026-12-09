@@ -196,6 +196,23 @@ def test_unknown_candidate_and_order_are_404_and_anyone_signed_in_can_read(desk)
 
 # ------------------------------------------------------------------ manual save
 
+@pytest.mark.parametrize("source", [Source.email, Source.whatsapp])
+def test_unplaced_intake_can_save_and_reopen_a_staff_title_without_assigning_a_job(desk, source):
+    with desk.sessions() as db:
+        candidate = db.get(Candidate, "candidate")
+        candidate.source = source
+        candidate.work_history = [{"designation": "Welder", "period": "2023 - Present"}]
+        db.commit()
+
+    assert form(desk)["screening"]["jobTitle"] == "Welder"
+    saved = desk.client.put(url(), json={"screening": {"jobTitle": "steel fixer"}})
+    assert saved.status_code == 200, saved.text
+    for data in (saved.json(), form(desk)):
+        assert data["application"] is None and data["applications"] == []
+        assert data["assignment"]["client"] is None and data["assignment"]["job"] is None
+        assert (data["screening"]["jobTitle"], data["screening"]["jobTitleSource"]) == ("Steel Fixer", "manual")
+
+
 def test_manual_save_marks_manual_audits_and_survives_a_later_reading(desk):
     body = {"personal": {"fatherName": "Suresh Example", "dateOfBirth": "1990-01-01", "maritalStatus": "married", "languagesKnown": ["English", "english", "Hindi"]},
             "passport": {"passportNumber": "p1234567", "issueDate": "2020-01-06", "expiryDate": "2030-01-05", "placeOfIssue": "Cochin"},
