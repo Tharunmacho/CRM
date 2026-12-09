@@ -20,7 +20,7 @@ from app.db.models import (
 )
 from app.services.ingestion_revision import read_revision, revision_expression
 from test_bootstrap_performance import (
-    EMPTY_REVISION, assert_no_private_data, assert_select_budget, recorded_statements,
+    DESK_STATEMENTS, EMPTY_REVISION, assert_no_private_data, assert_select_budget, recorded_statements,
 )
 from test_database_naming import schema_database
 from auto_assign import round_robin_on  # noqa: F401  (fixture)
@@ -86,7 +86,7 @@ def request_bootstrap(client, engine, expected_revision):
     with recorded_statements(engine) as statements:
         response = client.get("/api/bootstrap")
     assert response.status_code == 200
-    assert_select_budget(statements, 3)  # Revision is part of the same snapshot SQL; the unread badge is the third statement.
+    assert_select_budget(statements, DESK_STATEMENTS)  # The revision is read in the same statement as the candidates.
     result = response.json()
     assert result["ingestionRevision"] == expected_revision
     assert_no_private_data(result)

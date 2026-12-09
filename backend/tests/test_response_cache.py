@@ -227,9 +227,13 @@ def test_desk_carries_the_unread_badge_and_follows_mail_changes(memo, desk_engin
     with Session(desk_engine) as db:
         db.execute(update(MailMessage).where(MailMessage.id == "badge-0").values(unread=False))
         db.commit()
-    second = desk_client.get("/api/auth/session?workspace=true&compact=true").json()
-    assert second["inboxUnread"]["accounts"]["badge-account"] == 1  # reading a mail empties the kept desk
+    with recorded_statements(desk_engine) as statements:
+        second = desk_client.get("/api/auth/session?workspace=true&compact=true").json()
+    assert second["inboxUnread"]["accounts"]["badge-account"] == 1  # reading a mail moves the badge at once
     assert second["inboxUnread"]["total"] == badge["total"] - 1
+    # ...and only the badge is read again: mail is not part of the kept desk, so it is neither rebuilt nor recompressed.
+    assert_select_budget(statements, 2)  # the sign-in check and the badge
+    assert {k: v for k, v in second.items() if k != "inboxUnread"} == {k: v for k, v in first.items() if k != "inboxUnread"}
 
 
 # ---------------------------------------------------------------- compression middleware

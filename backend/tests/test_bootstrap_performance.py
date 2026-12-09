@@ -1,4 +1,4 @@
-"""Keep the desk snapshot complete, private, fresh, and bounded to one data query.
+"""Keep the desk snapshot complete, private, fresh, and bounded to a fixed set of statements (three, run side by side).
 
 PostgreSQL cases reuse the existing guarded crm_schema_test* fixture. They never
 read backend/.env and skip unless an explicit disposable TEST_DATABASE_URL is set.
@@ -27,7 +27,7 @@ from app.db.models import (
     Designation, Notification, Order, Remark, Session as SessionRow, Task,
     TodoItem, User,
 )
-from app.services.desk_snapshot import read_snapshot, snapshot_statement
+from app.services.desk_snapshot import read_snapshot, snapshot_statements
 from app.services.ingestion_revision import read_revision
 from test_database_naming import (
     PREVIOUS, _migrate, _seed_previous_schema, schema_database,
@@ -37,10 +37,14 @@ from test_database_naming import (
 STAMP = datetime(2026, 1, 10, 9, 30, tzinfo=timezone.utc)
 SNAPSHOT_COLLECTIONS = {
     "users", "clients", "companies", "designations", "orders", "candidates",
-    "files", "agreements", "applications", "stages", "tasks", "remarks",
+    "files", "agreements", "applications", "tasks", "remarks",
     "todos", "notifications", "manual_documents",
 }
-WIRE_COLLECTIONS = SNAPSHOT_COLLECTIONS - {"files", "agreements", "stages", "manual_documents"}
+WIRE_COLLECTIONS = SNAPSHOT_COLLECTIONS - {"files", "agreements", "manual_documents"}
+# PostgreSQL writes these as finished wire JSON (each placement with its stage history inside).
+WRITTEN_COLLECTIONS = {"applications", "tasks", "remarks"}
+# A cold desk request: the sign-in check, then side by side the snapshot's three statements and the unread badge.
+DESK_STATEMENTS = 5
 # The agency profile, currency list and job category list ride in the same statement (migrations 0017 and 0019 seed them).
 SETTINGS_COLUMNS = {"agency", "currencies", "categories"}
 # Email completions, WhatsApp completions and candidate changes: count:epoch each.
@@ -75,15 +79,22 @@ def assert_select_budget(statements, expected):
     assert all(sql.lstrip().upper().startswith("SELECT") for sql in statements)
 
 
-def test_snapshot_compilation_uses_an_explicit_public_projection():
-    statement = snapshot_statement("projection-only-user")
-    compiled = statement.compile(dialect=postgresql.dialect())
-    sql = str(compiled)
+def columns_of(statements):
+    return set().union(*(statement.selected_columns.keys() for statement in statements))
 
-    assert set(statement.selected_columns.keys()) == SNAPSHOT_COLLECTIONS | SETTINGS_COLUMNS | {"ingestionRevision"}
-    assert set(snapshot_statement("projection-only-user", settings=False).selected_columns.keys()) == SNAPSHOT_COLLECTIONS | {"ingestionRevision"}
+
+def test_snapshot_compilation_uses_an_explicit_public_projection():
+    statements = snapshot_statements("projection-only-user")
+    compiled = [statement.compile(dialect=postgresql.dialect()) for statement in statements]
+    sql = "\n".join(str(part) for part in compiled)
+    params = [value for part in compiled for value in part.params.values()]
+
+    assert columns_of(statements) == SNAPSHOT_COLLECTIONS | SETTINGS_COLUMNS | {"ingestionRevision"}
+    assert columns_of(snapshot_statements("projection-only-user", settings=False)) == SNAPSHOT_COLLECTIONS | {"ingestionRevision"}
+    # The revision is read in the same statement as the candidates it describes.
+    assert {"ingestionRevision", "candidates"} <= set(statements[0].selected_columns.keys())
     assert "projection-only-user" not in sql
-    assert "projection-only-user" in compiled.params.values()
+    assert "projection-only-user" in params
     assert "SELECT *" not in sql.upper()
     # document_reading.pending_expression() matches an imported file to its reading job by (candidate, object_key) inside a WHERE predicate.
     # That compares the column server-side and never selects it, so it is the one allowed mention; any other appearance is still a leak.
@@ -99,11 +110,11 @@ def test_snapshot_compilation_uses_an_explicit_public_projection():
         assert private_table not in sql
     # Only explicit document-confirmation fields may come from audit history;
     # generic audit targets and arbitrary metadata never cross this projection.
-    assert "Changed document checklist status" in compiled.params.values()
+    assert "Changed document checklist status" in params
     assert "system_audit_log.action =" in sql
     assert "system_audit_log.meta AS" not in sql
     assert "system_audit_log.target" not in sql
-    assert all(key in compiled.params.values() for key in ("slot", "uploaded", "note"))
+    assert all(key in params for key in ("slot", "uploaded", "note"))
     assert "personal_todos.owner_id =" in sql
     assert "system_notifications.user_id =" in sql
     assert "email_ingestion_jobs.updated_at" in sql
@@ -310,13 +321,13 @@ def assert_no_private_data(value):
         assert marker not in serialized
 
 
-def test_bootstrap_preserves_full_wire_contract_with_two_database_queries(
+def test_bootstrap_preserves_full_wire_contract_with_side_by_side_queries(
     desk_engine, desk_client
 ):
     with recorded_statements(desk_engine) as statements:
         response = desk_client.get("/api/bootstrap")
     assert response.status_code == 200
-    assert_select_budget(statements, 3)  # sign-in check, the snapshot, the unread badge (the last two side by side)
+    assert_select_budget(statements, DESK_STATEMENTS)
     body = response.json()
     assert set(body) == WIRE_COLLECTIONS | {"me", "ingestionRevision", "inboxUnread", "agencyTimezone", "settings"}
     assert body["settings"]["name"] and body["settings"]["editable"] is True
@@ -439,7 +450,7 @@ def test_bootstrap_isolates_personal_data_for_each_current_user(desk_engine, des
         with recorded_statements(desk_engine) as statements:
             response = desk_client.get("/api/bootstrap")
         assert response.status_code == 200
-        assert_select_budget(statements, 3)  # sign-in check, the snapshot, the unread badge (the last two side by side)
+        assert_select_budget(statements, DESK_STATEMENTS)
         body = response.json()
         assert body["me"]["id"] == user_id
         assert set(by_id(body["todos"])) == todo_ids
@@ -447,14 +458,15 @@ def test_bootstrap_isolates_personal_data_for_each_current_user(desk_engine, des
         assert_no_private_data(body)
 
 
-def test_empty_snapshot_returns_arrays_with_one_query(schema_database):
+def test_empty_snapshot_returns_empty_collections_with_three_side_by_side_queries(schema_database):
     _migrate(schema_database, "head")
     with Session(schema_database) as db:
         with recorded_statements(schema_database) as statements:
             snapshot = read_snapshot(db, "no-account")
-    assert_select_budget(statements, 1)
+    assert_select_budget(statements, 3)
     agency, currencies, categories = snapshot.pop("agency"), snapshot.pop("currencies"), snapshot.pop("categories")
-    assert snapshot == {**{key: [] for key in SNAPSHOT_COLLECTIONS}, "ingestionRevision": EMPTY_REVISION}
+    assert snapshot == {**{key: [] for key in SNAPSHOT_COLLECTIONS - WRITTEN_COLLECTIONS},
+                        **{key: "[]" for key in WRITTEN_COLLECTIONS}, "ingestionRevision": EMPTY_REVISION}
     assert agency["name"] and len(currencies) == 150 and len(categories) > 10
 
 
@@ -462,7 +474,7 @@ def test_snapshot_query_count_stays_constant_and_committed_changes_are_visible(d
     with Session(desk_engine) as db:
         with recorded_statements(desk_engine) as statements:
             initial = read_snapshot(db, "schema-user")
-        assert_select_budget(statements, 1)
+        assert_select_budget(statements, 3)
         assert len(initial["candidates"]) == 1
 
         with desk_engine.begin() as connection:
@@ -501,7 +513,7 @@ def test_snapshot_query_count_stays_constant_and_committed_changes_are_visible(d
             )
         with recorded_statements(desk_engine) as statements:
             updated = read_snapshot(db, "schema-user")
-        assert_select_budget(statements, 1)
+        assert_select_budget(statements, 3)
 
     assert len(updated["candidates"]) == 25
     assert len(updated["files"]) == 27
@@ -524,7 +536,7 @@ def test_bootstrap_accepts_legacy_call_outcome_without_recorded_time(desk_engine
     with recorded_statements(desk_engine) as statements:
         response = desk_client.get("/api/bootstrap")
     assert response.status_code == 200
-    assert_select_budget(statements, 3)  # sign-in check, the snapshot, the unread badge (the last two side by side)
+    assert_select_budget(statements, DESK_STATEMENTS)
     assert response.json()["candidates"][0]["callOutcome"] == {
         "called": True, "interested": "yes", "remarks": "Available next month",
         "recordedAt": None,

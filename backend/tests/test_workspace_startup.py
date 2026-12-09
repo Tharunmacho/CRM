@@ -5,19 +5,19 @@ from sqlalchemy import update
 from app.core.security import SESSION_COOKIE
 from app.db.models import Candidate, Session as SessionRow
 from test_bootstrap_performance import (
-    assert_no_private_data, assert_select_budget, desk_client, desk_engine,
+    DESK_STATEMENTS, assert_no_private_data, assert_select_budget, desk_client, desk_engine,
     recorded_statements, schema_database,
 )
 
 
-def test_combined_startup_matches_bootstrap_with_two_queries(desk_engine, desk_client):
+def test_combined_startup_matches_bootstrap_with_the_same_queries(desk_engine, desk_client):
     expected = desk_client.get('/api/bootstrap').json()
     with recorded_statements(desk_engine) as statements:
         response = desk_client.get('/api/auth/session?workspace=true')
     assert response.status_code == 200
     assert response.headers['cache-control'] == 'no-store'
     assert response.json() == expected
-    assert_select_budget(statements, 3)  # sign-in check, snapshot and unread badge
+    assert_select_budget(statements, DESK_STATEMENTS)  # sign-in check, then the snapshot's statements and the unread badge side by side
     assert_no_private_data(response.json())
 
 
@@ -30,7 +30,7 @@ def test_compact_startup_omits_only_resume_text(desk_engine, desk_client):
     with recorded_statements(desk_engine) as statements:
         compact = desk_client.get('/api/auth/session?workspace=true&compact=true')
     assert compact.status_code == 200
-    assert_select_budget(statements, 3)  # sign-in check, snapshot and unread badge
+    assert_select_budget(statements, DESK_STATEMENTS)  # sign-in check, then the snapshot's statements and the unread badge side by side
     expected = full.json()
     assert expected['candidates'][0]['resumeText'] == resume
     for row in expected['candidates']:
@@ -76,7 +76,7 @@ def test_slim_startup_is_the_full_desk_without_resume_text_and_with_document_cou
     with recorded_statements(desk_engine) as statements:
         compact = desk_client.get('/api/auth/session?workspace=true&compact=true&slim=true')
     assert compact.status_code == 200
-    assert_select_budget(statements, 3)  # sign-in check, snapshot and unread badge
+    assert_select_budget(statements, DESK_STATEMENTS)  # sign-in check, then the snapshot's statements and the unread badge side by side
     assert full.json()['candidates'][0]['resumeText'] == resume
     expected = summary_of(full.json())
     assert any(row['documentCounts'] for row in expected['candidates'])  # the fixture's passport scan
@@ -94,8 +94,8 @@ def test_slim_rows_leave_out_keys_that_hold_their_default(desk_client):
     compact = desk_client.get('/api/bootstrap?compact=true&slim=true').json()
     candidate = compact['candidates'][0]
     defaults = compact['rowDefaults']['candidates']
-    assert defaults['travellerId'] is None and defaults['languages'] == [] and defaults['resumeText'] == ''
-    assert 'travellerId' not in candidate and 'resumeText' not in candidate and 'documents' not in candidate
+    assert defaults['fatherName'] is None and defaults['languages'] == [] and defaults['resumeText'] == ''
+    assert 'fatherName' not in candidate and 'resumeText' not in candidate and 'documents' not in candidate
     assert candidate['documentCounts'] == {'resume': 2, 'passport': 1}
     assert all('escalated' not in task for task in compact['tasks'] if task.get('escalated') is False)
     # A required field is never trimmed, and a value that differs from its default is kept.

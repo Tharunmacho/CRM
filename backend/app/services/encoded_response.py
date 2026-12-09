@@ -8,9 +8,14 @@ which the gzip middleware would block for ~200 ms on that payload) and hands out
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import gzip
 import hashlib
 import json
+import os
+import struct
+from typing import Any
+import zlib
 
 from fastapi import Request, Response
 from fastapi.encoders import jsonable_encoder
@@ -73,3 +78,97 @@ def _holds(header: str | None, etag: str) -> bool:
     if not header:
         return False
     return any(tag.strip().removeprefix("W/").strip('"') == etag for tag in header.split(","))
+
+
+# ---------------------------------------------------------------- the desk: compressed once, finished per request
+
+class JSONText:
+    """JSON that is already written (the desk's largest collections come from PostgreSQL as text): copied as it is."""
+
+    __slots__ = ("text",)
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+
+def _json(value: Any) -> str:
+    return value.text if isinstance(value, JSONText) else json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+
+
+# A desk of 50 MB took a second to gzip on one core. zlib lets go of the GIL while it works, so the body is compressed
+# in pieces at once (the way pigz does it): each piece is primed with the 32 KB before it, which is as far back as deflate
+# ever looks, and ends on a sync flush, so the pieces join into one ordinary deflate stream that compresses as well as
+# the whole would have. The CRC and the content digest are computed beside them.
+_PIECE = 4 * 1024 * 1024
+_WINDOW = 32 * 1024
+_WORKERS = ThreadPoolExecutor(max_workers=max(2, min(4, os.cpu_count() or 2)), thread_name_prefix="frame-deflate")
+_GZIP_HEADER = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff"  # no name, no mtime: the same body always compresses to the same bytes
+
+
+def _deflate_piece(body: memoryview, start: int, end: int) -> bytes:
+    if start:
+        compressor = zlib.compressobj(_GZIP_LEVEL, zlib.DEFLATED, -zlib.MAX_WBITS, 8, zlib.Z_DEFAULT_STRATEGY,
+                                      bytes(body[max(0, start - _WINDOW):start]))
+    else:
+        compressor = zlib.compressobj(_GZIP_LEVEL, zlib.DEFLATED, -zlib.MAX_WBITS)
+    return compressor.compress(body[start:end]) + compressor.flush(zlib.Z_SYNC_FLUSH)
+
+
+class Frame:
+    """A JSON object compressed once without its closing brace; every response appends its own last keys.
+
+    The desk is the same for every request until something in it changes, except for a few live values (the unread
+    mail count) that change far more often than the rest. Those go at the end, compressed per request into the same
+    gzip stream, so a new count no longer means rebuilding and recompressing tens of megabytes.
+    """
+
+    __slots__ = ("_deflated", "_crc", "_raw", "size", "digest")
+
+    def __init__(self, raw: bytes) -> None:
+        body = memoryview(raw)
+        crc = _WORKERS.submit(zlib.crc32, body)
+        digest = _WORKERS.submit(lambda: hashlib.blake2b(body, digest_size=16).digest())
+        pieces = [_WORKERS.submit(_deflate_piece, body, start, min(start + _PIECE, len(raw)))
+                  for start in range(0, len(raw), _PIECE)]
+        self._deflated = b"".join(piece.result() for piece in pieces)
+        self._crc = crc.result()
+        self.digest = digest.result()
+        self.size = len(raw)
+        self._raw = raw if self.size < KEEP_RAW_BELOW else None
+
+    @classmethod
+    def of(cls, body: dict[str, Any]) -> "Frame":
+        """`body`'s keys in order, each value plain JSON data or `JSONText`."""
+        return cls(("{" + ",".join(json.dumps(key) + ":" + _json(value) for key, value in body.items())).encode("utf-8"))
+
+    def response(self, request: Request, tail: dict[str, Any], *, revision: bool = False,
+                 headers: dict[str, str] | None = None) -> Response:
+        """The whole object: the frame, then `tail`'s keys. `revision=True` adds `"revision"`, a digest of everything
+        before it that doubles as the ETag (see `Encoded.of`); it covers the tail too, so a changed live value is never
+        answered with 304."""
+        end = "".join("," + json.dumps(key) + ":" + _json(value) for key, value in tail.items()).encode("utf-8")
+        out = dict(headers or {})
+        out.setdefault("Cache-Control", "private, no-store")
+        out["Vary"] = "Accept-Encoding"
+        if revision:
+            etag = hashlib.blake2b(self.digest + end, digest_size=12).hexdigest()
+            end += b',"revision":"' + etag.encode() + b'"'
+            out["ETag"] = f'"{etag}"'
+            if _holds(request.headers.get("if-none-match"), etag):
+                return Response(status_code=304, headers=out)
+        end += b"}"
+        if "gzip" in request.headers.get("accept-encoding", ""):
+            out["Content-Encoding"] = "gzip"
+            return Response(self._gzip(end), media_type="application/json", headers=out)
+        return Response(self.raw + end, media_type="application/json", headers=out)
+
+    @property
+    def raw(self) -> bytes:
+        """The frame's own bytes (inflated again when only the compressed form was kept)."""
+        return self._raw if self._raw is not None else zlib.decompressobj(-zlib.MAX_WBITS).decompress(self._deflated)
+
+    def _gzip(self, end: bytes) -> bytes:
+        compressor = zlib.compressobj(_GZIP_LEVEL, zlib.DEFLATED, -zlib.MAX_WBITS)
+        closing = compressor.compress(end) + compressor.flush(zlib.Z_FINISH)
+        trailer = struct.pack("<II", zlib.crc32(end, self._crc), (self.size + len(end)) & 0xFFFFFFFF)
+        return b"".join((_GZIP_HEADER, self._deflated, closing, trailer))
