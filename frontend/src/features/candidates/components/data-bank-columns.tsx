@@ -320,10 +320,9 @@ export function dataBankColumns({ store, onOpen, onReassign, onEdit, options, di
     ...base('actions'), width: ROW_BUTTONS_WIDTH, align: 'center', group: undefined, fixed: true,
     render: (c) => <RowActions candidate={c} store={store} onOpen={onOpen} onReassign={onReassign} onEdit={onEdit} />,
   }
-  // The one job title, right after the name. Shown by default; when the box is too narrow for every column, Agency gives way
-  // first, then this (the expanded row always shows it). A new key, so a column choice saved before it existed keeps it on.
+  // Keep the role beside the candidate on narrow screens. Staff can hide it in Columns.
   const jobTitle: DbColumn<BankCandidate> = {
-    key: 'jobTitle', group: 'Job & experience', header: 'Job title', sortKey: 'job_title', width: JOB_TITLE_COLUMN_WIDTH, align: 'center', optional: 5,
+    key: 'jobTitle', group: 'Job & experience', header: 'Job title', sortKey: 'job_title', width: JOB_TITLE_COLUMN_WIDTH, align: 'center',
     render: (c) => <JobTitleText candidate={c} />,
   }
   const core: DbColumn<BankCandidate>[] = [

@@ -111,9 +111,7 @@ test('the Job title column comes right after the name: shown by default, sorted 
   assert.equal(columns.indexOf(column), columns.findIndex(item => item.key === 'candidate') + 1)
   assert.deepEqual({ header: column.header, sortKey: column.sortKey, group: column.group, align: column.align, off: column.off, width: column.width },
     { header: 'Job title', sortKey: 'job_title', group: 'Job & experience', align: 'center', off: undefined, width: JOB_TITLE_COLUMN_WIDTH })
-  // Optional (hidden before any required column is squeezed) and ahead of every switched-off optional column.
-  assert.ok(column.optional > 0)
-  assert.ok(columns.filter(item => item.off).every(item => item.optional > column.optional))
+  assert.equal(column.optional, undefined)
   // The jobs preferred stay one tick away in the Columns menu.
   const preferred = columns.find(item => item.key === 'f:designations')
   assert.deepEqual({ header: preferred.header, off: preferred.off, sortKey: preferred.sortKey }, { header: 'Job preferred', off: true, sortKey: 'designation' })
@@ -132,13 +130,7 @@ test('a column choice saved before the Job title column existed still shows it; 
     Object.fromEntries(columns.filter(item => item.key !== 'jobTitle').map(item => [item.key, true])),
   ]
   for (const saved of before) assert.ok(shown(saved), JSON.stringify(saved))
-  // Picked columns outlast unpicked ones on a narrow box, so earlier picks count the Job title as picked (it outlasts them too).
-  // A box one pixel short of the required columns + the picked Preferred country + the Job title: Agency goes first either way.
-  const required = columns.filter((column) => !column.optional && !column.off).reduce((sum, column) => sum + column.width, 0)
-  const country = columns.find(item => item.key === 'country').width
-  const tight = RESERVED + required + country + JOB_TITLE_COLUMN_WIDTH + 16 - 1
-  assert.equal(shown({ country: true }, tight), true)
-  assert.equal(fitColumns(columns, tight, { country: true, source: true }, RESERVED).keys.includes('jobTitle'), false, 'without the rule the earlier pick would push it out')
+  assert.equal(shown({ country: true }, 390), true)
   // Only an untick (or a tick) of the Job title itself decides from then on.
   assert.equal(shown({ jobTitle: false }), false)
   assert.equal(shown({ jobTitle: false, country: true }), false)
@@ -149,30 +141,16 @@ test('a column choice saved before the Job title column existed still shows it; 
   assert.deepEqual(bankColumnChoices({ __compact: true, __wide: false }), { __compact: true, __wide: false })
 })
 
-test('on a narrow box Agency gives way first, then the Job title, after the room kept for S.No; the table stays a table', () => {
+test('the Data Bank keeps the job title beside the name at desktop and phone widths', () => {
   const columns = dataBankColumns({ store, ...handlers })
-  const agent = columns.find(item => item.key === 'agent')
-  assert.ok(agent.optional > columns.find(item => item.key === 'jobTitle').optional, 'Agency is hidden before the Job title')
-  assert.equal(agent.off, undefined, 'Agency is still shown by default when there is room')
-  // A 1440 px screen with the menu open (a 1111 px box): the Job title stays, Agency waits in the expanded row and the Columns menu.
-  const laptop = pageFit(columns, 1111)
-  assert.equal(laptop.fits, true)
-  assert.equal(laptop.keys.includes('jobTitle'), true)
-  assert.equal(laptop.keys.includes('agent'), false)
-  assert.equal(laptop.hidden, 1)
-  // A 1366 px screen with the menu open (a 1037 px box): S.No takes the room the Job title had, so both wait there; still one table.
-  const narrow = pageFit(columns, 1037)
-  assert.deepEqual({ fits: narrow.fits, hidden: narrow.hidden, title: narrow.keys.includes('jobTitle') }, { fits: true, hidden: 2, title: false })
-  const roomy = pageFit(columns, 1240)
-  assert.equal(roomy.fits, true)
-  assert.deepEqual(roomy.keys, ['actions', 'candidate', 'jobTitle', 'contact', 'source', 'agent', 'owner', 'status'])
-  // Each comes back as soon as it fits: the arrow, tick box and S.No, the required columns' least widths, the scrollbar gutter,
-  // then the Job title, then Agency.
-  const least = RESERVED + columns.filter((column) => !column.optional && !column.off).reduce((sum, column) => sum + column.width, 0)
-  assert.equal(pageFit(columns, least + JOB_TITLE_COLUMN_WIDTH + 16).keys.includes('jobTitle'), true)
-  assert.equal(pageFit(columns, least + JOB_TITLE_COLUMN_WIDTH + 16).keys.includes('agent'), false)
-  assert.equal(pageFit(columns, least + JOB_TITLE_COLUMN_WIDTH + 15).keys.includes('jobTitle'), false)
-  assert.equal(pageFit(columns, least + JOB_TITLE_COLUMN_WIDTH + agent.width + 16).keys.includes('agent'), true)
+  for (const box of [1240, 1111, 1037, 390]) {
+    const fit = pageFit(columns, box)
+    assert.equal(fit.keys[fit.keys.indexOf('candidate') + 1], 'jobTitle')
+    assert.equal(pageFit(columns, box, { jobTitle: false }).keys.includes('jobTitle'), false)
+  }
+  assert.equal(pageFit(columns, 390).fits, false)
+  assert.equal(pageFit(columns, 1111).fits, true)
+  assert.equal(pageFit(columns, 1240).keys.includes('agent'), true)
 })
 
 test('the Job title cell: a worked-out title has a quiet sparkle with its source; a preferred or staff title has none; none is a dash', () => {
