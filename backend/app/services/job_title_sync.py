@@ -46,12 +46,13 @@ _KEYED = (("field_sources", PREFERENCE_KEY), ("source_claims", "jobApplied"))
 
 
 def _experience_sql(resume: str) -> str:
-    """Project up to one history's worth of title and date fields in their original role order."""
+    """Keep title, employer and date fields for the bounded history, in original role order."""
     history = f"{resume} -> 'experience'"
     return f"""(SELECT jsonb_agg((
                    SELECT jsonb_object_agg(field.key, field.value) FROM jsonb_each(e) AS field
                     WHERE jsonb_typeof(field.value) = 'string'
                       AND field.key IN ('designation', 'title', 'position', 'role', 'job_title', 'jobTitle',
+                                        'company', 'employer', 'organization', 'organisation', 'company_name',
                                         'start', 'start_date', 'startDate', 'from', 'end', 'end_date', 'endDate', 'to',
                                         'period', 'dates', 'date_range', 'tenure', 'duration', 'years'))
                    ORDER BY role_num)
@@ -74,7 +75,7 @@ def _resume_sql(resume: str) -> str:
 
 
 # Read the primary and retained CVs in storage order.
-# Migration 0072 has a frozen copy of this projection.
+# Migration 0072 keeps its original projection; the live parser also compares employers.
 PROFILE_SQL = f"""
 SELECT c.id, c.updated_at, c.job_title, c.job_title_source, c.designations, c.skills, c.work_history, c.source, c.source_detail,
        c.field_sources ->> '{PREFERENCE_KEY}' AS preference_mark,
@@ -311,34 +312,36 @@ def title_options(db: Session) -> list[str]:
 
 # ------------------------------------------------------------------------------------------------------- batch refresh
 
-# Only this previously derived title lost its specialty to the "Eletrical Engineer" spelling.
-# Historical intakes may have either a source or a receipt pointer, including after an agency edit.
-_GENERIC_INTAKE_ENGINEER = """(c.job_title = 'Engineer' AND c.job_title_source <> 'manual'
+# Prior parser versions could collapse a named specialty to a broader title. Recheck these on every startup,
+# including rows an earlier pass saw. Historical intakes may have either a source or a receipt pointer.
+_GENERIC_INTAKE = """(c.job_title = ANY(CAST(:repair_titles AS varchar[])) AND c.job_title_source <> 'manual'
     AND (c.source IN ('email', 'whatsapp')
          OR c.source_detail ~ '^[[:space:]]*(email|whatsapp)_message:[[:space:]]*[^[:space:]]'))"""
 
 
 def refresh_all(db: Session, *, batch_size: int = DEFAULT_BATCH_SIZE, today: date | None = None, only_missing: bool = False,
-                include_intake_engineers: bool = False, pause: float = 0.0) -> dict[str, int]:
+                repair_generic_intake: bool = False, pause: float = 0.0) -> dict[str, int]:
     """Work out the automatic title of every candidate again (manual titles are skipped), a batch per transaction: one profile
     read, one read of the resume text for the rows that need it, one UPDATE. A row whose rules fail is skipped and
     counted. Idempotent: a second run changes nothing.
 
     `only_missing` reads only candidates that have never had a title worked out (no source yet: rows the migration did not
-    reach, or nothing to go on). The background fill also includes automatic intake Engineers and replaces them only
-    when the candidate has affirmative title evidence. `pause` waits that many seconds between batches."""
+    reach, or nothing to go on). The background fill also revisits generic automatic intake titles and replaces them
+    only when the parser finds a specific title. `pause` waits that many seconds between batches."""
     today = today or date.today()
     counts = {"read": 0, "updated": 0, "manual": 0, "unchanged": 0, "skipped": 0}
     after = ""
     selection = ""
+    params = {"limit": batch_size}
     if only_missing:
         eligible = "c.job_title_source IS NULL"
-        if include_intake_engineers:
-            eligible += " OR " + _GENERIC_INTAKE_ENGINEER
+        if repair_generic_intake:
+            eligible += " OR " + _GENERIC_INTAKE
+            params["repair_titles"] = sorted(job_titles.INTAKE_SPECIALTY_REPAIR_TITLES)
         selection = f" AND ({eligible})"
     while True:
         rows = db.execute(text(PROFILE_SQL + " WHERE c.id > :after" + selection + " ORDER BY c.id LIMIT :limit"),
-                          {"after": after, "limit": batch_size}).mappings().all()
+                          {**params, "after": after}).mappings().all()
         if not rows:
             break
         after = rows[-1]["id"]
@@ -367,9 +370,16 @@ def refresh_all(db: Session, *, batch_size: int = DEFAULT_BATCH_SIZE, today: dat
                 except Exception:
                     counts["skipped"] += 1
                     log.warning("Job title not worked out for one candidate", exc_info=True)
-        changes = [(candidate_id, title, source, row["updated_at"]) for candidate_id, ((title, source), row) in results.items()
-                   if (title, source) != (row["job_title"], row["job_title_source"])
-                   and (not only_missing or row["job_title_source"] is None or title is not None)]
+        changes = []
+        for candidate_id, ((title, source), row) in results.items():
+            if only_missing:
+                if title is None:
+                    continue
+                # Keep an established intake title when the evidence adds no specialty, even if its source label differs.
+                if row["job_title_source"] is not None and (title == row["job_title"] or title in job_titles.GENERIC):
+                    continue
+            if (title, source) != (row["job_title"], row["job_title_source"]):
+                changes.append((candidate_id, title, source, row["updated_at"]))
         counts["unchanged"] += len(results) - len(changes)
         if changes:
             ids, titles, sources, seen = (list(column) for column in zip(*changes))
@@ -382,31 +392,32 @@ def refresh_all(db: Session, *, batch_size: int = DEFAULT_BATCH_SIZE, today: dat
 
 # The migration fills what it can in its first seconds (it runs before the server starts, inside the health check's grace
 # period, holding the new columns' table lock); every candidate it did not reach gets a title here, right after the API
-# starts: a batch per transaction (row locks only), by one process at a time (a session advisory lock), never blocking start-up.
+# starts: a batch per transaction (row locks only), by one process at a time, never blocking start-up.
 FILL_LOCK_KEY = 72_000_072
+# Elect one current worker even if a previous deployment still holds the shared fill lock.
+SPECIALTY_FILL_LOCK_KEY = 72_000_073
 
 
 def fill_missing_in_background(engine=None, session_factory=None) -> threading.Thread:
-    """Fill missing titles and revisit automatic intake Engineers in the same background pass."""
+    """Elect one background worker for this repair version, then wait for any older fill to finish."""
     def run() -> None:
         from app.db.session import SessionLocal, engine as app_engine
         bind = engine or app_engine
         sessions = session_factory or SessionLocal
         started = time.monotonic()
         try:
-            with bind.connect() as holder:
-                if not holder.scalar(text("SELECT pg_try_advisory_lock(:key)"), {"key": FILL_LOCK_KEY}):
-                    return   # another process is filling them
-                try:
-                    with sessions() as db:
-                        counts = refresh_all(db, only_missing=True, include_intake_engineers=True, pause=0.05)
-                    if counts["updated"]:
-                        log.info("Job titles filled in the background: %s.", refresh_progress_line(counts, started))
-                finally:
-                    holder.scalar(text("SELECT pg_advisory_unlock(:key)"), {"key": FILL_LOCK_KEY})
-                    holder.commit()
+            # This transaction owns both locks until the final batch finishes or an exception rolls it back.
+            with bind.begin() as holder:
+                if not holder.scalar(text("SELECT pg_try_advisory_xact_lock(:key)"), {"key": SPECIALTY_FILL_LOCK_KEY}):
+                    return   # another current worker will apply these rules
+                # An older worker can finish its pass first during a rolling deploy. This worker still starts from the first ID.
+                holder.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": FILL_LOCK_KEY})
+                with sessions() as db:
+                    counts = refresh_all(db, only_missing=True, repair_generic_intake=True, pause=0.05)
+                if counts["updated"]:
+                    log.info("Job titles filled in the background: %s.", refresh_progress_line(counts, started))
         except Exception:
-            log.warning("Job titles were not filled in the background; run `python -m app.cli refresh-job-titles`.", exc_info=True)
+            log.warning("Background job title repair failed. The next startup will retry.", exc_info=True)
 
     thread = threading.Thread(target=run, name="job-title-fill", daemon=True)
     thread.start()

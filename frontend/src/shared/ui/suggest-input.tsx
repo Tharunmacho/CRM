@@ -186,6 +186,8 @@ export function useSuggestions({ anchor, options, query, onPick, extra }: Sugges
 type SuggestInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'list'> & {
   value: string
   onChange: (value: string) => void
+  /** Handles an explicit suggestion choice. By default choosing one just calls onChange. */
+  onPick?: (value: string) => void
   /** Names to suggest. People can still type anything else. */
   options: readonly string[]
   wrapperClassName?: string
@@ -196,7 +198,7 @@ type SuggestInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | '
 
 /** A text box with our own suggestion list: click or focus it to see every suggestion, type to narrow them. */
 export const SuggestInput = forwardRef<HTMLInputElement, SuggestInputProps>(function SuggestInput(
-  { value, onChange, options, className, wrapperClassName, onFocus, onBlur, onClick, onKeyDown, name, onCreate, createLabel, ...rest },
+  { value, onChange, onPick = onChange, options, className, wrapperClassName, onFocus, onBlur, onClick, onKeyDown, name, onCreate, createLabel, ...rest },
   forwardedRef,
 ) {
   const wrapper = useRef<HTMLSpanElement>(null)
@@ -205,7 +207,7 @@ export const SuggestInput = forwardRef<HTMLInputElement, SuggestInputProps>(func
   const extra = onCreate && typed && !options.some((option) => option.trim().toLowerCase() === typed.toLowerCase())
     ? { label: createLabel ? createLabel(typed) : `+ Create "${typed}"`, onPick: () => onCreate(typed) }
     : null
-  const { popup, setOpen, inputProps } = useSuggestions({ anchor: wrapper, options, query: value, onPick: onChange, extra })
+  const { popup, setOpen, inputProps } = useSuggestions({ anchor: wrapper, options, query: value, onPick, extra })
   const hasOptions = options.length > 0
   return (
     <span ref={wrapper} className={cn('relative block w-full', wrapperClassName)}>

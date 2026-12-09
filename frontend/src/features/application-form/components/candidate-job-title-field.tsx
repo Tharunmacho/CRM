@@ -54,10 +54,18 @@ function TitleEditor({ title, source, onSave }: { title: string; source: string;
     return () => window.clearTimeout(timer)
   }, [pending, saving, error, commit])
 
+  function pickTitle(value: string) {
+    setPending(value)
+    void commit(value)
+  }
+
   return <>
     <SuggestInput id="af-candidate-job-title" value={pending ?? title} options={options} maxLength={120}
       placeholder={REVIEW_JOB_TITLE} aria-invalid={Boolean(error)} aria-describedby={error ? 'af-candidate-title-error' : jobTitleNote(source) ? 'af-candidate-title-source' : undefined}
       onChange={value => { setPending(value); setFailure(null) }}
+      onPick={pickTitle}
+      onCreate={pending !== null && jobTitleUpdate(title, pending) !== undefined ? pickTitle : undefined}
+      createLabel={value => `Add “${value}”`}
       onBlur={() => { if (pending !== null) void commit(pending) }}
       onKeyDown={event => { if (event.key === 'Enter' && !event.defaultPrevented) { event.preventDefault(); event.currentTarget.blur() } }} />
     {saving && <span className="af-assign-saving" role="status">Saving</span>}
