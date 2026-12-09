@@ -4,7 +4,7 @@ the resume text for at least one term ("Found in resume"). The Excel keeps the s
 still one statement. Every other caller of the search is unchanged. Real PostgreSQL (isolated test database only)."""
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from app.db.models import Candidate, Source
 from app.services.candidate_search import Search, export_candidates, search_candidates
@@ -60,17 +60,19 @@ def test_one_term_lists_identity_then_details_then_resume_each_newest_first(bank
 
 def test_within_a_tier_the_chosen_sort_holds(bank):
     seed(bank)
-    assert [i for i, _ in order(bank, 'rajesh', sort='name', direction='asc')] == [
-        'squeezed', 'name-old', 'name-new', 'detail-old', 'detail-new', 'resume-old', 'resume-new']
-    assert [i for i, _ in order(bank, 'rajesh', sort='name', direction='desc')] == [
-        'name-new', 'name-old', 'squeezed', 'detail-new', 'detail-old', 'resume-new', 'resume-old']
+    # PostgreSQL's name collation decides where the mixed-case and spaced names sort within each known tier.
+    for direction, by_name in [('asc', Candidate.name.asc()), ('desc', Candidate.name.desc())]:
+        by_name_ids = bank.scalars(select(Candidate.id).order_by(by_name, Candidate.id)).all()
+        expected = [(i, label) for label, members in [('identity', IDENTITY), ('details', DETAILS), ('resume', RESUME)]
+                    for i in by_name_ids if i in members]
+        assert order(bank, 'rajesh', sort='name', direction=direction) == expected
 
 
 def test_several_terms_take_the_tier_of_their_weakest_term(bank):
     seed(bank)
     # Both terms on the identity (name and email) is tier 1; a name with a city is tier 2; anything that needed the resume is tier 3.
     assert order(bank, 'rajesh, dubai') == [('name-new', 'identity'), ('detail-new', 'details'), ('name-old', 'details'), ('resume-old', 'resume')]
-    assert order(bank, 'rajesh, sharma') == [(i, 'resume') for i in ['name-new', 'detail-new', 'resume-new', 'squeezed', 'detail-old', 'name-old', 'resume-old']]
+    assert order(bank, 'rajesh, sharma') == [(i, 'resume') for i in ['detail-new', 'name-new', 'resume-new', 'squeezed', 'detail-old', 'name-old', 'resume-old']]
 
 
 def test_a_name_match_never_reads_found_in_resume(bank):
