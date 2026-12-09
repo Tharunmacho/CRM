@@ -186,7 +186,7 @@ function ClientTable({ rows, query, loading, onOpen, onEdit, onDelete }: { rows:
       </span>,
     },
   ]
-  return <Panel flush className="tb-blue ops-fit ops-clients"><DataTable compact stackBelow={1024} loading={loading} resetPageKey={query} rows={rows} columns={columns} rowKey={(row) => row.client.id} onRowClick={(row) => onOpen(row.client)} /></Panel>
+  return <Panel flush className="tb-blue ops-fit ops-clients"><DataTable compact stackBelow={1024} serial loading={loading} resetPageKey={query} rows={rows} columns={columns} rowKey={(row) => row.client.id} onRowClick={(row) => onOpen(row.client)} /></Panel>
 }
 
 /**
@@ -211,7 +211,7 @@ function AgencyTable({ rows, query, pageKey = query, loading, active, onEdit, on
     },
     { key: 'active', header: 'Active', width: '19%', align: 'center', pin: 'none', render: ({ agency }) => toggleOf(active, agency) },
   ]
-  return <Panel flush className="cs-agency-table tb-blue ops-fit ops-agencies"><DataTable compact stackBelow={1024} loading={loading} resetPageKey={pageKey} rows={rows} columns={columns} rowKey={({ agency }) => agency.id} /></Panel>
+  return <Panel flush className="cs-agency-table tb-blue ops-fit ops-agencies"><DataTable compact stackBelow={1024} serial loading={loading} resetPageKey={pageKey} rows={rows} columns={columns} rowKey={({ agency }) => agency.id} /></Panel>
 }
 
 function Skeleton({ layout, side }: { layout: Layout; side: Side }) {

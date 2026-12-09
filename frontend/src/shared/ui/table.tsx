@@ -6,6 +6,8 @@ import { Checkbox } from './primitives'
 import { EmptyState } from './display'
 import '@/styles/data-table.css'
 
+const SERIAL_WIDTH = 56
+
 export interface Column<T> {
   key: string
   header: string
@@ -45,6 +47,8 @@ interface DataTableProps<T> {
   selected?: string[]
   onSelectedChange?: (ids: string[]) => void
   pageSize?: number
+  /** Show each row's position in the filtered, sorted list. */
+  serial?: boolean
   empty?: ReactNode
   /** Extra class on a row, e.g. to tint overdue rows. */
   rowClassName?: (row: T) => string | undefined
@@ -91,6 +95,7 @@ export function DataTable<T>({
   selected = [],
   onSelectedChange,
   pageSize = 25,
+  serial = false,
   empty,
   rowClassName,
   dense,
@@ -213,10 +218,15 @@ export function DataTable<T>({
     if (rem) return Number(rem[1]) * 16
     return col.actions ? 96 : 120
   }
+  const selectWidth = selectable ? 44 : 0
+  const pinSerial = serial && columns.length > 0 && pinOf(columns[0], 0) === 'start'
+  const serialClass = cn('is-index ui-c-center', pinSerial && 'is-pin-start')
+  const serialPinStyle = pinSerial ? { left: selectWidth } : undefined
   const minWidthFor = (skip: (col: Column<T>) => boolean) =>
-    columns.filter((col) => !skip(col)).reduce((sum, col) => sum + widthOf(col), 0) + (selectable ? 44 : 0) + (openColumn ? 64 : 0)
+    columns.filter((col) => !skip(col)).reduce((sum, col) => sum + widthOf(col), 0)
+    + selectWidth + (serial ? SERIAL_WIDTH : 0) + (openColumn ? 64 : 0)
   const pinStyle = (pin: 'start' | 'end' | undefined): React.CSSProperties | undefined =>
-    pin === 'start' ? { left: selectable ? 44 : 0 } : pin === 'end' ? { right: 0 } : undefined
+    pin === 'start' ? { left: selectWidth + (pinSerial ? SERIAL_WIDTH : 0) } : pin === 'end' ? { right: 0 } : undefined
   const tableVars = grid
     ? ({
         '--tbl-min': `${minWidthFor(() => false)}px`,
@@ -246,6 +256,11 @@ export function DataTable<T>({
                     onChange={toggleAll}
                     aria-label="Select all rows on this page"
                   />
+                </th>
+              )}
+              {serial && (
+                <th scope="col" className={serialClass} style={{ width: SERIAL_WIDTH, ...serialPinStyle }}>
+                  <span className="ui-th-inner">S.No</span>
                 </th>
               )}
               {columns.map((col, colIndex) => {
@@ -361,6 +376,7 @@ export function DataTable<T>({
             {loading && skeletonRows.map((_, rowIndex) => (
               <tr key={`skeleton-${rowIndex}`} className="ui-skel-row" aria-hidden="true">
                 {selectable && <td className="ui-select-cell is-pin-start" data-label="" />}
+                {serial && <td className={serialClass} data-label="S.No" style={serialPinStyle}><span className="ui-skel" style={{ width: '60%' }} /></td>}
                 {columns.map((col, colIndex) => (
                   <td key={col.key} data-label={col.header} className={cn(`ui-c-${alignOf(col, colIndex)}`, col.priority && `col-p-${col.priority}`, col.actions && 'ui-actions-cell')}>
                     <span className="ui-skel" style={{ width: `${46 + ((rowIndex * 7 + colIndex * 13) % 40)}%` }} />
@@ -369,7 +385,7 @@ export function DataTable<T>({
                 {openColumn && <td className="ui-actions-cell ui-c-center" data-label="" />}
               </tr>
             ))}
-            {!loading && pageRows.map((row) => {
+            {!loading && pageRows.map((row, rowIndex) => {
               const id = rowKey(row)
               const isSelected = selected.includes(id)
               return (
@@ -405,6 +421,11 @@ export function DataTable<T>({
                           )
                         }
                       />
+                    </td>
+                  )}
+                  {serial && (
+                    <td className={cn(serialClass, 'tnum')} data-label="S.No" style={serialPinStyle}>
+                      {safePage * pageSize + rowIndex + 1}
                     </td>
                   )}
                   {columns.map((col, colIndex) => {

@@ -67,7 +67,32 @@ test('agencyPayloadFor sends the saved agency unchanged except for the Active ma
   assert.equal(on.notes, 'n')
 })
 
-test('the agencies table has exactly Agency, Contact, Location, Specialisation, Country, Actions, Active; no Team, no avatar, no Active badge', async () => {
+test('the Clients and Agencies directory tables opt in to S.No', async () => {
+  const screen = await read('src/screens/clients/clients.tsx')
+  for (const directory of ['ops-clients', 'ops-agencies']) {
+    const table = screen.split(directory + '"><DataTable')[1]?.split('/>')[0]
+    assert.match(table, /\bserial\b/, directory)
+  }
+})
+
+test('S.No numbers displayed rows across pages and keeps loading cells aligned', async () => {
+  const { DataTable } = await compile('src/shared/ui/table.tsx')
+  const rows = Array.from({ length: 27 }, (_, i) => ({ name: 'Company ' + (i + 1) }))
+  const props = { rows, columns: [{ key: 'name', header: 'Company', value: row => row.name }], rowKey: row => row.name }
+  const table = overrides => renderToStaticMarkup(React.createElement(DataTable, { ...props, ...overrides }))
+  const numbers = html => [...html.matchAll(/<td\b[^>]*data-label="S\.No"[^>]*>(\d+)<\/td>/g)].map(match => Number(match[1]))
+
+  assert.doesNotMatch(table({}), /S\.No/)
+  const first = table({ serial: true })
+  assert.match(first, /<th scope="col"[^>]*><span[^>]*>S\.No<\/span><\/th><th\b/)
+  assert.deepEqual(numbers(first), Array.from({ length: 25 }, (_, i) => i + 1))
+  const second = table({ serial: true, rows: rows.slice(25), server: { page: 1, total: 27, filters: {} } })
+  assert.deepEqual(numbers(second), [26, 27])
+  const loading = table({ serial: true, rows: [], loading: true })
+  assert.match(loading, /<td\b[^>]*data-label="S\.No"[^>]*><span class="ui-skel"[^>]*><\/span><\/td><td\b[^>]*data-label="Company"/)
+})
+
+test('the agency data columns are Agency, Contact, Location, Specialisation, Country, Actions, Active; no Team, no avatar, no Active badge', async () => {
   const screen = await read('src/screens/clients/clients.tsx')
   const table = screen.slice(screen.indexOf('function AgencyTable('), screen.indexOf('function Skeleton('))
   const headers = [...table.matchAll(/header: '([^']+)'/g)].map((match) => match[1])
