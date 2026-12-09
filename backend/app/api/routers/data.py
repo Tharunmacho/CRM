@@ -27,7 +27,7 @@ from app.db.session import get_db
 from app.core.deps import current_user, require_role, require_admin_level
 from app.core.config import get_settings
 from app.services import agency_settings, client_routing
-from app.services.lead_xlsx import build_workbook
+from app.services.lead_xlsx import agency_zone, build_workbook
 from app.services.order_label import order_label, order_label_sql
 from app.services.desk_snapshot import read_snapshot
 from app.services.encoded_response import Encoded
@@ -849,26 +849,39 @@ def _order_requirements(db, body, row=None):
         raise HTTPException(409, "Unmap or finish the active candidates before closing this order. Use On hold to stop new matching for now")
 
 
+ORDER_STATUS_TEXT = {OrderStatus.open: "Open", OrderStatus.on_hold: "On hold", OrderStatus.filled: "Filled", OrderStatus.closed: "Closed"}
+
+
 @router.post("/orders/export")
 def export_jobs(order_ids: list[str], db: Session = Depends(get_db), user: User = Depends(current_user)):
     # Jobs and application summaries are shared in the Jobs workspace for every signed-in role.
+    # The rows come in the order the list shows them, with the list's columns (salary and the openings as numbers Excel can
+    # add up) plus the number of candidates still on each job.
     ids = list(dict.fromkeys(order_ids))
     profiles = (select(func.count(func.distinct(Application.candidate_id)))
                 .where(Application.order_id == Order.id, Application.status != ApplicationStatus.closed)
                 .correlate(Order).scalar_subquery())
-    query = (select(Order.id, Designation.title, Company.name, Order.country, Order.city, profiles)
+    filled = (select(func.count()).select_from(Application)
+              .where(Application.order_id == Order.id, Application.status == ApplicationStatus.deployed)
+              .correlate(Order).scalar_subquery())
+    query = (select(Order.id, Designation.title, Company.name, Order.country, Order.city, Order.salary, Order.currency,
+                    Order.openings, filled, profiles, Order.deadline, Order.status)
              .join(Designation, Designation.id == Order.designation_id)
              .join(Company, Company.id == Order.company_id))
-    rows = [["S.No", "Job", "Client", "Location", "Number of profiles"]]
+    # An open job past its deadline reads "Overdue", as on the list (the agency's own day decides).
+    today = datetime.now(agency_zone()).date()
+    rows = [["S.No", "Job", "Client", "Location", "Salary (per month)", "Currency", "Openings", "Filled", "Number of profiles", "Deadline", "Status"]]
     for start in range(0, len(ids), 1000):
         batch = ids[start:start + 1000]
         records = {row.id: row for row in db.execute(query.where(Order.id.in_(batch)))}
         for order_id in batch:
             if order_id in records:
-                _, title, company, country, city, count = records[order_id]
-                rows.append([len(rows), title, company, ", ".join(filter(None, (country, city))), count])
+                _, title, company, country, city, salary, currency, openings, deployed, count, deadline, state = records[order_id]
+                overdue = state == OrderStatus.open and deadline is not None and deadline < today
+                rows.append([len(rows), title, company, ", ".join(filter(None, (country, city))), salary, currency, openings, deployed, count,
+                             deadline, "Overdue" if overdue else ORDER_STATUS_TEXT[state]])
     workbook = build_workbook([{
-        "name": "Jobs", "rows": rows, "widths": [10, 36, 36, 32, 22],
+        "name": "Jobs", "rows": rows, "widths": [8, 34, 34, 30, 18, 11, 11, 9, 20, 13, 11],
         "header": True, "freeze": True, "filter": True,
     }])
     return Response(workbook,
