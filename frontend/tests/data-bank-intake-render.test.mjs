@@ -110,7 +110,7 @@ const pageFit = (columns, box, saved = {}) => fitColumns(columns, box, { ...bank
 
 const renderTitle = change => renderToStaticMarkup(React.createElement(JobTitleText, { candidate: { ...candidate, ...change } }))
 
-test('the Job title column comes right after the name: shown by default, sorted on job_title, the first column to give way', () => {
+test('the Job title column comes right after the name: shown by default, sorted on job_title, giving way only after Agency', () => {
   const columns = dataBankColumns({ store, ...handlers })
   const column = columns.find(item => item.key === 'jobTitle')
   assert.equal(columns.indexOf(column), columns.findIndex(item => item.key === 'candidate') + 1)
@@ -138,8 +138,12 @@ test('a column choice saved before the Job title column existed still shows it; 
   ]
   for (const saved of before) assert.ok(shown(saved), JSON.stringify(saved))
   // Picked columns outlast unpicked ones on a narrow box, so earlier picks count the Job title as picked (it outlasts them too).
-  assert.equal(shown({ country: true }, 1200), true)
-  assert.equal(fitColumns(columns, 1200, { country: true, source: true }).keys.includes('jobTitle'), false, 'without the rule the earlier pick would push it out')
+  // A box one pixel short of the required columns + the picked Preferred country + the Job title: Agency goes first either way.
+  const required = columns.filter((column) => !column.optional && !column.off).reduce((sum, column) => sum + column.width, 0)
+  const country = columns.find(item => item.key === 'country').width
+  const tight = required + country + JOB_TITLE_COLUMN_WIDTH + 16 - 1
+  assert.equal(shown({ country: true }, tight), true)
+  assert.equal(fitColumns(columns, tight, { country: true, source: true }).keys.includes('jobTitle'), false, 'without the rule the earlier pick would push it out')
   // Only an untick (or a tick) of the Job title itself decides from then on.
   assert.equal(shown({ jobTitle: false }), false)
   assert.equal(shown({ jobTitle: false, country: true }), false)
@@ -150,19 +154,25 @@ test('a column choice saved before the Job title column existed still shows it; 
   assert.deepEqual(bankColumnChoices({ __compact: true, __wide: false }), { __compact: true, __wide: false })
 })
 
-test('on a narrow box the Job title gives way and the table stays a table (1366 px screen: a 1037 px box)', () => {
+test('on a narrow box Agency gives way first, so the Job title stays on a 1366 px screen (a 1037 px box) and the table stays a table', () => {
   const columns = dataBankColumns({ store, ...handlers })
+  const agent = columns.find(item => item.key === 'agent')
+  assert.ok(agent.optional > columns.find(item => item.key === 'jobTitle').optional, 'Agency is hidden before the Job title')
+  assert.equal(agent.off, undefined, 'Agency is still shown by default when there is room')
   const narrow = pageFit(columns, 1037)
   assert.equal(narrow.fits, true)
-  assert.equal(narrow.keys.includes('jobTitle'), false)
+  assert.equal(narrow.keys.includes('jobTitle'), true)
+  assert.equal(narrow.keys.includes('agent'), false)
   assert.equal(narrow.hidden, 1)
   const roomy = pageFit(columns, 1240)
   assert.equal(roomy.fits, true)
   assert.deepEqual(roomy.keys, ['actions', 'candidate', 'jobTitle', 'contact', 'source', 'agent', 'owner', 'status'])
-  // It comes back as soon as it fits: the other columns' least widths, its own 120 px and the scrollbar gutter.
+  // Each comes back as soon as it fits: the required columns' least widths, the scrollbar gutter, then the Job title, then Agency.
   const least = columns.filter((column) => !column.optional && !column.off).reduce((sum, column) => sum + column.width, 0)
   assert.equal(pageFit(columns, least + JOB_TITLE_COLUMN_WIDTH + 16).keys.includes('jobTitle'), true)
+  assert.equal(pageFit(columns, least + JOB_TITLE_COLUMN_WIDTH + 16).keys.includes('agent'), false)
   assert.equal(pageFit(columns, least + JOB_TITLE_COLUMN_WIDTH + 15).keys.includes('jobTitle'), false)
+  assert.equal(pageFit(columns, least + JOB_TITLE_COLUMN_WIDTH + agent.width + 16).keys.includes('agent'), true)
 })
 
 test('the Job title cell: a worked-out title has a quiet sparkle with its source; a preferred or staff title has none; none is a dash', () => {

@@ -11,13 +11,19 @@ export interface CandidateMatchFilters {
   skillMode: 'all' | 'any'
 }
 
+/** The candidate's job titles as recorded: the jobs they prefer and the one job title shown for them. */
+export const jobTitles = (candidate: Pick<Candidate, 'designations' | 'jobTitle'>): string[] =>
+  candidate.jobTitle?.trim() ? [...candidate.designations, candidate.jobTitle] : candidate.designations
+
 /** Filter recorded candidate facts; no inferred industries or skill aliases. */
 export function matchesCandidate(
   candidate: Candidate,
   filters: CandidateMatchFilters,
   query: string,
 ): boolean {
-  if (filters.designation && !candidate.designations.some((value) => skillKey(value) === skillKey(filters.designation))) return false
+  // The job title the candidate is known by (worked out or set by staff) counts like a job they prefer, so an old
+  // candidate with no job preferred still matches the job they do.
+  if (filters.designation && !jobTitles(candidate).some((value) => skillKey(value) === skillKey(filters.designation))) return false
   if (filters.minExperience) {
     const minimum = Number(filters.minExperience)
     if (!Number.isFinite(minimum) || minimum < 0 || !Number.isFinite(candidate.totalExperience) || candidate.totalExperience < minimum) return false
@@ -31,7 +37,7 @@ export function matchesCandidate(
 
   const haystack = [
     candidate.name, candidate.phone, candidate.email ?? '',
-    candidate.passportNo ?? '', candidate.currentCity, ...candidate.designations,
+    candidate.passportNo ?? '', candidate.currentCity, ...jobTitles(candidate),
     ...candidate.skills, candidate.resumeText,
   ].join(' ')
   return skillKey(haystack).includes(skillKey(query))

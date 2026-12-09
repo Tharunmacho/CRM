@@ -62,3 +62,17 @@ test('no generated ID (Data Bank ID, Traveller ID, CRM reference) finds a candid
   for (const query of ['CI-26-27-001', 'ci 01', 'CAN-009']) assert.equal(matchesCandidate(withIds, filters, query), false, query)
   assert.equal(matchesCandidate(candidate, filters, candidate.name.split(' ')[0].toLowerCase()), true)
 })
+
+test('the job title shown for a candidate matches like a job they prefer (old candidates have no job preferred)', () => {
+  const old = { ...candidate, designations: [], jobTitle: 'Welder', jobTitleSource: 'experience' }
+  assert.equal(matchesCandidate(old, { ...filters, designation: ' welder ' }, ''), true)
+  assert.equal(matchesCandidate(old, { ...filters, designation: 'Fitter' }, ''), false)
+  assert.equal(matchesCandidate(old, filters, 'welder'), true, 'the search box finds the job title too')
+  assert.equal(matchesCandidate({ ...old, jobTitle: null }, { ...filters, designation: 'Welder' }, ''), false)
+  assert.equal(matchesCandidate({ ...old, jobTitle: '  ' }, { ...filters, designation: 'Welder' }, ''), false)
+})
+
+test('the match drawer line names the job title first, then the jobs preferred', async () => {
+  const drawer = await readFile(new URL('../src/features/jobs/components/candidate-match-drawer.tsx', import.meta.url), 'utf8')
+  assert.match(drawer, /candidate\.jobTitle\?\.trim\(\) \|\| candidate\.designations\.join\(', '\) \|\| 'Job title not added'/)
+})

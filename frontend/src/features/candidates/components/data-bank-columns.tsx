@@ -344,8 +344,8 @@ export function dataBankColumns({ store, onOpen, onReassign, onEdit, options, di
     ...base('actions'), width: store.me.role === 'staff' ? STAFF_BUTTONS_WIDTH : ROW_BUTTONS_WIDTH, align: 'center', group: undefined, fixed: true,
     render: (c) => <RowActions candidate={c} store={store} onOpen={onOpen} onReassign={onReassign} onEdit={onEdit} />,
   }
-  // The one job title, right after the name. Shown by default, but the first column to give way when the box is too narrow for
-  // all of them (the expanded row and the cards always show it). A new key, so a column choice saved before it existed keeps it on.
+  // The one job title, right after the name. Shown by default; when the box is too narrow for every column, Agency gives way
+  // first, then this (the expanded row and the cards always show it). A new key, so a column choice saved before it existed keeps it on.
   const jobTitle: DbColumn<Candidate> = {
     key: 'jobTitle', group: 'Job & experience', header: 'Job title', sortKey: 'job_title', width: JOB_TITLE_COLUMN_WIDTH, align: 'center', optional: 5,
     render: (c) => <JobTitleText candidate={c} />,
@@ -355,7 +355,9 @@ export function dataBankColumns({ store, onOpen, onReassign, onEdit, options, di
     jobTitle,
     { ...base('contact'), group: 'Contact', render: (c) => <ContactLines candidate={c} /> },
     { ...base('source'), group: 'Workflow', render: (c) => <SourceLine candidate={c} /> },
-    { ...base('agent'), group: 'Workflow', render: (c) => <AgentLine candidate={c} /> },
+    // Agency gives way before Job title when the box is narrow (a 1366-px laptop with the menu open): the job title is what the
+    // bank is read by, and the agency stays in the expanded row and the Columns menu.
+    { ...base('agent'), group: 'Workflow', optional: 6, render: (c) => <AgentLine candidate={c} /> },
     { ...base('owner'), group: 'Workflow', render: (c) => <OwnerText candidate={c} store={store} pending={directoryPending} /> },
     { ...base('status'), group: 'Workflow', render: (c) => <StatusText candidate={c} /> },
   ]
