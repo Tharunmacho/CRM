@@ -111,6 +111,32 @@ export function uploadAgo(value: string | null | undefined, now: Date = new Date
 /** "Dubai 12, Qatar 3" for the top lists. */
 export const topText = (items: readonly CampaignTop[], max = 3): string => items.slice(0, max).map((item) => `${item.name} ${item.count}`).join(', ')
 
+/**
+ * The Campaigns tab as an Excel sheet: every figure of a row in its own column (percentages as numbers), in the table's order. The tab adds
+ * S.No in front (the closing Total row has none).
+ */
+export const CAMPAIGN_EXCEL_COLUMNS: { header: string; value: (row: CampaignRow) => unknown }[] = [
+  { header: 'Campaign', value: (row) => (row.isTotal ? 'Total' : campaignName(row)) },
+  { header: 'Forms', value: (row) => (row.forms ?? []).map((form) => form.form ?? '').filter(Boolean) },
+  { header: 'Leads', value: (row) => row.leads },
+  { header: 'New today', value: (row) => row.newToday },
+  { header: 'New in 7 days', value: (row) => row.last7Days },
+  { header: 'Assigned', value: (row) => row.assigned },
+  { header: 'Assigned %', value: (row) => row.assignedPct },
+  { header: 'Contacted', value: (row) => row.contacted },
+  { header: 'Contacted %', value: (row) => row.contactedPct },
+  { header: 'Interested', value: (row) => row.interested },
+  { header: 'Resume in', value: (row) => row.resumeReceived },
+  { header: 'Converted', value: (row) => row.converted },
+  { header: 'Conversion %', value: (row) => row.conversionRate },
+  { header: 'Last upload', value: (row) => (row.lastUploadAt ? new Date(row.lastUploadAt) : '') },
+  { header: 'Facebook', value: (row) => row.platform.fb },
+  { header: 'Instagram', value: (row) => row.platform.ig },
+  { header: 'Other platform', value: (row) => row.platform.other },
+  { header: 'Top jobs', value: (row) => topText(row.topPositions) },
+  { header: 'Country interest', value: (row) => topText(row.topCountries) },
+]
+
 /** What clicking a campaign row does to the Leads tab: filter by that campaign (nothing for the total row or an unnamed campaign). */
 export function campaignFilterFor(row: Pick<CampaignRow, 'campaign' | 'isTotal'>): { campaign: string } | null {
   if (row.isTotal) return null

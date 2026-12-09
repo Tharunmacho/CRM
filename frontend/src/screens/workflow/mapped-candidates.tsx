@@ -3,21 +3,20 @@ import { canWorkCandidate } from '@/features/candidates/candidate-access'
 import { CircleCheck, Clock3, Eye, GitBranch, Pencil, Search, TimerOff, X } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { dateLabel, slaState } from '@/shared/lib/format'
-import { excelFileName, excelLines } from '@/shared/lib/excel-table'
-import { ExcelButton } from '@/shared/ui/excel-button'
-import { dataTableExcel } from '@/shared/ui/table-excel'
 import { taskClockStart } from '@/shared/lib/task-time'
 import { useStore } from '@/shared/state/crm-store'
-import { STAGES, closureLabels } from '@/shared/workflow/stages'
+import { STAGES, closureLabels, stageByNo } from '@/shared/workflow/stages'
 import type { Application } from '@/shared/model/types'
 import { EmptyState, PageHeader, Panel } from '@/shared/ui/display'
 import { Button, Select } from '@/shared/ui/primitives'
+import { ExcelButton } from '@/shared/ui/excel-button'
+import { excelFileName, excelLines, excelTable } from '@/shared/lib/excel-table'
 import { StageModal } from '@/features/workflow/components/stage-modal'
 import { ownerLabel } from '@/features/candidates/data-bank-pools'
 import { arrivalTrend, weeklyArrivals } from '@/features/candidates/data-bank-trends'
-import { OwnerText, SOURCE_LABEL, SourceDot, SourceIcon, StageChip, shortDate } from '@/features/candidates/components/data-bank-columns'
-import { KpiCards, Pager, StatusDot, ViewToggle, Who, readView, saveView, type DbView } from '@/features/candidates/components/db-parts'
-import { DbTable, serialColumn, useElementWidth, type DbColumn } from '@/features/candidates/components/db-table'
+import { OwnerText, SOURCE_LABEL, SourceIcon, StageChip, shortDate } from '@/features/candidates/components/data-bank-columns'
+import { KpiCards, Pager, StatusDot, Who } from '@/features/candidates/components/db-parts'
+import { DbTable, leadingWidth, useElementWidth, type DbColumn } from '@/features/candidates/components/db-table'
 import { fitColumns } from '@/features/candidates/components/column-fit'
 import { ColumnMenu, useColumnChoices } from '@/features/candidates/components/column-menu'
 import '@/styles/data-bank-v2.css'
@@ -33,14 +32,15 @@ const STATUS_TEXT: Record<string, string> = {
 
 const TAB_TITLE: Record<TabKey, string> = { active: 'In progress', deployed: 'Deployed', closed: 'Closed' }
 const PAGE_SIZE = 20
-/** Below this box width the matches read as labelled cards; above it the one table always fits (it hides the least important columns first). */
-const MAPPED_TABLE_MIN_WIDTH = 900
 const COLUMN_GROUPS = ['Person', 'Order', 'Workflow'] as const
 const Dash = () => <span className="db-muted" aria-label="None">–</span>
+/** Room the table keeps for S.No before it chooses its columns. */
+const SERIAL_ROOM = leadingWidth({ serial: true })
 
 /**
- * Every candidate mapped to an order. This is the only place a stage can be worked —
- * the Data Bank stays a read-only directory.
+ * Every candidate mapped to an order: in progress, deployed or closed. Mapping takes a candidate out of the Data Bank; a closed
+ * match (unmapped, declined, rejected) puts them back there. Always a table: it fits the box, and scrolls sideways when even its
+ * required columns do not fit.
  */
 export default function MappedCandidatesPage() {
   const store = useStore()
@@ -53,7 +53,6 @@ export default function MappedCandidatesPage() {
   const [companyFilter, setCompanyFilter] = useState('all')
   const [sourceFilter, setSourceFilter] = useState('all')
   const [editing, setEditing] = useState<string | null>(null)
-  const [view, setView] = useState<DbView>(() => readView('mapped'))
   const [page, setPage] = useState(0)
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' } | null>(null)
   const [boxRef, boxWidth] = useElementWidth<HTMLDivElement>()
@@ -143,7 +142,6 @@ export default function MappedCandidatesPage() {
   }, [buckets, tab, stageFilter, overdueOnly, sort, store.candidates, store.orders, store.tasks])
 
   useEffect(() => { setPage(0) }, [tab, overdueOnly, stageFilter, ownerFilter, designationFilter, companyFilter, sourceFilter, query, sort])
-  const changeView = (next: DbView) => { setView(next); saveView('mapped', next) }
   const onFile = store.applications.filter((a) => a.status === tab && store.candidate(a.candidateId)).length
   const hasFilters = Boolean(query.trim()) || stageFilter !== 'all' || ownerFilter !== 'all' || designationFilter !== 'all' || companyFilter !== 'all' || sourceFilter !== 'all' || overdueOnly
   const clearFilters = () => { setQuery(''); setStageFilter('all'); setOwnerFilter('all'); setDesignationFilter('all'); setCompanyFilter('all'); setSourceFilter('all'); setOverdueOnly(false) }
@@ -167,45 +165,38 @@ export default function MappedCandidatesPage() {
 
   /**
    * The table fits its box (DbTable fit): widths are the least each column needs for its heading and its words in full. When they do not add up
-   * the columns with the highest `optional` number are hidden first (Source, Matched, Passport, ...); the Columns menu and the cards still show
-   * every field. Everything is centred (heading and cells) with the same 8px padding as the Tasks table.
+   * the columns with the highest `optional` number are hidden first (Source, Matched, Passport, ...); the Columns menu brings them back and the
+   * Excel file always has every one. Everything is centred (heading and cells) with the same 8px padding as the Tasks table.
    */
   const allColumns: DbColumn<Application>[] = [
-    serialColumn(page * PAGE_SIZE),
     {
       key: 'candidate', header: 'Candidate', sortKey: 'candidate', width: 176, align: 'center', group: 'Person',
-      exportValue: a => { const c = store.candidate(a.candidateId)!; return excelLines(c.name, c.phone) },
       render: (a) => { const c = store.candidate(a.candidateId)!; return <Who compact name={c.name} sub={<span className="ident" title={c.phone}>{c.phone}</span>} /> },
     },
     {
       key: 'passport', header: 'Passport', sortKey: 'passport', width: 104, align: 'center', optional: 8, group: 'Person',
-      exportValue: sorters.passport,
       render: (a) => { const c = store.candidate(a.candidateId)!; return c.passportNo ? <span className="ident db-nowrap" title={`Passport ${c.passportNo}`}>{c.passportNo}</span> : <Dash /> },
     },
-    { key: 'order', header: 'Order', sortKey: 'order', width: 190, align: 'center', optional: 5, group: 'Order', exportValue: sorters.order, render: (a) => <span className="db-wrap" title={store.orderLabel(a.orderId)}>{store.orderLabel(a.orderId)}</span> },
-    { key: 'designation', header: 'Job title', sortKey: 'designation', width: 120, align: 'center', group: 'Order', exportValue: designationOf, render: (a) => <span className="db-wrap" title={designationOf(a)}>{designationOf(a) || <Dash />}</span> },
+    { key: 'order', header: 'Order', sortKey: 'order', width: 190, align: 'center', optional: 5, group: 'Order', render: (a) => <span className="db-wrap" title={store.orderLabel(a.orderId)}>{store.orderLabel(a.orderId)}</span> },
+    { key: 'designation', header: 'Job title', sortKey: 'designation', width: 120, align: 'center', group: 'Order', render: (a) => <span className="db-wrap" title={designationOf(a)}>{designationOf(a) || <Dash />}</span> },
     {
       key: 'company', header: 'Company', sortKey: 'company', width: 160, align: 'center', group: 'Order',
-      exportValue: companyOf,
       render: (a) => { const name = companyOf(a); return <span className="db-wrap" title={name}>{name || <Dash />}</span> },
     },
-    { key: 'source', header: 'Source', width: 84, align: 'center', optional: 10, group: 'Person', exportValue: a => SOURCE_LABEL[sourceOf(a) || 'other'] ?? sourceOf(a), render: (a) => <SourceIcon source={sourceOf(a) || 'other'} /> },
-    { key: 'owner', header: 'Recruiter', sortKey: 'owner', width: 124, align: 'center', optional: 4, group: 'Workflow', exportValue: sorters.owner, render: (a) => <OwnerText candidate={store.candidate(a.candidateId)!} store={store} /> },
+    { key: 'source', header: 'Source', width: 84, align: 'center', optional: 10, group: 'Person', render: (a) => <SourceIcon source={sourceOf(a) || 'other'} /> },
+    { key: 'owner', header: 'Recruiter', sortKey: 'owner', width: 124, align: 'center', optional: 4, group: 'Workflow', render: (a) => <OwnerText candidate={store.candidate(a.candidateId)!} store={store} /> },
     {
       key: 'stage', header: 'Stage', sortKey: 'stage', width: 150, align: 'center', group: 'Workflow',
-      exportValue: a => a.status === 'closed' && a.closureReason ? closureLabels[a.closureReason] : `${a.currentStage}. ${STAGES[a.currentStage - 1].title}`,
       render: (a) => (a.status === 'closed' && a.closureReason ? <span className="db-wrap">{closureLabels[a.closureReason]}</span> : <StageChip stage={a.currentStage} />),
     },
-    { key: 'status', header: 'Status', width: 100, align: 'center', group: 'Workflow', exportValue: a => excelLines(statusLabel(a), a.status === 'active' && isOverdue(a) && `${hoursLate(a)}h late`), render: (a) => statusDot(a) },
-    { key: 'mapped', header: 'Matched', sortKey: 'mapped', width: 102, align: 'center', optional: 9, group: 'Workflow', exportValue: a => dateLabel(a.createdAt), render: (a) => <span className="db-nowrap" title={dateLabel(a.createdAt)}>{shortDate(a.createdAt)}</span> },
+    { key: 'status', header: 'Status', width: 100, align: 'center', group: 'Workflow', render: (a) => statusDot(a) },
+    { key: 'mapped', header: 'Matched', sortKey: 'mapped', width: 102, align: 'center', optional: 9, group: 'Workflow', render: (a) => <span className="db-nowrap" title={dateLabel(a.createdAt)}>{shortDate(a.createdAt)}</span> },
     { key: 'action', header: 'Actions', width: 92, align: 'center', group: 'Workflow', render: (a) => openButton(a) },
   ]
-  const fit = useMemo(() => fitColumns(allColumns, boxWidth, columnChoices), [allColumns, boxWidth, columnChoices]) // eslint-disable-line react-hooks/exhaustive-deps
+  const fit = useMemo(() => fitColumns(allColumns, boxWidth, columnChoices, SERIAL_ROOM), [allColumns, boxWidth, columnChoices]) // eslint-disable-line react-hooks/exhaustive-deps
   const columns = useMemo(() => allColumns.filter((column) => fit.keys.includes(column.key)), [allColumns, fit.keys]) // eslint-disable-line react-hooks/exhaustive-deps
-  // cards when even the required columns would not fit the box: the table never cuts a word or scrolls sideways
-  const forceCards = boxWidth > 0 && (boxWidth < MAPPED_TABLE_MIN_WIDTH || !fit.fits)
-  const showCards = forceCards || view === 'cards'
-  const menuColumns = useMemo(() => allColumns.filter((column) => column.key !== 'action' && column.key !== 'serial').map((column) => ({ key: column.key, header: column.header, group: column.group })), [allColumns]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the table never cuts a word: when even the required columns do not fit the box it keeps their least widths and scrolls sideways
+  const menuColumns = useMemo(() => allColumns.filter((column) => column.key !== 'action').map((column) => ({ key: column.key, header: column.header, group: column.group })), [allColumns]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const emptyState = (
     <EmptyState
@@ -225,6 +216,20 @@ export default function MappedCandidatesPage() {
   )
 
   const pageRows = rows.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE)
+  // Excel: every match of the tab with its filters and order (not just this page), every column whether it fits the screen or not.
+  const excel = () => excelTable(excelFileName(`Matched candidates ${TAB_TITLE[tab]}`), [
+    { header: 'Candidate', value: (a: Application) => store.candidate(a.candidateId)?.name },
+    { header: 'Phone', value: (a: Application) => store.candidate(a.candidateId)?.phone },
+    { header: 'Passport', value: (a: Application) => store.candidate(a.candidateId)?.passportNo },
+    { header: 'Order', value: (a: Application) => store.orderLabel(a.orderId) },
+    { header: 'Job title', value: designationOf },
+    { header: 'Company', value: companyOf },
+    { header: 'Source', value: (a: Application) => { const source = sourceOf(a) || 'other'; return SOURCE_LABEL[source] ?? source } },
+    { header: 'Recruiter', value: (a: Application) => ownerLabel(store.user(store.candidate(a.candidateId)?.ownerId ?? '')?.name) },
+    { header: 'Stage', value: (a: Application) => (a.status === 'closed' && a.closureReason ? closureLabels[a.closureReason] : `${a.currentStage} · ${stageByNo(a.currentStage).title}`) },
+    { header: 'Status', value: (a: Application) => excelLines(statusLabel(a), a.status === 'active' && isOverdue(a) && `${hoursLate(a)}h late`) },
+    { header: 'Matched', value: (a: Application) => new Date(a.createdAt) },
+  ], rows, TAB_TITLE[tab])
   const overdueTasks = store.visibleTasks.filter(
     (task) =>
       !task.completedAt &&
@@ -243,6 +248,7 @@ export default function MappedCandidatesPage() {
     <div className="db mc">
       <PageHeader
         title="Matched candidates"
+        actions={<ExcelButton table={excel} disabled={rows.length === 0} />}
       />
 
       <KpiCards
@@ -261,13 +267,11 @@ export default function MappedCandidatesPage() {
             {rows.length !== onFile && <p className="db-panel-sub tnum">{rows.length} of {onFile} matches shown</p>}
           </div>
           <div className="db-panel-tools">
-            <ExcelButton size="sm" disabled={!rows.length} table={() => dataTableExcel(excelFileName(`Matched candidates ${TAB_TITLE[tab]}`), showCards ? allColumns.filter(column => column.key !== 'passport') : columns, rows)} />
             <label className="db-search">
               <Search size={15} aria-hidden="true" />
               <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search name, passport or order" aria-label="Search name, passport or order" />
             </label>
-            {!forceCards && view === 'table' && <ColumnMenu columns={menuColumns} groups={COLUMN_GROUPS} hidden={fit.hidden} shown={fit.keys} choices={columnChoices} onChange={setColumnChoices} />}
-            {!forceCards && <ViewToggle view={view} onChange={changeView} />}
+            <ColumnMenu columns={menuColumns} groups={COLUMN_GROUPS} hidden={fit.hidden} shown={fit.keys} choices={columnChoices} onChange={setColumnChoices} />
           </div>
         </div>
 
@@ -289,39 +293,13 @@ export default function MappedCandidatesPage() {
         </div>
 
         <div ref={boxRef} className="db-box">
-          {rows.length === 0 ? emptyState : showCards ? (
-            <ul className="db-grid" aria-label="Matched candidates">
-              {pageRows.map((a) => {
-                const c = store.candidate(a.candidateId)!
-                const o = store.order(a.orderId)
-                return (
-                  <li key={a.id} className={cn('db-mini', isOverdue(a) && 'is-late')} tabIndex={0} onClick={() => setEditing(a.id)}
-                    onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); setEditing(a.id) } }}>
-                    <div className="db-mini-head">
-                      <Who name={c.name} sub={<span className="ident">{c.phone}</span>} />
-                      {statusDot(a)}
-                    </div>
-                    <dl className="db-mini-meta">
-                      <div><dt>Order</dt><dd>{store.orderLabel(a.orderId)}</dd></div>
-                      <div><dt>Stage</dt><dd>{a.status === 'closed' && a.closureReason ? closureLabels[a.closureReason] : <StageChip stage={a.currentStage} />}</dd></div>
-                      <div><dt>Job title</dt><dd>{designationOf(a) || '—'}</dd></div>
-                      <div><dt>Company</dt><dd><span className="db-wrap" title={companyOf(a)}>{companyOf(a) || '—'}</span></dd></div>
-                      <div><dt>Recruiter</dt><dd><OwnerText candidate={c} store={store} /></dd></div>
-                      <div><dt>Source</dt><dd><SourceDot source={c.source} /></dd></div>
-                    </dl>
-                    <div className="db-mini-foot">
-                      <span className="db-mini-when">Matched {dateLabel(a.createdAt)}</span>
-                      <span onClick={(event) => event.stopPropagation()}>{openButton(a)}</span>
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-          ) : (
+          {rows.length === 0 ? emptyState : (
             <DbTable
               label="Matched candidates"
               variant="grid"
-              fit
+              fit={!fit.wide}
+              overflow={!fit.fits}
+              serialStart={page * PAGE_SIZE}
               rows={pageRows}
               columns={columns}
               rowKey={(a) => a.id}

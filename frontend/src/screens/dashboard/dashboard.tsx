@@ -10,6 +10,7 @@ import type { LeadSummaryResponse } from '@/features/leads/lead-api'
 import { DashboardGraphs } from '@/features/dashboard/components/source-graph'
 import { candidatesAfterPrescreening, inView } from '@/features/dashboard/summary'
 import { poolCountsPath, type PoolCounts } from '@/features/candidates/data-bank-pools'
+import { inDataBank } from '@/features/candidates/data-bank-assignment'
 import { inboxCard, type InboxCardData } from '@/features/dashboard/inbox-card'
 import { jobRequirementsCard, type JobRequirementsCardData } from '@/features/dashboard/job-requirements-card'
 import { useTravelled } from '@/features/travelled/travelled-api'
@@ -41,7 +42,9 @@ export default function DashboardPage() {
   const afterPrescreening = useMemo(() => candidatesAfterPrescreening(candidates.map(candidate => candidate.id), store.applications), [candidates, store.applications])
   const bankStaff = isTeam ? undefined : store.me.id
   const bankPath = bankStaff ? `/data-bank?${new URLSearchParams({ staff: bankStaff })}` : '/data-bank'
-  const bankTotal = useReportData<PoolCounts>(poolCountsPath(bankStaff), store.me.id, '', ['candidates', 'users']).data?.all ?? candidates.length
+  // The Data Bank holds the candidates with no job in progress and no flight; the server counts them, the loaded list is the fallback.
+  const bankFallback = useMemo(() => candidates.filter(candidate => inDataBank(store.applicationsFor(candidate.id))).length, [candidates, store.applicationsFor])
+  const bankTotal = useReportData<PoolCounts>(poolCountsPath(bankStaff), store.me.id, '', ['candidates', 'users']).data?.all ?? bankFallback
   const leadTotal = leads.data ? leads.data.total : null
   // Travelled: everyone who has been deployed. Same number as its screen (Follow-up has no card: it is part of Tasks).
   const travelled = useTravelled(EMPTY_FILTERS, store.me.id)

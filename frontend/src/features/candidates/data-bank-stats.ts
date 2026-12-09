@@ -1,4 +1,4 @@
-/** Primary cards show Resumes and, for supervisors, Not assigned. Profile review is available under More filters. */
+/** Primary cards show Resumes (the whole Data Bank) and, for supervisors, Not assigned. Profile review is available under More filters. */
 import { NOT_ASSIGNED_LABEL, togglePool, type DataBankPool, type PoolCounts } from './data-bank-pools'
 import { isAdminLevel } from '@/shared/model/role-labels'
 
@@ -33,13 +33,16 @@ export function statCards(counts: Pick<PoolCounts, 'all' | 'unassigned'>, pool: 
 export const poolAfterCardPress = (current: DataBankPool, card: Pick<StatCard, 'pool'>): DataBankPool =>
   card.pool === 'all' ? 'all' : togglePool(current, card.pool)
 
-export type VisibleFilter = 'scope' | 'source' | 'status' | 'travel' | 'staff'
+export type VisibleFilter = 'scope' | 'source' | 'status' | 'staff'
 
-/** The selects always on show beside the search (Travel: any / travelled / not travelled); Staff is for the people who assign candidates. Everything else lives under More filters. */
+/**
+ * The selects always on show beside the search; Staff is for the people who assign candidates. Everything else lives under More filters.
+ * (There is no travel filter: a candidate who travelled is never in the Data Bank, the Travelled page lists them.)
+ */
 export const visibleFilters = (role: string | null | undefined): VisibleFilter[] =>
-  isSupervisor(role) ? ['scope', 'source', 'status', 'travel', 'staff'] : ['scope', 'source', 'status', 'travel']
+  isSupervisor(role) ? ['scope', 'source', 'status', 'staff'] : ['scope', 'source', 'status']
 
-/** Behind "More filters": the pool list (No order yet, Not interested...), stage and passport come first, then the text, years, date and skill filters. */
+/** Behind "More filters": the pool list (Not assigned, Profile review, Closed), the last stage and passport come first, then the text, years, date and skill filters. */
 export const MORE_FILTER_SELECTS = ['pool', 'stage', 'passport'] as const
 
 /** "Everyone" or "My candidates": staff is the person's own id, anything else means another staff member was picked in the Staff filter. */
@@ -49,6 +52,6 @@ export const staffForScope = (scope: string, meId: string): string => (scope ===
 
 /** The pool choices of the More filters list; Not assigned is only offered to those who can assign (or while it is the active filter). */
 export function poolChoices(role: string | null | undefined, current: DataBankPool): [DataBankPool, string][] {
-  const all: [DataBankPool, string][] = [['all', 'Everyone'], ['unmapped', 'No order yet'], ['unassigned', NOT_ASSIGNED_LABEL], ['needs_review', 'Profile review'], ['not_interested', 'Closed']]
+  const all: [DataBankPool, string][] = [['all', 'Everyone'], ['unassigned', NOT_ASSIGNED_LABEL], ['needs_review', 'Profile review'], ['not_interested', 'Closed']]
   return all.filter(([value]) => value !== 'unassigned' || isSupervisor(role) || current === 'unassigned')
 }

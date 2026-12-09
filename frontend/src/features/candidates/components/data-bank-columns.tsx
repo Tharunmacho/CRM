@@ -21,8 +21,8 @@ import { RequestAllocationButton } from '@/features/candidates/components/reques
 import { UnassignCandidatesDialog } from '@/features/staff/unassign-candidates-dialog'
 import type { useStore } from '@/shared/state/crm-store'
 import { workRefusal } from '@/features/candidates/candidate-access'
-import { BANK_FIELD_DEFS, DEFAULT_COLUMN_FIELDS, FIELD_PREFIX, type BankContext, type BankFieldDef } from '@/features/candidates/data-bank-fields'
-import { bankApplication, bankFormApplication } from '@/features/candidates/data-bank-assignment'
+import { BANK_FIELD_DEFS, DEFAULT_COLUMN_FIELDS, FIELD_PREFIX, type BankCandidate, type BankContext, type BankFieldDef } from '@/features/candidates/data-bank-fields'
+import { bankFormApplication } from '@/features/candidates/data-bank-assignment'
 import { BANK_TABLE_COLUMNS, PLACEHOLDER_NAME, agentLabel, bankColumnWidth, candidateSubline, isPlaceholderName, sourceProvenance } from '@/features/candidates/data-bank-table'
 import { NO_JOB_TITLE, REVIEW_JOB_TITLE, fromResumeIntake, jobTitleNote, normalizeJobTitle } from '@/features/candidates/job-title'
 import '@/styles/data-bank-table.css'
@@ -56,17 +56,11 @@ export function candidateStatus(candidate: Candidate): { label: string; tone: Do
 
 /** Long generated references read as their first 12 characters; the full value stays in the tooltip. */
 export const shortRef = (ref: string) => (ref.length > 12 ? `${ref.slice(0, 12)}…` : ref)
-const Dash = () => <span className="db-muted" aria-label="None">–</span>
+const Dash = ({ title }: { title?: string }) => <span className="db-muted" title={title} aria-label={title ?? 'None'}>–</span>
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 /** "22 Oct 26": one short line for a table cell (the full date is in the tooltip). */
 export const shortDate = (value: string) => { const d = new Date(value); return `${d.getDate()} ${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}` }
-
-/** Where the profile came from: a small icon beside the channel name. */
-export function SourceDot({ source }: { source: string }) {
-  const Icon = SOURCE_ICON[source] ?? Link2
-  return <span className={`db-source is-${source}`}><Icon size={15} aria-hidden="true" /><span>{SOURCE_LABEL[source] ?? source}</span></span>
-}
 
 /** Intake channel, with human provenance for imports and Lead Sheet conversions. */
 export function SourceLine({ candidate }: { candidate: Candidate }) {
@@ -111,7 +105,6 @@ interface Handlers {
 }
 interface ColumnContext extends Handlers {
   store: Store
-  onOpenStage: (applicationId: string) => void
   /** The admin's form-option labels (service charges, interest level...), for the registry columns; the stored value is shown when absent. */
   options?: FormOptions
   /** The recruiter directory is still loading: recruiter cells show a placeholder instead of "Unassigned". */
@@ -120,7 +113,7 @@ interface ColumnContext extends Handlers {
 
 const humanize = (value: string) => { const text = value.replace(/_/g, ' ').trim(); return text.charAt(0).toUpperCase() + text.slice(1) }
 
-/** What the field registry (data-bank-fields.ts) needs from the store to write a candidate's recruiter, stage, order, status and option labels. */
+/** What the field registry (data-bank-fields.ts) needs from the store to write a candidate's recruiter, status and option labels. */
 export function bankContext(store: Store, options: FormOptions = {}): BankContext {
   const home = homeDigits(store.settings?.homeCallingCode)
   return {
@@ -131,18 +124,13 @@ export function bankContext(store: Store, options: FormOptions = {}): BankContex
       ...candidateReviewIssues(candidate).map(issue => issue.label)].filter(Boolean).join(' · '),
     sourceLabel: (source, detail) => [SOURCE_LABEL[source] ?? source, sourceProvenance(source, detail)].filter(Boolean).join(' · '),
     optionLabel: (category, value) => { const label = labelFor(options, category, value); return label === value ? humanize(value) : label },
-    application: (candidateId) => {
-      const app = bankApplication(store.applicationsFor(candidateId))
-      if (!app) return null
-      return { stage: stageByNo(app.currentStage).title, order: store.orderLabel(app.orderId) }
-    },
   }
 }
 
 /** One registry field as a plain single-line cell: whole in the tooltip, a dash when empty. */
-export function FieldCell({ candidate, field, context }: { candidate: Candidate; field: BankFieldDef; context: BankContext }) {
+export function FieldCell({ candidate, field, context }: { candidate: BankCandidate; field: BankFieldDef; context: BankContext }) {
   const value = field.value(candidate, context)
-  return value ? <span className="db-clamp" title={value}>{value}</span> : <Dash />
+  return value ? <span className="db-clamp" title={value}>{value}</span> : <Dash title={field.emptyTitle} />
 }
 
 /** Open the displayed placement's form, retaining access to closed-only application history. */
@@ -159,7 +147,7 @@ export function ApplicationFormAction({ candidate, store, label = 'Application f
   )
 }
 
-/** Cards and the expanded row: labelled Open, Application form and Assign plus an edit icon (all with tooltips). */
+/** The expanded row: labelled Open, Application form and Assign plus an edit icon (all with tooltips). */
 export function CandidateActions({ candidate, store, onOpen, onReassign, onEdit }: Handlers & { candidate: Candidate; store: Store }) {
   const [unassigning, setUnassigning] = useState(false)
   const refusal = workRefusal(store.me, candidate, store.user(candidate.ownerId)?.name)
@@ -202,10 +190,10 @@ export function RowActions({ candidate, store, onOpen, onReassign, onEdit }: Han
   )
 }
 
-/* ---------------------------------------------------------------- the seven cells (table, job groups and cards share them) */
+/* ---------------------------------------------------------------- the seven cells (the table and the job groups share them) */
 
 interface CellProps {
-  candidate: Candidate
+  candidate: BankCandidate
   /** Marks the searched terms inside a text (job groups); the text as it is when omitted. */
   mark?: (text: string) => ReactNode
 }
@@ -226,6 +214,7 @@ export function CandidateCell({ candidate, mark = plain }: CellProps) {
           : <strong className="dbt-main">{mark(candidate.name)}</strong>}
       </span>
       {passport && <small className="dbt-sub ident">{mark(passport)}</small>}
+      {candidate.matchedIn === 'resume' && <small className="dbt-sub">Found in resume</small>}
     </span>
   )
 }
@@ -270,20 +259,6 @@ export function JobTitleText({ candidate, mark = plain }: CellProps) {
   )
 }
 
-/** The compact 12-stage indicator; with `onOpenStage` it opens the stage modal. A dash while the candidate has no order. */
-export function StageCell({ candidate, store, onOpenStage }: { candidate: Candidate; store: Store; onOpenStage?: (applicationId: string) => void }) {
-  const app = bankApplication(store.applicationsFor(candidate.id))
-  if (!app) return <Dash />
-  if (!onOpenStage) return <StageChip stage={app.currentStage} />
-  return (
-    <button type="button" className="dbt-stage" title={`See the 13 stages for ${store.orderLabel(app.orderId)}`}
-      onClick={(event) => { event.stopPropagation(); onOpenStage(app.id) }}
-      onKeyDown={(event) => event.stopPropagation()}>
-      <StageChip stage={app.currentStage} />
-    </button>
-  )
-}
-
 /** The preferred country as a solid coloured pill (one pill per country written; the colour is stable per country). */
 export function CountryPills({ value, max = 2 }: { value?: string | null; max?: number }) {
   const countries = splitCountries(value)
@@ -311,10 +286,11 @@ export function WhatsAppLink({ candidate }: { candidate: Candidate }) {
   )
 }
 
-/** The whole fixed front cell: expand arrow, checkbox, and three 32px buttons with 4px gaps (Application form, Request (staff) or Delete (admin), and the menu). Fixed, so no row ever wraps or clips them. */
-export const ROW_BUTTONS_WIDTH = 190
-/** A recruiter has no checkbox and no Delete: arrow, Application form, Request and the menu. */
-export const STAFF_BUTTONS_WIDTH = 150
+/**
+ * The fixed Actions cell: three 32px buttons with 4px gaps (Application form, Request (staff) or Delete (admin), and the menu) and the
+ * cell's 8px sides. The expand arrow, the checkbox and S.No have columns of their own before it. Fixed, so no row ever wraps or clips them.
+ */
+export const ROW_BUTTONS_WIDTH = 3 * 32 + 2 * 4 + 2 * 8
 /** Least width (px) of the text columns: the longest usual word (a recruiter's first name, an agency word) and the heading with its sort caret. */
 const BANK_COLUMN_LEAST: Record<string, number> = { candidate: 176, contact: 168, source: 96, agent: 112, owner: 150, status: 116 }
 /** The Job title column: its heading with the sort caret, or a usual one-word title ("Electrician") with its sparkle; longer titles wrap at spaces. */
@@ -331,27 +307,26 @@ export function bankColumnChoices(saved: ColumnChoices): ColumnChoices {
 }
 
 /**
- * The Data Bank table: Actions (the row buttons, first, right after the expand arrow and checkbox), Candidate, Job title, Contact,
- * Source, Agent, Recruiter, Status. The widths come from one list (data-bank-table.ts) that the job groups and the cards read too.
+ * The Data Bank table: Actions (the row buttons, first, right after the expand arrow, the checkbox and S.No), Candidate, Job title,
+ * Contact, Source, Agent, Recruiter, Status. The widths come from one list (data-bank-table.ts) that the job groups read too.
  * Every column is centred (heading and cells), with the same padding in the header and the body; only the registry fields (free text) read from the left. Everything else the profile holds (preferred country, passport, jobs preferred, documents on
  * file ...) is in the expanded row, and in the Columns menu as columns that start switched off.
  */
-export function dataBankColumns({ store, onOpen, onReassign, onEdit, options, directoryPending = false }: ColumnContext): DbColumn<Candidate>[] {
+export function dataBankColumns({ store, onOpen, onReassign, onEdit, options, directoryPending = false }: ColumnContext): DbColumn<BankCandidate>[] {
   const context = bankContext(store, options)
   const spec = Object.fromEntries(BANK_TABLE_COLUMNS.map((column) => [column.key, column]))
   /** The least each column needs for its words and its heading in full (the table hides optional columns before it narrows one). */
   const base = (key: (typeof BANK_TABLE_COLUMNS)[number]['key']) => ({ key, header: spec[key].header, sortKey: spec[key].sortKey, width: Math.max(bankColumnWidth(spec[key]), BANK_COLUMN_LEAST[key] ?? 0), align: spec[key].align })
-  const rowButtons: DbColumn<Candidate> = {
-    ...base('actions'), width: store.me.role === 'staff' ? STAFF_BUTTONS_WIDTH : ROW_BUTTONS_WIDTH, align: 'center', group: undefined, fixed: true,
+  const rowButtons: DbColumn<BankCandidate> = {
+    ...base('actions'), width: ROW_BUTTONS_WIDTH, align: 'center', group: undefined, fixed: true,
     render: (c) => <RowActions candidate={c} store={store} onOpen={onOpen} onReassign={onReassign} onEdit={onEdit} />,
   }
-  // The one job title, right after the name. Shown by default; when the box is too narrow for every column, Agency gives way
-  // first, then this (the expanded row and the cards always show it). A new key, so a column choice saved before it existed keeps it on.
-  const jobTitle: DbColumn<Candidate> = {
-    key: 'jobTitle', group: 'Job & experience', header: 'Job title', sortKey: 'job_title', width: JOB_TITLE_COLUMN_WIDTH, align: 'center', optional: 5,
+  // Keep the role beside the candidate on narrow screens. Staff can hide it in Columns.
+  const jobTitle: DbColumn<BankCandidate> = {
+    key: 'jobTitle', group: 'Job & experience', header: 'Job title', sortKey: 'job_title', width: JOB_TITLE_COLUMN_WIDTH, align: 'center',
     render: (c) => <JobTitleText candidate={c} />,
   }
-  const core: DbColumn<Candidate>[] = [
+  const core: DbColumn<BankCandidate>[] = [
     { ...base('candidate'), group: 'Person', render: (c) => <CandidateCell candidate={c} /> },
     jobTitle,
     { ...base('contact'), group: 'Contact', render: (c) => <ContactLines candidate={c} /> },
@@ -363,15 +338,15 @@ export function dataBankColumns({ store, onOpen, onReassign, onEdit, options, di
     { ...base('status'), group: 'Workflow', render: (c) => <StatusText candidate={c} /> },
   ]
   // Preferred country is off the default table; it stays one click away in the Columns menu and always in the expanded row.
-  const country: DbColumn<Candidate> = {
+  const country: DbColumn<BankCandidate> = {
     key: 'country', group: 'Screening', header: 'Preferred country', sortKey: 'country', width: 130, align: 'center', optional: 10, off: true,
     render: (c) => <CountryPills value={c.countryPreference} />,
   }
   // The rest of the registry: columns that start switched off (Columns menu); every field is also in the expanded row.
-  const fields: DbColumn<Candidate>[] = BANK_FIELD_DEFS.filter((field) => field.inColumns && !DEFAULT_COLUMN_FIELDS.has(field.id)).map((field, index) => ({
+  const fields: DbColumn<BankCandidate>[] = BANK_FIELD_DEFS.filter((field) => field.inColumns && !DEFAULT_COLUMN_FIELDS.has(field.id)).map((field, index) => ({
     key: `${FIELD_PREFIX}${field.id}`, header: field.label, sortKey: field.sortKey, group: field.group, width: field.width, align: 'left' as const, optional: 20 + index, off: true,
-    render: (c: Candidate) => <FieldCell candidate={c} field={field} context={context} />,
+    render: (c: BankCandidate) => <FieldCell candidate={c} field={field} context={context} />,
   }))
-  // The row buttons stay the FIRST column (right after the expand arrow and checkbox) whatever the person switches on.
+  // The row buttons stay the FIRST column (right after the expand arrow, the checkbox and S.No) whatever the person switches on.
   return [rowButtons, ...core, country, ...fields]
 }

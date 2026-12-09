@@ -5,7 +5,8 @@
  * gives each column at least that and shares what is left over in proportion. When the minimums do not add up to the box,
  * the least important optional columns (the highest `optional` number) are hidden first, so nothing is ever clipped.
  * `choices` is the person's own pick from the Columns menu: true keeps a column for as long as anything less wanted can
- * go instead, false hides it. Hidden columns are never lost: the row drawer and the cards still show every field.
+ * go instead, false hides it. Hidden columns are never lost: the expanded row and the row drawer still show every field.
+ * `reserved` is the room the table itself takes before these columns (the checkbox, the expand arrow, S.No: leadingWidth in db-table.tsx).
  */
 /** Room kept for the table's own vertical scrollbar. */
 export const FIT_GUTTER = 16
@@ -30,17 +31,17 @@ export interface FitResult {
   hidden: number
   /** The person asked for the wide table: it may scroll sideways. */
   wide: boolean
-  /** The columns left (after hiding every optional one) add up to no more than the box: false = even the required columns would be squeezed, so the screen shows cards instead of cutting words. */
+  /** The columns left (after hiding every optional one) add up to no more than the box: false = even the required columns would be squeezed, so the table scrolls sideways instead of cutting words. */
   fits: boolean
 }
 
-export function fitColumns(columns: readonly FitColumn[], boxWidth: number, choices: ColumnChoices = {}): FitResult {
+export function fitColumns(columns: readonly FitColumn[], boxWidth: number, choices: ColumnChoices = {}, reserved = 0): FitResult {
   const wanted = columns.filter((column) => (column.off ? choices[column.key] === true : choices[column.key] !== false))
   const wide = choices[CHOICE_WIDE] === true
   const forced = choices[CHOICE_COMPACT]
   if (wide || !(boxWidth > 0)) return { keys: wanted.map((column) => column.key), compact: forced === true, hidden: 0, wide, fits: true }
   const shown = new Set(wanted.map((column) => column.key))
-  const total = () => wanted.filter((column) => shown.has(column.key)).reduce((sum, column) => sum + column.width, 0)
+  const total = () => wanted.filter((column) => shown.has(column.key)).reduce((sum, column) => sum + column.width, reserved)
   // Hide order: columns the person did not ask for first, then the ones they asked for; within each, the least important first.
   const candidates = () => wanted.filter((column) => shown.has(column.key) && column.optional)
     .sort((a, b) => Number(choices[a.key] === true) - Number(choices[b.key] === true) || (b.optional as number) - (a.optional as number))

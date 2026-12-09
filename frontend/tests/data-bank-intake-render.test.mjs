@@ -12,10 +12,10 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const bundle = await build({
   stdin: { contents: `
     export { SourceLine, dataBankColumns, bankContext } from './src/features/candidates/components/data-bank-columns'
-    export { DataBankCards } from './src/features/candidates/components/data-bank-cards'
     export { RowActions, JobTitleText, JOB_TITLE_COLUMN_WIDTH, bankColumnChoices } from './src/features/candidates/components/data-bank-columns'
     export { DataBankExpanded } from './src/features/candidates/components/data-bank-expanded'
     export { fitColumns } from './src/features/candidates/components/column-fit'
+    export { leadingWidth } from './src/features/candidates/components/db-table'
   `, resolveDir: root, loader: 'tsx' },
   bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic',
   alias: { '@': path.join(root, 'src') },
@@ -24,9 +24,9 @@ const bundle = await build({
 })
 const compiled = { exports: {} }
 new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(createRequire(import.meta.url), compiled, compiled.exports)
-const { SourceLine, dataBankColumns, bankContext, DataBankCards, RowActions, JobTitleText, JOB_TITLE_COLUMN_WIDTH, DataBankExpanded, fitColumns, bankColumnChoices } = compiled.exports
+const { SourceLine, dataBankColumns, bankContext, RowActions, JobTitleText, JOB_TITLE_COLUMN_WIDTH, DataBankExpanded, fitColumns, bankColumnChoices, leadingWidth } = compiled.exports
 const store = { me: { id: 'admin', role: 'admin' }, can: () => false, user: () => undefined, applicationsFor: () => [] }
-const handlers = { onOpen() {}, onReassign() {}, onEdit() {}, onOpenStage() {} }
+const handlers = { onOpen() {}, onReassign() {}, onEdit() {} }
 const candidate = { id: 'candidate', name: 'Candidate', ref: 'REF-1', phone: '', source: 'other', sourceDetail: '', status: 'new', ownerId: null }
 const renderSource = change => renderToStaticMarkup(React.createElement(SourceLine, { candidate: { ...candidate, ...change } }))
 
@@ -37,7 +37,8 @@ test('the default inventory columns show Source instead of Stage and keep alloca
   const source = columns.find(column => column.key === 'source')
   assert.equal(source.optional, undefined)
   assert.equal(source.sortKey, 'source')
-  for (const key of ['f:stage', 'f:order']) assert.equal(columns.find(column => column.key === key)?.off, true)
+  for (const key of ['f:lastJob', 'f:outcome']) assert.equal(columns.find(column => column.key === key)?.off, true)
+  assert.equal(columns.some(column => column.key === 'f:stage' || column.key === 'f:order'), false)
 })
 
 test('source cells show all intake channels and only human provenance for Other', () => {
@@ -53,18 +54,17 @@ test('source cells show all intake channels and only human provenance for Other'
   assert.equal(bankContext(store).sourceLabel('other', 'lead_sheet:private-record-id'), 'Other · Lead Sheet')
 })
 
-test('mobile cards show Source instead of Stage and keep the referring agency separate', () => {
-  const renderCard = change => renderToStaticMarkup(React.createElement(StaticRouter, null,
-    React.createElement(DataBankCards, { rows: [{ ...candidate, ...change }], store, ...handlers })))
-  const lead = renderCard({ sourceDetail: 'lead_sheet:private-record-id' })
-  assert.match(lead, /<dt>Source<\/dt>/)
-  assert.match(lead, />Lead Sheet</)
-  assert.doesNotMatch(lead, /<dt>Stage<\/dt>|<dt>Agency<\/dt>|private-record-id/)
-  const referral = renderCard({ source: 'referral', sourceDetail: 'Al Noor Agency' })
-  assert.match(referral, /<dt>Source<\/dt>/)
-  assert.match(referral, />Referral</)
-  assert.match(referral, /<dt>Agency<\/dt>/)
-  assert.match(referral, />Al Noor Agency</)
+test('Last job and Outcome show the last placement and how it ended; never mapped is a dash that says so', () => {
+  const columns = dataBankColumns({ store, ...handlers })
+  const cell = (key, change) => renderToStaticMarkup(React.createElement(StaticRouter, null, columns.find(column => column.key === key).render({ ...candidate, ...change })))
+  const declined = { lastPlacement: { job: 'Welder · Al Noor Contracting', outcome: 'Declined at 5 · Offer letter', kind: 'declined' } }
+  assert.equal(columns.find(column => column.key === 'f:lastJob').header, 'Last job')
+  assert.equal(columns.find(column => column.key === 'f:outcome').header, 'Outcome')
+  assert.match(cell('f:lastJob', declined), /title="Welder · Al Noor Contracting">Welder · Al Noor Contracting</)
+  assert.match(cell('f:outcome', declined), />Declined at 5 · Offer letter</)
+  for (const key of ['f:lastJob', 'f:outcome']) {
+    assert.equal(cell(key, { lastPlacement: null }), '<span class="db-muted" title="Never mapped to a job" aria-label="Never mapped to a job">–</span>')
+  }
 })
 
 test('the row buttons are the FIRST column, fixed width, centred under a centred heading, never a far-right Actions column', () => {
@@ -74,7 +74,9 @@ test('the row buttons are the FIRST column, fixed width, centred under a centred
   assert.equal(columns[0].align, 'center')
   assert.equal(columns[0].optional, undefined)
   assert.equal(columns[0].sortKey, undefined)
-  assert.ok(columns[0].width >= 32 * 3 + 4 * 2 + 20 + 18 + 16 + 32, 'room for three buttons beside the expand arrow and the checkbox')
+  // three 32px buttons, two 4px gaps and the cell's 8px sides; the expand arrow, the checkbox and S.No have columns of their own
+  assert.equal(columns[0].width, 32 * 3 + 4 * 2 + 8 * 2)
+  assert.equal(columns[0].fixed, true)
   assert.equal(columns[columns.length - 1].key === 'actions', false)
   assert.equal(columns.filter(column => column.key === 'actions').length, 1)
 })
@@ -96,17 +98,10 @@ test('row buttons: form, then Request (staff, not theirs), then delete (admin or
   assert.deepEqual(order(renderRow({ id: 'boss', role: 'manager' })), ['Open application form for Candidate', 'Delete Candidate', 'More actions for Candidate'])
 })
 
-test('cards keep their own labelled button row with Request next to Application form', () => {
-  const render = (me, change) => renderToStaticMarkup(React.createElement(StaticRouter, null,
-    React.createElement(DataBankCards, { rows: [{ ...candidate, ...change }], store: { ...store, me }, ...handlers })))
-  const staff = render({ id: 'me', role: 'staff' }, { ownerId: null })
-  assert.match(staff, /Application form<\/span><\/button><button[^>]*is-request is-label[^>]*>.*?<span>Request<\/span>/)
-  assert.doesNotMatch(render({ id: 'me', role: 'staff' }, { ownerId: 'me' }), /is-request/)
-  assert.doesNotMatch(render({ id: 'admin', role: 'admin' }, { ownerId: null }), /is-request/)
-})
-
-// The page's own call (data-bank.tsx): the saved choices through the Job title rule, with Source always kept.
-const pageFit = (columns, box, saved = {}) => fitColumns(columns, box, { ...bankColumnChoices(saved), source: true })
+// The page's own call (data-bank.tsx): the saved choices through the Job title rule, with Source always kept, after the room the
+// table keeps for the arrow, the tick box (people who may reassign) and S.No.
+const RESERVED = leadingWidth({ serial: true, selectable: store.can('reassign'), expandable: true })
+const pageFit = (columns, box, saved = {}) => fitColumns(columns, box, { ...bankColumnChoices(saved), source: true }, RESERVED)
 
 const renderTitle = change => renderToStaticMarkup(React.createElement(JobTitleText, { candidate: { ...candidate, ...change } }))
 
@@ -116,9 +111,7 @@ test('the Job title column comes right after the name: shown by default, sorted 
   assert.equal(columns.indexOf(column), columns.findIndex(item => item.key === 'candidate') + 1)
   assert.deepEqual({ header: column.header, sortKey: column.sortKey, group: column.group, align: column.align, off: column.off, width: column.width },
     { header: 'Job title', sortKey: 'job_title', group: 'Job & experience', align: 'center', off: undefined, width: JOB_TITLE_COLUMN_WIDTH })
-  // Optional (hidden before any required column is squeezed) and ahead of every switched-off optional column.
-  assert.ok(column.optional > 0)
-  assert.ok(columns.filter(item => item.off).every(item => item.optional > column.optional))
+  assert.equal(column.optional, undefined)
   // The jobs preferred stay one tick away in the Columns menu.
   const preferred = columns.find(item => item.key === 'f:designations')
   assert.deepEqual({ header: preferred.header, off: preferred.off, sortKey: preferred.sortKey }, { header: 'Job preferred', off: true, sortKey: 'designation' })
@@ -137,13 +130,7 @@ test('a column choice saved before the Job title column existed still shows it; 
     Object.fromEntries(columns.filter(item => item.key !== 'jobTitle').map(item => [item.key, true])),
   ]
   for (const saved of before) assert.ok(shown(saved), JSON.stringify(saved))
-  // Picked columns outlast unpicked ones on a narrow box, so earlier picks count the Job title as picked (it outlasts them too).
-  // A box one pixel short of the required columns + the picked Preferred country + the Job title: Agency goes first either way.
-  const required = columns.filter((column) => !column.optional && !column.off).reduce((sum, column) => sum + column.width, 0)
-  const country = columns.find(item => item.key === 'country').width
-  const tight = required + country + JOB_TITLE_COLUMN_WIDTH + 16 - 1
-  assert.equal(shown({ country: true }, tight), true)
-  assert.equal(fitColumns(columns, tight, { country: true, source: true }).keys.includes('jobTitle'), false, 'without the rule the earlier pick would push it out')
+  assert.equal(shown({ country: true }, 390), true)
   // Only an untick (or a tick) of the Job title itself decides from then on.
   assert.equal(shown({ jobTitle: false }), false)
   assert.equal(shown({ jobTitle: false, country: true }), false)
@@ -154,25 +141,16 @@ test('a column choice saved before the Job title column existed still shows it; 
   assert.deepEqual(bankColumnChoices({ __compact: true, __wide: false }), { __compact: true, __wide: false })
 })
 
-test('on a narrow box Agency gives way first, so the Job title stays on a 1366 px screen (a 1037 px box) and the table stays a table', () => {
+test('the Data Bank keeps the job title beside the name at desktop and phone widths', () => {
   const columns = dataBankColumns({ store, ...handlers })
-  const agent = columns.find(item => item.key === 'agent')
-  assert.ok(agent.optional > columns.find(item => item.key === 'jobTitle').optional, 'Agency is hidden before the Job title')
-  assert.equal(agent.off, undefined, 'Agency is still shown by default when there is room')
-  const narrow = pageFit(columns, 1037)
-  assert.equal(narrow.fits, true)
-  assert.equal(narrow.keys.includes('jobTitle'), true)
-  assert.equal(narrow.keys.includes('agent'), false)
-  assert.equal(narrow.hidden, 1)
-  const roomy = pageFit(columns, 1240)
-  assert.equal(roomy.fits, true)
-  assert.deepEqual(roomy.keys, ['actions', 'candidate', 'jobTitle', 'contact', 'source', 'agent', 'owner', 'status'])
-  // Each comes back as soon as it fits: the required columns' least widths, the scrollbar gutter, then the Job title, then Agency.
-  const least = columns.filter((column) => !column.optional && !column.off).reduce((sum, column) => sum + column.width, 0)
-  assert.equal(pageFit(columns, least + JOB_TITLE_COLUMN_WIDTH + 16).keys.includes('jobTitle'), true)
-  assert.equal(pageFit(columns, least + JOB_TITLE_COLUMN_WIDTH + 16).keys.includes('agent'), false)
-  assert.equal(pageFit(columns, least + JOB_TITLE_COLUMN_WIDTH + 15).keys.includes('jobTitle'), false)
-  assert.equal(pageFit(columns, least + JOB_TITLE_COLUMN_WIDTH + agent.width + 16).keys.includes('agent'), true)
+  for (const box of [1240, 1111, 1037, 390]) {
+    const fit = pageFit(columns, box)
+    assert.equal(fit.keys[fit.keys.indexOf('candidate') + 1], 'jobTitle')
+    assert.equal(pageFit(columns, box, { jobTitle: false }).keys.includes('jobTitle'), false)
+  }
+  assert.equal(pageFit(columns, 390).fits, false)
+  assert.equal(pageFit(columns, 1111).fits, true)
+  assert.equal(pageFit(columns, 1240).keys.includes('agent'), true)
 })
 
 test('the Job title cell: a worked-out title has a quiet sparkle with its source; a preferred or staff title has none; none is a dash', () => {
@@ -197,11 +175,7 @@ test('the Job title cell: a worked-out title has a quiet sparkle with its source
   assert.equal(renderTitle({ jobTitle: '   ', jobTitleSource: 'manual' }), empty)
 })
 
-test('the cards and the expanded row show the job title with the same cell', () => {
-  const card = renderToStaticMarkup(React.createElement(StaticRouter, null,
-    React.createElement(DataBankCards, { rows: [{ ...candidate, jobTitle: 'Welder', jobTitleSource: 'resume' }], store, ...handlers })))
-  assert.match(card, /<div class="is-wide"><dt>Job title<\/dt><dd><span class="dbt-title" title="Welder · Worked out from the resume">/)
-  assert.ok(card.indexOf('<dt>Job title</dt>') < card.indexOf('<dt>Contact</dt>'))
+test('the expanded row shows the job title with the same cell', () => {
   const expanded = renderToStaticMarkup(React.createElement(StaticRouter, null,
     React.createElement(DataBankExpanded, { candidate: { ...candidate, jobTitle: 'Welder', jobTitleSource: 'resume', designations: ['Fitter'], languages: [], skills: [] }, store, context: bankContext(store), ...handlers })))
   assert.match(expanded, /<dt title="Job title">Job title<\/dt><dd title="Welder"><span class="dbt-title" title="Welder · Worked out from the resume">/)

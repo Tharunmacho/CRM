@@ -3,7 +3,7 @@
  * minimum width and how its value is written. The Data Bank's optional columns, its expandable row and the Columns menu all
  * read this list, so a heading cannot differ between them (the Lead sheet does the same with lead-fields.ts).
  *
- * Pure (no React, no store): the few values that need the store (recruiter name, stage, order, option labels) arrive through
+ * Pure (no React, no store): the few values that need the store (recruiter name, option labels) arrive through
  * `BankContext`, so this file is unit-tested on its own. Education and work history are NOT here as values: they are deferred
  * JSONB columns the list never loads, so the expanded row points to the profile for them.
  */
@@ -16,6 +16,22 @@ export type BankGroup = (typeof BANK_GROUPS)[number]
 /** What an empty value looks like everywhere. */
 export const EMPTY_VALUE = '–'
 
+/**
+ * The job a Data Bank candidate was last mapped to and how that ended, as the bank's own list sends it (`lastPlacement`; null when they
+ * were never mapped). Everyone in the bank is off every job, so this is history, never a job in progress: "Welder · Al Noor Contracting",
+ * "Declined at 5 · Offer letter", "Rejected at 4 · Interview result", "Unmapped", "Changed job" or "Not interested".
+ */
+export interface LastPlacement {
+  job: string
+  outcome: string
+  kind: 'unmapped' | 'changed_job' | 'not_interested' | 'declined' | 'rejected' | 'closed'
+}
+/** A candidate as the Data Bank list sends it. */
+export type BankCandidate = Candidate & {
+  lastPlacement?: LastPlacement | null
+  matchedIn?: 'identity' | 'details' | 'resume' | null
+}
+
 /** What the list needs from the store to write the few values that are not on the candidate itself. */
 export interface BankContext {
   ownerName: (ownerId: string | null | undefined) => string
@@ -25,8 +41,6 @@ export interface BankContext {
   sourceLabel: (source: string, detail?: string | null) => string
   /** The admin's label for a stored form-option value (the value itself when unknown). */
   optionLabel: (category: string, value: string) => string
-  /** The active or latest deployed application's stage and order; null when no placement is recorded. */
-  application: (candidateId: string) => { stage: string; order: string } | null
   /** A saved phone or WhatsApp number written as "+91 98765 43210" (the agency's calling code added when it was saved without one). */
   phone?: (value: string | null | undefined) => string
 }
@@ -40,7 +54,9 @@ export interface BankFieldDef {
   sortKey?: string
   /** False for fields the list does not carry (education, work history): shown in the expanded row as a pointer to the profile. */
   inColumns: boolean
-  value: (candidate: Candidate, context: BankContext) => string
+  /** The tooltip of the dash when the value is empty, where an empty value itself means something. */
+  emptyTitle?: string
+  value: (candidate: BankCandidate, context: BankContext) => string
 }
 
 const text = (value: unknown): string => (value === null || value === undefined ? '' : String(value).trim())
@@ -67,6 +83,9 @@ export function yearsText(value?: number | null): string {
 /** "male" becomes "Male"; an already capitalised value is left alone. */
 export const sentence = (value: string): string => (value ? value.charAt(0).toUpperCase() + value.slice(1) : value)
 const list = (values?: readonly unknown[] | null): string => (values ?? []).map(text).filter(Boolean).join(', ')
+
+/** Why a Data Bank candidate has no last job. */
+export const NEVER_MAPPED = 'Never mapped to a job'
 
 export const BANK_FIELD_DEFS: readonly BankFieldDef[] = [
   { id: 'name', label: 'Full name', group: 'Person', width: 140, sortKey: 'name', inColumns: true, value: (c) => text(c.name) },
@@ -112,8 +131,9 @@ export const BANK_FIELD_DEFS: readonly BankFieldDef[] = [
   { id: 'owner', label: 'Recruiter', group: 'Workflow', width: 110, sortKey: 'owner', inColumns: true, value: (c, x) => (c.ownerId ? x.ownerName(c.ownerId) : '') },
   { id: 'agent', label: 'Agency', group: 'Workflow', width: 130, inColumns: true, value: (c, x) => x.agent(c) },
   { id: 'source', label: 'Source', group: 'Workflow', width: 90, sortKey: 'source', inColumns: true, value: (c, x) => x.sourceLabel(c.source, c.sourceDetail) },
-  { id: 'stage', label: 'Stage', group: 'Workflow', width: 120, sortKey: 'stage', inColumns: true, value: (c, x) => x.application(c.id)?.stage ?? '' },
-  { id: 'order', label: 'Order', group: 'Workflow', width: 190, sortKey: 'order', inColumns: true, value: (c, x) => x.application(c.id)?.order ?? '' },
+  // The last job and how it ended (the server sorts and filters 'order' and 'stage' on that same last placement in the bank)
+  { id: 'lastJob', label: 'Last job', group: 'Workflow', width: 190, sortKey: 'order', inColumns: true, emptyTitle: NEVER_MAPPED, value: (c) => text(c.lastPlacement?.job) },
+  { id: 'outcome', label: 'Outcome', group: 'Workflow', width: 150, sortKey: 'stage', inColumns: true, emptyTitle: NEVER_MAPPED, value: (c) => text(c.lastPlacement?.outcome) },
   { id: 'status', label: 'Status', group: 'Workflow', width: 110, sortKey: 'status', inColumns: true, value: (c, x) => x.statusLabel(c) },
   { id: 'documents', label: 'Documents on file', group: 'Workflow', width: 160, inColumns: true, value: (c) => documentsOnFile(c.documents).join(', ') },
 ]
@@ -138,9 +158,9 @@ export const DEFAULT_COLUMN_FIELDS: ReadonlySet<string> = new Set([
   'interestLevel', 'added', 'owner', 'agent', 'source', 'status',
 ])
 
-export interface BankFieldRow { key: string; label: string; value: string; large: boolean }
+export interface BankFieldRow { key: string; label: string; value: string; large: boolean; emptyTitle?: string }
 
 /** Every field of one candidate with its heading, for the expandable row. Fields with no answer stay listed so two rows compare line by line. */
-export function bankFieldRows(candidate: Candidate, context: BankContext): BankFieldRow[] {
-  return BANK_FIELD_DEFS.map((field) => ({ key: field.id, label: field.label, value: field.inColumns ? field.value(candidate, context) : '', large: !field.inColumns }))
+export function bankFieldRows(candidate: BankCandidate, context: BankContext): BankFieldRow[] {
+  return BANK_FIELD_DEFS.map((field) => ({ key: field.id, label: field.label, value: field.inColumns ? field.value(candidate, context) : '', large: !field.inColumns, emptyTitle: field.emptyTitle }))
 }

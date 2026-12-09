@@ -1,7 +1,7 @@
 """Bounded Data Bank query and export use the same parameterized predicates."""
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -11,10 +11,11 @@ from sqlalchemy.orm import aliased, defer, undefer
 from sqlalchemy.orm.attributes import set_committed_value
 from app.api.schemas import CandidateOut
 from app.core.config import get_settings
-from app.db.models import Application, ApplicationStatus, Attachment, AuditEntry, Candidate, CandidateStatus, Client, Company, Designation, FormOption, Order, Source, User
-from app.domain.stages import STAGES
+from app.db.models import Application, ApplicationStatus, Attachment, AuditEntry, Candidate, CandidateStatus, Client, ClosureReason, Company, Designation, FormOption, Order, Source, User
+from app.domain.stages import STAGES, TOTAL_STAGES, stage_by_no
 from app.services import agency_settings
 from app.services.candidate_identity import normalize_phone, normalized_labels
+from app.services.daily_work import DECLINE_CLOSURES, NOT_OUTCOMES
 from app.services.phone_format import format_phone
 from app.services.agency_display import agency_display_expression
 from app.services.order_label import order_label_sql
@@ -75,6 +76,62 @@ class Search:
     order_id: str = ""
     # "yes": only candidates who travelled; "no": only those who have not; "" shows both. See has_travelled().
     travelled: str = ""
+    # The Data Bank itself: only candidates with no active and no deployed placement (never mapped, or their last job ended:
+    # unmapped, declined, rejected, changed job). Mapping takes a candidate out while the job is in progress; travelling, for good.
+    # Its job and stage columns then describe the LAST placement (see last_placement()). Off for every other caller (Tasks, matching).
+    bank: bool = False
+    # The candidate list and its Excel (the Data Bank, Mapped): a typed search is ordered in three tiers before the chosen sort, and each
+    # row says where it matched (see MATCHED_IN). Off for every other caller (Tasks, matching, the summaries), which stay as they were.
+    rank: bool = False
+
+
+# Where a searched row matched, by tier: every term on the candidate's own identity (name, phone/WhatsApp, email, passport), every term
+# somewhere other than the resume, or at least one term only in the resume text (the row then reads "Found in resume").
+MATCHED_IN = {1: "identity", 2: "details", 3: "resume"}
+
+
+# How a closed placement ended, as the Data Bank's Outcome column and its Excel say it (the Tasks wording: "Declined at 5 · Offer letter").
+# Moved off a job (unmapped, swapped) and the candidate's own "not interested" carry no stage; any other no of their own is Declined, the rest Rejected.
+NO_OUTCOME_LABELS = {ClosureReason.unmapped: "Unmapped", ClosureReason.changed_job: "Changed job"}
+NEVER_MAPPED = "Never mapped"
+
+
+def placement_ending(reason, stage) -> tuple[str, str]:
+    """(kind, label) of a closed placement: kind is the closure family the screen colours by, label the words it shows."""
+    reason = ClosureReason(reason) if reason is not None else None
+    where = f" at {stage} · {stage_by_no(stage).title}" if stage and 1 <= stage <= TOTAL_STAGES else ""
+    if reason in NOT_OUTCOMES:
+        return reason.value, NO_OUTCOME_LABELS[reason]
+    if reason == ClosureReason.not_interested:
+        return "not_interested", "Not interested"
+    if reason is None:   # a legacy row closed before closures had reasons
+        return "closed", f"Closed{where}"
+    if reason in DECLINE_CLOSURES:
+        return "declined", f"Declined{where}"
+    return "rejected", f"Rejected{where}"
+
+
+def last_placement(value: str | None = None):
+    """The candidate's last placement: the greatest (created_at, id), the same rule as the Tasks lists. In the Data Bank it is always closed.
+
+    With `value` ("job" or "stage") one correlated value for sorting and filtering; without, a LATERAL row (job, stage, reason) for the rows
+    a page or an export reads. Every table inside is aliased: the outer statement joins Order, Designation and Company for the displayed
+    placement, and the sub-select must read its own instead of correlating to those."""
+    placed, order, designation, company = aliased(Application), aliased(Order), aliased(Designation), aliased(Company)
+    columns = {"job": order_label_sql(designation.title, company.name), "stage": placed.current_stage, "reason": placed.closure_reason}
+    picked = [columns[value].label(value)] if value else [column.label(key) for key, column in columns.items()]
+    statement = (select(*picked).select_from(placed).join(order, order.id == placed.order_id)
+                 .outerjoin(designation, designation.id == order.designation_id).outerjoin(company, company.id == order.company_id)
+                 .where(placed.candidate_id == Candidate.id).order_by(placed.created_at.desc(), placed.id.desc()).limit(1))
+    return statement.correlate(Candidate).scalar_subquery() if value else statement.lateral("last_placement")
+
+
+def placement_view(job, stage, reason) -> dict | None:
+    """The `lastPlacement` of a Data Bank row: the job and how it ended; None for a candidate never mapped to a job."""
+    if job is None:
+        return None
+    kind, outcome = placement_ending(reason, stage)
+    return {"job": job, "outcome": outcome, "kind": kind}
 
 
 def has_travelled():
@@ -127,7 +184,23 @@ def displayed_applications():
     ).subquery("current_app")
 
 
-def search_statement(filters: Search):
+def job_title_key():
+    """A candidate's stored job title as the Job title summary groups it and its exact filter matches it: trimmed, in any case;
+    NULL when there is none (the summary's Others). One expression for both, so a summary row's count is what its click lists."""
+    return func.nullif(func.lower(func.trim(Candidate.job_title)), "")
+
+
+def exact_job_title(term: str) -> str | None:
+    """The title of an exact job title filter: one written in double quotes ('"Chef"', as a summary row opens the list), and '""'
+    for no title (the summary's Others). None for an ordinary filter, which matches part of the title."""
+    term = term.strip()
+    return term[1:-1].strip() if len(term) >= 2 and term[0] == term[-1] == '"' else None
+
+
+def search_statement(filters: Search, lead=()):
+    """The candidates a search finds, in its order. `lead`: orderings that come before it (the candidate list's full read puts the
+    page's match tier first). With filters.rank and a typed search, a `match_tier` column (1-3, see MATCHED_IN) rides along and
+    orders the rows first."""
     app = displayed_applications()
     source = case((Candidate.source == "email", "Email"), (Candidate.source == "whatsapp", "WhatsApp"),
                   (Candidate.source == "walk_in", "Walk-in"), (Candidate.source == "referral", "Referral"), else_="Other")
@@ -143,6 +216,11 @@ def search_statement(filters: Search):
         # The one job title: a filter matches part of it in any case; sorting ignores case, candidates without one last.
         "job_title": func.lower(Candidate.job_title),
     }
+    if filters.bank:
+        # Nobody in the Data Bank has a current placement, so its job and stage columns sort and filter on the LAST one (where it ended);
+        # a candidate never mapped has no job and stage 0. Correlated values: worked out only when a sort or a filter asks for them.
+        expressions["order"] = last_placement("job")
+        expressions["stage"] = func.coalesce(last_placement("stage"), 0)
     # Sorted by meaning, not alphabet (Agreed before Pending; More interested before Not interested). Sort only: not column filters.
     # When the current recruiter was given the candidate: the latest reassignment to the current owner, otherwise the day the
     # candidate arrived (intake assigns at creation and writes no reassignment entry).
@@ -174,20 +252,22 @@ def search_statement(filters: Search):
             clauses.append(Candidate.needs_review.is_(True))
         return clauses
 
-    def term_matches(term: str):
-        """True when this one term appears (any case) in at least one of the candidate's details."""
+    def term_clauses(term: str):
+        """The ways one term can match, in three groups: the candidate's own identity, any other detail, and the resume text."""
         lowered = term.lower()
-        text_fields = [Candidate.name, Candidate.phone, Candidate.whatsapp, Candidate.email, Candidate.passport_no, Candidate.nationality,
-                       Candidate.current_city, Candidate.country_preference, cast(Candidate.skills, String), cast(Candidate.designations, String), Candidate.job_title, agent, User.name, intake.name,
-                       Designation.title, Company.name, Client.name, Order.country, Order.city]
+        identity_fields = [Candidate.name, Candidate.phone, Candidate.whatsapp, Candidate.email, Candidate.passport_no]
+        text_fields = [Candidate.nationality, Candidate.current_city, Candidate.country_preference, cast(Candidate.skills, String), cast(Candidate.designations, String),
+                       Candidate.job_title, agent, User.name, intake.name, Designation.title, Company.name, Client.name, Order.country, Order.city]
+        identity = [literal_contains(field, term) for field in identity_fields]
         clauses = [literal_contains(field, term) for field in text_fields]
-        clauses.append(Candidate.resume_tsv.op("@@")(func.websearch_to_tsquery("simple", term)))
+        resume = Candidate.resume_tsv.op("@@")(func.websearch_to_tsquery("simple", term))
         squeezed = term.replace(" ", "")
         if len(squeezed) >= 3:  # "sureshagent" still finds "Suresh Agent": names and agents are also compared without spaces
-            clauses += [literal_contains(func.replace(field, " ", ""), squeezed) for field in (Candidate.name, agent, User.name, intake.name, Designation.title, Company.name, Client.name)]
+            identity.append(literal_contains(func.replace(Candidate.name, " ", ""), squeezed))
+            clauses += [literal_contains(func.replace(field, " ", ""), squeezed) for field in (agent, User.name, intake.name, Designation.title, Company.name, Client.name)]
         digits = re.sub(r"\D", "", term)
         if len(digits) >= 4 and re.fullmatch(r"[\d\s+\-()]+", term):  # a phone typed with spaces or a country code
-            clauses += [literal_contains(func.regexp_replace(field, r"\D", "", "g"), digits) for field in (Candidate.phone, Candidate.whatsapp)]
+            identity += [literal_contains(func.regexp_replace(field, r"\D", "", "g"), digits) for field in (Candidate.phone, Candidate.whatsapp)]
         # No generated ID is searched here (not the Data Bank ID, not the CRM reference): a candidate is found by name, phone, passport and
         # the other details above. The Traveller number belongs to the Travelled screen, which searches it itself.
         sources = [Source(key) for key, label in SOURCE_LABELS.items() if lowered in label.lower() or lowered in key.replace("_", " ")]
@@ -200,9 +280,21 @@ def search_statement(filters: Search):
             stages.add(int(number.group(1)))
         if stages:
             clauses.append(app.c.current_stage.in_(sorted(stages)))
-        return or_(*clauses)
+        return identity, clauses, resume
+
+    def term_matches(term: str):
+        """True when this one term appears (any case) in at least one of the candidate's details."""
+        identity, details, resume = term_clauses(term)
+        return or_(*identity, *details, resume)
+
+    def term_tier(term: str):
+        """1 when this term matches the candidate's identity, 2 another detail, 3 only the resume (the same clauses as term_matches)."""
+        identity, details, _ = term_clauses(term)
+        return case((or_(*identity), 1), (or_(*details), 2), else_=3)
     if filters.staff:
         query = query.where(Candidate.owner_id == filters.staff)
+    if filters.bank:
+        query = query.where(app.c.candidate_id.is_(None))   # no active and no deployed placement
     if filters.fresh:
         query = query.where(fresh_status)
     if filters.order_id == "none":
@@ -241,8 +333,16 @@ def search_statement(filters: Search):
     elif filters.pool != "all":
         raise HTTPException(422, "We do not recognise this candidate list.")
     # "ravi, agent kumar": every comma-separated term must match somewhere in the same candidate.
-    for term in search_terms(filters.q):
+    terms = search_terms(filters.q)
+    for term in terms:
         query = query.where(term_matches(term))
+    lead = list(lead)
+    if filters.rank and terms:
+        # A row is as far down as its worst term: tier 1 only when every term is an identity match, tier 3 once any needed the resume.
+        tiers = [term_tier(term) for term in terms]
+        tier = tiers[0] if len(tiers) == 1 else func.greatest(*tiers)
+        query = query.add_columns(tier.label("match_tier"))
+        lead.insert(0, tier)
     elements = func.jsonb_array_elements_text(Candidate.skills).table_valued("value").alias("saved_skill")
     has_skill = lambda key: exists(select(1).select_from(elements).where(normalized(elements.c.value) == key)).correlate(Candidate)
     keys = [label.lower() for label in normalized_labels(filters.skills)]
@@ -274,6 +374,10 @@ def search_statement(filters: Search):
             # One calendar day in the agency timezone (the old filter compared text in the database timezone).
             query = query.where(Candidate.created_at >= agency_midnight(term, "Added on"), Candidate.created_at < agency_midnight(term, "Added on", days=1))
             continue
+        if key == "job_title" and (exact := exact_job_title(term)) is not None:
+            # Exactly that title, in any case: clicking Chef in the summary must not also list a Pastry Chef. "" lists those without one.
+            query = query.where(job_title_key() == func.lower(exact) if exact else job_title_key().is_(None))
+            continue
         expression = expressions[key]
         if key == "status":
             query = query.where(or_(*status_matches(term.strip().lower())))
@@ -294,12 +398,12 @@ def search_statement(filters: Search):
     if filters.sort == "new_first":
         # This fixed preset is applied before LIMIT/OFFSET: whoever was added last comes first, whatever their status
         # (an imported candidate is not at "New" yet must still be on top, where the person who imported them looks).
-        return query.order_by(Candidate.created_at.desc(), Candidate.id)
+        return query.order_by(*lead, Candidate.created_at.desc(), Candidate.id)
     sortable = {**expressions, **ranks}
     if filters.sort not in sortable:
         raise HTTPException(422, "We cannot sort by this column.")
     ordering = sortable[filters.sort]
-    return query.order_by(ordering.desc().nullslast() if filters.direction == "desc" else ordering.asc().nullslast(), Candidate.id)
+    return query.order_by(*lead, ordering.desc().nullslast() if filters.direction == "desc" else ordering.asc().nullslast(), Candidate.id)
 
 
 def position_groups(db, filters: Search):
@@ -320,13 +424,32 @@ def position_groups(db, filters: Search):
     return {"groups": groups, "positions": sum(1 for group in groups if group["orderId"]), "resumes": sum(group["resumes"] for group in groups)}
 
 
-def pool_counts(db, staff: str | None = None) -> dict[str, int]:
-    """How many candidates each Data Bank pool holds for the same optional staff scope.
+def summary_search(filters: Search) -> Search:
+    """Group every candidate matching the current list filters, independently of the list sort."""
+    return replace(filters, sort="new_first", direction="desc", rank=False)
 
-    One statement with a scalar subquery per pool: five separate counts cost five round trips."""
-    pools = ("all", "unmapped", "not_interested", "unassigned", "needs_review")
+
+def job_title_summary(db, filters: Search) -> dict:
+    """The Job Title-wise Resume Summary: how many candidates the search finds per job title, most first then A to Z; Others (no
+    title) and the total apart. ONE grouped statement over the list's own predicates (see summary_search). A title stored in two
+    spellings is one row, in the spelling most of its candidates have."""
+    pool = (search_statement(summary_search(filters)).order_by(None)
+            .with_only_columns(job_title_key().label("key"), Candidate.job_title.label("title")).subquery("title_pool"))
+    resumes = func.count()
+    groups = db.execute(select(pool.c.key, func.mode().within_group(pool.c.title).label("title"), resumes.label("resumes"))
+                        .group_by(pool.c.key).order_by(resumes.desc(), pool.c.key)).all()
+    rows = [{"title": group.title.strip(), "count": group.resumes} for group in groups if group.key is not None]
+    others = sum(group.resumes for group in groups if group.key is None)
+    return {"rows": rows, "others": others, "total": others + sum(row["count"] for row in rows)}
+
+
+def pool_counts(db, staff: str | None = None) -> dict[str, int]:
+    """How many candidates each Data Bank pool holds, within the Data Bank itself (see Search.bank) and the same optional staff scope.
+
+    One statement with a scalar subquery per pool: four separate counts cost four round trips."""
+    pools = ("all", "not_interested", "unassigned", "needs_review")
     counts = [
-        select(func.count()).select_from(search_statement(Search(pool=pool, staff=staff)).order_by(None).subquery()).scalar_subquery()
+        select(func.count()).select_from(search_statement(Search(pool=pool, staff=staff, bank=True)).order_by(None).subquery()).scalar_subquery()
         for pool in pools
     ]
     return {pool: value or 0 for pool, value in zip(pools, db.execute(select(*counts)).one())}
@@ -340,13 +463,20 @@ def search_candidates(db, filters, page, page_size):
     # count over the full joined rows made PostgreSQL carry every candidate's wide row through a sort that spilled to disk on every
     # page (20,000 candidates: ~600 ms, now a fraction of that). The full read repeats the SAME joins and ordering, without the
     # filters (the ids already are the filtered page), so the rows come back in the order the page was chosen in.
-    narrow = query.with_only_columns(Candidate.id.label("id"), func.count().over().label("total"))
+    # A ranked search (see Search.rank) also carries each row's match tier, and the full read orders by it first.
+    tiered = "match_tier" in query.selected_columns
+    narrow = query.with_only_columns(Candidate.id.label("id"), func.count().over().label("total"),
+                                     *([query.selected_columns.match_tier.label("tier")] if tiered else []))
     defers = (defer(Candidate.resume_text), defer(Candidate.resume_tsv))
 
     def fetch(at):
         chosen = narrow.offset(at * page_size).limit(page_size).subquery("chosen")
-        full = search_statement(Search(sort=filters.sort, direction=filters.direction)).join(chosen, chosen.c.id == Candidate.id)
-        return lambda session: session.execute(full.add_columns(chosen.c.total).options(*defers)).all()
+        full = search_statement(Search(sort=filters.sort, direction=filters.direction, bank=filters.bank),
+                                lead=[chosen.c.tier] if tiered else ()).join(chosen, chosen.c.id == Candidate.id)
+        if filters.bank:  # the Data Bank's Last job and Outcome ride along in the same statement, read for the page's rows only
+            last = last_placement()
+            full = full.outerjoin(last, true()).add_columns(last.c.job, last.c.stage, last.c.reason)
+        return lambda session: session.execute(full.add_columns(chosen.c.total, *([chosen.c.tier] if tiered else [])).options(*defers)).all()
 
     found = fetch(page)(db)
     if found:
@@ -358,12 +488,16 @@ def search_candidates(db, filters, page, page_size):
     clamped = min(page, max(0, (total - 1) // page_size))
     if clamped != page:  # asked for a page past the end: show the last one
         page, found = clamped, fetch(clamped)(db)
-    candidates = [row[0] for row in found]
     rows = []
-    for candidate in candidates:
+    for row in found:
+        candidate = row[0]
         set_committed_value(candidate, "resume_text", "")
         item = CandidateOut.model_validate(candidate).model_dump(by_alias=True, mode="json")
         item["addedAt"] = candidate.created_at.isoformat()
+        if filters.bank:
+            item["lastPlacement"] = placement_view(row.job, row.stage, row.reason)
+        if filters.rank:  # null without a typed search
+            item["matchedIn"] = MATCHED_IN[row.tier] if tiered else None
         rows.append(item)
     return {"items": rows, "total": total, "page": page, "pageSize": page_size}
 
@@ -404,7 +538,15 @@ def whatsapp_if_different(candidate, home: str) -> str:
 def export_candidates(db, filters):
     # Source claims are deferred on ordinary list reads.  The export explicitly includes
     # them in the main candidate query so an Excel export never creates one query per row.
-    candidates = db.scalars(search_statement(filters).options(undefer(Candidate.source_claims))).all()
+    statement = search_statement(filters).options(undefer(Candidate.source_claims))
+    if filters.bank:
+        # The Data Bank's own file: each row's last placement (Last job, Outcome) is read in the same statement as the candidates.
+        last = last_placement()
+        found = db.execute(statement.outerjoin(last, true()).add_columns(last.c.job, last.c.stage, last.c.reason)).all()
+        candidates = [row[0] for row in found]
+        endings = {row[0].id: placement_view(row.job, row.stage, row.reason) for row in found}
+    else:
+        candidates = db.scalars(statement).all()
     from app.services.candidate_review import review_reasons
     from app.services.application_form import LEGACY_SLOTS, required_for_deployment
     from app.services.document_status import read_manual_document_statuses
@@ -430,24 +572,35 @@ def export_candidates(db, filters):
         return have, wrong_files
 
     # Everything the sheet needs besides the candidates is independent of each other: one round trip together (these were nine in a row).
+    # The Data Bank's file has no current placements to look up (its rows carry their last one), so those two reads are skipped there.
     reasons, users, current_apps, orders, labels, manual_records, agencies, (uploaded, rejected_files) = parallel_reads(
         db,
         lambda session: review_reasons(session, flagged),
         lambda session: {u.id: u.name for u in session.scalars(select(User))},
-        lambda session: {a.candidate_id: a for a in session.scalars(select(Application).join(shown, Application.id == shown.c.id))},
-        lambda session: dict(session.execute(select(Order.id, order_label_sql(Designation.title, Company.name))
-                                                  .join(Designation, Designation.id == Order.designation_id).join(Company, Company.id == Order.company_id)).all()),
+        (lambda session: {}) if filters.bank else lambda session: {a.candidate_id: a for a in session.scalars(select(Application).join(shown, Application.id == shown.c.id))},
+        (lambda session: {}) if filters.bank else lambda session: dict(session.execute(
+            select(Order.id, order_label_sql(Designation.title, Company.name))
+            .join(Designation, Designation.id == Order.designation_id).join(Company, Company.id == Order.company_id)).all()),
         read_labels,
         lambda session: read_manual_document_statuses(session, matching_ids),
         lambda session: dict(session.execute(select(Candidate.id, agency_display_expression()).where(Candidate.id.in_(matching_ids))).all()),
         read_uploaded,
     )
     home = agency_settings.home_digits(db)
-    rows = [["Name", "Phone", "Email", "Designation", "Job title", "Skills", "Experience", "Exact source wording", "Passport available", "Source", "Assigned recruiter", "Mapped order", "Stage", "Status", "Added at",
+    # The placement pair: the Data Bank's last job and how it ended, any other list's current job and stage.
+    placement_headings = ["Last job", "Outcome"] if filters.bank else ["Mapped order", "Stage"]
+
+    def placement_cells(candidate):
+        if filters.bank:
+            ending = endings.get(candidate.id)
+            return [ending["job"], ending["outcome"]] if ending else ["", NEVER_MAPPED]
+        app = current_apps.get(candidate.id)
+        return [orders.get(app.order_id, ""), app.current_stage] if app else ["", ""]
+
+    rows = [["S.No", "Name", "Phone", "Email", "Designation", "Job title", "Skills", "Experience", "Exact source wording", "Passport available", "Source", "Assigned recruiter", *placement_headings, "Status", "Added at",
              "Date of birth", "WhatsApp", "Preferred country", "Service charges", "Interest level", "Agency", "Profile review issues",
              *[label + " document" for _slot, label in required], "Missing mandatory documents"]]
-    for candidate in candidates:
-        app = current_apps.get(candidate.id)
+    for number, candidate in enumerate(candidates, 1):
         service = labels.get("service_charges_status", {}).get(candidate.service_charges_status, candidate.service_charges_status)
         interest = labels.get("interest_level", {}).get(candidate.interest_level, candidate.interest_level) if candidate.interest_level else ""
         saved = uploaded.get(candidate.id, set())
@@ -465,9 +618,9 @@ def export_candidates(db, filters):
             if not review:
                 review.append("Profile check pending")
         exact = "; ".join(f"{key}: {value}" for key, value in sorted((candidate.source_claims or {}).items()))
-        rows.append([candidate.name, format_phone(candidate.phone, home), candidate.email, ", ".join(candidate.designations), candidate.job_title or "", ", ".join(candidate.skills),
+        rows.append([number, candidate.name, format_phone(candidate.phone, home), candidate.email, ", ".join(candidate.designations), candidate.job_title or "", ", ".join(candidate.skills),
                      candidate.total_experience, exact, "Yes" if candidate.passport_no else "No", candidate.source.value,
-                     users.get(candidate.owner_id, UNASSIGNED_LABEL), orders.get(app.order_id, "") if app else "", app.current_stage if app else "",
+                     users.get(candidate.owner_id, UNASSIGNED_LABEL), *placement_cells(candidate),
                      candidate.status.value, candidate.created_at.isoformat(),
                      candidate.dob.isoformat() if candidate.dob else "", whatsapp_if_different(candidate, home), candidate.country_preference or "", service, interest,
                      agencies.get(candidate.id) or "", "; ".join(review),

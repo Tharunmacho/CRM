@@ -26,7 +26,6 @@ const context = {
   statusLabel: (c) => (c.status === 'in_process' ? 'In process' : c.status),
   sourceLabel: (s) => ({ email: 'Email', walk_in: 'Walk-in' })[s] ?? s,
   optionLabel: (category, value) => `${category}:${value}`,
-  application: (id) => (id === 'c1' ? { stage: 'Interview', order: 'Welder · Al Noor' } : null),
 }
 
 const candidate = {
@@ -39,6 +38,7 @@ const candidate = {
   nextFollowUpDate: '2026-11-20', source: 'email', sourceDetail: 'Agent One', status: 'in_process', ownerId: 'u1', addedAt: '2026-11-01T10:00:00Z',
   documents: [{ key: 'resume', label: 'Resume', versions: [{}] }, { key: 'passport', label: 'Passport', versions: [] }],
   callOutcome: { called: true, interested: 'yes', remarks: '', recordedAt: '2026-11-02T10:00:00Z' },
+  lastPlacement: { job: 'Welder · Al Noor', outcome: 'Declined at 5 · Offer letter', kind: 'declined' },
 }
 
 test('the registry covers every candidate field the list API returns', async () => {
@@ -94,8 +94,13 @@ test('every field of a full candidate is written, with the exact headings the PR
   assert.equal(rows.owner.value, 'Asha Rao')
   assert.equal(rows.agent.value, 'Agent One')
   assert.equal(rows.source.value, 'Email')
-  assert.equal(rows.stage.value, 'Interview')
-  assert.equal(rows.order.value, 'Welder · Al Noor')
+  // a Data Bank candidate is on no job: the last one they were mapped to, and how it ended, as the server sent them
+  assert.equal(rows.stage, undefined)
+  assert.equal(rows.order, undefined)
+  assert.equal(rows.lastJob.label, 'Last job')
+  assert.equal(rows.lastJob.value, 'Welder · Al Noor')
+  assert.equal(rows.outcome.label, 'Outcome')
+  assert.equal(rows.outcome.value, 'Declined at 5 · Offer letter')
   assert.equal(rows.status.value, 'In process')
   assert.equal(rows.serviceCharges.value, 'service_charges_status:agreed')
   assert.equal(rows.interestLevel.value, 'interest_level:high')
@@ -125,6 +130,9 @@ test('a sparse candidate leaves every field listed but empty (the row shows a da
   assert.equal(rows.length, fields.BANK_FIELD_DEFS.length)
   const filled = rows.filter((row) => row.value).map((row) => row.key).sort()
   assert.deepEqual(filled, ['name', 'phone', 'source', 'status'])
+  // never mapped: the Last job and Outcome dashes say so
+  for (const key of ['lastJob', 'outcome']) assert.equal(rows.find((row) => row.key === key).emptyTitle, 'Never mapped to a job')
+  assert.equal(rows.find((row) => row.key === 'phone').emptyTitle, undefined)
   assert.equal(fields.DEFAULT_COLUMN_FIELDS.has('careId'), false)
   assert.equal(fields.bankFieldDef('careId'), undefined)
   assert.equal(fields.bankFieldDef('travellerId'), undefined)

@@ -1,11 +1,10 @@
 /*
  * The Data Bank candidate table: Actions, Candidate, Contact, Source, Agency, Recruiter, Status. The look is the approved Tasks table (candidate-tables.css).
  * Header and body cells share one padding (8px sides) and one alignment (centred, like the Tasks table); widths are shares of the row, never less than the least a column needs
- * (dataBankColumns); words wrap at spaces, rows are at least 60px and grow. The job groups (data-bank-positions.css) and the mobile cards use the same
- * cells. Rules carry :root:root so they beat the shared grid skin (data-bank-v2.css, db-fit.css, skin.css).
+ * (dataBankColumns); words wrap at spaces, rows are at least 60px and grow. The job groups (data-bank-positions.css) use the same cells. Rules carry :root:root so they beat the shared grid skin (data-bank-v2.css, db-fit.css, skin.css).
  */
 
-/* ---- cell content (table, job groups, cards) */
+/* ---- cell content (table and job groups) */
 .dbt-stack { display: flex; flex: 1 1 auto; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; max-width: 100%; text-align: left; }
 .dbt-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .dbt-main { min-width: 0; font-size: 13px; line-height: 18px; overflow-wrap: break-word; color: var(--text-main); }
@@ -38,17 +37,17 @@ strong.dbt-main { font-weight: 600; }
 .dbt-line .db-wa { flex: none; width: 22px; height: 22px; }
 .dbt-line .db-wa svg { width: 16px; height: 16px; }
 
-/* recruiter, stage and status: words wrap at spaces wherever they sit (the table, the job groups and the cards) */
-:is(.db-tbl.is-bank, .dbp-row, .db-mini) .db-owner { gap: 8px; max-width: 100%; font-size: 13px; justify-content: flex-start; text-align: left; }
-:is(.db-tbl.is-bank, .dbp-row, .db-mini) .db-owner > span:last-child { min-width: 0; overflow-wrap: break-word; }
-:is(.db-tbl.is-bank, .dbp-row, .db-mini) .db-owner.is-empty { font-size: 13px; }
-:is(.db-tbl.is-bank, .dbp-row, .db-mini) .db-owner.is-empty svg { display: none; }
-:root:root :is(.db-tbl.is-bank, .dbp-row, .db-mini) .db-owner.is-empty > span { overflow: visible; overflow-wrap: break-word; white-space: normal; line-height: 18px; }
+/* recruiter, stage and status: words wrap at spaces wherever they sit (the table and the job groups) */
+:is(.db-tbl.is-bank, .dbp-row) .db-owner { gap: 8px; max-width: 100%; font-size: 13px; justify-content: flex-start; text-align: left; }
+:is(.db-tbl.is-bank, .dbp-row) .db-owner > span:last-child { min-width: 0; overflow-wrap: break-word; }
+:is(.db-tbl.is-bank, .dbp-row) .db-owner.is-empty { font-size: 13px; }
+:is(.db-tbl.is-bank, .dbp-row) .db-owner.is-empty svg { display: none; }
+:root:root :is(.db-tbl.is-bank, .dbp-row) .db-owner.is-empty > span { overflow: visible; overflow-wrap: break-word; white-space: normal; line-height: 18px; }
 :is(.db-tbl.is-bank, .dbp-row) .db-track { width: 100%; align-items: flex-start; gap: 5px; }
 :is(.db-tbl.is-bank, .dbp-row) .db-track-bar { width: 100%; max-width: 120px; }
 :root:root :is(.db-tbl.is-bank, .dbp-row) .db-track-text { align-items: center; justify-content: flex-start; gap: 6px; max-width: 100%; font-size: 12px; line-height: 18px; text-align: left; }
 :root:root :is(.db-tbl.is-bank, .dbp-row) .db-track-text span { display: block; min-width: 0; overflow: visible; overflow-wrap: break-word; white-space: normal; }
-:is(.db-tbl.is-bank, .dbp-row, .db-mini) .db-pill { max-width: 100%; font-size: 12px; }
+:is(.db-tbl.is-bank, .dbp-row) .db-pill { max-width: 100%; font-size: 12px; }
 :is(.db-tbl.is-bank, .dbp-row) .db-acts { flex-wrap: nowrap; justify-content: flex-end; gap: 4px; }
 :is(.db-tbl.is-bank, .dbp-row) .db-act, :is(.db-tbl.is-bank, .dbp-row) .db-menu-trigger { width: 32px; min-width: 32px; height: 32px; padding: 0; }
 
@@ -57,14 +56,9 @@ strong.dbt-main { font-weight: 600; }
 :root:root .db-tbl.is-grid.is-fit.is-bank { font-size: 13px; }
 :root:root .db-tbl.is-grid.is-fit.is-bank thead th { overflow: hidden; text-overflow: clip; }
 :root:root .db-tbl.is-grid.is-fit.is-bank tbody tr:not(.db-xrow) > td { overflow: hidden; }
-/* Actions: the buttons sit at the left edge of the first cell, next to the arrow */
-:root:root .db-tbl.is-grid.is-fit.is-bank :is(th, td).is-right { padding-left: 8px; }
-/* first cell: arrow, checkbox and buttons in one row */
-:root:root .db-tbl.is-grid.is-fit.is-bank :is(th, td).is-select { padding-left: 8px; padding-right: 8px; overflow: hidden; }
+/* the arrow and the checkbox, side by side in their own column before S.No */
 .db-tbl.is-bank .db-selcell { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-width: 0; max-width: 100%; }
 .db-tbl.is-bank .db-selcell > * { flex: none; }
-.db-tbl.is-bank .db-selcell > .dbt-stack, .db-tbl.is-bank .db-selcell > .db-th-sort { flex: 1 1 auto; min-width: 0; }
-.db-tbl.is-bank .db-expand-gap { display: inline-block; width: 20px; }
 .db-tbl.is-bank .db-th-sort { justify-content: flex-start; gap: 4px; text-align: left; }
 /* the caret hangs in the cell padding (candidate-tables.css), so the heading's words stay centred */
 /* off-by-default columns (country, registry fields): free text is three lines, then an ellipsis (whole in the tooltip) */
@@ -72,13 +66,10 @@ strong.dbt-main { font-weight: 600; }
 .db-tbl.is-bank .db-cpills { flex-wrap: wrap; justify-content: flex-start; }
 .db-tbl.is-bank .db-muted { font-size: 13px; }
 
-/* ---- the table (NOT the cards or the job groups, which stay labelled and left): every cell and heading is CENTRED, horizontally and vertically.
+/* ---- the table (NOT the job groups, which stay labelled and left): every cell and heading is CENTRED, horizontally and vertically.
    The row buttons, chips, ids, names, contact lines, recruiter and stage lines centre as blocks; the e-mail (one line, ellipsis) centres too. */
 :root:root .db-tbl.is-grid.is-bank :is(th, td) { text-align: center; }
 :root:root .db-tbl.is-bank .db-selcell { justify-content: center; }
-/* the heading's label and the row buttons share the room left of the arrow and the tick box, so the word sits exactly over the buttons */
-:root:root .db-tbl.is-bank .db-selcell > :is(.db-th-plain, .db-acts.is-grid) { flex: 1 1 auto; width: auto; min-width: 0; }
-:root:root .db-tbl.is-bank .db-selcell > .db-th-plain { text-align: center; }
 .db-tbl.is-bank .dbt-sub.is-email { max-width: 100%; min-width: 0; }
 :root:root .db-tbl.is-bank :is(.dbt-stack, .dbt-stage, .db-track-text, .db-clamp) { align-items: center; text-align: center; }
 :root:root .db-tbl.is-bank .dbt-line { justify-content: center; max-width: 100%; }
@@ -90,22 +81,13 @@ strong.dbt-main { font-weight: 600; }
 :root:root .db-tbl.is-bank .db-cpills { justify-content: center; }
 :root:root .db-tbl.is-bank .db-acts, :root:root .db-tbl.is-bank .db-acts.is-grid { justify-content: center; }
 
-/* ---- mobile cards: name and status on top, contact, source and recruiter below */
-.db-mini-head { align-items: flex-start; min-height: 36px; }
-.db-mini-head > .dbt-stack { flex: 1 1 auto; }
-.db-mini-head > .db-pill { flex: none; margin-top: -3px; }
-.db-mini-meta > .is-wide { grid-column: 1 / -1; }
-.db-mini-meta dd .dbt-stack { gap: 1px; }
-.db-mini .db-mini-meta dd { min-height: 22px; overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
-.db-mini-meta dd .db-track { width: 100%; }
-.db-mini-meta dd .db-track-bar { max-width: 140px; }
-
-/* ---- the row buttons are the first column: Application form, Request (staff), Delete (admin), menu. Fixed 32px buttons, 4px gaps, one line. */
-:root:root .db-tbl.is-bank .db-acts.is-grid { flex-wrap: nowrap; justify-content: flex-start; align-items: center; gap: 4px; width: 100%; }
+/* ---- the row buttons are the first column: Application form, Request (staff), Delete (admin), menu. Fixed 32px buttons, 4px gaps, one line.
+   They keep 32px at every width (the 44px phone and tablet rule is for the page's own controls): the Actions column is worked out from them. */
+:root:root .db-tbl.is-bank .db-acts.is-grid { flex-wrap: nowrap; justify-content: center; align-items: center; gap: 4px; width: 100%; }
+:root:root:root .db-tbl.is-bank tbody tr:not(.db-xrow) > td :is(.db-act, .db-menu-trigger) { min-width: 32px; min-height: 32px; }
 :root:root .db-tbl.is-bank .db-acts.is-grid > * { flex: none; }
 .db-act.is-form-icon { color: var(--primary); }
 .db-act.is-request { color: var(--text-main); }
 .db-act.is-request[aria-disabled="true"], .db-act.is-request.is-done { opacity: 1; cursor: default; border-color: var(--success-edge); background: var(--success-fill); color: var(--success-ink); }
 .db-act.is-request[aria-disabled="true"]:hover, .db-act.is-request.is-done:hover { border-color: var(--success-edge); background: var(--success-fill); color: var(--success-ink); }
 .db-act.is-request[aria-disabled="true"]:not(.is-done) { opacity: .6; }
-.db-mini .db-act.is-request.is-label { gap: 6px; white-space: nowrap; }

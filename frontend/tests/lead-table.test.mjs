@@ -49,6 +49,18 @@ test('fit: a column is hidden before any is squeezed (columns are never narrower
   assert.ok(sum(tight.keys) <= all + fit.FIT_GUTTER - 1 - fit.FIT_GUTTER)
 })
 
+test('fit: the room the table keeps before its columns (arrow, tick box, S.No) counts against the box', () => {
+  const all = sum(COLUMNS.filter((c) => !c.off).map((c) => c.key))
+  const box = all + fit.FIT_GUTTER
+  assert.equal(fit.fitColumns(COLUMNS, box).hidden, 0)
+  const reserved = fit.fitColumns(COLUMNS, box, {}, 116)
+  assert.ok(reserved.hidden > 0, 'the same box no longer holds every column once S.No and the controls are in it')
+  assert.ok(sum(reserved.keys) + 116 <= box - fit.FIT_GUTTER)
+  assert.equal(fit.fitColumns(COLUMNS, box + 116, {}, 116).hidden, 0)
+  // only the required columns left and still too wide: the table says so (the screen then scrolls it sideways)
+  assert.equal(fit.fitColumns(COLUMNS, 400, {}, 116).fits, false)
+})
+
 test('fit: when it still does not fit, the highest optional number goes first and the shown columns always fit', () => {
   const result = fit.fitColumns(COLUMNS, 1000)
   assert.ok(!result.keys.includes('campaign'), 'campaign (4) is hidden before created (3), experience (2) and location (1)')

@@ -1,0 +1,163 @@
+"""The Data Bank holds exactly the candidates with no job in progress and no flight: never mapped, unmapped, declined, rejected or
+moved to another job. Mapping takes a candidate out at any stage; travelling takes them out for good. Its rows, counts, skill
+facets and Excel follow that rule, and their job columns describe the LAST placement and how it ended. The Tasks page, which shares
+the search, is not narrowed. Real PostgreSQL (isolated test database only)."""
+from datetime import datetime, timezone
+from io import BytesIO
+import json
+from urllib.parse import quote
+from xml.etree import ElementTree
+from zipfile import ZipFile
+
+from sqlalchemy import event
+
+from app.db import models as m
+from app.services.candidate_search import Search, candidate_skill_facets, export_candidates, placement_ending, pool_counts, search_candidates
+from test_candidate_workflows import make_client
+from test_daily_work import desk, listing  # noqa: F401  (desk is a fixture)
+from test_daily_work import ids as task_ids
+from test_daily_work_views import ended_desk
+from test_data_bank_search import add, bank  # noqa: F401  (bank is a fixture)
+from test_database_naming import schema_database  # noqa: F401  (fixture)
+
+IN_THE_BANK = {'never', 'unmapped', 'declined', 'rejected', 'not-interested', 'twice'}
+
+
+def placement(db, identifier, candidate, state, stage, reason=None, year=2025):
+    db.add(m.Application(id=identifier, candidate_id=candidate, order_id='o-1' if year % 2 else 'o-2', owner_id='asha', current_stage=stage,
+                         status=state, closure_reason=reason, created_at=datetime(year, 1, 1, tzinfo=timezone.utc)))
+
+
+def seed(db):
+    """One candidate per way in or out of the Data Bank (o-1 is 'Welder · Al Noor Contracting' in odd years, o-2 'Electrician · Qatar Steelworks')."""
+    for identifier, skills in [('never', ['TIG welding']), ('active-1', ['TIG welding']), ('active-7', []), ('unmapped', ['Forklift']),
+                               ('declined', []), ('rejected', []), ('not-interested', []), ('travelled', ['Forklift']), ('changed', []),
+                               ('remapped', []), ('twice', [])]:
+        add(db, identifier, skills=skills, owner_id=None if identifier in ('never', 'active-1') else 'asha')
+    active, closed, deployed = m.ApplicationStatus.active, m.ApplicationStatus.closed, m.ApplicationStatus.deployed
+    placement(db, 'p-active-1', 'active-1', active, 1)
+    placement(db, 'p-active-7', 'active-7', active, 7)
+    placement(db, 'p-unmapped', 'unmapped', closed, 2, m.ClosureReason.unmapped)
+    placement(db, 'p-declined', 'declined', closed, 6, m.ClosureReason.stage_declined)              # declined after stage 5
+    placement(db, 'p-rejected', 'rejected', closed, 4, m.ClosureReason.interview_rejected)          # rejected at the interview
+    placement(db, 'p-not-interested', 'not-interested', closed, 3, m.ClosureReason.not_interested)
+    placement(db, 'p-travelled', 'travelled', deployed, 13)
+    placement(db, 'p-changed-old', 'changed', closed, 1, m.ClosureReason.changed_job, 2024)
+    placement(db, 'p-changed-new', 'changed', active, 1, year=2025)                                  # moved to another job: on it now
+    placement(db, 'p-remapped-old', 'remapped', closed, 5, m.ClosureReason.offer_declined, 2023)
+    placement(db, 'p-remapped-new', 'remapped', active, 2, year=2026)                                # declined once, mapped again
+    placement(db, 'p-twice-old', 'twice', closed, 4, m.ClosureReason.interview_rejected, 2023)
+    placement(db, 'p-twice-new', 'twice', closed, 2, m.ClosureReason.unmapped, 2024)                 # only the last placement counts
+    db.commit()
+
+
+def bank_ids(db, **filters):
+    return {row['id'] for row in search_candidates(db, Search(bank=True, **filters), 0, 50)['items']}
+
+
+def sheet_rows(payload):
+    with ZipFile(BytesIO(payload)) as archive:
+        sheet = ElementTree.fromstring(archive.read('xl/worksheets/sheet1.xml'))
+    return [[''.join(cell.itertext()) for cell in row.findall('{*}c')] for row in sheet.findall('{*}sheetData/{*}row')]
+
+
+def test_the_bank_holds_only_candidates_with_no_job_in_progress_and_no_flight(bank):
+    seed(bank)
+    assert bank_ids(bank) == IN_THE_BANK
+    # Everyone else is untouched: without the flag the search still covers every candidate (Tasks, matching, older callers).
+    assert {row['id'] for row in search_candidates(bank, Search(), 0, 50)['items']} == IN_THE_BANK | {'active-1', 'active-7', 'travelled', 'changed', 'remapped'}
+    # The bank's pools narrow it further, never widen it.
+    assert bank_ids(bank, pool='unassigned') == {'never'}
+    assert bank_ids(bank, q='TIG welding') == {'never'}
+    assert bank_ids(bank, staff='asha') == IN_THE_BANK - {'never'}
+
+
+def test_each_row_carries_its_last_job_and_how_it_ended(bank):
+    seed(bank)
+    rows = {row['id']: row for row in search_candidates(bank, Search(bank=True), 0, 50)['items']}
+    assert rows['never']['lastPlacement'] is None
+    assert rows['unmapped']['lastPlacement'] == {'job': 'Welder · Al Noor Contracting', 'outcome': 'Unmapped', 'kind': 'unmapped'}
+    assert rows['declined']['lastPlacement'] == {'job': 'Welder · Al Noor Contracting', 'outcome': 'Declined at 6 · Advance payment', 'kind': 'declined'}
+    assert rows['rejected']['lastPlacement']['outcome'] == 'Rejected at 4 · Interview result'
+    assert rows['not-interested']['lastPlacement']['outcome'] == 'Not interested'
+    assert rows['twice']['lastPlacement'] == {'job': 'Electrician · Qatar Steelworks', 'outcome': 'Unmapped', 'kind': 'unmapped'}
+    # Only the bank's own list carries it.
+    assert 'lastPlacement' not in search_candidates(bank, Search(), 0, 50)['items'][0]
+
+
+def test_outcome_words_follow_the_tasks_closure_families():
+    assert placement_ending(m.ClosureReason.changed_job, 1) == ('changed_job', 'Changed job')
+    assert placement_ending('offer_declined', 5) == ('declined', 'Declined at 5 · Offer letter')
+    assert placement_ending(m.ClosureReason.not_travelling, 13) == ('declined', 'Declined at 13 · Air ticket')
+    assert placement_ending(m.ClosureReason.visa_rejected, 10) == ('rejected', 'Rejected at 10 · Visa')
+    assert placement_ending(None, 3) == ('closed', 'Closed at 3 · Interview scheduling')
+
+
+def test_job_and_stage_sort_and_filter_on_the_last_placement(bank):
+    seed(bank)
+    assert bank_ids(bank, column_filters=json.dumps({'stage': '4'})) == {'rejected'}
+    assert bank_ids(bank, column_filters=json.dumps({'stage': '0'})) == {'never'}
+    assert bank_ids(bank, column_filters=json.dumps({'order': 'qatar steel'})) == {'twice'}
+    by_job = [row['id'] for row in search_candidates(bank, Search(bank=True, sort='order', direction='asc'), 0, 50)['items']]
+    assert by_job[0] == 'twice' and by_job[-1] == 'never'      # Electrician before Welder; never mapped (no job) last
+    by_stage = [row['id'] for row in search_candidates(bank, Search(bank=True, sort='stage', direction='desc'), 0, 50)['items']]
+    assert by_stage[0] == 'declined' and by_stage[-1] == 'never'
+
+
+def test_counts_facets_and_export_follow_the_same_rule(bank):
+    seed(bank)
+    assert pool_counts(bank) == {'all': 6, 'not_interested': 0, 'unassigned': 1, 'needs_review': 0}
+    assert pool_counts(bank, 'asha')['all'] == 5
+    facets = candidate_skill_facets(bank, Search(bank=True))
+    assert facets['total'] == 6 and {row['key']: row['count'] for row in facets['skills']} == {'tig welding': 1, 'forklift': 1}
+    rows = sheet_rows(export_candidates(bank, Search(bank=True, sort='name', direction='asc')))
+    header = rows[0]
+    assert header[:2] == ['S.No', 'Name'] and {'Last job', 'Outcome'} <= set(header) and not {'Mapped order', 'Stage'} & set(header)
+    assert [row[0] for row in rows[1:]] == [str(number) for number in range(1, 7)]
+    body = {row[header.index('Name')]: row for row in rows[1:]}
+    assert set(body) == IN_THE_BANK
+    assert (body['declined'][header.index('Last job')], body['declined'][header.index('Outcome')]) == ('Welder · Al Noor Contracting', 'Declined at 6 · Advance payment')
+    assert (body['never'][header.index('Last job')], body['never'][header.index('Outcome')]) == ('', 'Never mapped')
+
+
+def test_endpoints_take_the_bank_flag_and_pool_counts_stay_one_statement(bank):
+    seed(bank)
+    admin = make_client(bank, 'admin')
+    listing_ = admin.get('/api/candidates', params={'bank': 'true', 'page_size': 50})
+    assert listing_.status_code == 200, listing_.text
+    assert {row['id'] for row in listing_.json()['items']} == IN_THE_BANK and listing_.json()['total'] == 6
+    assert admin.get('/api/candidates', params={'page_size': 50}).json()['total'] == 11
+    facets = admin.get('/api/candidates/skill-facets', params={'bank': 'true'}).json()
+    assert facets['total'] == 6
+    sheet = admin.get('/api/candidates/export', params={'bank': 'true'})
+    assert sheet.status_code == 200, sheet.text
+    assert {row[1] for row in sheet_rows(sheet.content)[1:]} == IN_THE_BANK
+    seen = []
+    engine = bank.get_bind()
+    listen = lambda _conn, _cursor, statement, *_args: seen.append(statement)   # noqa: E731
+    event.listen(engine, 'before_cursor_execute', listen)
+    try:
+        counts = pool_counts(bank)
+    finally:
+        event.remove(engine, 'before_cursor_execute', listen)
+    assert len(seen) == 1 and counts['all'] == 6 and 'unmapped' not in counts
+
+
+def test_real_closures_put_candidates_back_and_the_tasks_search_still_finds_mapped_ones(desk):
+    """Through the real stage endpoints: c0 declined the offer (stage 5), c1 was rejected at the interview (stage 4), c2 travelled,
+    c3 was unmapped, c4 is on the job (moved to stage 3 here); ravi's c10 declined too."""
+    apps, _other = ended_desk(desk)
+    with desk.sessions() as db:
+        db.query(m.Application).filter(m.Application.id == apps['c4']).update({'current_stage': 3})
+        db.commit()
+    body = listing(desk, 'admin', '/api/candidates?bank=true&page_size=50')
+    rows = {row['id']: row['lastPlacement'] for row in body['items']}
+    assert set(rows) == {'c0', 'c1', 'c3', 'c10'}
+    assert rows['c0'] == {'job': 'Welder · Gulf Builders', 'outcome': 'Declined at 5 · Offer letter', 'kind': 'declined'}
+    assert rows['c1']['outcome'] == 'Rejected at 4 · Interview result' and rows['c3']['outcome'] == 'Unmapped'
+    # The Tasks page is not the Data Bank: its search still finds the candidate on a job (Follow-up) and the one who travelled, and its tabs
+    # list the same people as before.
+    assert task_ids(listing(desk, 'asha', f"/api/follow-up?q={quote('Candidate 4')}")) == ['c4']
+    assert task_ids(listing(desk, 'admin', f"/api/daily-work?view=travelled&staff=asha&q={quote('Candidate 2')}")) == ['c2']
+    assert task_ids(listing(desk, 'asha', '/api/daily-work?view=declined')) == ['c0']
+    assert task_ids(listing(desk, 'asha', '/api/daily-work?view=rejected')) == ['c1']

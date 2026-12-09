@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+from dataclasses import replace
 import logging
 import re
 from datetime import date, datetime, timedelta, timezone
@@ -31,7 +32,8 @@ from app.services.candidate_identity import identity_matches, enrich_empty, norm
 from app.services.candidate_intake_binding import bind_intake, lock_intake_group, saved_candidate, saved_candidate_id
 from app.services.candidate_ref import new_candidate_ref
 from app.services.candidate_review import UNNAMED
-from app.services.candidate_search import Pool, Search, search_candidates, export_candidates, candidate_skill_facets, pool_counts, position_groups
+from app.services.candidate_search import (Pool, Search, search_candidates, export_candidates, candidate_skill_facets, job_title_summary, pool_counts,
+                                           position_groups, summary_search)
 from app.services.candidate_matching import match_candidates
 from app.services.invoice_access import can_see_invoices
 from app.services.parallel_reads import parallel_reads
@@ -79,14 +81,15 @@ def candidate_filters(q: str = Query(default="", max_length=500), pool: Pool = "
                       skills: list[str] = Query(default=[]), skill_mode: Literal["all", "any"] = "all", missing_skills: bool = False,
                       column_filters: str = Query(default="{}", max_length=5000), sort: str = "new_first", direction: Literal["asc", "desc"] = "desc",
                       staff: str | None = Query(default=None, max_length=36), position_id: str = Query(default="", max_length=36),
-                      mine_new: bool = False, travelled: Literal["yes", "no"] | None = None, user: User = Depends(current_user)):
+                      mine_new: bool = False, travelled: Literal["yes", "no"] | None = None, bank: bool = False, user: User = Depends(current_user)):
     if len(skills) > 50 or any(len(skill) > 200 for skill in skills):
         raise HTTPException(422, "Select at most 50 skills of at most 200 characters each.")
     if mine_new:
         # "My new candidates": the ones assigned to the signed-in person that are still New. A view, not a permission:
         # leaving the flag out shows the whole shared Data Bank exactly as before.
-        return Search(q, pool, skills, skill_mode, missing_skills, column_filters, sort, direction, user.id, fresh=True, order_id=position_id, travelled=travelled or "")
-    return Search(q, pool, skills, skill_mode, missing_skills, column_filters, sort, direction, staff or None, order_id=position_id, travelled=travelled or "")
+        return Search(q, pool, skills, skill_mode, missing_skills, column_filters, sort, direction, user.id, fresh=True, order_id=position_id, travelled=travelled or "", bank=bank)
+    # `bank`: the Data Bank screen's own list (no job in progress, never travelled, see Search.bank); without it the search covers everyone.
+    return Search(q, pool, skills, skill_mode, missing_skills, column_filters, sort, direction, staff or None, order_id=position_id, travelled=travelled or "", bank=bank)
 
 
 # The Data Bank summaries (pool sizes, skill facets, position groups) are the same for every signed-in user - the bank is
@@ -102,7 +105,7 @@ def candidate_list(filters: Search = Depends(candidate_filters), page: int = Que
     # The bank is shared by every signed-in user and the answer depends only on the search, so it is kept for a few seconds
     # (and dropped by any candidate, placement, order or recruiter commit): paging back, a second tab and a refresh are free.
     return cached(("candidate-list", scope_of(db), repr(filters), page, page_size), BANK_TOPICS, 15,
-                  lambda: search_candidates(db, filters, page, page_size))
+                  lambda: search_candidates(db, replace(filters, rank=True), page, page_size))
 
 
 @router.get("/position-groups")
@@ -119,16 +122,17 @@ def candidate_export(filters: Search = Depends(candidate_filters), db: Session =
     # (Admin and MD get the whole filtered bank), as the Lead sheet export does.
     if not is_admin_level(user):
         filters.staff = user.id
-    return Response(export_candidates(db, filters), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    # The same order as the screen: a typed search lists identity matches, then other details, then resume-only matches.
+    return Response(export_candidates(db, replace(filters, rank=True)), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": 'attachment; filename="candidate-data-bank.xlsx"', "Cache-Control": "private, no-store"})
 
 
 @router.get("/skill-facets")
 def skill_facets(response: Response, pool: Pool = "all",
-                 staff: str | None = Query(default=None, max_length=36), matchable: bool = False,
+                 staff: str | None = Query(default=None, max_length=36), matchable: bool = False, bank: bool = False,
                  db: Session = Depends(get_db), user: User = Depends(current_user)):
     response.headers["Cache-Control"] = "private, no-store"
-    search = Search(pool=pool, staff=staff or None, matchable=matchable)
+    search = Search(pool=pool, staff=staff or None, matchable=matchable, bank=bank)
     return cached(("skill-facets", scope_of(db), repr(search)), BANK_TOPICS, BANK_SECONDS, lambda: candidate_skill_facets(db, search))
 
 
@@ -152,6 +156,15 @@ def candidate_pool_counts(response: Response, staff: str | None = Query(default=
     supervisor can see how many candidates are still waiting for a recruiter."""
     response.headers["Cache-Control"] = "private, no-store"
     return cached(("pool-counts", scope_of(db), staff or None), BANK_TOPICS, BANK_SECONDS, lambda: pool_counts(db, staff or None))
+
+
+@router.get("/job-title-summary")
+def candidate_job_title_summary(response: Response, filters: Search = Depends(candidate_filters),
+                                db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """Count the filtered list per job title, including untitled candidates in Others."""
+    response.headers["Cache-Control"] = "private, no-store"
+    search = summary_search(filters)
+    return cached(("job-title-summary", scope_of(db), repr(search)), BANK_TOPICS, 15, lambda: job_title_summary(db, search))
 
 
 @router.get("/job-title-options")

@@ -117,7 +117,7 @@ test('the Data Bank sorts and filters the job title on job_title, reads saved co
   assert.match(page, /const columnChoices = useMemo\(\(\) => bankColumnChoices\(savedColumnChoices\), \[savedColumnChoices\]\)/)
   assert.match(page, /<ColumnMenu .*choices=\{columnChoices\} onChange=\{setColumnChoices\}/)
   // The same call the render tests make (pageFit in data-bank-intake-render.test.mjs).
-  assert.match(page, /fitColumns\(allColumns, boxWidth, \{ \.\.\.columnChoices, source: true \}\)/)
+  assert.match(page, /fitColumns\(allColumns, boxWidth, \{ \.\.\.columnChoices, source: true \}, reserved\)/)
   const filters = await read('../src/features/candidates/components/data-bank-filters.tsx')
   assert.match(filters, /\{text\('job_title', 'Contains'\)\}/)
   assert.match(filters, /const HIDDEN_KEYS = \[[^\]]*'job_title'[^\]]*\]/)

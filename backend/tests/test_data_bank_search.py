@@ -214,8 +214,9 @@ def test_deployed_candidates_remain_in_their_order_stage_and_counts_even_when_fl
     assert ids(bank, 'al noor, welder') == deployed
     assert ids(bank, '', order_id='none') == {'unplaced-1', 'unplaced-2'}
     assert ids(bank, '', pool='unmapped') == {'unplaced-1', 'unplaced-2'}
+    # The pool counts are the Data Bank's own: the travellers (and their review flags) are not in it.
     counts = pool_counts(bank)
-    assert (counts['all'], counts['unmapped'], counts['needs_review']) == (28, 2, 7)
+    assert (counts['all'], counts['needs_review']) == (2, 0) and 'unmapped' not in counts
     groups = position_groups(bank, Search())
     assert groups['positions'] == 1 and groups['resumes'] == 28
     assert {(row['orderId'], row['resumes']) for row in groups['groups']} == {('o-1', 26), (None, 2)}

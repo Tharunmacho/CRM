@@ -4,22 +4,23 @@ import { cn } from '@/shared/lib/cn'
 import { stageByNo, TOTAL_STAGES } from '@/shared/workflow/stages'
 import type { User } from '@/shared/model/types'
 import { Field, Input, Select } from '@/shared/ui/primitives'
-import { PRD_COLUMNS, TRAVEL_CHOICES, parseTravel, type DataBankPool, type TravelFilter } from '@/features/candidates/data-bank-pools'
+import { PRD_COLUMNS, type DataBankPool } from '@/features/candidates/data-bank-pools'
+import { NEVER_MAPPED } from '@/features/candidates/data-bank-fields'
+import { OTHERS_LABEL, exactJobTitle } from '@/features/candidates/job-title-summary'
 import { poolChoices, scopeValue, staffForScope, visibleFilters } from '@/features/candidates/data-bank-stats'
 import { SOURCE_LABEL } from '@/features/candidates/components/data-bank-columns'
 import type { SkillCoverage } from '@/features/candidates/use-skill-facets'
 import '@/styles/data-bank-top.css'
 
+/** Nobody in the Data Bank is on a job or has travelled, so "In process" and "Deployed" are never offered here. */
 const STATUS_LABEL: Record<string, string> = {
   new: 'New',
-  in_process: 'In process',
-  deployed: 'Deployed',
   not_interested: 'Closed',
 }
 
 const labelOf = (key: string) => PRD_COLUMNS.find((column) => column.key === key)?.label ?? key
 
-/** The filters that live behind "More filters": the pool list, stage, passport, text matches, exact years, job, date and skills. */
+/** The filters that live behind "More filters": the pool list, last stage, passport, text matches, exact years, last job, date and skills. */
 const HIDDEN_KEYS = ['stage', 'passport', 'name', 'phone', 'job_title', 'experience', 'experience_min', 'experience_max', 'order', 'added', 'added_from', 'added_to']
 const hasMoreFilters = (filters: Record<string, string>, skills: string[], skillStatus: string, pool: DataBankPool = 'all') =>
   HIDDEN_KEYS.some((key) => (filters[key] ?? '').trim()) || skills.length > 0 || skillStatus !== 'all' || pool !== 'all'
@@ -33,9 +34,6 @@ interface Props {
   onPool: (pool: DataBankPool) => void
   staff: string
   onStaff: (staff: string) => void
-  /** Any travel / Travelled / Not travelled (the server's `travelled` filter). */
-  travel: TravelFilter
-  onTravel: (travel: TravelFilter) => void
   users: User[]
   skills: string[]
   onSkills: (skills: string[]) => void
@@ -51,13 +49,15 @@ interface Props {
 }
 
 /**
- * One row of equal selects: Everyone / My candidates, Source, Status, Travel and (admin, MD) Staff. "More filters" holds the rest: the pool
- * list, stage, passport, name, phone, job title, experience, mapped order, date added and skills. Every PRD column stays filterable.
+ * One row of equal selects: Everyone / My candidates, Source, Status and (admin, MD) Staff. "More filters" holds the rest: the pool
+ * list, the last stage, passport, name, phone, job title, experience, the last job, date added and skills. Every PRD column stays filterable.
  */
 export function DataBankFilters(props: Props) {
-  const { me, filters, onFilter, pool, onPool, staff, onStaff, travel, onTravel, users, skills, onSkills, skillMode, onSkillMode, skillStatus, onSkillStatus, coverage, moreOpen, onMoreToggle, canClear, onClear } = props
+  const { me, filters, onFilter, pool, onPool, staff, onStaff, users, skills, onSkills, skillMode, onSkillMode, skillStatus, onSkillStatus, coverage, moreOpen, onMoreToggle, canClear, onClear } = props
   const facets = coverage.data?.skills ?? []
   const moreActive = hasMoreFilters(filters, skills, skillStatus, pool)
+  // A title picked in the Job title summary (an exact filter) shows as a chip, so the list's narrowing is seen without opening More filters.
+  const exactTitle = exactJobTitle(filters.job_title)
   const shown = visibleFilters(me.role)
   const scope = scopeValue(staff, me.id)
   const today = new Date().toISOString().slice(0, 10)
@@ -95,11 +95,6 @@ export function DataBankFilters(props: Props) {
         )}
         {shown.includes('source') && choice('source', 'Any source', Object.values(SOURCE_LABEL).map((label) => [label, label]))}
         {shown.includes('status') && choice('status', 'Any status', Object.entries(STATUS_LABEL))}
-        {shown.includes('travel') && (
-          <Select aria-label="Filter by travel" value={travel} onChange={(event) => onTravel(parseTravel(event.target.value))}>
-            {TRAVEL_CHOICES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </Select>
-        )}
         {shown.includes('staff') && (
           <Select aria-label="Filter by assigned recruiter" value={staff} onChange={(event) => onStaff(event.target.value)}>
             <option value="">All recruiters</option>
@@ -116,8 +111,13 @@ export function DataBankFilters(props: Props) {
         </div>
       </div>
 
-      {skills.length > 0 && (
-        <div className="db-chips" aria-label="Skills in use">
+      {(skills.length > 0 || exactTitle !== null) && (
+        <div className="db-chips" aria-label="Filters in use">
+          {exactTitle !== null && (
+            <button type="button" className="db-chip" aria-label={`Remove the job title filter: ${exactTitle || 'no job title'}`} onClick={() => onFilter('job_title', '')}>
+              Job title: {exactTitle || `${OTHERS_LABEL} (no job title)`}<X size={12} aria-hidden="true" />
+            </button>
+          )}
           {skills.map((key) => {
             const label = facets.find((facet) => facet.key === key)?.label ?? key
             return <button type="button" key={key} className="db-chip" aria-label={`Remove skill ${label}`} onClick={() => onSkills(skills.filter((skill) => skill !== key))}>{label}<X size={12} aria-hidden="true" /></button>
@@ -132,7 +132,7 @@ export function DataBankFilters(props: Props) {
               {poolChoices(me.role, pool).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </Select>
           ))}
-          {labelled('Stage', choice('stage', 'Any stage', [['0', 'No order yet'], ...Array.from({ length: TOTAL_STAGES }, (_, index): [string, string] => [String(index + 1), `Stage ${index + 1} · ${stageByNo(index + 1).title}`])]))}
+          {labelled(labelOf('stage'), choice('stage', 'Any stage', [['0', NEVER_MAPPED], ...Array.from({ length: TOTAL_STAGES }, (_, index): [string, string] => [String(index + 1), `Stage ${index + 1} · ${stageByNo(index + 1).title}`])]))}
           {labelled('Passport', choice('passport', 'Any passport', [['Yes', 'Has a passport'], ['No', 'No passport']]))}
           {text('name', 'Contains')}
           {text('phone', 'Contains')}

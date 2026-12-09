@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, LayoutGrid, MoreHorizontal, Rows3, type LucideIcon } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, MoreHorizontal, type LucideIcon } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@/shared/lib/cn'
@@ -144,32 +144,6 @@ export function KpiCards({ items }: { items: KpiCardItem[] }) {
       })}
     </div>
   )
-}
-
-/* ------------------------------------------------------------- view toggle */
-
-export type DbView = 'table' | 'cards'
-
-export function ViewToggle({ view, onChange }: { view: DbView; onChange: (view: DbView) => void }) {
-  return (
-    <div className="db-seg" role="group" aria-label="View">
-      <button type="button" className={cn('db-seg-btn', view === 'table' && 'is-on')} aria-pressed={view === 'table'} title="List view" aria-label="List view" onClick={() => onChange('table')}><Rows3 size={15} /></button>
-      <button type="button" className={cn('db-seg-btn', view === 'cards' && 'is-on')} aria-pressed={view === 'cards'} title="Grid view" aria-label="Grid view" onClick={() => onChange('cards')}><LayoutGrid size={15} /></button>
-    </div>
-  )
-}
-
-const VIEW_KEY = 'crm-db-view'
-/** The last chosen view survives a reload; a phone starts on cards because a wide list would only scroll sideways. */
-export function readView(scope: string): DbView {
-  try {
-    const stored = window.localStorage.getItem(`${VIEW_KEY}:${scope}`)
-    if (stored === 'table' || stored === 'cards') return stored
-  } catch { /* storage unavailable: fall through */ }
-  return typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches ? 'cards' : 'table'
-}
-export function saveView(scope: string, view: DbView) {
-  try { window.localStorage.setItem(`${VIEW_KEY}:${scope}`, view) } catch { /* ignore */ }
 }
 
 /* ------------------------------------------------------------------- pager */

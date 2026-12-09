@@ -6,16 +6,15 @@ import { createFirstValueFilter } from '@/shared/lib/first-value'
 import { useStore } from '@/shared/state/crm-store'
 import { EmptyState, PageHeader, Panel } from '@/shared/ui/display'
 import { Button, Select } from '@/shared/ui/primitives'
-import { DbTable, serialColumn, useElementWidth } from '@/features/candidates/components/db-table'
+import { DbTable, leadingWidth, useElementWidth } from '@/features/candidates/components/db-table'
 import { CHOICE_COMPACT, fitColumns } from '@/features/candidates/components/column-fit'
 import { ColumnMenu, useColumnChoices } from '@/features/candidates/components/column-menu'
-import { KpiCards, Pager, ViewToggle, readView, saveView, type DbView } from '@/features/candidates/components/db-parts'
+import { KpiCards, Pager } from '@/features/candidates/components/db-parts'
 import { LeadExpanded, ownerNameOf } from '@/features/leads/components/lead-columns'
 import { leadColumns } from '@/features/leads/components/lead-column-definitions'
 import { workBlock, type LeadColumnContext } from '@/features/leads/components/lead-actions'
 import { FIELD_GROUPS } from '@/features/leads/lead-fields'
 import { ownersLine } from '@/features/leads/lead-bulk-model'
-import { LeadCards } from '@/features/leads/components/lead-cards'
 import { LeadFiltersBar } from '@/features/leads/components/lead-filters'
 import { StatusManageDialog } from '@/features/leads/components/status-manage-dialog'
 import { GateBanner } from '@/features/leads/components/gate-banner'
@@ -52,13 +51,12 @@ import { isAdminLevel } from '@/shared/model/role-labels'
 
 type Tab = 'leads' | 'campaigns' | 'uploads'
 const FRESH_MS = 8_000
+/** The remembered page size's key. */
 const VIEW_SCOPE = 'leads'
 const DATE_FIELD_KEY = 'crm-leads-date-field'
 /** The remembered Dates choice (session only); storage can be blocked, so it falls back to Uploaded. */
 const readDateField = (): DateField => { try { return window.sessionStorage.getItem(DATE_FIELD_KEY) === 'created' ? 'created' : 'uploaded' } catch { return 'uploaded' } }
 const saveDateField = (value: DateField) => { try { window.sessionStorage.setItem(DATE_FIELD_KEY, value) } catch { /* the choice just is not remembered */ } }
-/** Below this box width (a window of a window under 1100px wide) the leads read as cards; above it the one table always fits. */
-const TABLE_MIN_WIDTH = 900
 
 export default function LeadsPage() {
   const store = useStore()
@@ -76,7 +74,6 @@ export default function LeadsPage() {
   const [pageSize, setPageSizeState] = useState(() => readPageSize(VIEW_SCOPE) ?? defaultPageSize(typeof window === 'undefined' ? 900 : window.innerHeight))
   const setPageSize = (size: number) => { setPageSizeState(size); savePageSize(VIEW_SCOPE, size) }
   const [tab, setTab] = useState<Tab>('leads')
-  const [view, setView] = useState<DbView>(() => readView(VIEW_SCOPE))
   const [moreOpen, setMoreOpen] = useState(false)
   const [uploading, setUploading] = useState(location.pathname.endsWith('/import'))
   const [open, setOpen] = useState<Lead | null>(null)
@@ -205,16 +202,14 @@ export default function LeadsPage() {
     onConvert: setConverting,
     onUploadResume: (lead, file) => { void uploadResume(lead, file).catch(() => {}) },
   }
-  const rowOffset = (data.page?.page ?? page) * (data.page?.pageSize ?? pageSize)
-  const allColumns = useMemo(() => {
-    const [actions, ...fields] = leadColumns(context, extras)
-    return [actions, serialColumn<Lead>(rowOffset), ...fields]
-  }, [me.id, me.role, gateMode, supervisor, canAssign, store.users, extras, rowOffset]) // eslint-disable-line react-hooks/exhaustive-deps
-  const fit = useMemo(() => fitColumns(allColumns, boxWidth, choices), [allColumns, boxWidth, choices])
+  const allColumns = useMemo(() => leadColumns(context, extras), [me.id, me.role, gateMode, supervisor, canAssign, store.users, extras]) // eslint-disable-line react-hooks/exhaustive-deps
+  // The arrow, the tick box (admin and MD) and S.No take their room first; the columns share what is left.
+  const reserved = leadingWidth({ serial: true, selectable: supervisor, expandable: true })
+  const fit = useMemo(() => fitColumns(allColumns, boxWidth, choices, reserved), [allColumns, boxWidth, choices, reserved])
   const shownKeys = fit.keys
   // Every heading is its own tooltip: a heading squeezed on a narrow table is cut with an ellipsis, and the hover still reads it whole.
   const columns = useMemo(() => allColumns.filter((column) => shownKeys.includes(column.key)).map((column) => (column.header ? { ...column, headerTitle: column.headerTitle ?? column.header } : column)), [allColumns, shownKeys])
-  const menuColumns = useMemo(() => allColumns.filter((column) => column.key !== 'actions' && column.key !== 'serial').map((column) => ({
+  const menuColumns = useMemo(() => allColumns.filter((column) => column.key !== 'actions').map((column) => ({
     key: column.key, header: column.headerTitle ?? column.header, group: column.group, hint: column.key.startsWith('x:') ? String(extras.find((item) => `x:${item.key}` === column.key)?.count ?? '') : undefined,
   })), [allColumns, extras])
   const toggleExpand = (id: string) => setExpanded((current) => (current.includes(id) ? current.filter((value) => value !== id) : [...current, id]))
@@ -226,11 +221,10 @@ export default function LeadsPage() {
 
   const rows = data.page?.items ?? []
   const total = data.page?.total ?? 0
-  const forceCards = boxWidth > 0 && (boxWidth < TABLE_MIN_WIDTH || !fit.fits)   // cards when even the required columns would not fit: never a cut word, never a sideways scroll
-  const showCards = forceCards || view === 'cards'
+  // Always a table. It fits the box (the least wanted columns hide first, every field stays in the expanded row); when even the
+  // required columns do not fit (a phone, a narrow window) it keeps their least widths and scrolls sideways instead.
   const card = activeCard(filters)
   const pickCard = (next: LeadCard) => patchFilters({ followUp: '', ...(card === 'follow_ups' ? { assigned: '' } : {}), ...(next === 'follow_ups' && card !== 'follow_ups' ? { ...cardFilters('follow_ups'), assigned: 'me' } : card === next && next !== 'total' ? cardFilters('total') : cardFilters(next)) })
-  const changeView = (next: DbView) => { setView(next); saveView(VIEW_SCOPE, next) }
   const busy = data.loading || data.stale
   const slowFilter = useDelayedFlag(data.loading && data.stale, SKELETON_GRACE_MS)
   const listState = listView({ loading: data.loading, stale: data.stale, hasPage: Boolean(data.page), error: data.error, rows: rows.length, slow: slowFilter })
@@ -304,11 +298,8 @@ export default function LeadsPage() {
                   {LEAD_SORTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </Select>
                 <button type="button" className="db-refresh" title="Refresh the list" aria-label="Refresh the list" onClick={refreshAll}><RefreshCw size={15} /></button>
-                {!showCards && <>
-                  <button type="button" className="db-refresh" title={allOpen ? 'Collapse every row' : 'Expand every row to see all fields'} aria-label={allOpen ? 'Collapse all rows' : 'Expand all rows'} onClick={() => setExpanded(allOpen ? [] : rows.map((row) => row.id))}>{allOpen ? <ChevronsDownUp size={15} /> : <ChevronsUpDown size={15} />}</button>
-                  <ColumnMenu columns={menuColumns} groups={FIELD_GROUPS} hidden={fit.hidden} shown={shownKeys} choices={choices} onChange={setChoices} />
-                </>}
-                {!forceCards && <ViewToggle view={view} onChange={changeView} />}
+                {!fit.wide && <button type="button" className="db-refresh" title={allOpen ? 'Collapse every row' : 'Expand every row to see all fields'} aria-label={allOpen ? 'Collapse all rows' : 'Expand all rows'} onClick={() => setExpanded(allOpen ? [] : rows.map((row) => row.id))}>{allOpen ? <ChevronsDownUp size={15} /> : <ChevronsUpDown size={15} />}</button>}
+                <ColumnMenu columns={menuColumns} groups={FIELD_GROUPS} hidden={fit.hidden} shown={shownKeys} choices={choices} onChange={setChoices} />
               </div>
             </div>
             <LeadFiltersBar filters={filters} facets={data.facets} users={store.users} meId={me.id} canAssign={canAssign} onChange={patchFilters}
@@ -317,11 +308,9 @@ export default function LeadsPage() {
             {bulk.bar}
             <div ref={boxRef} className={cn('db-box', fit.compact && 'is-compact', busy && rows.length > 0 && 'is-busy')} aria-busy={busy || undefined}>
               <SafeBoundary what="the lead table" resetKey={data.page} onRetry={refreshAll}>
-              {listState === 'skeleton' ? <LeadsSkeleton rows={skeletonRows(pageSize)} columns={showCards ? 3 : 7} /> : rows.length === 0 ? emptyState : showCards ? (
-                <LeadCards rows={rows} context={context} onOpen={setOpen} selectable={supervisor} selected={bulk.selectedIds} onSelect={bulk.onSelectedChange} freshBatch={fresh} />
-              ) : (
+              {listState === 'skeleton' ? <LeadsSkeleton rows={skeletonRows(pageSize)} columns={7} /> : rows.length === 0 ? emptyState : (
                 <DbTable<Lead>
-                  variant="grid" fit={!fit.wide} expandedIds={expanded} onToggleExpand={toggleExpand} renderExpanded={(lead) => <LeadExpanded lead={lead} extras={extras} context={context} />} label="Leads" rows={rows} columns={columns} rowKey={(l) => l.id}
+                  variant="grid" fit={!fit.wide} overflow={!fit.fits} serialStart={(data.page?.page ?? page) * (data.page?.pageSize ?? pageSize)} expandedIds={expanded} onToggleExpand={toggleExpand} renderExpanded={(lead) => <LeadExpanded lead={lead} extras={extras} context={context} />} label="Leads" rows={rows} columns={columns} rowKey={(l) => l.id}
                   selectable={supervisor} selected={bulk.selectedIds} onSelectedChange={bulk.onSelectedChange} onRowClick={setOpen}
                   rowClassName={(l) => cn(fresh && l.batchId === fresh && 'is-fresh')}
                   sort={sort} onSort={(key) => setSort((current) => ({ key, dir: current.key === key && current.dir === 'asc' ? 'desc' : 'asc' }))}

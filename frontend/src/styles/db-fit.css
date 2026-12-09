@@ -5,6 +5,8 @@
  * Data Bank list. Rules carry :root:root so they beat the shared grid skin (data-bank-v2.css, skin.css).
  */
 .db-scroll:has(> .db-tbl.is-fit) { overflow-x: hidden; }
+/* ...unless even its required columns do not fit the box (DbTable `overflow`): then it keeps its look at their least widths and scrolls sideways */
+.db-scroll:has(> .db-tbl.is-fit.is-overflow) { overflow-x: auto; }
 :root:root .db-tbl.is-grid.is-fit { width: 100%; min-width: 0; table-layout: fixed; font-size: 13px; line-height: 18px; }
 :root:root .db-tbl.is-grid.is-fit thead th { height: 46px; padding: 6px 10px; overflow: visible; font-size: 13px; font-weight: 700; line-height: 16px; text-align: center; vertical-align: middle; white-space: nowrap; color: var(--text-main); }
 :root:root .db-tbl.is-grid.is-fit tbody td { height: 76px; padding: 8px 10px; overflow: hidden; text-align: center; vertical-align: middle; }
@@ -63,6 +65,8 @@
 .db-expand:hover { background: var(--tint-2); color: var(--text-main); }
 .db-expand:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 .db-expand.is-open { transform: rotate(90deg); color: var(--primary); }
+/* the header's stand-in for the rows' arrow, so a select-all box sits exactly over the row boxes */
+.db-expand-gap { display: inline-block; flex: none; width: 20px; }
 :root:root .db-tbl.is-grid tbody tr.is-open > td { background: color-mix(in srgb, var(--primary) 5%, var(--bg-card)); }
 :root:root .db-tbl.is-grid tbody tr.db-xrow > td { height: auto; padding: 0; overflow: visible; text-align: left; background: color-mix(in srgb, var(--primary) 3%, var(--bg-card)); border-bottom: 1px solid var(--border-main); }
 .ld-xpanel { display: flex; flex-direction: column; gap: 12px; padding: 14px 18px 16px; }
