@@ -31,8 +31,6 @@
 .ld .db-tbl.is-fit thead th .db-th-caret.is-idle { opacity: .72; }
 .ld .db-tbl.is-fit thead th .db-th-sort.is-on .db-th-caret.is-idle, .ld .db-tbl.is-fit thead th:hover .db-th-caret.is-idle { opacity: 1; }
 .ld .db-tbl.is-fit thead th .db-th-sort:focus-visible { outline: 2px solid var(--on-primary); outline-offset: 3px; border-radius: 4px; }
-/* the lead list's Actions column holds only the "..." menu, too narrow for its heading: the word stays for screen readers and the tooltip */
-:root:root .ld .db-tbl.is-grid thead th.ld-col-actions { font-size: 0; }
 .ld .db-tbl.is-fit thead th .custom-checkbox { border-color: var(--on-primary); }
 .ld .db-tbl.is-fit thead th .custom-checkbox:checked, .ld .db-tbl.is-fit thead th .custom-checkbox:indeterminate { border-color: var(--on-primary); background-color: var(--on-primary); }
 .ld .db-tbl.is-fit thead th .custom-checkbox::after { background-color: var(--primary); }

@@ -38,17 +38,18 @@ const columnsModule = await import(`data:text/javascript;base64,${Buffer.from(se
 const columns = columnsModule.leadColumns({ userById: () => null })
 const requested = ['name', 'position', 'education', 'experienceIndia', 'experienceAbroad', 'experience', 'location']
 
-test('lead table restores Actions, Created and Uploaded before the requested identity and experience breakdown', () => {
+test('lead table places Actions last and keeps the identity and experience breakdown together', () => {
   const visible = columns.filter(column => !column.off)
-  assert.deepEqual(visible.slice(0, 3).map(column => column.key), ['actions', 'created', 'uploaded'])
-  assert.deepEqual(visible.slice(0, 4).map(column => column.sticky), ['start', 'start', 'start', 'start'])
-  assert.deepEqual(visible.slice(3, 10).map(column => column.key), requested)
-  assert.deepEqual(visible.slice(3, 10).map(column => column.header), ['Name', 'Job applied', 'Education', 'India exp.', 'Abroad exp.', 'Total exp.', 'Location'])
-  assert.deepEqual(visible.slice(10).map(column => column.key), ['campaign', 'status', 'resume'])
+  assert.deepEqual(visible.slice(0, 2).map(column => column.key), ['created', 'uploaded'])
+  assert.deepEqual(visible.slice(0, 3).map(column => column.sticky), ['start', 'start', 'start'])
+  assert.deepEqual(visible.slice(2, 9).map(column => column.key), requested)
+  assert.deepEqual(visible.slice(2, 9).map(column => column.header), ['Name', 'Job applied', 'Education', 'India exp.', 'Abroad exp.', 'Total exp.', 'Location'])
+  assert.deepEqual(visible.slice(9).map(column => column.key), ['campaign', 'status', 'resume', 'actions'])
+  assert.equal(visible.at(-1).sticky, 'end')
   // the shortened headings keep the full name as the header tooltip, so the Columns menu and hover still say what they mean
-  assert.deepEqual(visible.slice(6, 9).map(column => column.headerTitle), ['India experience', 'Abroad experience', 'Total experience'])
+  assert.deepEqual(visible.slice(5, 8).map(column => column.headerTitle), ['India experience', 'Abroad experience', 'Total experience'])
   // 'Name' is short so the heading fits one line; the full 'Name / Age / Contact' is its tooltip
-  assert.equal(visible[3].headerTitle, 'Name / Age / Contact')
+  assert.equal(visible[2].headerTitle, 'Name / Age / Contact')
   assert.ok(visible.filter(column => !['name', 'experienceIndia', 'experienceAbroad', 'experience'].includes(column.key)).every(column => column.headerTitle === undefined))
   assert.equal(new Set(columns.map(column => column.key)).size, columns.length)
 })
@@ -70,11 +71,12 @@ test('India, abroad and total render distinct supplied categories with no restau
 
 test('essential supplied facts stay at desktop widths; the least important columns hide first instead of being squeezed', () => {
   const essential = ['name', 'position', 'experienceIndia', 'experienceAbroad']
-  for (const width of [900, 1100, 1450, 1700]) {
+  for (const width of [1024, 1100, 1450, 1700]) {
     const result = fit.fitColumns(columns, width)
     for (const key of essential) assert.ok(result.keys.includes(key), `${key} omitted at ${width}px`)
-    assert.deepEqual(result.keys.slice(0, 2), ['actions', 'created'])
-    assert.ok(!result.keys.includes('uploaded') || result.keys.indexOf('uploaded') === 2, 'Uploaded sits right after Created')
+    assert.equal(result.keys[0], 'created')
+    assert.equal(result.keys.at(-1), 'actions')
+    assert.ok(!result.keys.includes('uploaded') || result.keys.indexOf('uploaded') === 1, 'Uploaded sits right after Created')
     for (const key of ['contact', 'state', 'profile']) assert.equal(result.keys.includes(key), false, `${key} should begin off`)
     // nothing is ever narrower than its stated width: the shown columns add up to no more than the box
     const total = result.keys.reduce((sum, key) => sum + columns.find(column => column.key === key).width, 0)

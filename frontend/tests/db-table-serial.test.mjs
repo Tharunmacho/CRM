@@ -72,6 +72,26 @@ test('a table without S.No is unchanged: no number column', () => {
   assert.doesNotMatch(html, /db-th-serial|db-td-serial|S\.No/)
 })
 
+test('the Lead Sheet starts with S.No and groups all row controls in the trailing Actions cell', () => {
+  const actions = { key: 'actions', header: 'Actions', width: 124, align: 'center', render: () => 'Row menu' }
+  for (const selectable of [false, true]) {
+    const html = render({
+      columns: [...columns, actions], controlsColumn: 'actions', serialStart: 25, selectable,
+      expandedIds: ['a'], onToggleExpand() {}, renderExpanded: (row) => 'More about ' + row.name,
+      overflow: true,
+    })
+    assert.match(html, /<thead><tr><th class="db-th-serial">S\.No<\/th>/)
+    assert.deepEqual(serials(html), ['26', '27', '28'])
+    assert.doesNotMatch(html, /db-th-check|db-td-check/)
+    const head = html.match(/<thead>.*?<\/thead>/)[0]
+    assert.equal(head.includes('Select all rows on this page'), selectable)
+    const row = html.match(/<tbody><tr.*?<\/tr>/)[0]
+    assert.match(row, /<td class="is-center"><span class="db-selcell"><button[^>]*aria-expanded="true"[\s\S]*?Row menu<\/span><\/td><\/tr>$/)
+    assert.equal(row.includes('Select this row'), selectable)
+    assert.match(html, /<tr class="db-xrow"><td colSpan="4">More about Alpha<\/td><\/tr>/)
+  }
+})
+
 test('too narrow for its required columns, a fit table keeps their least widths and scrolls sideways (never cards)', () => {
   const lead = leadingWidth({ serial: true })
   const fit = fitColumns(columns, 300, {}, lead)

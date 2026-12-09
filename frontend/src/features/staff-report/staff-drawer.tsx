@@ -46,6 +46,11 @@ export function StaffDrawer({ row, report, onClose }: { row: StaffRow; report: S
   const detail = data?.staff[0] ?? row
   const [filter, setFilter] = useState<CandidateFilter>('all')
   const labels = report.funnel.map(item => item.label)
+  const stageMetrics = [
+    { label: 'Waiting in stage now', counts: detail.stages.inStageNow },
+    { label: 'Moved this period', counts: detail.stages.movesByStage },
+    { label: 'Ever reached', counts: detail.stages.reached },
+  ]
   const candidates = data?.candidates
   const shown = candidates ? filterCandidates(candidates.items, filter, report.thresholds.stuckDays) : []
   const zone = report.timezone
@@ -96,12 +101,12 @@ export function StaffDrawer({ row, report, onClose }: { row: StaffRow; report: S
       <section aria-label="Stages">
         <h3>Stage by stage</h3>
         <div className="sw-scroll"><table className="sw-table sw-stages">
-          <thead><tr><th />{labels.map((label, index) => <th key={label} className="num" title={label}>{index + 1}</th>)}</tr></thead>
-          <tbody>
-            <tr><th>Waiting in stage now</th>{labels.map((label, index) => <td key={label} className="num">{detail.stages.inStageNow[index + 1] || ''}</td>)}</tr>
-            <tr><th>Moved this period</th>{labels.map((label, index) => <td key={label} className="num">{detail.stages.movesByStage[index + 1] || ''}</td>)}</tr>
-            <tr><th>Ever reached</th>{labels.map((label, index) => <td key={label} className="num">{detail.stages.reached[index + 1] || ''}</td>)}</tr>
-          </tbody>
+          <thead><tr><SerialHead /><th scope="col">Metric</th>{labels.map((label, index) => <th scope="col" key={label} className="num" title={label}>{index + 1}</th>)}</tr></thead>
+          <tbody>{stageMetrics.map((metric, rowIndex) => <tr key={metric.label}>
+            <SerialCell n={rowIndex + 1} />
+            <th scope="row">{metric.label}</th>
+            {labels.map((label, index) => <td key={label} className="num">{metric.counts[index + 1] || ''}</td>)}
+          </tr>)}</tbody>
         </table></div>
       </section>
 

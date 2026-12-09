@@ -95,10 +95,12 @@ test('every hand-built table has S.No, numbered from its own rows (pages carry o
     'features/reports/fee-collections.tsx': [1, 1, 0],
     'screens/todos/todo-report.tsx': [2, 2, 0],
     'features/staff-report/staff-weekly-report.tsx': [3, 3, 1],
-    'features/staff-report/staff-drawer.tsx': [2, 2, 0], // the drawer's Stage by stage panel is three rows of figures, not a list
+    'features/staff-report/staff-drawer.tsx': [3, 3, 0],
     'features/daily-report/submission-panels.tsx': [2, 2, 0], // a report's figures, and the submitted-reports list
     'screens/todos/todo-import.tsx': [1, 1, 0], // the lines to add (the rows it cannot place keep their file row)
     'features/candidate-import/components/candidate-card.tsx': [1, 1, 0], // each candidate's files
+    'features/leads/components/campaigns-tab.tsx': [1, 1, 0], // forms inside an expanded campaign
+    'features/leads/components/upload-dialog.tsx': [1, 1, 0], // column mappings in the import preview
   }
   for (const [file, [heads, rows, totals]] of Object.entries(tables)) {
     const source = await read(file)
@@ -136,6 +138,42 @@ test('rules that picked a column by its position follow it to its new place afte
   const shares = [...todo.matchAll(/\.td-fig thead th:nth-child\((\d+)\) \{ width: (\d+)%; \}/g)]
   assert.deepEqual(shares.map(m => Number(m[1])), [2, 3, 4, 5, 6, 7, 8])
   assert.equal(shares.reduce((sum, m) => sum + Number(m[2]), 0), 100)
+})
+
+test('the staff drawer numbers each Stage by stage metric and keeps its counts under the stage headings', async () => {
+  async function load(file, dependencies = {}) {
+    const { outputText } = ts.transpileModule(await read('features/staff-report/' + file), { fileName: file, compilerOptions: {
+      module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX,
+    } })
+    const exports = {}
+    new Function('exports', 'require', outputText)(exports, id => dependencies[id] ?? require(id))
+    return exports
+  }
+  const { StaffDrawer } = await load('staff-drawer.tsx', {
+    './staff-report-model': await load('staff-report-model.ts'),
+    './staff-report-api': { staffReportPath: () => '' },
+    '@/features/reports/report-api': { useReportData: () => ({}) },
+    '@/shared/state/crm-store': { useStore: () => ({ me: { id: 'viewer' } }) },
+    '@/shared/ui/overlay': { Sheet: ({ children }) => children },
+    '@/shared/ui/table-serial': serial,
+    'react-router-dom': { useNavigate: () => () => {} },
+  })
+  const row = {
+    id: 'recruiter', name: 'Recruiter', scoreParts: [], days: [], attendance: {}, tasks: {}, goals: {}, outcomes: {},
+    stages: { inStageNow: { 1: 8, 2: 6 }, movesByStage: { 1: 4 }, reached: { 1: 9, 2: 7 } },
+  }
+  const report = { range: { from: '2026-12-01', to: '2026-12-07' }, highlights: [], funnel: [{ label: 'Screening' }, { label: 'Forwarded' }] }
+  const html = renderToStaticMarkup(h(StaffDrawer, { row, report, onClose: () => {} }))
+  const table = html.match(/<table class="sw-table sw-stages">([\s\S]*?)<\/table>/)?.[1]
+  assert.ok(table, 'Stage by stage table rendered')
+  const rows = [...table.matchAll(/<tr>(.*?)<\/tr>/gs)].map(([, tr]) =>
+    [...tr.matchAll(/<t[hd]\b[^>]*>([^<]*)<\/t[hd]>/g)].map(([, value]) => value))
+  assert.deepEqual(rows, [
+    ['S.No', 'Metric', '1', '2'],
+    ['1', 'Waiting in stage now', '8', '6'],
+    ['2', 'Moved this period', '4', ''],
+    ['3', 'Ever reached', '9', '7'],
+  ])
 })
 
 test('the weekly staff report gives its name column back the rules that used to meet it as the first cell', async () => {

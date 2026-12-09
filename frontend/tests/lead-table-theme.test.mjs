@@ -119,8 +119,8 @@ test('phones: the table keeps its look and its 36px row controls and scrolls sid
 
 test('S.No follows the arrow and tick box; the Actions column (the "..." menu only) has no visible heading', () => {
   assert.match(screen, /serialStart=\{\(data\.page\?\.page \?\? page\) \* \(data\.page\?\.pageSize \?\? pageSize\)\}/, 'numbers run on across pages')
-  assert.match(screen, /const reserved = leadingWidth\(\{ serial: true, selectable: supervisor, expandable: true \}\)/)
-  assert.match(definitions, /export const LEAD_ACTIONS_WIDTH = 36 \+ 2 \* 8/)
-  assert.match(definitions, /key: 'actions', header: h\.actions, width: LEAD_ACTIONS_WIDTH, align: 'center', className: 'ld-col-actions', sticky: 'start'/)
-  assert.match(css, /:root:root \.ld \.db-tbl\.is-grid thead th\.ld-col-actions \{ font-size: 0; \}/)
+  assert.match(screen, /const reserved = leadingWidth\(\{ serial: true \}\)/)
+  assert.match(screen, /controlsColumn="actions"/)
+  assert.match(definitions, /key: 'actions', header: h\.actions, width: LEAD_ACTIONS_WIDTH, fixed: true,\s*align: 'center', className: 'ld-col-actions', sticky: 'end'/)
+  assert.doesNotMatch(css, /th\.ld-col-actions \{ font-size: 0; \}/)
 })

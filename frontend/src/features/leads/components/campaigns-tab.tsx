@@ -5,6 +5,7 @@ import { liveInterval } from '@/shared/state/live'
 import { EmptyState } from '@/shared/ui/display'
 import { Button } from '@/shared/ui/primitives'
 import { ExcelButton } from '@/shared/ui/excel-button'
+import { SerialCell, SerialHead } from '@/shared/ui/table-serial'
 import { SERIAL_HEADER, excelFileName, excelTable, type ExcelTable } from '@/shared/lib/excel-table'
 import { DbTable, leadingWidth, useElementWidth, type DbColumn } from '@/features/candidates/components/db-table'
 import { fitColumns } from '@/features/candidates/components/column-fit'
@@ -93,10 +94,10 @@ function Expanded({ row }: { row: CampaignRow }) {
         <>
           <h4>Forms</h4>
           <table>
-            <thead><tr><th>Form</th><th>Leads</th><th>Assigned</th><th>Contacted</th><th>Interested</th><th>Converted</th></tr></thead>
+            <thead><tr><SerialHead /><th>Form</th><th>Leads</th><th>Assigned</th><th>Contacted</th><th>Interested</th><th>Converted</th></tr></thead>
             <tbody>
-              {forms.map((form) => (
-                <tr key={form.form ?? ''}><td>{form.form}</td><td className="tnum">{form.leads.toLocaleString()}</td><td className="tnum">{pctText(form.assignedPct)}</td><td className="tnum">{pctText(form.contactedPct)}</td><td className="tnum">{form.interested.toLocaleString()}</td><td className="tnum">{form.converted.toLocaleString()} ({pctText(form.conversionRate)})</td></tr>
+              {forms.map((form, index) => (
+                <tr key={form.form ?? ''}><SerialCell n={index + 1} /><td>{form.form}</td><td className="tnum">{form.leads.toLocaleString()}</td><td className="tnum">{pctText(form.assignedPct)}</td><td className="tnum">{pctText(form.contactedPct)}</td><td className="tnum">{form.interested.toLocaleString()}</td><td className="tnum">{form.converted.toLocaleString()} ({pctText(form.conversionRate)})</td></tr>
               ))}
             </tbody>
           </table>

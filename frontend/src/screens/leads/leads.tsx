@@ -203,8 +203,7 @@ export default function LeadsPage() {
     onUploadResume: (lead, file) => { void uploadResume(lead, file).catch(() => {}) },
   }
   const allColumns = useMemo(() => leadColumns(context, extras), [me.id, me.role, gateMode, supervisor, canAssign, store.users, extras]) // eslint-disable-line react-hooks/exhaustive-deps
-  // The arrow, the tick box (admin and MD) and S.No take their room first; the columns share what is left.
-  const reserved = leadingWidth({ serial: true, selectable: supervisor, expandable: true })
+  const reserved = leadingWidth({ serial: true })
   const fit = useMemo(() => fitColumns(allColumns, boxWidth, choices, reserved), [allColumns, boxWidth, choices, reserved])
   const shownKeys = fit.keys
   // Every heading is its own tooltip: a heading squeezed on a narrow table is cut with an ellipsis, and the hover still reads it whole.
@@ -311,7 +310,7 @@ export default function LeadsPage() {
               {listState === 'skeleton' ? <LeadsSkeleton rows={skeletonRows(pageSize)} columns={7} /> : rows.length === 0 ? emptyState : (
                 <DbTable<Lead>
                   variant="grid" fit={!fit.wide} overflow={!fit.fits} serialStart={(data.page?.page ?? page) * (data.page?.pageSize ?? pageSize)} expandedIds={expanded} onToggleExpand={toggleExpand} renderExpanded={(lead) => <LeadExpanded lead={lead} extras={extras} context={context} />} label="Leads" rows={rows} columns={columns} rowKey={(l) => l.id}
-                  selectable={supervisor} selected={bulk.selectedIds} onSelectedChange={bulk.onSelectedChange} onRowClick={setOpen}
+                  controlsColumn="actions" selectable={supervisor} selected={bulk.selectedIds} onSelectedChange={bulk.onSelectedChange} onRowClick={setOpen}
                   rowClassName={(l) => cn(fresh && l.batchId === fresh && 'is-fresh')}
                   sort={sort} onSort={(key) => setSort((current) => ({ key, dir: current.key === key && current.dir === 'asc' ? 'desc' : 'asc' }))}
                 />

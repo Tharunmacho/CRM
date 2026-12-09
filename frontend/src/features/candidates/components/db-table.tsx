@@ -66,6 +66,8 @@ interface Props<T> {
   expandedIds?: string[]
   onToggleExpand?: (id: string) => void
   renderExpanded?: (row: T) => ReactNode
+  /** Place the row controls inside an existing column, such as a trailing Actions column. */
+  controlsColumn?: string
   /**
    * An S.No column, first after the checkbox: row `index` reads `serialStart + index + 1`, so a paged list passes page × page size.
    * With it the checkbox and the expand arrow keep a narrow column of their own instead of sharing the first column's cell.
@@ -127,6 +129,7 @@ interface RowLayout<T> {
   expandable: boolean
   /** The checkbox (and, with S.No, the arrow) have a column of their own. */
   controls: boolean
+  controlsColumn?: string
   /** The arrow sits in the first column's cell (a table without S.No). */
   inlineExpand: boolean
   serial: boolean
@@ -158,7 +161,7 @@ interface RowProps<T> {
  * checkbox or opening a popover re-renders that row, not every row on the page.
  */
 function DbRowView<T>({ row, id, number, selected, open, extraClass, columns, layout, clickable, onRowClick, onToggleExpand, onToggleSelect }: RowProps<T>) {
-  const { selectable, merged, expandable, controls, inlineExpand, serial, leadPinned, serialLeft, cellClass, cellStyle } = layout
+  const { selectable, merged, expandable, controls, controlsColumn, inlineExpand, serial, leadPinned, serialLeft, cellClass, cellStyle } = layout
   const opener = (
     <button type="button" className={cn('db-expand', open && 'is-open')} aria-expanded={open} aria-label={open ? 'Hide all fields' : 'Show all fields'} title={open ? 'Hide all fields' : 'Show all fields'} onClick={() => onToggleExpand(id)}>
       <ChevronRight size={15} aria-hidden="true" />
@@ -178,7 +181,15 @@ function DbRowView<T>({ row, id, number, selected, open, extraClass, columns, la
       {serial && <td className={cn('db-td-serial tnum', leadPinned && 'is-pin-start')} style={leadPinned ? { left: serialLeft } : undefined}>{number}</td>}
       {columns.map((column, index) => (
         <td key={column.key} className={cn(cellClass(column), (merged || inlineExpand) && index === 0 && 'is-select')} style={cellStyle(column)}>
-          {(merged || inlineExpand) && index === 0
+          {column.key === controlsColumn
+            ? (
+              <span className="db-selcell" onClick={event => event.stopPropagation()}>
+                {expandable && opener}
+                {selectable && tick}
+                {column.render(row, columns)}
+              </span>
+            )
+            : (merged || inlineExpand) && index === 0
             ? (
               <span className="db-selcell" onClick={event => event.stopPropagation()}>
                 {inlineExpand && opener}
@@ -198,24 +209,25 @@ export const DbRow = memo(DbRowView) as typeof DbRowView
  * One grid for header and body. Classic: fixed layout, equal cell padding, no inner horizontal scroll, long values truncate
  * in their own cell. Grid: see `variant`. Rows are keyboard-focusable and open on Enter or Space when `onRowClick` is set.
  */
-export function DbTable<T>({ rows, columns, rowKey, onRowClick, canOpenRow, sort, onSort, selectable, selected = [], onSelectedChange, rowClassName, label, variant = 'classic', fit = false, overflow = false, expandedIds, onToggleExpand, renderExpanded, serialStart, unnumbered }: Props<T>) {
+export function DbTable<T>({ rows, columns, rowKey, onRowClick, canOpenRow, sort, onSort, selectable, selected = [], onSelectedChange, rowClassName, label, variant = 'classic', fit = false, overflow = false, expandedIds, onToggleExpand, renderExpanded, controlsColumn, serialStart, unnumbered }: Props<T>) {
   const grid = variant === 'grid'
   // A grid table whose columns keep their stated pixels: the scrolling (not fit) table, or a fit table wider than its box.
   const spill = grid && (!fit || overflow)
   // A fit table whose columns all state their alignment (the Data Bank, the Lead sheet) is a flush table: header and cells share one padding and one alignment (centred; 'left' only for long free text).
   const flush = grid && fit && columns.length > 0 && columns.every(column => column.align !== undefined)
   const serial = serialStart !== undefined
-  const merged = grid && fit && !!selectable && !serial  // fit mode without S.No: the checkbox lives inside the first column
-  const expandable = grid && fit && !!renderExpanded && !!onToggleExpand
-  const inlineExpand = expandable && !serial  // ...and so does the arrow; with S.No both sit in their own column before it
-  const controls = (!!selectable && !merged) || (expandable && serial)
+  const groupedColumn = columns.find(column => column.key === controlsColumn)?.key
+  const merged = !groupedColumn && grid && fit && !!selectable && !serial
+  const expandable = grid && (fit || !!groupedColumn) && !!renderExpanded && !!onToggleExpand
+  const inlineExpand = !groupedColumn && expandable && !serial
+  const controls = !groupedColumn && ((!!selectable && !merged) || (expandable && serial))
   const [scrollRef, edges] = useScrollEdges(grid)
   const ids = useMemo(() => rows.map(rowKey), [rows, rowKey])
   const numbers = useMemo(() => {
     let next = serialStart ?? 0
     return rows.map(row => (unnumbered?.(row) ? null : ++next))
   }, [rows, serialStart, unnumbered])
-  const lead = leadingWidth({ serial, selectable: !!selectable, expandable: !!renderExpanded && !!onToggleExpand, grid, fit })
+  const lead = leadingWidth({ serial, selectable: !groupedColumn && !!selectable, expandable: !groupedColumn && expandable, grid, fit })
   const controlWidth = lead - (serial ? SERIAL_WIDTH : 0)
   const total = columns.reduce((sum, column) => sum + column.width, lead)
   const share = (width: number) => `${((width / total) * 100).toFixed(3)}%`
@@ -252,7 +264,7 @@ export function DbTable<T>({ rows, columns, rowKey, onRowClick, canOpenRow, sort
     const lastStart = starts[starts.length - 1]?.key
     const firstEnd = ends[0]?.key
     return {
-      selectable: !!selectable, merged, expandable, controls, inlineExpand, serial, leadPinned, serialLeft: controls ? controlWidth : 0,
+      selectable: !!selectable, merged, expandable, controls, controlsColumn: groupedColumn, inlineExpand, serial, leadPinned, serialLeft: controls ? controlWidth : 0,
       cellClass: (column: DbColumn<T>) => cn(
         column.className,
         column.align === 'left' && 'is-left',
@@ -267,7 +279,7 @@ export function DbTable<T>({ rows, columns, rowKey, onRowClick, canOpenRow, sort
         return column.sticky === 'start' ? { left: offsets.get(column.key) } : { right: offsets.get(column.key) }
       },
     }
-  }, [columns, fit, grid, selectable, merged, expandable, controls, inlineExpand, serial, lead, controlWidth, edges.width, edges.start, edges.end])
+  }, [columns, fit, grid, selectable, merged, expandable, controls, groupedColumn, inlineExpand, serial, lead, controlWidth, edges.width, edges.start, edges.end])
   const { leadPinned, serialLeft, cellClass, cellStyle } = layout
 
   // Handlers the memoised rows hold. They read the newest props through a ref, so their identity never changes and a
@@ -312,7 +324,9 @@ export function DbTable<T>({ rows, columns, rowKey, onRowClick, canOpenRow, sort
             return (
               <th key={column.key} className={cn(cellClass(column), (selectAll || (flush && inlineExpand && index === 0)) && 'is-select')} style={cellStyle(column)} title={column.headerTitle}
                 aria-sort={column.sortKey ? (active ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : 'none') : undefined}>
-                {selectAll && !flush
+                {column.key === groupedColumn && selectable
+                  ? <span className="db-selcell">{expandable && <span className="db-expand-gap" aria-hidden="true" />}{selectAllBox}<span>{label}</span></span>
+                  : selectAll && !flush
                   ? selectAllBox
                   : flush && index === 0 && (selectAll || inlineExpand)
                   ? <span className="db-selcell">{inlineExpand && <span className="db-expand-gap" aria-hidden="true" />}{selectAll && selectAllBox}{typeof label === 'string' ? <span className="db-th-plain">{label}</span> : label}</span>

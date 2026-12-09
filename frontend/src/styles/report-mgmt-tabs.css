@@ -104,8 +104,8 @@ button.rm-who:focus-visible { outline: 2px solid var(--primary); outline-offset:
 @media print {
   .rm-panel:has(:is(.am-board, .am-grid, .cm-table, .ms-table)),
   .rm-scroll:has(> :is(.am-board, .am-grid, .am-rec-table, .cm-table, .ms-table)) { overflow: visible; }
-  :root:root:root .rm-table:is(.am-board, .cm-table, .ms-table) col { width: auto !important; }
-  :root:root:root .rm-table:is(.am-board, .cm-table, .ms-table) col:first-child { width: 14% !important; }
+  :root:root:root .rm-table:is(.am-board, .cm-table, .ms-table) > colgroup > col:not(.tbl-serial-col) { width: auto !important; }
+  :root:root:root .rm-table:is(.am-board, .cm-table, .ms-table) > colgroup > col:is(.am-col-who, .cm-col-client, .ms-col-name) { width: 14% !important; }
   :root:root:root .rm-table:is(.am-board, .am-grid, .am-rec-table, .cm-table, .ms-table) thead th {
     padding: 3pt 2pt;
     height: auto;

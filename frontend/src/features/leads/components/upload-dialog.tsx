@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { AlertTriangle, ArrowLeft, CheckCircle2, CloudUpload, Download, FileSpreadsheet, Loader2 } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { SERIAL_HEADER } from '@/shared/lib/excel-table'
-import { SERIAL_WIDTH } from '@/shared/ui/table-serial'
+import { SERIAL_WIDTH, SerialCell, SerialHead } from '@/shared/ui/table-serial'
 import type { User } from '@/shared/model/types'
 import { Dialog } from '@/shared/ui/overlay'
 import { Button, Input, Select } from '@/shared/ui/primitives'
@@ -106,12 +106,13 @@ function MappingTable({ columns, sample, overrides, onChange, busy }: { columns:
   const duplicates = duplicateTargets(columns, overrides)
   const known = new Set(LEAD_FIELDS.map((field) => field.value))
   const extraOptions = [...new Set(columns.map((column) => column.field).filter((field): field is string => !!field && !known.has(field)))]
-  const row = (column: ColumnInfo) => {
+  const row = (column: ColumnInfo, index: number) => {
     const changed = column.header in overrides
     const kind = column.field ? confidenceKind(column.confidence) : null
     const samples = sampleValues(sample, column.field)
     return (
       <tr key={column.header}>
+        <SerialCell n={index + 1} />
         <td className="ld-map-col" title={column.header}><span>{column.header}</span></td>
         <td className="ld-map-sample" title={samples.join(' · ')}>{samples.join(' · ') || <span className="db-muted">–</span>}</td>
         <td className="ld-map-to">
@@ -131,7 +132,7 @@ function MappingTable({ columns, sample, overrides, onChange, busy }: { columns:
     <div className="ld-map">
       <div className="ld-map-scroll">
         <table>
-          <thead><tr><th>Column in your file</th><th>Example</th><th>Goes into</th><th>Match</th></tr></thead>
+          <thead><tr><SerialHead /><th>Column in your file</th><th>Example</th><th>Goes into</th><th>Match</th></tr></thead>
           <tbody>{[...mapped, ...extra].map(row)}</tbody>
         </table>
       </div>
