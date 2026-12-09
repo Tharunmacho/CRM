@@ -69,7 +69,7 @@ export function CandidateSections({
     <div className="contents">
       <TabGroup id="details" label="Details">
         {model.details.length > 0 && (
-          <ProfileCard title="Candidate details" icon={<UserRound size={18} />} meta="Who they are and how to reach them">
+          <ProfileCard title="Candidate details" icon={<UserRound size={18} />}>
             <ProfileRows rows={model.details} />
           </ProfileCard>
         )}
