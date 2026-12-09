@@ -7,6 +7,7 @@ import { SummaryCards } from '@/shared/ui/workspace'
 import { cardSpeech } from '@/features/dashboard/card-text'
 import { ReminderBanner } from '@/features/daily-report/reminder-banner'
 import { useReportData } from '@/features/reports/report-api'
+import { useCurrentProcessCount } from '@/features/daily-work/use-daily-work'
 import type { LeadSummaryResponse } from '@/features/leads/lead-api'
 import { DashboardGraphs } from '@/features/dashboard/components/source-graph'
 import { inView, mappedApplications } from '@/features/dashboard/summary'
@@ -51,7 +52,7 @@ export default function DashboardPage() {
   const travelled = useTravelled(EMPTY_FILTERS, store.me.id)
   const travelledTotal = travelled.data ? travelled.data.total : null
 
-  const openTasks = useMemo(() => store.visibleTasks.filter(task => !task.completedAt && !task.cancelledAt).length, [store.visibleTasks])
+  const currentProcess = useCurrentProcessCount().data?.total ?? null
   const cards: Card[] = [
     { key: 'inbox', label: 'Email intake', value: inbox.value, note: inbox.note, detail: inbox.detail, icon: Mail, tone: 'blue', to: '/inbox' },
     { key: 'requirements', label: 'Job requirements', value: requirements.value, note: requirements.note, danger: requirements.danger, icon: ClipboardPenLine, tone: 'blue', to: '/job-requirements?view=active' },
@@ -60,7 +61,7 @@ export default function DashboardPage() {
     { key: 'candidates', label: 'Candidates', value: inProgress, note: 'in progress', icon: UserCheck, tone: 'violet', to: '/mapped' },
     { key: 'leads', label: 'Lead sheet', value: leadTotal, note: `${noun(leadTotal, 'lead', 'leads')} on the sheet`, icon: Users, tone: 'blue', to: '/leads' },
     { key: 'databank', label: 'Data Bank', value: bankTotal, note: `${noun(bankTotal, 'resume', 'resumes')} stored`, icon: Database, tone: 'blue', to: bankPath },
-    { key: 'tasks', label: 'Tasks', value: openTasks, note: 'open 48-hour tasks', icon: ListChecks, tone: 'blue', to: '/tasks' },
+    { key: 'tasks', label: 'Tasks', value: currentProcess, note: 'candidates in current process', icon: ListChecks, tone: 'blue', to: '/tasks' },
     { key: 'travelled', label: 'Travelled', value: travelledTotal, note: travelledTotal === null ? 'loading' : `${noun(travelledTotal, 'candidate', 'candidates')} deployed`, icon: Plane, tone: 'green', to: '/travelled' },
   ]
 

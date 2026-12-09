@@ -42,6 +42,22 @@ def view(desk, user, name, extra=""):
     return listing(desk, user, f"/api/daily-work?view={name}{extra}")
 
 
+def test_dashboard_task_count_combines_both_current_lists_without_duplicates(desk):
+    apps, _ = ended_desk(desk)
+    as_user(desk, "asha")
+    advance(desk, apps["c4"], {"result": "passed"})
+    daily = listing(desk, "asha")
+    follow_up = listing(desk, "asha", "/api/follow-up")
+    assert "c4" in ids(daily) and "c4" in ids(follow_up)
+    expected = set(ids(daily)) | set(ids(follow_up))
+    assert expected == {"c3", "c4"}
+    assert listing(desk, "asha", "/api/daily-work/current-count") == {"total": len(expected)}
+    assert listing(desk, "manager", "/api/daily-work/current-count?staff=asha") == {"total": len(expected)}
+    assert listing(desk, "ravi", "/api/daily-work/current-count") == {"total": 0}
+    as_user(desk, "asha")
+    assert desk.client.get("/api/daily-work/current-count?staff=ravi").status_code == 403
+
+
 def test_every_item_of_the_default_view_carries_a_current_outcome_and_the_default_rows_are_unchanged(desk):
     apps, _other = ended_desk(desk)
     plain = listing(desk, "asha")

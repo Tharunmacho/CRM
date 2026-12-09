@@ -15,7 +15,7 @@ import {
 import { downloadDailyWork } from '@/features/daily-work/daily-work-export'
 import { canDeleteNote, deleteFailure, withoutNotes } from '@/features/daily-work/note-delete-model'
 import { agencyDay } from '@/shared/lib/task-time'
-import { useDailyWork, useFollowUp } from '@/features/daily-work/use-daily-work'
+import { useCurrentProcessCount, useDailyWork, useFollowUp } from '@/features/daily-work/use-daily-work'
 import { NotesCell, TaskTable } from './task-table'
 import { ViewTabs, viewTabId } from './view-tabs'
 import { WorkBoard } from './daily-staff-board'
@@ -44,6 +44,8 @@ export function DailyWork({ onOpenAll }: { onOpenAll: () => void }) {
   }, [query])
   const daily = useDailyWork({ staff: staffFilter, view, q })
   const follow = useFollowUp({ staff: staffFilter, q })
+  const capped = Boolean(daily.data?.truncated || follow.data?.truncated)
+  const exactCurrent = useCurrentProcessCount({ staff: staffFilter, q, enabled: view !== 'current' || capped }).data?.total
   // The cards and the strip always cover everyone's CURRENT process, whichever recruiter or view the list below is on.
   const filtered = supervisor && staffFilter !== 'all'
   const separateFollow = filtered || !!q
@@ -132,7 +134,8 @@ export function DailyWork({ onOpenAll }: { onOpenAll: () => void }) {
   const summary = waiting ? 'Loading…' : viewSummary(shown.view, rows.length, supervisor && !person ? data.staffCount : undefined)
   if (daily.data && follow.data && withFollowUp) currentSeen.current = { staff: staffFilter, q, count: rows.filter((row) => !isClosed(row)).length }
   const seen = currentSeen.current
-  const tabs = viewTabs(data.viewCounts, seen && seen.staff === staffFilter && seen.q === q ? seen.count : undefined)
+  const currentTotal = exactCurrent ?? (!capped && seen && seen.staff === staffFilter && seen.q === q ? seen.count : undefined)
+  const tabs = viewTabs({ ...data.viewCounts, current: undefined }, currentTotal)
   const error = daily.error || (needsFollow ? follow.error : '')
   const failed = (!daily.data && !!daily.error) || (needsFollow && !follow.data && !!follow.error)
   const noteRow = openApp && rows.find(row => row.applicationId === openApp.id)

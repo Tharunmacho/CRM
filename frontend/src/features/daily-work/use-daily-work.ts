@@ -36,6 +36,10 @@ export const useDailyWork = (options: Options = {}) => useRecruiterList<DailyWor
 /** Follow-up (`/follow-up`): the same scoping, live topics and caching. A stage finished or an application closed moves a candidate between the two lists. */
 export const useFollowUp = (options: Options = {}) => useRecruiterList<FollowUpResponse>('/follow-up', options)
 
+/** The Tasks total without loading candidate rows, including when the screen caps its list. */
+export const useCurrentProcessCount = (options: Pick<Options, 'staff' | 'q' | 'enabled'> = {}) =>
+  useRecruiterList<{ total: number }>('/daily-work/current-count', options)
+
 const made = new Map<string, Feed<unknown>>()
 
 function listFeed<T>(request: string): Feed<T> {

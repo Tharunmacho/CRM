@@ -64,6 +64,19 @@ def _search_predicates(q: str):
     return (Candidate.id.in_(matches),)
 
 
+@router.get("/daily-work/current-count")
+def daily_work_current_count(staff: str | None = None, q: str = "", db: Session = Depends(get_db), user: User = Depends(current_user)):
+    supervisor, selector, _everyone = _who(user, staff)
+
+    def read():
+        if supervisor and isinstance(selector, list) and not db.scalar(daily_work.recruiter_ids(selector[0])):
+            raise HTTPException(404, "Recruiter not found")
+        total = daily_work.current_process_count(db, selector, *_search_predicates(q), now=datetime.now(timezone.utc)) if supervisor or selector else 0
+        return {"total": total}
+
+    return cached(("daily-work-current-count", scope_of(db), user.id, user.role.value, staff, q), WORK_TOPICS, WORK_SECONDS, read)
+
+
 @router.get("/daily-work")
 def daily_work_today(staff: str | None = None, view: Literal["current", "declined", "rejected", "travelled", "all"] = "current",
                      db: Session = Depends(get_db), user: User = Depends(current_user), q: str = ""):
