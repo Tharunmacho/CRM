@@ -450,6 +450,14 @@ class Candidate(Base, PkMixin, TimestampMixin):
     gulf_experience: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     skills: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     expected_salary: Mapped[float | None] = mapped_column(Numeric(12, 2))
+    # One fixed job title per candidate (migration 0072): worked out from the profile by services/job_titles.py and kept
+    # current on every save by services/job_title_sync.py, or typed by a person ("manual", never replaced automatically).
+    job_title: Mapped[str | None] = mapped_column(
+        String(120), comment="The candidate's one canonical job title: worked out automatically, or typed by staff (job_title_source = manual).",
+    )
+    job_title_source: Mapped[str | None] = mapped_column(
+        String(20), comment="Where job_title came from: manual (typed by staff, never replaced), preferred, experience, resume, email, whatsapp or skills.",
+    )
 
     source: Mapped[Source] = mapped_column(pg_enum(Source, "candidate_source"), nullable=False)
     source_detail: Mapped[str | None] = mapped_column(String(255))
@@ -530,6 +538,12 @@ class Candidate(Base, PkMixin, TimestampMixin):
         Index("ix_crm_candidates_follow_up", "next_follow_up_date", postgresql_where=text("next_follow_up_date IS NOT NULL")),
         Index("uq_crm_candidates_care_id", "care_id", unique=True, postgresql_where=text("care_id IS NOT NULL")),
         Index("uq_crm_candidates_traveller_id", "traveller_id", unique=True, postgresql_where=text("traveller_id IS NOT NULL")),
+        CheckConstraint(
+            "job_title_source IS NULL OR job_title_source IN ('manual', 'preferred', 'experience', 'resume', 'email', 'whatsapp', 'skills')",
+            name="ck_crm_candidates_job_title_source",
+        ),
+        # Titles compare ignoring case: the Data Bank sort, and finding the spelling already in use for a typed title.
+        Index("ix_crm_candidates_job_title_lower", func.lower(job_title)),
         {"comment": "Recruitment candidate profiles, ownership, contact details and extracted document data."},
     )
 

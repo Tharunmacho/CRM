@@ -182,6 +182,20 @@ def placeholder_candidates(delete: bool) -> int:
     return 0
 
 
+def refresh_job_titles(batch_size: int) -> int:
+    """Work out every candidate's automatic job title again (a title typed by staff is kept), a batch per transaction.
+
+    Migration 0072 already did this once and every save keeps it current; run it after a change to the rules in
+    services/job_titles.py, or after anything wrote candidate columns with a bulk UPDATE. Safe to repeat."""
+    import time
+    from app.services.job_title_sync import refresh_all, refresh_progress_line
+    started = time.monotonic()
+    with SessionLocal() as db:
+        counts = refresh_all(db, batch_size=batch_size)
+    print(refresh_progress_line(counts, started) + ".")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -207,7 +221,12 @@ def main() -> int:
     placeholders = sub.add_parser("placeholder-candidates", help="List (dry run) or delete candidates saved from a file whose name was never read")
     placeholders.add_argument("--delete", action="store_true", help="Delete the listed candidates (default: only list them)")
 
+    titles = sub.add_parser("refresh-job-titles", help="Work out every candidate's automatic job title again (titles typed by staff are kept)")
+    titles.add_argument("--batch-size", type=int, default=1000, help="Candidates per transaction (default 1000)")
+
     args = parser.parse_args()
+    if args.command == "refresh-job-titles":
+        return refresh_job_titles(max(1, args.batch_size))
     if args.command == "placeholder-candidates":
         return placeholder_candidates(args.delete)
     if args.command == "backfill-lead-matches":
