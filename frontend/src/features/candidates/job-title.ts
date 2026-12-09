@@ -5,33 +5,12 @@ export function fromResumeIntake(candidate: { source?: string; sourceDetail?: st
     || /^(email_message|whatsapp_message):/.test(candidate.sourceDetail ?? '')
 }
 
-/** What an empty job title says, as a tooltip and in the edit dialog. */
+/** What to do when an intake candidate has no job title. */
 export const NO_JOB_TITLE = 'Review the resume and enter the job title in the candidate edit form'
-/** The edit dialog, when the title goes back to the automatic one on saving. */
-export const AUTOMATIC_ON_SAVE = 'Worked out automatically when you save'
-/** The edit dialog, when the typed title is saved as staff's own. */
-export const MANUAL_ON_SAVE = 'Saves as set by staff: automatic updates will not change it'
-
-const WORKED_OUT: Record<string, string> = {
-  experience: 'Worked out from the most recent job in the work experience',
-  resume: 'Worked out from the resume',
-  email: 'Worked out from the email the resume came with',
-  whatsapp: 'Worked out from the WhatsApp message the resume came with',
-  skills: 'Worked out from the skills',
-}
 
 /** "  head   chef " reads as "head chef"; nothing at all reads as ''. */
 export function normalizeJobTitle(value: string | null | undefined): string {
   return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : ''
-}
-
-/**
- * Where the title came from, in words. A preferred job needs none (it is the job they asked for). A title staff set is not
- * flagged in a table cell, only where a source line is shown ('line'): the profile and the edit dialog.
- */
-export function jobTitleNote(source: string | null | undefined, place: 'cell' | 'line' = 'line'): string {
-  if (source === 'manual') return place === 'line' ? 'Set by staff' : ''
-  return (source && WORKED_OUT[source]) || ''
 }
 
 /**
@@ -46,13 +25,10 @@ export function jobTitleUpdate(original: string | null | undefined, edited: stri
   return next || null
 }
 
-/** The line under the edit dialog's Job title box, and whether it offers "Use automatic" (only for a title that is staff's own). */
-export function jobTitleFieldNote(original: string | null | undefined, source: string | null | undefined, edited: string, useAutomatic: boolean): { note: string; offerAutomatic: boolean } {
+/** Show "Use automatic" when there is a saved or newly typed manual title to undo. */
+export function canUseAutomaticJobTitle(original: string | null | undefined, source: string | null | undefined, edited: string, useAutomatic: boolean): boolean {
   const change = jobTitleUpdate(original, edited, useAutomatic)
-  if (change === null) return { note: AUTOMATIC_ON_SAVE, offerAutomatic: false }
-  if (typeof change === 'string') return { note: MANUAL_ON_SAVE, offerAutomatic: true }
-  if (!normalizeJobTitle(original)) return { note: NO_JOB_TITLE, offerAutomatic: false }
-  return { note: jobTitleNote(source, 'line'), offerAutomatic: source === 'manual' }
+  return typeof change === 'string' || (change === undefined && source === 'manual' && Boolean(normalizeJobTitle(original)))
 }
 
 /** GET /candidates/job-title-options as a clean list: text only, trimmed, each title once (the server sends them A to Z). */

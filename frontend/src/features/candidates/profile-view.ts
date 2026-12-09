@@ -7,7 +7,7 @@
  */
 import type { Candidate } from '@/shared/model/types'
 import type { CandidateOcr } from './components/ocr-types'
-import { REVIEW_JOB_TITLE, fromResumeIntake, jobTitleNote, normalizeJobTitle } from './job-title'
+import { REVIEW_JOB_TITLE, fromResumeIntake, normalizeJobTitle } from './job-title'
 import { humanDate, monthIndex, primaryDocument } from './ocr-view'
 
 export type RowKind = 'text' | 'ident' | 'email' | 'link' | 'list'
@@ -18,8 +18,6 @@ export interface ProfileRow {
   kind?: RowKind
   /** Present for `list` rows: one entry per line. */
   items?: string[]
-  /** A muted line under the value: where it came from. */
-  note?: string
 }
 
 export interface JobView {
@@ -249,13 +247,9 @@ export function buildProfileModel(cand: Candidate, ocr: CandidateOcr | null | un
   const industry = clean(r?.industry)
   const qualification = clean(r?.highest_qualification)
 
-  // Same order as the Veris dashboard: identity and role first, then how to reach them. The job title says where it came from;
-  // the jobs they prefer keep their own line (an older server sends no title, and its Job title line already shows them).
-  const titleRow = row('Job title', reviewTitle ? REVIEW_JOB_TITLE : designation)
-  const titleNote = jobTitle ? jobTitleNote(cand.jobTitleSource, 'line') : ''
   const details = present([
     row('Name', cand.name),
-    titleRow && titleNote ? { ...titleRow, note: titleNote } : titleRow,
+    row('Job title', reviewTitle ? REVIEW_JOB_TITLE : designation),
     (jobTitle || reviewTitle) ? row('Job preferred', preferred) : null,
     row('Industry', industry),
     row('Highest qualification', qualification),

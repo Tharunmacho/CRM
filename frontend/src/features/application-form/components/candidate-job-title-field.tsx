@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { jobTitleNote, jobTitleUpdate, REVIEW_JOB_TITLE } from '@/features/candidates/job-title'
+import { jobTitleUpdate, REVIEW_JOB_TITLE } from '@/features/candidates/job-title'
 import { useJobTitleOptions } from '@/features/candidates/use-job-title-options'
 import { SuggestInput } from '@/shared/ui/suggest-input'
 import '@/styles/job-title.css'
@@ -10,14 +10,12 @@ type SaveTitle = (title: string | null) => Promise<void>
 
 export function CandidateJobTitleField({ candidate, onSave }: { candidate: Candidate; onSave: SaveTitle }) {
   const { jobTitle, jobTitleSource, canEdit } = candidate
-  const note = jobTitleNote(jobTitleSource)
   return (
     <div className="af-assign-field" data-assign="job-title">
       <div className="af-assign-label"><label htmlFor="af-candidate-job-title">Job</label></div>
       {canEdit
         ? <TitleEditor title={jobTitle} source={jobTitleSource} onSave={onSave} />
         : <p className="af-assign-value" id="af-candidate-job-title">{jobTitle || REVIEW_JOB_TITLE}</p>}
-      {note && <p className="af-note" id="af-candidate-title-source">{note}</p>}
     </div>
   )
 }
@@ -61,7 +59,7 @@ function TitleEditor({ title, source, onSave }: { title: string; source: string;
 
   return <>
     <SuggestInput id="af-candidate-job-title" value={pending ?? title} options={options} maxLength={120}
-      placeholder={REVIEW_JOB_TITLE} aria-invalid={Boolean(error)} aria-describedby={error ? 'af-candidate-title-error' : jobTitleNote(source) ? 'af-candidate-title-source' : undefined}
+      placeholder={REVIEW_JOB_TITLE} aria-invalid={Boolean(error)} aria-describedby={error ? 'af-candidate-title-error' : undefined}
       onChange={value => { setPending(value); setFailure(null) }}
       onPick={pickTitle}
       onCreate={pending !== null && jobTitleUpdate(title, pending) !== undefined ? pickTitle : undefined}
