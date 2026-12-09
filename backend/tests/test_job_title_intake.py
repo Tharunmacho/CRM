@@ -7,7 +7,7 @@ import hashlib
 import pytest
 from sqlalchemy import select
 
-from app.db.models import Candidate, EmailIngestionJob, MailAttachment, MailMessage, WhatsAppMessage
+from app.db.models import Candidate, EmailIngestionJob, MailAttachment, MailMessage, Source, WhatsAppMessage
 from app.services import job_title_sync
 from app.services.whatsapp_intake import process_message, receive_payload
 from auto_assign import round_robin_on  # noqa: F401  (fixture)
@@ -20,7 +20,7 @@ pytestmark = pytest.mark.usefixtures("round_robin_on")
 
 SOFTWARE_THEN_WELDER = [{"company": "Infotech", "designation": "Software Developer", "country": "India", "period": "2008 - 2018"},
                         {"company": "Gulf Steel", "designation": "Welder", "country": "UAE", "period": "2022 - Present"}]
-# A document that names no job at all: the title has to come from the message.
+# A document that names no job at all leaves the intake for review.
 NO_JOB = {"designation": None}
 
 
@@ -45,8 +45,10 @@ def whatsapp_receipt(sessions, settings, *, message_id, file_name):
         return db.scalar(select(WhatsAppMessage.id).where(WhatsAppMessage.provider_message_id == message_id))
 
 
-def read(sessions, message_id, settings, fields):
+def read(sessions, message_id, settings, fields, *, page_text=None):
     output = extraction(fields=fields)
+    if page_text is not None:
+        output["extractions"]["resume"]["raw"]["pages"][0]["text"] = page_text
     process_message(message_id, sessions=sessions, settings=settings, fetch_media=lambda *_: (ORIGINAL, "application/pdf"),
                     extract=lambda *_, **__: deepcopy(output))
     with sessions() as db:
@@ -56,30 +58,71 @@ def read(sessions, message_id, settings, fields):
         return candidate.id, candidate.job_title, candidate.job_title_source
 
 
-def test_an_email_whose_subject_names_the_job_gives_the_title(intake, monkeypatch):
+def test_an_email_subject_alone_leaves_the_title_for_review(intake, monkeypatch):
     job_id = email_receipt(intake, "Application for the post of Welder")
     fake_extraction(monkeypatch, extraction(fields=NO_JOB))
     run(intake, job_id)
     with intake.sessions() as db:
         candidate = db.get(Candidate, db.get(EmailIngestionJob, job_id).candidate_id)
         assert candidate.source_detail.startswith("email_message:") and candidate.designations == []
-        assert (candidate.job_title, candidate.job_title_source) == ("Welder", "email")
+        assert (candidate.job_title, candidate.job_title_source) == (None, None)
 
 
-def test_an_email_attachment_name_gives_the_title_when_the_subject_does_not(intake, monkeypatch):
+def test_email_resume_title_uses_latest_role_even_when_the_earlier_one_lasted_longer(intake, monkeypatch):
+    job_id = email_receipt(intake, "Software Engineer application", file_name="Software_Engineer_CV.pdf")
+    history = [
+        {"designation": "Software Engineer", "period": "Jan 2020 - Dec 2021"},
+        {"designation": "Welder", "period": "Jan 2022 - Dec 2022"},
+    ]
+    fake_extraction(monkeypatch, extraction(fields={"designation": "Software Engineer", "work_history": history}))
+    run(intake, job_id)
+    with intake.sessions() as db:
+        candidate = db.get(Candidate, db.get(EmailIngestionJob, job_id).candidate_id)
+        assert (candidate.job_title, candidate.job_title_source) == ("Welder", "experience")
+
+
+def test_an_email_attachment_name_alone_leaves_the_title_for_review(intake, monkeypatch):
     job_id = email_receipt(intake, "Fwd: documents", uid=42, file_name="Steel_Fixer_CV.pdf")
     fake_extraction(monkeypatch, extraction(fields=NO_JOB))
     run(intake, job_id)
     with intake.sessions() as db:
         candidate = db.get(Candidate, db.get(EmailIngestionJob, job_id).candidate_id)
-        assert (candidate.job_title, candidate.job_title_source) == ("Steel Fixer", "email")
+        assert (candidate.job_title, candidate.job_title_source) == (None, None)
 
 
-def test_a_whatsapp_file_named_electrician_cv_gives_the_title(setup):
+def test_later_email_cv_fills_the_existing_candidates_title(intake, monkeypatch):
+    with intake.sessions() as db:
+        candidate = Candidate(id="late-cv", ref="LATE-CV", name="Alex Example", phone="+919000000001",
+                              email="alex@example.test", source=Source.email, source_detail="person_review:first",
+                              ocr_data={"resume": {"name": "Alex Example"}}, skills=["Welding"])
+        db.add(candidate)
+        db.commit()
+        assert (candidate.job_title, candidate.job_title_source) == (None, None)
+    job_id = email_receipt(intake, "Application for Welder", file_name="Welder_CV.pdf")
+    output = extraction(fields=NO_JOB)
+    output["extractions"]["resume"]["raw"]["pages"][0]["text"] = "Title: Mason\nWork history\nRigger | 2022 - Present"
+    fake_extraction(monkeypatch, output)
+    run(intake, job_id)
+    with intake.sessions() as db:
+        assert db.get(EmailIngestionJob, job_id).candidate_id == "late-cv"
+        candidate = db.get(Candidate, "late-cv")
+        assert candidate.ocr_data["additional_documents"][0]["resume"]["pages"]
+        assert (candidate.job_title, candidate.job_title_source) == ("Rigger", "experience")
+
+
+def test_a_whatsapp_file_named_electrician_cv_alone_leaves_the_title_for_review(setup):
     sessions, settings = setup
     message_id = whatsapp_receipt(sessions, settings, message_id="wamid.electrician", file_name="Electrician CV.pdf")
     _, title, source = read(sessions, message_id, settings, {**NO_JOB, "phone": "9000000202", "email": "electrician@example.test"})
-    assert (title, source) == ("Electrician", "whatsapp")
+    assert (title, source) == (None, None)
+
+
+def test_whatsapp_persists_the_latest_dated_role_in_the_resume_text(setup):
+    sessions, settings = setup
+    message_id = whatsapp_receipt(sessions, settings, message_id="wamid.dated", file_name="Electrician CV.pdf")
+    _, title, source = read(sessions, message_id, settings, {**NO_JOB, "phone": "9000000203", "email": "dated@example.test"},
+                            page_text="Designation: Chef\nWork history\nTIG Welder | 2021 - Present\nPainter | 2017 - 2019")
+    assert (title, source) == ("Welder", "experience")
 
 
 def test_a_late_resume_read_moves_the_title_to_the_latest_job(setup):

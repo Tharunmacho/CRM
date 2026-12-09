@@ -1,13 +1,12 @@
-/**
- * A candidate's one job title, as the screens word it. The server works the title out (the job they prefer, else the most recent
- * job of the work experience, else the resume, the e-mail or WhatsApp message the resume came with, the skills) unless staff typed
- * their own, which no automatic update replaces. Clearing it hands the title back to the server.
- *
- * Pure and import-free, so its test loads it on its own (the sources are typed as plain strings for that reason).
- */
+/** Staff can edit an automatic title or return it to the title calculated by the server. */
+export const REVIEW_JOB_TITLE = 'Review job title'
+export function fromResumeIntake(candidate: { source?: string; sourceDetail?: string | null }): boolean {
+  return candidate.source === 'email' || candidate.source === 'whatsapp'
+    || /^(email_message|whatsapp_message):/.test(candidate.sourceDetail ?? '')
+}
 
 /** What an empty job title says, as a tooltip and in the edit dialog. */
-export const NO_JOB_TITLE = 'No job title found in the profile, resume or message'
+export const NO_JOB_TITLE = 'Review the resume and enter the job title in the candidate edit form'
 /** The edit dialog, when the title goes back to the automatic one on saving. */
 export const AUTOMATIC_ON_SAVE = 'Worked out automatically when you save'
 /** The edit dialog, when the typed title is saved as staff's own. */

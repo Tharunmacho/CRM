@@ -26,6 +26,7 @@ from app.core.roles import parse_role, role_label
 from app.core.security import hash_password
 from app.db.models import Role, Session as SessionRow, User
 from app.db.session import SessionLocal
+from app.services.job_title_sync import DEFAULT_BATCH_SIZE
 
 
 def _prompt_password() -> str | None:
@@ -222,7 +223,7 @@ def main() -> int:
     placeholders.add_argument("--delete", action="store_true", help="Delete the listed candidates (default: only list them)")
 
     titles = sub.add_parser("refresh-job-titles", help="Work out every candidate's automatic job title again (titles typed by staff are kept)")
-    titles.add_argument("--batch-size", type=int, default=1000, help="Candidates per transaction (default 1000)")
+    titles.add_argument("--batch-size", type=int, default=DEFAULT_BATCH_SIZE, help="Candidates per transaction (default %(default)s)")
 
     args = parser.parse_args()
     if args.command == "refresh-job-titles":

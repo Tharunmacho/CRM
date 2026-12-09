@@ -6,7 +6,9 @@ from datetime import datetime, timezone
 import importlib.util
 import json
 from pathlib import Path
+from unittest.mock import MagicMock, Mock
 
+import pytest
 from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
@@ -27,9 +29,25 @@ ROWS = {
         {"title": "Software Developer", "start": "2008", "end": "2018"}, {"title": "Pipe Fitter", "start": "2021", "end": "present"}]}}},
         "Fitter", "experience"),
     "claims": ({"source_claims": {"jobApplied": "Driver"}}, "Driver", "resume"),
-    "email-subject": ({"source_detail": "email_message:mail-subject"}, "Electrician", "email"),
-    "email-file": ({"source_detail": "email_message:mail-file"}, "Scaffolder", "email"),
-    "whatsapp-file": ({"source_detail": "whatsapp_message:wa-file"}, "Electrician", "whatsapp"),
+    "historical-email": ({"source": "email", "source_detail": "person_review:old", "designations": ["Mason"],
+                          "work_history": [{"designation": "Rigger", "end": "2024"}]}, "Rigger", "experience"),
+    "email-agency-manual": ({"source": "email", "source_detail": "Gulf Agency", "designations": ["Mason"],
+                             "field_sources": {"screening.jobPreference": "manual"},
+                             "work_history": [{"title": "Driver", "end": "2024"}]}, "Driver", "experience"),
+    "wa-reviewed": ({"source": "whatsapp", "source_detail": "person_review:old", "skills": ["Welding"],
+                     "ocr_data": {"resume": {"designation": "Driver", "pages": [{"text": "Welder | 2019 to 2024"}]}}},
+                    "Welder", "experience"),
+    "merged-email": ({
+        "source_detail": "email_message:mail-subject", "work_history": [{"title": "Mason", "end": "2021"}],
+        "ocr_data": {"resume": {"experience": [{"title": "Painter", "end": "2020"}]}, "additional_documents": [
+            None, {"resume": {"experience": "Welder"}},
+            {"resume": {"experience": [{"jobTitle": "Rigger", "endDate": "2024"}]}},
+            {"resume": {"designation": "Chef", "experience": [{"title": "Driver", "end": "2019"}]}},
+        ]},
+    }, "Rigger", "experience"),
+    "email-subject": ({"source_detail": "email_message:mail-subject"}, None, None),
+    "email-file": ({"source_detail": "email_message:mail-file"}, None, None),
+    "whatsapp-file": ({"source_detail": "whatsapp_message:wa-file"}, None, None),
     "resume-text": ({"resume_text": "CURRICULUM VITAE\nPosition applied for: Mason\nPhone 9000000001"}, "Mason", "resume"),
     "skills": ({"skills": ["MIG welding"]}, "Welder", "skills"),
     "nothing": ({}, None, None),
@@ -130,6 +148,38 @@ def titles_before_columns(engine):
         return [row.id for row in connection.execute(text("SELECT id FROM crm_candidates"))]
 
 
+@pytest.mark.parametrize(("budget", "caller_ms", "timeout_changes", "batches"), [
+    (20, 0, ["20000", "0", "12000", "0"], 2),
+    (20, 15000, ["12000", "15000"], 2),
+    (20, 5000, [], 2),
+    (None, 0, [], 2),
+    (0, 0, [], 1),
+])
+def test_backfill_uses_remaining_budget_and_preserves_shorter_timeouts(monkeypatch, budget, caller_ms, timeout_changes, batches):
+    module = migration()
+    clock = Mock(return_value=100.0)
+    monkeypatch.setattr(module, "time", Mock(monotonic=clock))
+    bind = MagicMock()
+    bind.scalar.return_value = caller_ms
+    limits, changes = [], []
+
+    def execute(statement, params):
+        if "timeout" in params:
+            changes.append(params["timeout"])
+            return
+        limits.append(params["limit"])
+        result = Mock()
+        rows = [{"id": "first", "job_title_source": "manual"}] if len(limits) == 1 else []
+        result.mappings.return_value.all.return_value = rows
+        clock.return_value = 108.0
+        return result
+
+    bind.execute.side_effect = execute
+    counts = module.backfill(bind, budget_seconds=budget)
+    assert changes == timeout_changes and limits == [32] * batches
+    assert counts["manual"] == 1 and counts.get("stopped") == ("time limit" if budget == 0 else None)
+
+
 def test_a_failing_statement_or_the_time_limit_stops_the_backfill_without_failing(schema_database, monkeypatch):
     engine = schema_database
     _migrate(engine, BEFORE)
@@ -137,12 +187,19 @@ def test_a_failing_statement_or_the_time_limit_stops_the_backfill_without_failin
     _migrate(engine, "head")
     module = migration()
     with engine.begin() as connection:
+        connection.execute(text("SET LOCAL statement_timeout = '1min'"))
         connection.execute(text("UPDATE crm_candidates SET job_title = NULL, job_title_source = NULL"))
         stopped = module.backfill(connection, batch_size=2, budget_seconds=0)
         assert stopped["stopped"] == "time limit" and stopped["read"] == 2
         monkeypatch.setattr(module, "UPDATE_SQL", "UPDATE crm_candidates SET job_title = 'x' WHERE no_such_column")
         failed = module.backfill(connection, batch_size=50)
         assert failed["stopped"] == "a write failed" and failed["updated"] == 0
+        assert connection.scalar(text("SHOW statement_timeout")) == "1min"
+        # Without server cancellation this finishes with an empty result and no stop reason.
+        monkeypatch.setattr(module, "PROFILE_SQL", "SELECT c.id FROM (SELECT 'slow' AS id FROM pg_sleep(2) OFFSET 1) c")
+        timed_out = module.backfill(connection, budget_seconds=0.2)
+        assert timed_out["stopped"] == "time limit" and timed_out["read"] == 0
+        assert connection.scalar(text("SHOW statement_timeout")) == "1min"
         monkeypatch.setattr(module, "PROFILE_SQL", "SELECT broken FROM nowhere")
         assert module.backfill(connection)["stopped"] == "a read failed"
         # Each failure was rolled back to its own savepoint: the migration's transaction is still usable.
@@ -150,14 +207,22 @@ def test_a_failing_statement_or_the_time_limit_stops_the_backfill_without_failin
     # The real upgrade with a backfill that cannot read: logged, and the columns, the CHECK and the index are still created.
     _migrate(engine, BEFORE, downgrade=True)
     with engine.begin() as connection:
-        connection.execute(text("ALTER TABLE whatsapp_messages RENAME COLUMN file_name TO file_name_hidden"))
+        connection.execute(text("ALTER TABLE crm_candidates RENAME COLUMN ocr_data TO ocr_data_hidden"))
     _migrate(engine, "head")
     title, source, indexed, checked = schema(engine)
     assert title and source and indexed and checked
     assert set(titles(engine).values()) == {(None, None)}
     with engine.begin() as connection:
-        connection.execute(text("ALTER TABLE whatsapp_messages RENAME COLUMN file_name_hidden TO file_name"))
+        connection.execute(text("ALTER TABLE crm_candidates RENAME COLUMN ocr_data_hidden TO ocr_data"))
     from app.services.job_title_sync import refresh_all     # the CLI's refresh fills them afterwards
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE crm_candidates SET job_title = 'Welder', job_title_source = 'email' WHERE id = 'email-subject'"))
+        connection.execute(text("UPDATE crm_candidates SET job_title = 'Welder', job_title_source = 'whatsapp' WHERE id = 'whatsapp-file'"))
     with Session(engine) as db:
-        assert refresh_all(db)["updated"] == sum(1 for _columns, expected, _source in ROWS.values() if expected)
-    assert titles(engine)["whatsapp-file"] == ("Electrician", "whatsapp")
+        assert refresh_all(db)["updated"] == 2 + sum(1 for _columns, expected, _source in ROWS.values() if expected)
+    assert titles(engine)["email-subject"] == (None, None)
+    assert titles(engine)["whatsapp-file"] == (None, None)
+    assert titles(engine)["wa-reviewed"] == ("Welder", "experience")
+    assert titles(engine)["merged-email"] == ("Rigger", "experience")
+    assert titles(engine)["historical-email"] == ("Rigger", "experience")
+    assert titles(engine)["email-agency-manual"] == ("Driver", "experience")
