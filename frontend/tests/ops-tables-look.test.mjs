@@ -66,7 +66,18 @@ test('fee collections: a fixed table whose two low-priority columns fold away be
   assert.match(css, /@media \(max-width: 1279px\) \{ \.ops-fees :is\(\.fc-low/)
 })
 
-test('the client-detail candidate list is framed with the thin 6px frame inside the job card', async () => {
-  const css = await read('styles/ops-tables.css')
-  assert.match(css, /\.cd-order-list \.cd-cands \{[^}]*border: var\(--table-frame-width, 1px\) solid var\(--table-line-strong[^}]*border-radius: var\(--table-frame-radius, 6px\); overflow: hidden;/)
+test('client detail: the jobs and their candidates are two shared ops tables, each with its Excel download, filling their panels', async () => {
+  const source = await read('screens/clients/client-detail.tsx')
+  assert.match(source, /@\/styles\/ops-tables\.css/)
+  assert.match(source, /<Panel flush className="cd-jobs tb-blue ops-fit">/)
+  assert.match(source, /<Panel flush className="cd-candidates tb-blue ops-fit"/)
+  assert.doesNotMatch(source, /<table|cd-cands|cd-order-list/, 'no hand-made table or job boxes: the shared DataTable')
+  assert.equal(source.match(/<DataTable compact stackBelow=\{1280\}/g).length, 2)
+  assert.equal(source.match(/<ExcelButton table=/g).length, 2)
+  const sum = (from, to) => [...source.slice(source.indexOf(from), source.indexOf(to)).matchAll(/width: '(\d+)%'/g)].reduce((n, m) => n + Number(m[1]), 0)
+  const css = await read('styles/clients.css')
+  assert.equal(sum('const jobColumns', 'const candidateColumns') + 12, 100)
+  assert.match(css, /:root:root \.ops-fit\.cd-jobs \.ui-data-table table\.is-fixed th\.ui-actions-cell \{ width: 12%; \}/)
+  assert.equal(sum('const candidateColumns', 'const jobsExcel') + 14, 100)
+  assert.match(css, /:root:root \.ops-fit\.cd-candidates \.ui-data-table table\.is-fixed th\.ui-actions-cell \{ width: 14%; \}/)
 })

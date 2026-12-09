@@ -117,7 +117,7 @@ export function SearchSelect({ items, value, onChange, placeholder, ariaLabel, s
  * A text box that suggests saved names as you type but accepts any other text (a new job title, a country not used before). The list opens
  * in the page flow under the box. When nothing saved fits, a "No match" row says what will happen to the typed text.
  */
-export function ComboInput({ value, onChange, options, ariaLabel, placeholder, noMatchNote, prefix, renderOption, normalize, invalid, disabled, maxLength, inputRef }: {
+export function ComboInput({ value, onChange, options, ariaLabel, placeholder, noMatchNote, prefix, renderOption, noteOf, normalize, invalid, disabled, maxLength, inputRef }: {
   value: string
   onChange: (value: string) => void
   options: readonly string[]
@@ -129,6 +129,8 @@ export function ComboInput({ value, onChange, options, ariaLabel, placeholder, n
   prefix?: ReactNode
   /** Drawn before each suggestion (a flag). */
   renderOption?: (item: string) => ReactNode
+  /** A small muted note on the right of a suggestion ("3 clients"). */
+  noteOf?: (item: string) => string | undefined
   /** Applied to what was typed when the box is left ("KUWAIT" becomes "Kuwait"). */
   normalize?: (typed: string) => string
   invalid?: boolean
@@ -176,7 +178,7 @@ export function ComboInput({ value, onChange, options, ariaLabel, placeholder, n
     {visible && <ul id={listId} role="listbox" aria-label={ariaLabel} className="js-combo-list" onMouseDown={(event) => event.preventDefault()} onClick={(event) => event.preventDefault()}>
       {items.length === 0 && <li className="js-none" role="presentation">No match{noMatchNote ? `. ${noMatchNote(typed)}` : ''}</li>}
       {items.map((item, index) => <li key={item} id={`${listId}-${index}`} role="option" aria-selected={item.toLowerCase() === typed.toLowerCase()} className={cn(index === cursor && 'is-cursor', item.toLowerCase() === typed.toLowerCase() && 'is-on')}
-        onMouseEnter={() => setCursor(index)} onClick={() => pick(index)}>{renderOption?.(item)}<span className="js-opt-text"><b>{item}</b></span><Check size={15} className="js-opt-check" aria-hidden="true" /></li>)}
+        onMouseEnter={() => setCursor(index)} onClick={() => pick(index)}>{renderOption?.(item)}<span className="js-opt-text"><b>{item}</b></span>{noteOf?.(item) && <span className="js-opt-jobs">{noteOf(item)}</span>}<Check size={15} className="js-opt-check" aria-hidden="true" /></li>)}
     </ul>}
   </div>
 }

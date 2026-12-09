@@ -1,16 +1,17 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowRight, BriefcaseBusiness, Download, LayoutGrid, Pencil, Plus, Search, Table2, Trash2, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { ArrowRight, BriefcaseBusiness, Download, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
 import type { Order } from '@/shared/model/types'
 import { downloadApiFile } from '@/shared/api/download'
+import { excelFileName } from '@/shared/lib/excel-table'
 import { money } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/primitives'
 import { Panel } from '@/shared/ui/display'
 import { DataTable, type Column } from '@/shared/ui/table'
 import { Progress } from '@/features/clients/components/parts'
 import { highlightPieces } from '@/features/clients/client-search'
-import { OrderDialog } from '@/features/jobs/components/job-dialogs'
+import { NewJobDialog } from '@/features/jobs/components/job-dialogs'
 import { DeleteJobDialog } from '@/features/jobs/components/delete-job-dialog'
 import { canDeleteOrder } from '@/features/jobs/order-delete'
 import { OrderStatusText } from '@/features/jobs/components/order-parts'
@@ -26,16 +27,8 @@ import '@/styles/jobs-simple.css'
 import '@/styles/ops-tables.css'
 import '@/styles/touch-targets.css'
 
-type Layout = 'cards' | 'table'
-
-const LAYOUT_KEY = 'crm-jobs-layout-v2'
 const SEARCH_DELAY_MS = 150
 const NEW_MARK_MS = 6000
-
-/** The remembered choice. The table is the default (every result list opens as one); storage can be blocked, so access is guarded. */
-function readLayout(): Layout {
-  try { return localStorage.getItem(LAYOUT_KEY) === 'cards' ? 'cards' : 'table' } catch { return 'table' }
-}
 
 interface JobRow {
   order: Order
@@ -56,8 +49,6 @@ function Hi({ text, query }: { text?: string | null; query: string }) {
   if (!text) return null
   return <>{highlightPieces(text, query).map((piece, index) => piece.hit ? <mark key={index} className="cs-mark">{piece.text}</mark> : piece.text)}</>
 }
-
-const Quiet = ({ children = 'Not added' }: { children?: string }) => <span className="cl-quiet">{children}</span>
 
 /** The country in bold and the city under it (no flag). */
 function Location({ country, city, query }: { country: string; city: string; query: string }) {
@@ -85,46 +76,24 @@ function Salary({ order }: { order: Order }) {
     : <span className="cl-cell js-salary" title="per month"><b>{money(order.salary, order.currency)}</b></span>
 }
 
-function JobCards({ rows, query, newId, onOpen, onEdit, onDelete }: { rows: JobRow[]; query: string; newId: string; onOpen: (o: Order) => void; onEdit?: (o: Order) => void; onDelete?: (o: Order) => void }) {
-  return <div className="cs-grid">{rows.map((row) => {
-    const o = row.order
-    const facts: { label: string; value: ReactNode }[] = [
-      { label: 'Client', value: <span className="js-client"><b title={row.company}><Hi text={row.company} query={query} /></b>{row.contact && <small title={row.contact}><Hi text={row.contact} query={query} /></small>}</span> },
-      { label: 'Location', value: <Location country={row.country} city={row.city} query={query} /> },
-      { label: 'Salary', value: <Salary order={o} /> },
-      { label: 'Openings', value: <Openings row={row} /> },
-      { label: 'Status', value: <OrderStatusText order={o} /> },
-    ]
-    return <article key={o.id} className={`cs-card${o.id === newId ? ' js-new' : ''}`}>
-      <header>
-        <span className="js-chip" aria-hidden="true"><BriefcaseBusiness size={20} strokeWidth={1.7} /></span>
-        <div className="cs-title"><h3 title={row.title}><Hi text={row.title} query={query} /></h3></div>
-      </header>
-      <dl className="cs-facts js-facts">{facts.map((fact) => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl>
-      <footer>
-        <button type="button" className="cl-open cs-wide" onClick={() => onOpen(o)} aria-label={`Open ${row.title} at ${row.company}`}>Open<ArrowRight size={14} aria-hidden="true" /></button>
-        {onEdit && <button type="button" className="cl-open cs-wide" onClick={() => onEdit(o)} aria-label={`Edit ${row.title} at ${row.company}`}><Pencil size={13} aria-hidden="true" />Edit</button>}
-        {onDelete && <button type="button" className="cl-open cs-wide is-danger" onClick={() => onDelete(o)} aria-label={`Delete ${row.title} at ${row.company}`}><Trash2 size={13} aria-hidden="true" />Delete</button>}
-      </footer>
-    </article>
-  })}</div>
-}
-
-/** The table is the shared DataTable (the Clients page's look and column alignment); on a phone it stacks into labelled rows. */
-function JobTable({ rows, query, loading, newId, onOpen, onEdit, onDelete }: { rows: JobRow[]; query: string; loading: boolean; newId: string; onOpen: (o: Order) => void; onEdit?: (o: Order) => void; onDelete?: (o: Order) => void }) {
+/**
+ * The jobs list: the shared DataTable (the Clients page's look and column alignment); below 1280px it stacks into labelled rows. The
+ * job's title opens its page; Edit opens the same page with its requirements ready to change.
+ */
+function JobTable({ rows, query, loading, newIds, onOpen, onEdit, onDelete }: { rows: JobRow[]; query: string; loading: boolean; newIds: readonly string[]; onOpen: (o: Order) => void; onEdit?: (o: Order) => void; onDelete?: (o: Order) => void }) {
   const columns: Column<JobRow>[] = [
     {
-      key: 'job', header: 'Job', width: '19%', align: 'center',
-      render: (row) => <div className="cl-cell"><b title={row.title}><Hi text={row.title} query={query} /></b></div>,
+      key: 'job', header: 'Job', width: '17%', align: 'center',
+      render: (row) => <div className="cl-cell"><b title={row.title}><Link to={`/orders/${row.order.id}`} className="js-title-link" onClick={(event) => event.stopPropagation()}><Hi text={row.title} query={query} /></Link></b></div>,
     },
     {
-      key: 'client', header: 'Client', width: '18%', align: 'center',
+      key: 'client', header: 'Client', width: '16%', align: 'center',
       render: (row) => <div className="cl-cell"><b title={row.company}><Hi text={row.company} query={query} /></b></div>,
     },
     { key: 'location', header: 'Location', width: '11%', align: 'center', render: (row) => <Location country={row.country} city={row.city} query={query} /> },
     { key: 'salary', header: 'Salary', width: '10%', align: 'center', render: (row) => <Salary order={row.order} /> },
     { key: 'openings', header: 'Openings', width: '12%', align: 'center', render: (row) => <Openings row={row} /> },
-    { key: 'status', header: 'Status', width: '9%', align: 'center', render: (row) => <OrderStatusText order={row.order} /> },
+    { key: 'status', header: 'Status', width: '13%', align: 'center', render: (row) => <OrderStatusText order={row.order} /> },
     {
       key: 'actions', header: 'Actions', actions: true,
       render: (row) => <span className="cs-row-actions">
@@ -134,23 +103,23 @@ function JobTable({ rows, query, loading, newId, onOpen, onEdit, onDelete }: { r
       </span>,
     },
   ]
-  return <Panel flush className="js-jobs-table tb-blue ops-fit ops-jobs"><DataTable compact stackBelow={1280} loading={loading} resetPageKey={query} rows={rows} columns={columns} rowKey={(row) => row.order.id} rowClassName={(row) => row.order.id === newId ? 'js-new' : undefined} onRowClick={(row) => onOpen(row.order)} /></Panel>
+  return <Panel flush className="js-jobs-table tb-blue ops-fit ops-jobs"><DataTable compact stackBelow={1280} loading={loading} resetPageKey={query} rows={rows} columns={columns} rowKey={(row) => row.order.id} rowClassName={(row) => newIds.includes(row.order.id) ? 'js-new' : undefined} onRowClick={(row) => onOpen(row.order)} /></Panel>
 }
 
-function Skeleton({ layout }: { layout: Layout }) {
-  if (layout === 'table') return <JobTable rows={[]} query="" loading newId="" onOpen={() => undefined} />
-  return <div className="cs-grid" role="status" aria-label="Loading">{[0, 1, 2].map((i) => <div key={i} className="cs-card cs-skel" />)}</div>
+function Skeleton() {
+  return <JobTable rows={[]} query="" loading newIds={[]} onOpen={() => undefined} />
 }
 
 /**
  * Jobs. Search first: nothing is listed until the person types or presses "Show all". The search text and "show all" live in the
- * address (?q=, ?all=1) so Back from a job returns to the same results. A job is one client's opening for a job title; it is created
- * for a client chosen in the New job dialog.
+ * address (?q=, ?all=1) so Back from a job returns to the same results. A job is one client's opening for a job title. New job asks
+ * for the title, then the clients who need it; the jobs it makes are lit up here (several) or opened (one).
  */
 export default function JobsPage() {
   const store = useStore()
   const snapshot = useWorkspaceReady('jobs')
   const navigate = useNavigate()
+  const location = useLocation()
   const stats = useOrderStats()
   const [params, setParams] = useSearchParams()
   const query = params.get('q') ?? ''
@@ -158,12 +127,10 @@ export default function JobsPage() {
   const filters = { status: parseStatusFilter(params.get('status')), client: params.get('client') ?? '' }
   const filtered = hasJobFilters(filters)
   const [text, setText] = useState(query)
-  const [layout, setLayoutState] = useState<Layout>(readLayout)
   const [exporting, setExporting] = useState(false)
   const [adding, setAdding] = useState(false)
-  const [editing, setEditing] = useState<Order | null>(null)
   const [deleting, setDeleting] = useState<Order | null>(null)
-  const [newId, setNewId] = useState('')
+  const [newIds, setNewIds] = useState<string[]>([])
   const searchBox = useRef<HTMLInputElement>(null)
   const canEdit = store.can('manage_records')
   const canDelete = canDeleteOrder(store.me?.role)
@@ -208,8 +175,6 @@ export default function JobsPage() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const setLayout = (next: Layout) => { setLayoutState(next); try { localStorage.setItem(LAYOUT_KEY, next) } catch { /* the choice just is not remembered */ } }
-
   // Newest jobs first.
   const rows = useMemo<JobRow[]>(() => [...store.orders].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '')).map((order) => {
     const designation = store.designation(order.designationId)
@@ -244,23 +209,30 @@ export default function JobsPage() {
   const loadError = !snapshot.ready ? snapshot.error : ''
   const count = matched.length
 
-  // A job just saved is lit for a moment and scrolled into view; the list is opened wide enough to contain it.
+  // Jobs the New job dialog just made arrive with the address (searched for their title): they are lit for a moment and the first is
+  // scrolled into view. The note is taken off the history entry, so Back or a reload does not light them again.
   useEffect(() => {
-    if (!newId) return undefined
+    const ids = (location.state as { newJobIds?: unknown } | null)?.newJobIds
+    if (!Array.isArray(ids) || ids.length === 0) return
+    setNewIds(ids.filter((id): id is string => typeof id === 'string'))
+    navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null })
+  }, [location.state]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (newIds.length === 0) return undefined
     const scroll = window.setTimeout(() => document.querySelector('.jobs-simple .js-new')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 120)
-    const done = window.setTimeout(() => setNewId(''), NEW_MARK_MS)
+    const done = window.setTimeout(() => setNewIds([]), NEW_MARK_MS)
     return () => { window.clearTimeout(scroll); window.clearTimeout(done) }
-  }, [newId])
+  }, [newIds])
 
   const clearText = () => { setText(''); patch({ q: null }); searchBox.current?.focus() }
   const clear = () => { setText(''); patch({ q: null, all: null, status: null, client: null }); searchBox.current?.focus() }
-  const saved = (id: string) => { setText(''); setNewId(id); patch({ q: null, all: '1', status: null, client: null }) }
   const open = (order: Order) => navigate(`/orders/${order.id}`)
+  const edit = (order: Order) => navigate(`/orders/${order.id}?edit=1`)
 
   const exportJobs = async () => {
     setExporting(true)
     try {
-      await downloadApiFile('/orders/export', 'Jobs.xlsx', undefined, matched.map(row => row.order.id))
+      await downloadApiFile('/orders/export', excelFileName('Jobs'), undefined, matched.map(row => row.order.id))
     } catch (error) {
       store.notify(error instanceof Error ? error.message : 'Could not export jobs.', 'warn')
     } finally {
@@ -277,7 +249,7 @@ export default function JobsPage() {
         <Button onClick={snapshot.retry}>Try again</Button>
       </div>
     }
-    if (loading) return <Skeleton layout={layout} />
+    if (loading) return <Skeleton />
     if (!listing) {
       return <div className="cs-state cs-hero">
         <span className="cs-badge" aria-hidden="true"><Search size={26} strokeWidth={1.7} /></span>
@@ -299,9 +271,7 @@ export default function JobsPage() {
         </div>
       </div>
     }
-    return layout === 'table'
-      ? <JobTable rows={matched} query={query} loading={false} newId={newId} onOpen={open} onEdit={canEdit ? setEditing : undefined} onDelete={canDelete ? setDeleting : undefined} />
-      : <JobCards rows={matched} query={query} newId={newId} onOpen={open} onEdit={canEdit ? setEditing : undefined} onDelete={canDelete ? setDeleting : undefined} />
+    return <JobTable rows={matched} query={query} loading={false} newIds={newIds} onOpen={open} onEdit={canEdit ? edit : undefined} onDelete={canDelete ? setDeleting : undefined} />
   }
 
   return (
@@ -329,10 +299,6 @@ export default function JobsPage() {
           <SearchSelect popover compact items={clientItems} value={filters.client} ariaLabel="Client" placeholder="All clients" searchPlaceholder="Type a company or contact name"
             allItem={{ key: '', label: 'All clients', search: ['all clients'] }} emptyText="No client has a job yet." onChange={(item) => patch({ client: item.key || null })} />
         </div>
-        <div className="cs-layout" role="group" aria-label="View as">
-          <button type="button" className={layout === 'cards' ? 'is-active' : ''} aria-pressed={layout === 'cards'} aria-label="Cards view" title="Cards" onClick={() => setLayout('cards')}><LayoutGrid size={17} /></button>
-          <button type="button" className={layout === 'table' ? 'is-active' : ''} aria-pressed={layout === 'table'} aria-label="Table view" title="Table" onClick={() => setLayout('table')}><Table2 size={17} /></button>
-        </div>
       </div>
 
       {listing && !loading && !loadError && count > 0 && (
@@ -344,9 +310,8 @@ export default function JobsPage() {
 
       {body()}
 
-      {adding && <OrderDialog onClose={() => setAdding(false)} onSaved={saved} />}
-      {editing && <OrderDialog order={editing} onClose={() => setEditing(null)} />}
-      {deleting && <DeleteJobDialog orderId={deleting.id} open onClose={() => setDeleting(null)} onEdit={() => setEditing(deleting)} />}
+      {adding && <NewJobDialog onClose={() => setAdding(false)} />}
+      {deleting && <DeleteJobDialog orderId={deleting.id} open onClose={() => setDeleting(null)} onEdit={() => edit(deleting)} />}
     </div>
   )
 }

@@ -5,6 +5,7 @@ import { cn } from '@/shared/lib/cn'
 import type { Order } from '@/shared/model/types'
 import { dateLabel } from '@/shared/lib/format'
 import { daysToDeadline, deadlineNote, ORDER_STATUS_TEXT, orderStatusKey } from '@/features/jobs/order-meta'
+import '@/styles/jobs.css'
 
 /** Soft-filled status pill with a small dot. */
 export function OrderStatusText({ order, className }: { order: Pick<Order, 'status' | 'deadline'>; className?: string }) {
@@ -91,19 +92,4 @@ export function ActionMenu({ label, text, children }: { label: string; text?: st
 
 export function MenuButton({ icon, danger, onClick, children }: { icon: ReactNode; danger?: boolean; onClick: () => void; children: ReactNode }) {
   return <button type="button" role="menuitem" className={cn('jv-menu-item', danger && 'is-danger')} onClick={onClick}>{icon}{children}</button>
-}
-
-/** True while the window is at least `px` wide; tables give way to cards below it. */
-export function useMinWidth(px: number): boolean {
-  const query = `(min-width: ${px}px)`
-  const [matches, setMatches] = useState(() => typeof window === 'undefined' || !window.matchMedia ? true : window.matchMedia(query).matches)
-  useEffect(() => {
-    if (!window.matchMedia) return
-    const media = window.matchMedia(query)
-    const update = () => setMatches(media.matches)
-    update()
-    media.addEventListener('change', update)
-    return () => media.removeEventListener('change', update)
-  }, [query])
-  return matches
 }

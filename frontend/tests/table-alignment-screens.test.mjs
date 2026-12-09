@@ -105,7 +105,6 @@ test('the DataTable screens (Clients, Agencies, Jobs, Users, Currencies, WhatsAp
   }
   assert.match(css, /td\[data-label='Message or document'\] \{ text-align: left; \}/, 'a file name and its caption are free text')
   assert.match(css, /ui-badge-chip, \.ui-badge-dot\) \{ white-space: nowrap; \}/, 'a role or status chip never breaks inside a word')
-  assert.match(css, /\.cd-order-list \.cd-cands :is\(th, td\) \{ text-align: center; \}/)
   assert.match(css, /\.ops-fees tbody td \{[^}]*text-align: center;/)
   const wa = await read('styles/inbox-v2.css')
   assert.match(wa, /\.wa-doc-name \{ overflow: visible; text-overflow: clip; white-space: normal;/, 'a file name wraps, it is not cut')

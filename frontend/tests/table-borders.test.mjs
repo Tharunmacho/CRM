@@ -184,7 +184,7 @@ test('Travelled, Client tracker, Fee collections, Weekly report: the scroll box 
 })
 
 test('the stacked-card tables drop the catch-all frame (a card list has no frame)', async () => {
-  for (const [file, selector] of [['clients.css', '.cd-cands'], ['import-candidates.css', '.ic-files'], ['tasks-page.css', '.tk-table'], ['travelled.css', '.tv-table']]) {
+  for (const [file, selector] of [['import-candidates.css', '.ic-files'], ['tasks-page.css', '.tk-table'], ['travelled.css', '.tv-table']]) {
     const css = await read(`styles/${file}`)
     assert.ok(css.includes(`:root:root:root ${selector} { overflow: visible; border: 0; border-radius: 0; }`), `${file}: ${selector}`)
   }
