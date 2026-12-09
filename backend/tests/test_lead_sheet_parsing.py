@@ -2,6 +2,7 @@
 from datetime import date, datetime, timezone
 import io
 import zipfile
+from xml.etree import ElementTree as ET
 
 import pytest
 
@@ -33,6 +34,9 @@ def test_numbered_lead_workbook_round_trip_preserves_the_source_serial_and_conta
     rows = [["Demo One\n9000000028", "Cook", "Demo One", "9000000028", original["extra"]["S.No"]],
             ["Demo Two\n9000000030", "Welder", "Demo Two", "9000000030", "0030"]]
     book = lead_workbook(header, rows)
+    with zipfile.ZipFile(io.BytesIO(book)) as archive:
+        styles = ET.fromstring(archive.read("xl/styles.xml"))
+    assert styles.find("{*}cellStyles/{*}cellStyle[@name='Normal'][@xfId='0'][@builtinId='0']") is not None
     assert lp.read_xlsx(book) == [["S.No", *header[:-1], "Source S.No"], ["1", *rows[0]], ["2", *rows[1]]]
 
     imported = lp.read_table(book, "lead-sheet.xlsx")
