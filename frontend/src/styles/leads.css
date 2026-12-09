@@ -195,7 +195,9 @@
 .ld-result .ld-map-foot { margin-top: 12px; }
 .ld-batch-acts { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; }
 .ld-batch-acts > button { white-space: nowrap; }
-@media (pointer: coarse) { .ld-batch-acts > button { min-height: 44px; } }
+@media (max-width: 760px), (pointer: coarse) {
+  :root:root .ld-batches .ld-batch-acts > .ui-button { min-height: 44px; }
+}
 
 /* ---------- Forms in dialogs ---------- */
 .ld-form { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
