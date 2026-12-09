@@ -676,19 +676,22 @@ def _intake_title(evidence: Evidence, today: date) -> tuple[str, str] | None:
         texts.extend(evidence.resume_page_texts[:MAX_ADDITIONAL_DOCUMENTS + 1])
     parsed = [_cv_roles(text) for text in dict.fromkeys(t[:RESUME_CHARS] for t in texts if isinstance(t, str) and t)]
     extras = evidence.additional_resume_histories
-    histories = [evidence.resume_experience]
-    if isinstance(extras, list):
-        histories.extend(h for h in extras[-MAX_ADDITIONAL_DOCUMENTS:] if isinstance(h, list))
-    latest = most_recent_title(evidence.work_history, today, *histories, *(rows for rows, _ in parsed), dated_only=True)
+    histories = [h for h in extras[-MAX_ADDITIONAL_DOCUMENTS:] if isinstance(h, list)] if isinstance(extras, list) else []
+    latest = most_recent_title(evidence.work_history, today, evidence.resume_experience, *histories,
+                               *(rows for rows, _ in parsed), dated_only=True)
+    if not latest:
+        # Without a dated role, use the saved history and primary CV in their listed order.
+        latest = most_recent_title(evidence.work_history, today, evidence.resume_experience)
     if latest:
         return latest, "experience"
     for raw in (evidence.headline, *_strings(evidence.additional_headlines), *(headline for _, headline in parsed)):
         title = canonical_title(raw)
         if title:
             return title, "resume"
-    latest = most_recent_title(evidence.work_history, today, *histories)
-    if latest:
-        return latest, "experience"
+    for history in histories:
+        title = most_recent_title(history, today)
+        if title:
+            return title, "experience"
     mark = _text(evidence.preference_mark, 20).lower()
     if mark in ("manual", "extracted"):
         for raw in _strings(evidence.designations):

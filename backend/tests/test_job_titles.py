@@ -93,6 +93,18 @@ def test_undated_and_malformed_additional_documents_leave_the_primary_fallback()
     assert derive_title(job_title_sync._evidence(candidate, None), TODAY) == ("Mason", "resume")
 
 
+@pytest.mark.parametrize("source", ["email", "whatsapp"])
+def test_first_usable_undated_primary_role_beats_an_older_resume_headline(source):
+    frozen = run_path(str(Path(__file__).resolve().parents[1] / "alembic/versions/0072_candidate_job_title.py"))
+    roles = [{"title": "N/A"}, {"title": "TIG Welder", "duration": "6 months"}, {"title": "Driver", "period": "12 years"}]
+    for evidence, derive in ((Evidence, derive_title), (frozen["Evidence"], frozen["derive_title"])):
+        for history in ("work_history", "resume_experience"):
+            profile = evidence(candidate_source=source, headline="Mason", **{history: roles})
+            assert derive(profile, TODAY) == ("Welder", "experience")
+            profile.additional_resume_histories = [[{"title": "Painter", "end": "2018"}]]
+            assert derive(profile, TODAY) == ("Painter", "experience")
+
+
 def test_new_cvs_have_their_own_role_limit_when_the_primary_history_is_full():
     from app.services.job_titles import MAX_ADDITIONAL_DOCUMENTS, MAX_HISTORY_ROWS
 
