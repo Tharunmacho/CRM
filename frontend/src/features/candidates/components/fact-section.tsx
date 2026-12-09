@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/shared/lib/cn'
 import type { ProfileRow } from '../profile-view'
+import '@/styles/job-title.css'
 
 export type Fact = [label: string, value: ReactNode]
 
@@ -132,9 +133,9 @@ function rowValue(r: ProfileRow): ReactNode {
   }
 }
 
-/** The rows the profile model produced, as a label/value list. */
+/** The rows the profile model produced, as a label/value list; a row's note (where the value came from) is a muted line under it. */
 export function ProfileRows({ rows }: { rows: ProfileRow[] }) {
-  return <FactGrid facts={rows.map((r): Fact => [r.label, rowValue(r)])} />
+  return <FactGrid facts={rows.map((r): Fact => [r.label, r.note ? <>{rowValue(r)}<span className="cp-fact-note">{r.note}</span></> : rowValue(r)])} />
 }
 
 export function BulletSection({ title, items, icon }: { title: string; items?: string[]; icon?: ReactNode }) {

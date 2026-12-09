@@ -7,6 +7,7 @@
  */
 import type { Candidate } from '@/shared/model/types'
 import type { CandidateOcr } from './components/ocr-types'
+import { jobTitleNote, normalizeJobTitle } from './job-title'
 import { humanDate, monthIndex, primaryDocument } from './ocr-view'
 
 export type RowKind = 'text' | 'ident' | 'email' | 'link' | 'list'
@@ -17,6 +18,8 @@ export interface ProfileRow {
   kind?: RowKind
   /** Present for `list` rows: one entry per line. */
   items?: string[]
+  /** A muted line under the value: where it came from. */
+  note?: string
 }
 
 export interface JobView {
@@ -42,6 +45,7 @@ export interface ContactChip {
 }
 
 export interface ProfileModel {
+  /** The headline job: the candidate's one job title (an older server without one: the jobs they prefer, else the resume's). */
   designation: string
   /** Muted line under the job title: source file, channel, nationality, date added. */
   meta: string[]
@@ -206,7 +210,9 @@ export function buildProfileModel(cand: Candidate, ocr: CandidateOcr | null | un
   const experienceMeta = [total && `${total} in total`, overseas && `${overseas} overseas`].filter(Boolean).join(' · ')
 
   const sourceClaim = (key: keyof NonNullable<typeof cand.sourceClaims>) => clean(cand.sourceClaims?.[key])
-  const designation = sourceClaim('jobApplied') || cand.designations.map(clean).filter(Boolean).join(', ') || clean(r?.designation)
+  const preferred = sourceClaim('jobApplied') || cand.designations.map(clean).filter(Boolean).join(', ')
+  const jobTitle = normalizeJobTitle(cand.jobTitle)
+  const designation = jobTitle || preferred || clean(r?.designation)
   const email = clean(cand.email) || clean(contact?.emails?.[0])
   const whatsapp = clean(cand.whatsapp) || clean(contact?.whatsapp)
   const phone = clean(cand.phone)
@@ -242,10 +248,14 @@ export function buildProfileModel(cand: Candidate, ocr: CandidateOcr | null | un
   const industry = clean(r?.industry)
   const qualification = clean(r?.highest_qualification)
 
-  // Same order as the Veris dashboard: identity and role first, then how to reach them.
+  // Same order as the Veris dashboard: identity and role first, then how to reach them. The job title says where it came from;
+  // the jobs they prefer keep their own line (an older server sends no title, and its Job title line already shows them).
+  const titleRow = row('Job title', designation)
+  const titleNote = jobTitle ? jobTitleNote(cand.jobTitleSource, 'line') : ''
   const details = present([
     row('Name', cand.name),
-    row('Job title', designation),
+    titleRow && titleNote ? { ...titleRow, note: titleNote } : titleRow,
+    jobTitle ? row('Job preferred', preferred) : null,
     row('Industry', industry),
     row('Highest qualification', qualification),
     row('Total experience', totalExperience),

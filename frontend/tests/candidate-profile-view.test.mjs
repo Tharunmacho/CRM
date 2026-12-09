@@ -11,8 +11,9 @@ function moduleUrl(source) {
 }
 
 const ocrViewUrl = moduleUrl(await readFile(new URL('../src/features/candidates/ocr-view.ts', import.meta.url), 'utf8'))
+const jobTitleUrl = moduleUrl(await readFile(new URL('../src/features/candidates/job-title.ts', import.meta.url), 'utf8'))
 const source = await readFile(new URL('../src/features/candidates/profile-view.ts', import.meta.url), 'utf8')
-const { buildProfileModel, dateKey, experienceLabel, monthLabel, periodLabel } = await import(moduleUrl(source.replace("'./ocr-view'", `'${ocrViewUrl}'`)))
+const { buildProfileModel, dateKey, experienceLabel, monthLabel, periodLabel } = await import(moduleUrl(source.replace("'./ocr-view'", `'${ocrViewUrl}'`).replace("'./job-title'", `'${jobTitleUrl}'`)))
 
 const fmt = { money: (n) => `AED ${n}`, date: (v) => `on ${v.slice(0, 10)}` }
 
@@ -194,4 +195,26 @@ test('the profile page builds its wa.me link with the agency calling code, like 
   assert.match(screen, /import \{ waDigits \} from '@\/shared\/lib\/phone'/)
   assert.match(screen, /waDigits\(contact\.value, home\)/)
   assert.doesNotMatch(screen, /wa\.me\/\$\{contact\.value\.replace/)
+})
+
+test('the job title leads the profile with where it came from; the jobs preferred keep their own line', () => {
+  const row = (rows, label) => rows.find((r) => r.label === label)
+  const worked = buildProfileModel(candidate({ jobTitle: 'Welder', jobTitleSource: 'experience', designations: ['Software Developer'] }), veris, fmt)
+  assert.equal(worked.designation, 'Welder')
+  assert.deepEqual(worked.details.slice(0, 4).map((r) => r.label), ['Name', 'Job title', 'Job preferred', 'Industry'])
+  assert.deepEqual(row(worked.details, 'Job title'), { label: 'Job title', value: 'Welder', kind: 'text', note: 'Worked out from the most recent job in the work experience' })
+  assert.equal(row(worked.details, 'Job preferred').value, 'Software Developer')
+  // Staff's own title says so; the preferred job needs no note (it is the job they asked for).
+  assert.equal(row(buildProfileModel(candidate({ jobTitle: 'Chef', jobTitleSource: 'manual' }), {}, fmt).details, 'Job title').note, 'Set by staff')
+  const preferred = buildProfileModel(candidate({ jobTitle: 'Chef', jobTitleSource: 'preferred', designations: ['Head Chef'] }), {}, fmt)
+  assert.equal(row(preferred.details, 'Job title').note, undefined)
+  assert.equal(row(preferred.details, 'Job preferred').value, 'Head Chef')
+  // The title wins over the resume's own designation and over an exact claimed job.
+  const claimed = buildProfileModel(candidate({ jobTitle: 'Electrician', jobTitleSource: 'resume', sourceClaims: { jobApplied: 'E&I Technician' } }), veris, fmt)
+  assert.equal(claimed.designation, 'Electrician')
+  assert.equal(row(claimed.details, 'Job preferred').value, 'E&I Technician')
+  // None found: no title line and no invented note; nothing preferred means no Job preferred line either.
+  const none = buildProfileModel(candidate({ jobTitle: null, jobTitleSource: null }), {}, fmt)
+  assert.deepEqual(none.details.map((r) => r.label), ['Name', 'Phone'])
+  assert.equal(none.designation, '')
 })

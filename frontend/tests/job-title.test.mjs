@@ -92,3 +92,10 @@ test('the Data Bank sorts and filters the job title on job_title, reads saved co
   assert.match(css, /\.db-tbl\.is-bank td > \.dbt-title \{ justify-content: center; \}/)
   assert.doesNotMatch(css, /#[0-9a-f]{3,6}\b/i, 'tokens only, so dark mode follows')
 })
+
+test('the profile shows the source line under the job title (the Job preferred line stays), in the shared fact tiles', async () => {
+  const facts = await read('../src/features/candidates/components/fact-section.tsx')
+  assert.match(facts, /r\.note \? <>\{rowValue\(r\)\}<span className="cp-fact-note">\{r\.note\}<\/span><\/> : rowValue\(r\)/)
+  const css = await read('../src/styles/job-title.css')
+  assert.match(css, /\.cp-fact-note \{[^}]*color: var\(--text-muted\);[^}]*\}/)
+})
