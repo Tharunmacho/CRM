@@ -12,9 +12,11 @@ so running it again changes nothing.
 
 This runs at start-up on production (CRM_AUTO_MIGRATE), so nothing in the backfill may fail the migration: a row whose
 rules fail is skipped and counted, any JSON shape reads as "no title", every statement runs in its own savepoint (a failed
-one is rolled back and the backfill stops there), and it stops after five minutes (the new columns keep their table lock
-until the migration commits). Titles it did not reach are filled on the candidate's next save, or at any time with
-`python -m app.cli refresh-job-titles`. Its UPDATE is raw SQL, so no candidate's updated_at moves.
+one is rolled back and the backfill stops there), and it stops after 20 seconds: the container's health check allows about
+a minute and a half before it replaces a server that is not up yet, and the new columns keep their table lock until the
+migration commits. The API fills every title it did not reach right after it starts, in the background, a batch per
+transaction (app/services/job_title_sync.fill_missing_in_background); `python -m app.cli refresh-job-titles` redoes them all.
+Its UPDATE is raw SQL, so no candidate's updated_at moves.
 
 The rules are a frozen copy of app/services/job_titles.py as of this revision (a migration never imports app code): change
 that module freely, never this copy.
@@ -43,7 +45,7 @@ TABLE = "crm_candidates"
 CHECK = "ck_crm_candidates_job_title_source"
 INDEX = "ix_crm_candidates_job_title_lower"
 BATCH = 1000
-BUDGET_SECONDS = 300.0
+BUDGET_SECONDS = 20.0   # start-up must stay well inside the health check's window; the API fills the rest (see above)
 TITLE_COMMENT = "The candidate's one canonical job title: worked out automatically, or typed by staff (job_title_source = manual)."
 SOURCE_COMMENT = "Where job_title came from: manual (typed by staff, never replaced), preferred, experience, resume, email, whatsapp or skills."
 
@@ -188,7 +190,7 @@ def backfill(bind, *, batch_size: int = BATCH, budget_seconds: float | None = BU
             break
         if budget_seconds is not None and time.monotonic() - started >= budget_seconds:
             counts["stopped"] = "time limit"
-            log.warning("Job title backfill stopped after %.0f s; run `python -m app.cli refresh-job-titles` for the rest.", budget_seconds)
+            log.warning("Job title backfill stopped after %.0f s; the API fills the rest in the background when it starts.", budget_seconds)
             break
     return counts
 

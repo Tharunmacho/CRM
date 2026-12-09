@@ -258,3 +258,49 @@ def test_the_application_form_saves_and_clears_the_title(desk):
     read = desk.client.get(url()).json()["screening"]
     assert (read["jobTitle"], read["jobTitleSource"]) == ("Mason", "preferred")
     assert desk.client.put(url(), json={"screening": {"jobTitle": "x" * 121}}).status_code == 422
+
+
+def test_the_background_fill_gives_missing_titles_only_and_keeps_staff_titles(db):
+    # What the migration leaves behind when its 20-second fill runs out: candidates with no title and no source at all.
+    api = client(db)
+    missing = create(api, "9000000131", workHistory=SOFTWARE_THEN_WELDER)["id"]
+    typed = create(api, "9000000132", workHistory=SOFTWARE_THEN_WELDER)["id"]
+    patch(api, typed, jobTitle="Rigger")
+    settled = create(api, "9000000133", workHistory=SOFTWARE_THEN_WELDER)["id"]
+    db.execute(text("UPDATE crm_candidates SET job_title = NULL, job_title_source = NULL WHERE id = :id"), {"id": missing})
+    # An automatic title already worked out is not the fill's business (only a full refresh revisits it).
+    db.execute(text("UPDATE crm_candidates SET job_title = 'Cook', job_title_source = 'skills' WHERE id = :id"), {"id": settled})
+    db.commit()
+    counts = job_title_sync.refresh_all(db, only_missing=True, batch_size=1)
+    assert stored(db, missing) == ("Welder", "experience")
+    assert stored(db, typed) == ("Rigger", "manual")
+    assert stored(db, settled) == ("Cook", "skills")
+    assert counts["manual"] == 0, "a staff title has a source, so the fill never even reads it"
+    assert job_title_sync.refresh_all(db, only_missing=True)["updated"] == 0, "a second fill changes nothing"
+
+
+def test_the_background_fill_runs_in_one_process_at_a_time_and_never_raises(db, schema_database, monkeypatch):
+    calls = []
+    monkeypatch.setattr(job_title_sync, "refresh_all", lambda session, **options: calls.append(options) or
+                        {"read": 0, "updated": 0, "manual": 0, "unchanged": 0, "skipped": 0})
+    sessions = sessionmaker(bind=schema_database)
+    with schema_database.connect() as other:   # another server already filling: this one leaves it
+        assert other.scalar(text("SELECT pg_try_advisory_lock(:key)"), {"key": job_title_sync.FILL_LOCK_KEY})
+        job_title_sync.fill_missing_in_background(schema_database, sessions).join(10)
+        assert calls == []
+        other.scalar(text("SELECT pg_advisory_unlock(:key)"), {"key": job_title_sync.FILL_LOCK_KEY})
+        other.commit()
+    job_title_sync.fill_missing_in_background(schema_database, sessions).join(10)
+    assert calls == [{"only_missing": True, "pause": 0.05}]
+    with schema_database.connect() as after:   # and it let go of the lock
+        assert after.scalar(text("SELECT pg_try_advisory_lock(:key)"), {"key": job_title_sync.FILL_LOCK_KEY})
+        after.scalar(text("SELECT pg_advisory_unlock(:key)"), {"key": job_title_sync.FILL_LOCK_KEY})
+        after.commit()
+    monkeypatch.setattr(job_title_sync, "refresh_all", lambda session, **options: 1 / 0)
+    job_title_sync.fill_missing_in_background(schema_database, sessions).join(10)   # a failure is logged, never raised
+
+
+def test_the_api_starts_the_background_fill_after_start_up_but_never_in_tests():
+    source = (Path(__file__).resolve().parents[1] / "app" / "main.py").read_text(encoding="utf-8")
+    assert 'if engine.dialect.name == "postgresql" and not os.environ.get("PYTEST_CURRENT_TEST"):\n                job_title_sync.fill_missing_in_background()' in source
+    assert migration().BUDGET_SECONDS <= 30, "the migration's own fill must stay inside the health check's grace period"

@@ -39,6 +39,7 @@ from app.db.session import SessionLocal, connect_with_retry, engine, warm_pool
 from app.db.schema_readiness import UPDATE_REQUIRED, schema_status
 from app.integrations.redis import close_redis, redis_health
 from app.integrations.ocr.inspection import find_tesseract
+from app.services import job_title_sync
 from app.services.bootstrap import bootstrap_state, ensure_bootstrap
 from app.services.live_hub import hub as live_hub
 
@@ -124,6 +125,9 @@ def on_startup() -> None:
             with SessionLocal() as db:
                 ensure_bootstrap(db)
             log.info("PostgreSQL connected; application state ready.")
+            # Candidates the 0072 migration did not reach get their job title now, in the background (never during tests).
+            if engine.dialect.name == "postgresql" and not os.environ.get("PYTEST_CURRENT_TEST"):
+                job_title_sync.fill_missing_in_background()
         else:
             log.error("Database migration required: current=%s expected=%s. No startup data was changed.", schema["current"], schema["expected"])
     except Exception:  # reported by /api/health; account login never seeds data

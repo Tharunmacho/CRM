@@ -23,6 +23,7 @@ logged and the save goes on with the title it had.
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from datetime import date
 from typing import Any
@@ -328,15 +329,21 @@ def title_options(db: Session) -> list[str]:
 
 # ------------------------------------------------------------------------------------------------------- batch refresh
 
-def refresh_all(db: Session, *, batch_size: int = 1000, today: date | None = None) -> dict[str, int]:
+def refresh_all(db: Session, *, batch_size: int = 1000, today: date | None = None, only_missing: bool = False,
+                pause: float = 0.0) -> dict[str, int]:
     """Work out the automatic title of every candidate again (manual titles are skipped), a batch per transaction: one narrow
     read, one read of the resume text for the rows still without a title, one UPDATE. A row whose rules fail is skipped and
-    counted. Idempotent: a second run changes nothing."""
+    counted. Idempotent: a second run changes nothing.
+
+    `only_missing` reads only candidates that have never had a title worked out (no source yet: rows the migration did not
+    reach, or nothing to go on); `pause` waits that many seconds between batches, so a background fill stays gentle."""
     today = today or date.today()
     counts = {"read": 0, "updated": 0, "manual": 0, "unchanged": 0, "skipped": 0}
     after = ""
+    missing = " AND c.job_title_source IS NULL" if only_missing else ""
     while True:
-        rows = db.execute(text(PROFILE_SQL + " WHERE c.id > :after ORDER BY c.id LIMIT :limit"), {"after": after, "limit": batch_size}).mappings().all()
+        rows = db.execute(text(PROFILE_SQL + " WHERE c.id > :after" + missing + " ORDER BY c.id LIMIT :limit"),
+                          {"after": after, "limit": batch_size}).mappings().all()
         if not rows:
             break
         after = rows[-1]["id"]
@@ -372,7 +379,42 @@ def refresh_all(db: Session, *, batch_size: int = 1000, today: date | None = Non
             ids, titles, sources, seen = (list(column) for column in zip(*changes))
             counts["updated"] += db.execute(text(REFRESH_SQL), {"ids": ids, "titles": titles, "sources": sources, "seen": seen}).rowcount or 0
         db.commit()
+        if pause:
+            time.sleep(pause)
     return counts
+
+
+# The migration fills what it can in its first seconds (it runs before the server starts, inside the health check's grace
+# period, holding the new columns' table lock); every candidate it did not reach gets a title here, right after the API
+# starts: a batch per transaction (row locks only), by one process at a time (a session advisory lock), never blocking start-up.
+FILL_LOCK_KEY = 72_000_072
+
+
+def fill_missing_in_background(engine=None, session_factory=None) -> threading.Thread:
+    """Start the background fill of every candidate still without an automatic title; returns the (daemon) thread."""
+    def run() -> None:
+        from app.db.session import SessionLocal, engine as app_engine
+        bind = engine or app_engine
+        sessions = session_factory or SessionLocal
+        started = time.monotonic()
+        try:
+            with bind.connect() as holder:
+                if not holder.scalar(text("SELECT pg_try_advisory_lock(:key)"), {"key": FILL_LOCK_KEY}):
+                    return   # another process is filling them
+                try:
+                    with sessions() as db:
+                        counts = refresh_all(db, only_missing=True, pause=0.05)
+                    if counts["updated"]:
+                        log.info("Job titles filled in the background: %s.", refresh_progress_line(counts, started))
+                finally:
+                    holder.scalar(text("SELECT pg_advisory_unlock(:key)"), {"key": FILL_LOCK_KEY})
+                    holder.commit()
+        except Exception:
+            log.warning("Job titles were not filled in the background; run `python -m app.cli refresh-job-titles`.", exc_info=True)
+
+    thread = threading.Thread(target=run, name="job-title-fill", daemon=True)
+    thread.start()
+    return thread
 
 
 def refresh_progress_line(counts: dict[str, int], started: float) -> str:
