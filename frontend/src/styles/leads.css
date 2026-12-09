@@ -183,6 +183,7 @@
 .ld-preview-table { min-width: 0; overflow: hidden; border: 1px solid var(--border-main); border-radius: 10px; }
 .ld-preview-table .db-scroll { max-height: 440px; border: 0; }
 .ld-batches .db-scroll { max-height: none; }
+.ld-batches .ld-file-text strong { white-space: normal; overflow-wrap: anywhere; }
 .ld-empty { margin: 0; padding: 26px 16px; text-align: center; font-size: 13.5px; color: var(--text-muted); }
 .ld-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .ld-opt { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; font-weight: 500; color: var(--text-main); }
@@ -192,7 +193,9 @@
 .ld-result h3 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -.02em; color: var(--text-main); }
 .ld-result p { margin: 0; font-size: 14px; color: var(--text-muted); }
 .ld-result .ld-map-foot { margin-top: 12px; }
-.ld-batch-acts { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: nowrap; white-space: nowrap; }
+.ld-batch-acts { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; }
+.ld-batch-acts > button { white-space: nowrap; }
+@media (pointer: coarse) { .ld-batch-acts > button { min-height: 44px; } }
 
 /* ---------- Forms in dialogs ---------- */
 .ld-form { display: flex; flex-direction: column; gap: 16px; min-width: 0; }

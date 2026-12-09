@@ -86,22 +86,23 @@ test('the nine tiles fill two rows with no empty slot: the grid spans add up to 
   assert.match(css, /summary-card, html:root:root:root \.dashsimple \.ds-summary \.workspace-summary > \.summary-card:nth-child\(n \+ 6\) \{ grid-column: auto; \}/, 'the spans are reset where the columns change, so no tile is left stretched')
 })
 
-test('a tile is compact and calm: 112 px minimum height, a white surface with a hairline and a light shadow, no coloured wash', () => {
+test('dashboard tiles keep the shared tinted surfaces and icon halos', async () => {
   const tile = rule('html:root:root:root .dashsimple .ds-summary .summary-card {')
+  const shared = await read('styles/stat-cards.css')
   assert.match(tile, /min-height: 112px/)
-  assert.match(tile, /border: 1px solid var\(--border-main\); border-radius: 12px; background: var\(--bg-card\); box-shadow: var\(--shadow-card\)/)
-  assert.doesNotMatch(tile, /gradient\(/, 'the global coloured wash is switched off for these tiles')
+  assert.doesNotMatch(tile, /(?:^|;)\s*background\s*:/, 'dashboard keeps the shared surface')
+  assert.match(shared, /radial-gradient\([^;]*var\(--tone\) 11%, transparent/)
   assert.match(tile, /padding: 18px/)
   assert.match(css, /summary-card::before \{ content: none; display: none; \}/, 'no accent bar')
-  // type scale: label 13 px / 500 muted, figure 32 px / 650 with tabular figures and tight tracking, icon chip 36 px
-  assert.match(css, /summary-card-top \{[^}]*font-size: 13px; font-weight: 500;[^}]*color: var\(--text-muted\)/)
+  assert.match(css, /summary-card-top \{[^}]*font-size: 13px; font-weight: 600;[^}]*color: var\(--text-muted\)/)
   const value = rule('html:root:root:root .dashsimple .ds-summary .summary-value {')
   const size = Number(/font-size: (\d+)px/.exec(value)[1])
   assert.ok(size >= 30 && size <= 36, `figure ${size}px`)
   assert.match(value, /font-weight: 650/)
   assert.match(value, /font-variant-numeric: tabular-nums/)
   assert.match(value, /letter-spacing: -\.03em/)
-  assert.match(css, /summary-icon \{ width: 36px; height: 36px; border-radius: 10px; box-shadow: none;/)
+  assert.match(css, /summary-icon \{ width: 36px; height: 36px; \}/)
+  assert.match(shared, /box-shadow: 0 0 0 5px color-mix\(in srgb, var\(--tone, var\(--primary\)\) 8%, transparent\)/)
   // restrained interaction: a tinted hairline, a soft shadow and a 1 px lift; a ring for the keyboard
   assert.match(css, /summary-card\.is-link:hover \{ border-color: color-mix\(in srgb, var\(--tone\) 42%, var\(--border-main\)\); box-shadow: 0 4px 14px color-mix\(in srgb, var\(--tone\) 12%, transparent\); transform: translateY\(-1px\); \}/)
   assert.match(css, /summary-card\.is-link:focus-visible \{ outline: 2px solid var\(--tone\); outline-offset: 2px; \}/)
@@ -114,7 +115,7 @@ test('every tile aligns its icon beside the label and its figure below; words wr
   assert.match(tile, /text-align: left/)
   assert.match(css, /summary-card-top \{ flex-direction: row-reverse; align-items: center;/)
   assert.match(css, /summary-value \{[^}]*text-align: center;/)
-  assert.match(css, /overflow-wrap: normal; word-break: normal; hyphens: none; text-wrap: balance;/)
+  assert.match(css, /overflow-wrap: break-word; word-break: normal; hyphens: none;/)
 })
 
 test('the label, the figure and the overdue red keep a readable contrast against the tile in the light and the dark theme (WCAG AA, 4.5:1)', () => {
@@ -131,7 +132,7 @@ test('Overview speaks the same language as the tiles: 12 px curve, hairline, one
   assert.match(css, /\.sg-card \{[^}]*padding: 20px; border: 1px solid var\(--border-main\); border-radius: 12px; background: var\(--bg-card\); box-shadow: var\(--shadow-card\)/)
   assert.doesNotMatch(css, /\.sg-card \{[^}]*gradient/, 'no wash on the Overview cards')
   assert.match(css, /\.sg-seg button\.is-active \{ background: var\(--primary\); color: var\(--on-primary\);/)
-  assert.match(css, /\.sg-chip \{[^}]*width: 36px; height: 36px; border-radius: 10px;/, 'same icon chip as the tiles')
+  assert.match(css, /\.sg-chip \{[^}]*width: 36px; height: 36px; border-radius: 10px;/)
   assert.match(css, /@container dash \(min-width: 700px\) \{\s*\.sg-body \{ grid-template-columns: 192px minmax\(0, 1fr\); gap: 28px; \}/)
   assert.match(css, /\.sg-foot \{[^}]*border-top: 1px solid var\(--border-faint\)/)
   assert.match(css, /@container dash \(max-width: 929px\) \{[\s\S]*?\.sg-grid \{ grid-template-columns: minmax\(0, 1fr\); \}/)

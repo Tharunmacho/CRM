@@ -38,7 +38,7 @@ import { downloadLeadExport, gateFromRefusal, leadApi, uploadLeadResume, type Up
 import { useLeadData } from '@/features/leads/use-leads'
 import { gateState, publishGate, type LeadGate } from '@/features/leads/lead-gate'
 import {
-  EMPTY_FILTERS, LEAD_SORTS, NEW_CARD_DETAIL, NEW_CARD_LABEL, activeCard, activeLeadFilterCount, buildLeadQuery, cardFilters, columnsQuery, extraKeyOf, extraQuery, isSupervisor, summaryScope,
+  EMPTY_FILTERS, LEAD_SORTS, NEW_CARD_LABEL, activeCard, activeLeadFilterCount, buildLeadQuery, cardFilters, columnsQuery, extraKeyOf, extraQuery, isSupervisor, summaryScope,
   type DateField, type ExtraColumn, type Lead, type LeadCard, type LeadFilters,
 } from '@/features/leads/lead-model'
 import { PAGE_SIZES, defaultPageSize, readPageSize, savePageSize } from '@/features/candidates/pager-model'
@@ -228,10 +228,10 @@ export default function LeadsPage() {
 
   const fmt = (value?: number) => (value === undefined ? '–' : value.toLocaleString())
   const kpis = [
-    { label: 'Total leads', value: fmt(summary?.total), detail: summary?.scope === 'mine' ? 'Assigned to you' : 'Everyone who answered your ads', icon: Users, active: card === 'total', onSelect: () => pickCard('total') },
-    { label: NEW_CARD_LABEL, value: fmt(summary?.newToday), detail: NEW_CARD_DETAIL, icon: CalendarPlus, active: card === 'new_today', onSelect: () => pickCard('new_today') },
-    { label: 'Not contacted', value: fmt(summary?.uncontacted), detail: 'Nobody has called yet', icon: PhoneOff, tone: 'warn' as const, active: card === 'not_contacted', onSelect: () => pickCard('not_contacted') },
-    { label: 'Interested', value: fmt(summary ? summary.interested + summary.resumeReceived : undefined), detail: 'Said yes, or sent a resume', icon: ThumbsUp, tone: 'ok' as const, active: card === 'interested', onSelect: () => pickCard('interested') },
+    { label: 'Total leads', value: fmt(summary?.total), icon: Users, active: card === 'total', onSelect: () => pickCard('total') },
+    { label: NEW_CARD_LABEL, value: fmt(summary?.newToday), icon: CalendarPlus, active: card === 'new_today', onSelect: () => pickCard('new_today') },
+    { label: 'Not contacted', value: fmt(summary?.uncontacted), icon: PhoneOff, tone: 'warn' as const, active: card === 'not_contacted', onSelect: () => pickCard('not_contacted') },
+    { label: 'Interested', value: fmt(summary ? summary.interested + summary.resumeReceived : undefined), icon: ThumbsUp, tone: 'ok' as const, active: card === 'interested', onSelect: () => pickCard('interested') },
   ]
 
   const neverUploaded = !data.loading && !data.error && total === 0 && !hasFilters && (summary?.total ?? 0) === 0

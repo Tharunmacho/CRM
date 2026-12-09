@@ -105,9 +105,9 @@ export function ImportHistory({ supervisor, canAdmin, onViewBatch, refreshKey, o
   }
 
   const actions = (batch: LeadBatch) => <span className="ld-batch-acts">
-    <Button variant="secondary" icon={<Eye className="h-4 w-4" />} onClick={() => onViewBatch(batch.id)}>View</Button>
-    {supervisor && <Button variant="secondary" icon={busyId === batch.id ? <Loader2 className="ld-spin h-4 w-4" /> : <Download className="h-4 w-4" />} disabled={busyId === batch.id} onClick={() => void report(batch)}>Report (Excel)</Button>}
-    {canAdmin && <Button variant="secondary" icon={<Trash2 className="h-4 w-4" />} aria-label={`Permanently delete upload ${batch.fileName}`} onClick={() => setDeleting(batch)}>Delete</Button>}
+    <Button size="sm" icon={<Eye />} onClick={() => onViewBatch(batch.id)}>View</Button>
+    {supervisor && <Button size="sm" icon={busyId === batch.id ? <Loader2 className="ld-spin" /> : <Download />} disabled={busyId === batch.id} onClick={() => void report(batch)}>Report (Excel)</Button>}
+    {canAdmin && <Button size="sm" icon={<Trash2 />} aria-label={`Permanently delete upload ${batch.fileName}`} onClick={() => setDeleting(batch)}>Delete</Button>}
   </span>
 
   const columns: DbColumn<LeadBatch>[] = [
@@ -130,7 +130,7 @@ export function ImportHistory({ supervisor, canAdmin, onViewBatch, refreshKey, o
     { key: 'dup', header: 'Duplicates', width: 96, align: 'center', render: (b) => <span className={`db-tone tnum ${b.rowsDuplicate ? 'is-warn' : 'is-quiet'}`}>{b.rowsDuplicate.toLocaleString()}</span> },
     { key: 'invalid', header: 'Invalid', width: 76, align: 'center', render: (b) => <span className={`db-tone tnum ${b.rowsInvalid ? 'is-bad' : 'is-quiet'}`}>{b.rowsInvalid.toLocaleString()}</span> },
     {
-      key: 'actions', header: 'Actions', width: canAdmin ? 330 : 220, align: 'center', render: actions,
+      key: 'actions', header: 'Actions', width: canAdmin ? 330 : supervisor ? 230 : 104, fixed: true, align: 'center', render: actions,
     },
   ]
 
