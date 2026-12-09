@@ -412,6 +412,17 @@ test('the date is never in "Still missing" and a draft that only has it is compl
   assert.equal(form.completenessOf(draft).missing.some((m) => /commencement/i.test(m.key + m.label)), false)
 })
 
+test('an unmatched candidate can save and clear a pending DOC without changing mapped dates', () => {
+  const { COMMENCEMENT_PATH: path, normalizeForm, toDraft, buildSavePayload } = form
+  const raw = { ...payload(null), application: null }
+  const base = toDraft(normalizeForm(raw))
+  const saved = toDraft(normalizeForm({ ...raw, pendingCommencementDate: '2026-12-01' }))
+  assert.equal(saved.extras[path], '2026-12-01')
+  assert.deepEqual(buildSavePayload(base, saved), { application: { commencementDate: '2026-12-01' } })
+  assert.deepEqual(buildSavePayload(saved, base), { application: { commencementDate: null } })
+  assert.equal(normalizeForm({ ...payload(null), pendingCommencementDate: '2026-12-01' }).extras[path], '')
+})
+
 test('a typed date survives a live refresh of the form (rebase keeps what was typed)', () => {
   const oldBase = form.toDraft(form.normalizeForm(payload(null)))
   const typed = { ...oldBase, extras: { ...oldBase.extras, [form.COMMENCEMENT_PATH]: '2026-12-01' } }
@@ -419,12 +430,12 @@ test('a typed date survives a live refresh of the form (rebase keeps what was ty
   assert.equal(form.rebaseDraft(oldBase, typed, newBase).extras[form.COMMENCEMENT_PATH], '2026-12-01')
 })
 
-test('the Overview strip shows the field next to Stage, with typed date entry; without a placement it is a one-line hint', async () => {
+test('the Overview strip shows typed DOC entry next to Stage even without a placement', async () => {
   const field = await code('../src/features/application-form/components/commencement-field.tsx')
-  assert.match(field, /Choose a job first/)
+  assert.doesNotMatch(field, /Choose a job first/)
   assert.match(field, /canWork\s*\? <>\s*<input id="af-assign-doc"/)
   assert.match(field, /Date of commencement \(DOC\)/)
-  assert.match(field, /!ctx\.form\.application/)
+  assert.doesNotMatch(field, /!ctx\.form\.application/)
   const screen = await code('../src/screens/candidates/application-form.tsx')
   assert.match(screen, /<StageControl [^>]*\/><CommencementField ctx=\{ctx\.fill\} canWork=\{canWork\} \/>/)
   // Passport fields retain their calendar picker.

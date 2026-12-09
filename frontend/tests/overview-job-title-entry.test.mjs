@@ -20,7 +20,7 @@ const bundle = await build({
 const require = createRequire(import.meta.url)
 
 // Render the field and its real combobox together. Keep state between server renders and capture
-// the rendered controls' event handlers. No focus, timers, requests or portal need a browser.
+// the rendered controls' event handlers before exercising the form in a browser.
 function field({ options = ['Engineer', 'Senior Design Engineer'], saved = '', source = '', save = async () => {} } = {}) {
   const writes = [], slots = []
   let cursor, controls, html
@@ -69,7 +69,7 @@ function field({ options = ['Engineer', 'Senior Design Engineer'], saved = '', s
   function type(value) { input().onChange({ target: { value } }); render() }
   render()
   return { type, key, blur, input, option, writes, render, get html() { return html },
-    button: name => controls.find(control => control.type === 'button' && control.children === name),
+    button: name => controls.find(control => control.type === 'button' && React.Children.toArray(control.children).join('') === name),
     reopen() { slots.length = 0; render() },
   }
 }
@@ -77,8 +77,8 @@ function field({ options = ['Engineer', 'Senior Design Engineer'], saved = '', s
 const settle = () => new Promise(resolve => setImmediate(resolve))
 const add = 'Add “Design Engineer”'
 
-test('a new Overview title saves verbatim by Add, Enter, blur, or keyboard selection of Add', async () => {
-  for (const gesture of ['click', 'Enter', 'blur', 'keyboard Add']) {
+test('a new Overview title saves verbatim by Add, Enter, Save job, or keyboard selection of Add', async () => {
+  for (const gesture of ['click', 'Enter', 'Save job', 'keyboard Add']) {
     const ui = field()
     ui.type('Eng')
     assert.ok(ui.option('Engineer'))
@@ -89,7 +89,11 @@ test('a new Overview title saves verbatim by Add, Enter, blur, or keyboard selec
     assert.deepEqual(ui.writes, [])
     if (gesture === 'click') ui.option(add).onClick()
     if (gesture === 'Enter') ui.key('Enter')
-    if (gesture === 'blur') ui.blur()
+    if (gesture === 'Save job') {
+      ui.blur()
+      assert.deepEqual(ui.writes, [], 'Typing and leaving the field keeps the edit available to save')
+      ui.button('Save job').onClick()
+    }
     if (gesture === 'keyboard Add') {
       ui.key('ArrowUp')
       assert.equal(ui.input()['aria-activedescendant'], ui.option(add).id)

@@ -8,6 +8,7 @@ search reads) and the recruiter is `crm_candidates.owner_id`, changed through th
 from __future__ import annotations
 
 import re
+from datetime import date
 from typing import Any
 
 from fastapi import HTTPException
@@ -28,6 +29,18 @@ SOURCE_ORDER = ("whatsapp", "email", "walk_in", "referral", "other")
 MACHINE_SOURCE_DETAIL = re.compile(MACHINE_SOURCE_DETAIL_PATTERN)
 RECRUITER_ROLES = (Role.staff, Role.manager)
 SOURCE_DETAIL_LIMIT = 255
+PENDING_COMMENCEMENT = "_pendingCommencementDate"
+
+
+def take_pending_commencement(candidate: Candidate) -> date | None:
+    """Transfer the unmapped form's date while the mapping transaction holds the candidate lock."""
+    sources = candidate.field_sources
+    if not isinstance(sources, dict) or not sources.get(PENDING_COMMENCEMENT):
+        return None
+    remaining = sources.copy()
+    pending = date.fromisoformat(remaining.pop(PENDING_COMMENCEMENT))
+    candidate.field_sources = remaining
+    return pending
 
 
 def can_change(user: User, candidate) -> dict:

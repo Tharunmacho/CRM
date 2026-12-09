@@ -168,7 +168,7 @@ export function useApplicationForm(candidateId: string, target: FormTarget, comp
     if (Object.keys(body).length === 0) { setEditing(false); return true }
     setSaving(true); setSaveError('')
     try {
-      const saved = await saveApplicationForm(candidateId, { orderId, applicationId }, body)
+      const saved = await saveApplicationForm(candidateId, { orderId, applicationId: baseFormRef.current?.application?.id ?? applicationId }, body)
       baseRef.current = null // the saved copy is the new base; nothing to rebase
       lastSignature.current = JSON.stringify(saved)
       apply(saved)

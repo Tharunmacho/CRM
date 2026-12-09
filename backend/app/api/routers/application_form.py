@@ -82,7 +82,7 @@ class ExperienceIn(_Section):
 
 
 class ApplicationIn(_Section):
-    """The placement-level fields (saved on the placement `applicationId` / `orderId` selects)."""
+    """DOC belongs to the selected placement, or waits on the form until its first mapping."""
     commencementDate: date | None = None   # DOC: the day the candidate starts the job at the client; null clears it
 
 

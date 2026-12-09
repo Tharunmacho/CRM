@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError, OperationalError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, undefer
 
 from app.api.schemas import Wire
 from app.core.config import get_settings
@@ -23,7 +23,7 @@ from app.db.models import (
 )
 from app.domain.orders import reopen_blocker
 from app.domain.stages import ADVANCE_STAGE, FILE_FIELDS, PASSPORT_STAGE, PCC_STAGE, REVIEW_STAGE, TOTAL_STAGES, blocked_message, stage_by_no, validate_payload
-from app.services import agency_settings
+from app.services import agency_settings, form_assignment
 from app.services import document_storage
 
 # Closure reasons where the candidate themselves turned the placement down (stage exits "Declined", "Offer declined",
@@ -111,8 +111,8 @@ def _mutation(db: Session):
         raise
 
 
-def _lock(db: Session, model, identifier: str, label: str):
-    row = db.scalar(select(model).where(model.id == identifier).with_for_update().execution_options(populate_existing=True))
+def _lock(db: Session, model, identifier: str, label: str, *options):
+    row = db.scalar(select(model).options(*options).where(model.id == identifier).with_for_update().execution_options(populate_existing=True))
     if row is None:
         raise HTTPException(404, f"{label} not found")
     return row
@@ -322,7 +322,7 @@ def perform_map(db: Session, user: User, candidate_id: str, order_id: str, *, re
     if allocated:
         from app.api.routers.candidates import lock_assignment_cursor
         lock_assignment_cursor(db)
-    candidate = _lock(db, Candidate, candidate_id, "Candidate")
+    candidate = _lock(db, Candidate, candidate_id, "Candidate", undefer(Candidate.field_sources))
     order = _lock(db, Order, order_id, "Order")
     # Putting a candidate on an order starts their stage work, which is the assigned recruiter's.
     ensure_can_work_candidate(candidate, user, db)
@@ -353,7 +353,8 @@ def perform_map(db: Session, user: User, candidate_id: str, order_id: str, *, re
     )):
         raise HTTPException(409, "This candidate is already on an order. Unmap them first.")
     app = Application(candidate_id=candidate.id, order_id=order.id, owner_id=owner.id,
-                      current_stage=1, status=ApplicationStatus.active, lock_version=0, draft={})
+                      current_stage=1, status=ApplicationStatus.active, lock_version=0, draft={},
+                      commencement_date=form_assignment.take_pending_commencement(candidate))
     db.add(app)
     db.flush()
     closed_initial_call = False

@@ -7,8 +7,8 @@ import type { FormContext } from './sections'
 /**
  * The date of commencement (DOC) of the selected placement, in the Overview strip next to Job, Stage and Recruiter. It is typed into the
  * draft like every other field and goes out with "Save changes" (path `application.commencementDate`). Whoever can edit the form TYPES it as
- * dd/mm/yyyy (the slashes are added for them, the number keypad opens on a phone), the same way the Tasks DOC box works; everybody else sees the date as text. Without a placement there is nothing to date, so the
- * field gives way to a one-line hint. Optional: it is never in "Still missing".
+ * dd/mm/yyyy (the slashes are added for them, the number keypad opens on a phone), the same way the Tasks DOC box works.
+ * The form holds it until the candidate is matched. Optional: it is never in "Still missing".
  */
 export function CommencementField({ ctx, canWork }: { ctx: FormContext; canWork: boolean }) {
   const value = ctx.draft.extras[COMMENCEMENT_PATH] ?? ''
@@ -25,14 +25,6 @@ export function CommencementField({ ctx, canWork }: { ctx: FormContext; canWork:
     const iso = textToIso(typed)
     if (iso) { setError(''); put(iso); return }
     setError('Type the date as dd/mm/yyyy')
-  }
-  if (!ctx.form.application) {
-    return (
-      <div className="af-assign-field af-doc-field" data-assign="doc">
-        <div className="af-assign-label"><span>{label}</span></div>
-        <p className="af-note">Choose a job first</p>
-      </div>
-    )
   }
   return (
     <div className={cn('af-assign-field af-doc-field', ctx.updated.includes(COMMENCEMENT_PATH) && 'is-updated')} data-assign="doc" data-field={COMMENCEMENT_PATH}>

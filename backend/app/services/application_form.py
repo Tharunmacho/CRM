@@ -628,12 +628,10 @@ def _pick(rows: list, application_id: str | None, order_id: str | None):
             raise HTTPException(404, "This candidate has no such application.")
         return found
     if order_id:
-        found = next((r for r in rows if r[1].id == order_id), None)
-        if found is None:
+        rows = [r for r in rows if r[0].order_id == order_id]
+        if not rows:
             raise HTTPException(404, "This candidate is not on that order.")
-        return found
-    ordered = sorted(rows, key=lambda r: r[0].created_at, reverse=True)
-    return next((r for r in ordered if r[0].status == ApplicationStatus.active), ordered[0] if ordered else None)
+    return max(rows, key=lambda r: (r[0].status == ApplicationStatus.active, r[0].created_at, r[0].id), default=None)
 
 
 def build_form(db: Session, candidate_id: str, user: User, *, application_id: str | None = None, order_id: str | None = None) -> dict:
@@ -766,6 +764,7 @@ def build_form(db: Session, candidate_id: str, user: User, *, application_id: st
                          "commencementDate": _iso(application.commencement_date)}
                         if application is not None else None),
         "applications": listing,
+        "pendingCommencementDate": sources.get(form_assignment.PENDING_COMMENCEMENT) if application is None else None,
         "photo": slots["photo"]["current"],
         "personal": {
             "candidateName": candidate.name if candidate.name != fx.UNNAMED else "",
@@ -969,7 +968,7 @@ COMMENCEMENT_FIRST = date(2000, 1, 1)
 COMMENCEMENT_DAYS_AHEAD = 1830   # about five years, like the follow-up date
 
 
-def _commencement_placement(db: Session, candidate_id: str, application_id: str | None, order_id: str | None, value: date | None) -> Application:
+def _commencement_placement(db: Session, candidate_id: str, application_id: str | None, order_id: str | None, value: date | None) -> Application | None:
     """The placement whose date of commencement is being set (the one the form shows: by application, by order, else the newest
     active one, else the newest), locked for the update. The date is checked first: 2000-01-01 to about five years ahead."""
     today = datetime.now(_tz()).date()
@@ -980,15 +979,8 @@ def _commencement_placement(db: Session, candidate_id: str, application_id: str 
         query = query.where(Application.id == application_id)
     elif order_id:
         query = query.where(Application.order_id == order_id)
-    rows = list(db.scalars(query))
-    if not rows:
-        if application_id:
-            raise HTTPException(404, "This candidate has no such application.")
-        if order_id:
-            raise HTTPException(404, "This candidate is not on that order.")
-        raise HTTPException(422, "Map the candidate to a job before setting the date of commencement.")
-    rows.sort(key=lambda a: (a.status == ApplicationStatus.active, a.created_at, a.id), reverse=True)
-    return rows[0]
+    chosen = _pick(db.execute(query).all(), application_id, order_id)
+    return chosen[0] if chosen else None
 
 
 def save_form(db: Session, user: User, candidate_id: str, body: dict, *, application_id: str | None = None,
@@ -996,7 +988,7 @@ def save_form(db: Session, user: User, candidate_id: str, body: dict, *, applica
     """Apply a partial manual save under the candidate row lock. Returns the changed form keys (caller rebuilds the form).
 
     `application.commencementDate` is the one placement-level field: it is saved on the placement `application_id` / `order_id`
-    selects (as everywhere in the form), by the same people who may edit the rest of the form."""
+    selects. An unmapped form keeps it until the first mapping, under the same candidate lock."""
     # The assignment cursor serialises candidate identity decisions (a phone, e-mail or passport number that may belong to someone else).
     # Only a save that touches one of them needs it, and it is taken first, before the candidate row, as everywhere else. Any other save
     # (the date of commencement, the follow-up date, the address ...) skips one round trip and does not queue behind other candidates.
@@ -1023,10 +1015,12 @@ def save_form(db: Session, user: User, candidate_id: str, body: dict, *, applica
             changes[column] = None
     if changes.get("service_charges_status") == "":
         changes["service_charges_status"] = "not_discussed"
-    _validate(candidate, changes, db)
+    if changes:
+        _validate(candidate, changes, db)
+    application_fields = body.get("application") or {}
     placement = None
-    if "commencementDate" in (body.get("application") or {}):
-        placement = _commencement_placement(db, candidate_id, application_id, order_id, body["application"]["commencementDate"])
+    if "commencementDate" in application_fields:
+        placement = _commencement_placement(db, candidate_id, application_id, order_id, application_fields["commencementDate"])
     identity = {c: changes[c] for c in ("phone", "email", "passport_no") if c in changes and changes[c] and changes[c] != getattr(candidate, c)}
     if identity and identity_matches(db, identity, exclude_id=candidate.id):
         raise HTTPException(409, "The corrected phone, email or passport already belongs to another candidate.")
@@ -1054,6 +1048,14 @@ def save_form(db: Session, user: User, candidate_id: str, body: dict, *, applica
         sources["_fromPassport"] = sorted(from_passport)
     else:
         sources.pop("_fromPassport", None)
+    if placement is None and "commencementDate" in application_fields:
+        pending = _iso(application_fields["commencementDate"])
+        if sources.get(form_assignment.PENDING_COMMENCEMENT) != pending:
+            if pending is None:
+                sources.pop(form_assignment.PENDING_COMMENCEMENT)
+            else:
+                sources[form_assignment.PENDING_COMMENCEMENT] = pending
+            changed.append("application.commencementDate")
     if sources != fx.sources_of(candidate):
         candidate.field_sources = sources
     if "jobTitle" in (body.get("screening") or {}):
@@ -1072,8 +1074,8 @@ def save_form(db: Session, user: User, candidate_id: str, body: dict, *, applica
         elif candidate.interest_level and candidate.status == CandidateStatus.not_interested and candidate.call_interested in NEGATIVE_ANSWERS:
             apply_call(db, user, candidate, called=True, interested="yes", remarks=candidate.call_remarks, source="application_form")
     meta = {"changed_fields": changed}
-    if placement is not None and placement.commencement_date != body["application"]["commencementDate"]:
-        placement.commencement_date = body["application"]["commencementDate"]
+    if placement is not None and placement.commencement_date != application_fields["commencementDate"]:
+        placement.commencement_date = application_fields["commencementDate"]
         if placement.status != ApplicationStatus.active:
             # An ended placement's `updated_at` is the time it closed (the Tasks page's parking rule and Declined / Rejected order read it):
             # writing the date of commencement must not move it.

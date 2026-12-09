@@ -149,9 +149,9 @@ export const RECRUITMENT_FIELDS = [
 export const ALL_EDITABLE_FIELDS: FieldDef[] = [...PERSONAL_FIELDS, ...PASSPORT_FIELDS, ...EXPERIENCE_FIELDS]
 
 /**
- * The date of commencement (DOC) of the selected placement. It rides the ordinary form save as `application.commencementDate` (ISO "YYYY-MM-DD",
- * or null to clear it), like the screening fields: it lives in `draft.extras`, is read from `application.commencementDate` of the form payload and is
- * sent as `{ application: { commencementDate } }`. It is optional, never counted in completeness and never listed in "Still missing".
+ * The date of commencement (DOC) of the selected placement, or the pending date for an unmatched candidate.
+ * Sent with the form as `{ application: { commencementDate } }` (ISO date or null to clear).
+ * It is optional and excluded from form completeness.
  */
 export const COMMENCEMENT_PATH = 'application.commencementDate'
 
@@ -633,7 +633,9 @@ function readExtras(root: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {}
   for (const def of EXTRA_FIELDS) {
     const [section, key] = def.path.split('.')
-    const value = rec(root[section])[key]
+    const value = def.path === COMMENCEMENT_PATH && root.application == null
+      ? root.pendingCommencementDate
+      : rec(root[section])[key]
     out[def.path] = def.kind === 'list' ? languageList(value).join(', ') : def.kind === 'date' ? str(value).slice(0, 10) : str(value)
   }
   return out

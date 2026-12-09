@@ -300,7 +300,7 @@ export default function ApplicationFormPage() {
         <div className="af-bar-status" role="group" aria-label="Form status">
           {form && <span className="af-pct tnum" title="How much of the official form and its documents is filled in">{completeText(completeness.percent)}</span>}
           <span className={cn('af-live', liveStatus === 'up' ? 'is-up' : 'is-retry')} role="status" title={liveStatus === 'up' ? 'Live: changes by your colleagues appear here as they happen' : 'Live updates reconnecting; your edits are safe. This page still refreshes every few seconds'}>
-            <i aria-hidden="true" />{state.reading ? 'Reading documents…' : liveStatus === 'up' ? 'Live' : 'Reconnecting'}
+            <i aria-hidden="true" />{liveStatus === 'up' ? 'Live' : 'Reconnecting'}
           </span>
         </div>
         <div className="af-bar-actions">
@@ -321,7 +321,6 @@ export default function ApplicationFormPage() {
             <SidePanel percent={completeness.percent} missing={missing} documents={documentProgress} canEdit={canWork} onUpload={uploadNow} onFill={fillIn} />
             <div className="af-main">
               {saveError && <p className="af-banner is-error" role="alert"><span>{saveError}</span></p>}
-              {state.reading && <p className="af-banner is-reading" role="status"><Loader2 className="animate-spin" aria-hidden="true" /><span>Reading documents… The details fill in by themselves as each file is read.</span></p>}
               {shownWarnings.length > 0 && <ul className="af-banner is-warn" role="status">{shownWarnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}
               {feedback && <StageClockBar feedback={feedback} actions={feedbackActions} canWrite={feedback.canWrite} />}
               <ContextStrip form={form} clock={feedback?.supported ? feedback.stageClock : null} commencement={draft?.extras[COMMENCEMENT_PATH]}

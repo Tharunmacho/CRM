@@ -26,6 +26,7 @@ with patch("app.core.config.get_settings", return_value=SimpleNamespace(
     database_url="postgresql+psycopg://unused@127.0.0.1:1/unused", storage_dir="unused", agency_timezone="Asia/Kolkata",
 )):
     from app.api.routers import application_form as form_router
+    from app.api.routers import applications as applications_router
     from app.api.routers import daily_work as daily_router
     from app.api.routers import remark_templates as templates_router
 
@@ -89,7 +90,7 @@ def desk(schema_database, monkeypatch):
         db.commit()
     actor = SimpleNamespace(id="asha", name="Asha", role=Role.staff)
     app = FastAPI()
-    for module in (daily_router, form_router, templates_router):
+    for module in (daily_router, form_router, applications_router, templates_router):
         app.include_router(module.router)
 
     def database():
@@ -183,21 +184,25 @@ def test_the_owner_saves_the_date_on_the_placement_and_it_comes_back_in_the_form
 
 
 def test_the_placement_is_chosen_like_everywhere_else_in_the_form(desk):
-    with desk.sessions() as db:   # a second, closed placement of c1 on another order
+    with desk.sessions() as db:
         db.add(Application(id="a-old", candidate_id="c1", order_id="order2", owner_id="asha", current_stage=4, status=ApplicationStatus.closed,
                            closure_reason=ClosureReason.interview_rejected, created_at=TUESDAY - timedelta(days=60)))
+        db.add(Application(id="a-same-order", candidate_id="c1", order_id="order", owner_id="asha", status=ApplicationStatus.closed,
+                           closure_reason=ClosureReason.unmapped, created_at=TUESDAY - timedelta(days=30)))
         db.commit()
     assert save(desk, "asha", future(40), query="?applicationId=a-old").status_code == 200
-    assert save(desk, "asha", future(50), query="?orderId=order").status_code == 200
+    selected = save(desk, "asha", future(50), query="?orderId=order")
+    assert selected.status_code == 200
+    assert selected.json()["application"]["id"] == "a-c1" and selected.json()["application"]["commencementDate"] == future(50)
     assert save(desk, "asha", future(60)).status_code == 200      # no selector: the active placement
     with desk.sessions() as db:
         dates = {a.id: a.commencement_date for a in db.scalars(select(Application).where(Application.candidate_id == "c1"))}
-    assert dates == {"a-old": date.fromisoformat(future(40)), "a-c1": date.fromisoformat(future(60))}
+    assert dates == {"a-old": date.fromisoformat(future(40)), "a-c1": date.fromisoformat(future(60)), "a-same-order": None}
     assert save(desk, "asha", future(40), query="?applicationId=a-c4").status_code == 404    # another candidate's placement
     assert save(desk, "asha", future(40), query="?orderId=order2&applicationId=nope").status_code == 404
 
 
-def test_the_date_is_validated_and_needs_a_placement(desk):
+def test_the_date_is_validated_with_or_without_a_placement(desk):
     for bad in ("1999-12-31", future(5 * 366 + 10)):
         refused = save(desk, "asha", bad)
         assert refused.status_code == 422, bad
@@ -205,10 +210,64 @@ def test_the_date_is_validated_and_needs_a_placement(desk):
     assert save(desk, "asha", "not a date").status_code == 422
     assert save(desk, "asha", "2000-01-01").status_code == 200      # the first day allowed
     assert save(desk, "asha", future(1820)).status_code == 200      # about five years ahead is allowed
-    refused = save(desk, "asha", future(10), candidate="c3")        # c3 is not mapped to any job
-    assert refused.status_code == 422 and "job" in refused.text.lower()
+    assert save(desk, "asha", "1999-12-31", candidate="c3").status_code == 422
     with desk.sessions() as db:
         assert db.scalar(select(Application.commencement_date).where(Application.id == "a-c1")) == date.fromisoformat(future(1820))
+
+
+def test_unmapped_date_survives_reload_and_belongs_only_to_the_first_mapping(desk):
+    path = "/api/candidates/c3/application-form"
+    day = future(12)
+    assert save(desk, "ravi", day, candidate="c3").status_code == 403
+    for query in ("?applicationId=a-c1", "?orderId=order"):
+        assert save(desk, "asha", day, candidate="c3", query=query).status_code == 404
+    initial = save(desk, "asha", day, candidate="c3")
+    assert initial.status_code == 200, initial.text
+    assert initial.json()["application"] is None and initial.json()["applications"] == []
+    assert initial.json()["pendingCommencementDate"] == day
+    assert desk.client.put(path, json={"personal": {"fatherName": "Test parent"}}).status_code == 200
+    assert desk.client.put(path + "/assignment", json={"orderId": "missing"}).status_code == 404
+    assert get(desk, "asha", path).json()["pendingCommencementDate"] == day
+
+    first = desk.client.put(path + "/assignment", json={"orderId": "order"})
+    assert first.status_code == 200, first.text
+    assert first.json()["application"]["commencementDate"] == day and first.json()["pendingCommencementDate"] is None
+    assert first.json()["fieldSources"]["personal.fatherName"] == "manual"
+    second = desk.client.put(path + "/assignment", json={"orderId": "order2"})
+    assert second.status_code == 200, second.text
+    assert second.json()["application"]["commencementDate"] is None
+    assert {a["orderId"]: a["commencementDate"] for a in second.json()["applications"]} == {"order": day, "order2": None}
+
+
+@pytest.mark.parametrize("clear_before_mapping", [False, True])
+def test_direct_mapping_preserves_explicit_clear_before_or_after_mapping(desk, clear_before_mapping):
+    day = future(9)
+    assert save(desk, "asha", day, candidate="c3").status_code == 200
+    if clear_before_mapping:
+        assert save(desk, "asha", None, candidate="c3").json()["pendingCommencementDate"] is None
+    mapped = desk.client.post("/api/applications", json={"candidate_id": "c3", "order_id": "order"})
+    assert mapped.status_code == 201, mapped.text
+    path = "/api/candidates/c3/application-form"
+    form = get(desk, "asha", path).json()
+    assert form["application"]["commencementDate"] == (None if clear_before_mapping else day)
+    assert form["pendingCommencementDate"] is None
+    assert save(desk, "asha", None, candidate="c3").status_code == 200
+    assert get(desk, "asha", path).json()["application"]["commencementDate"] is None
+
+
+def test_job_title_and_doc_only_saves_allow_unrelated_legacy_experience(desk):
+    path = "/api/candidates/c3/application-form"
+    with desk.sessions() as db:
+        db.execute(text("UPDATE crm_candidates SET total_experience = 0, gulf_experience = 1 WHERE id = 'c3'"))
+        db.commit()
+    title = desk.client.put(path, json={"screening": {"jobTitle": "Welder"}})
+    assert title.status_code == 200 and title.json()["screening"]["jobTitle"] == "Welder", title.text
+    day = future(10)
+    saved = save(desk, "asha", day, candidate="c3")
+    assert saved.status_code == 200 and saved.json()["pendingCommencementDate"] == day, saved.text
+    experience = saved.json()["experience"]
+    assert (experience["totalExperience"], experience["experienceAbroad"]) == (0, 1)
+    assert desk.client.put(path, json={"experience": {"experienceAbroad": 2}}).status_code == 422
 
 
 def test_only_the_owner_a_manager_or_an_admin_may_save_it(desk):
