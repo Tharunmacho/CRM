@@ -127,8 +127,10 @@ function OrderDetail({ id }: { id?: string }) {
   const overdue = isOverdue(order, today)
   const late = daysToDeadline(order.deadline, today)
   const busy = actions.busyId === order.id
-  const startEdit = () => {
-    setEditing(true)
+  const startEdit = () => setEditing(true)
+  const showEditor = (section: string) => {
+    setDetailsSection(section)
+    startEdit()
     window.requestAnimationFrame(() => document.getElementById('job-details')?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
   }
   const doneEditing = () => { setEditing(false); setFresh(false) }
@@ -305,7 +307,7 @@ function OrderDetail({ id }: { id?: string }) {
           <div className="jv-alert-actions">
             <span>Extend by</span>
             {[7, 15, 30].map((days) => <Button key={days} size="sm" disabled={busy} onClick={() => void actions.extend(order, days)}>+{days} days</Button>)}
-            <Button size="sm" disabled={busy} onClick={() => { setDetailsSection('location'); startEdit() }}>Choose date</Button>
+            <Button size="sm" disabled={busy} onClick={() => showEditor('location')}>Choose date</Button>
           </div>
         </div>
       )}
@@ -383,7 +385,7 @@ function OrderDetail({ id }: { id?: string }) {
         open={deleting}
         onClose={() => setDeleting(false)}
         onDeleted={() => navigate('/jobs')}
-        onEdit={startEdit}
+        onEdit={() => showEditor('job')}
       />
     </div>
   )
