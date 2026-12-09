@@ -346,8 +346,9 @@
 .ic-files th { padding: 9px 12px; background: var(--tint-1); color: var(--text-muted); font-size: 12px; font-weight: 600; text-align: center; }
 .ic-files td { padding: 8px 12px; border-top: var(--table-line-width) solid var(--table-line); vertical-align: middle; text-align: center; }
 /* file names (the file, and the name it will be saved as) are free text: they read from the left; the headings stay centred */
-.ic-files td:is(.ic-file-name, :nth-child(4)) { text-align: left; }
-.ic-files th:nth-child(2), .ic-files td:nth-child(2) { width: 24%; } .ic-files th:nth-child(3), .ic-files td:nth-child(3) { width: 21%; } .ic-files th:nth-child(4), .ic-files td:nth-child(4) { width: 27%; }
+/* S.No (table-serial.css) comes first, so Treated as, Belongs to and Will be saved as are the 3rd to 5th cells */
+.ic-files td:is(.ic-file-name, .ic-saved-as) { text-align: left; }
+.ic-files th:nth-child(3), .ic-files td:nth-child(3) { width: 24%; } .ic-files th:nth-child(4), .ic-files td:nth-child(4) { width: 21%; } .ic-files th:nth-child(5), .ic-files td:nth-child(5) { width: 27%; }
 .ic-file-name { min-width: 0; overflow-wrap: anywhere; }
 .ic-file-name em { margin-left: 6px; color: var(--text-muted); font-style: normal; font-size: 12px; white-space: nowrap; }
 .ic-files .custom-select { display: block; width: 100%; }
@@ -429,6 +430,9 @@
   .ic-files td.ic-file-name::before { display: none; }
   .ic-files td.ic-file-name { font-weight: 500; }
   .ic-files td.ic-saved-as { padding-top: 6px; }
+  /* S.No: one short line ("S.No 2") at the top of the file's card, on the card's left edge */
+  .ic-files td.tbl-serial { display: flex; align-items: baseline; gap: 6px; --serial-align: left; --serial-pad: 0; }
+  .ic-files td.tbl-serial::before { margin-bottom: 0; }
   .ic-leftout li { grid-template-columns: 1fr; }
   .ic-bar-wrap { position: sticky; bottom: 0; margin: 0 -16px -16px; }
   .ic-sticky { flex-direction: column; align-items: stretch; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; border-bottom: 0; }

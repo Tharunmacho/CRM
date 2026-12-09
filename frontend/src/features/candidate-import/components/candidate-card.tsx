@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { AlertTriangle, ChevronDown, CircleAlert, ExternalLink, Info, LoaderCircle, Plane, RotateCcw, UserCheck } from 'lucide-react'
 import { Badge, type Tone } from '@/shared/ui/display'
 import { Button, Field, Select } from '@/shared/ui/primitives'
+import { SerialCell, SerialHead } from '@/shared/ui/table-serial'
 import { cn } from '@/shared/lib/cn'
 import { countOf, fileTooLarge, type DuplicateChoice, type IdentifyResult, type ImportedStatus, type ImportPlan, type ImportResult } from '../import-api'
 import {
@@ -128,14 +129,15 @@ function FileTable({ plan, name, state, busy, open, actions }: { plan: ImportPla
       <h4 className="ic-files-title">Files</h4>
       <div className="ic-files-wrap">
         <table className="ic-files">
-          <thead><tr><th>File</th><th>Treated as</th><th>Belongs to</th><th>Will be saved as</th></tr></thead>
+          <thead><tr><SerialHead /><th>File</th><th>Treated as</th><th>Belongs to</th><th>Will be saved as</th></tr></thead>
           <tbody>
-            {plan.files.map((file) => {
+            {plan.files.map((file, index) => {
               const picked = open.pickedFiles.find((f) => f.path === file.path)?.file
               const tooLarge = picked ? fileTooLarge(picked) : false
               const planned = file.skipped || tooLarge ? undefined : saved.get(file.path)
               return (
                 <tr key={file.path}>
+                  <SerialCell n={index + 1} />
                   <td data-label="File" className="ic-file-name" title={file.path}>
                     <span>{file.path}</span>
                     {file.pages?.length ? <em>{file.pages.length === 1 ? 'page' : 'pages'} {file.pages.join(', ')}</em> : null}

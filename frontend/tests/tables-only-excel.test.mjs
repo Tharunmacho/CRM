@@ -88,6 +88,22 @@ test('a list the server pages is downloaded whole: every page with the same sear
   assert.match(fees, /api\.get<FeeCollections>\(feePath\(query, status, EXCEL_PAGE, index \* EXCEL_PAGE\)\)/)
   assert.match(fees, /const EXCEL_PAGE = 100/) // the finance summary gives at most 100 rows a request
   assert.match(fees, /\{ keyOf: rowKey \}/)
+  const history = await read('features/daily-report/submission-panels.tsx')
+  assert.match(history, /dailyReportApi\.history\(\{ from, to, staff, client, all \}, index, EXCEL_PAGE\)/)
+  assert.match(history, /const EXCEL_PAGE = 100/) // the history endpoint gives at most 100 a request too
+  assert.match(history, /<ExcelButton size="sm" disabled=\{loading \|\| !data\.total\} table=\{historyExcel\} \/>/)
+})
+
+test('the submitted-reports file has the list\'s columns with the whole note and every figure; a report\'s figures download as they show', async () => {
+  const panels = await read('features/daily-report/submission-panels.tsx')
+  const heads = [...panels.slice(panels.indexOf('function historyColumns'), panels.indexOf('export function SubmissionPanel')).matchAll(/header: '([^']+)'/g)].map(m => m[1])
+  assert.deepEqual(heads, ['Day', 'Name', 'Submitted', 'Note', 'Key figures'])
+  assert.match(panels, /figuresLine\(row\.figures, DAILY_ORDER\.length\)/) // not cut to four, as the row on screen is
+  assert.match(panels, /\{ header: 'Note', value: row => \(row\.note \?\? ''\)\.trim\(\) \}/) // not the 90-letter excerpt
+  const figures = [...panels.slice(panels.indexOf('const figuresExcel'), panels.indexOf('const footer = row')).matchAll(/header: '([^']+)'/g)].map(m => m[1])
+  assert.deepEqual(figures, ['Figure', 'Submitted', 'Now'])
+  assert.match(panels, /<div className="dr-drill-foot is-end"><ExcelButton size="sm" table=\{figuresExcel\} \/><\/div>/)
+  assert.match(await read('styles/daily-report.css'), /\.dr-drill-foot\.is-end \{ justify-content: flex-end; \}/)
 })
 
 test('the drill-down and fee files have the columns on screen (S.No is added by the download; the Manage link is not a column)', async () => {

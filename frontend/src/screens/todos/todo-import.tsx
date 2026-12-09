@@ -4,6 +4,7 @@ import { cn } from '@/shared/lib/cn'
 import { useStore } from '@/shared/state/crm-store'
 import { Button, Checkbox } from '@/shared/ui/primitives'
 import { Dialog } from '@/shared/ui/overlay'
+import { SerialCell, SerialHead } from '@/shared/ui/table-serial'
 import { sheetApi, type ImportResult } from './sheet-api'
 import { dayText } from './sheet-model'
 
@@ -108,8 +109,8 @@ export function TodoImportDialog({ date, userId, personName, onClose, onImported
         </div>}
         {!done && shown.rows.length > 0 && <div className="td-import-list">
           <h4>Lines to add</h4>
-          <table><thead><tr><th>Box</th><th>Contents</th><th>Status</th></tr></thead>
-            <tbody>{shown.rows.slice(0, 50).map(row => <tr key={`${row.section}-${row.row}`}><td>{row.module}</td><td>{row.summary || '—'}</td><td>{row.status === 'completed' ? 'Completed' : 'Pending'}</td></tr>)}</tbody></table>
+          <table><thead><tr><SerialHead /><th>Box</th><th>Contents</th><th>Status</th></tr></thead>
+            <tbody>{shown.rows.slice(0, 50).map((row, index) => <tr key={`${row.section}-${row.row}`}><SerialCell n={index + 1} /><td>{row.module}</td><td>{row.summary || '—'}</td><td>{row.status === 'completed' ? 'Completed' : 'Pending'}</td></tr>)}</tbody></table>
           {shown.rows.length > 50 && <small>And {shown.rows.length - 50} more.</small>}
         </div>}
       </>}

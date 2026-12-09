@@ -121,7 +121,7 @@ test('the DataTable screens (Clients, Agencies, Jobs, Users, Currencies, WhatsAp
 test('free-text exceptions are left in the cell only, and the other form and list tables are centred', async () => {
   const files = await read('styles/import-candidates.css')
   assert.match(files, /\.ic-files th \{[^}]*text-align: center;/)
-  assert.match(files, /\.ic-files td:is\(\.ic-file-name, :nth-child\(4\)\) \{ text-align: left; \}/)
+  assert.match(files, /\.ic-files td:is\(\.ic-file-name, \.ic-saved-as\) \{ text-align: left; \}/) // by class: S.No moved the cells one place on
   const form = await read('styles/application-form.css')
   assert.match(form, /\.af-rowtable-head > span \{[^}]*justify-content: center;[^}]*text-align: center;/)
   assert.match(form, /\.af-rowtable-cell \{[^}]*align-items: center;[^}]*text-align: center;/)

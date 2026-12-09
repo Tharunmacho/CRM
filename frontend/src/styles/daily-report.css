@@ -106,6 +106,7 @@ button.dwr-who:hover { color: var(--primary); text-decoration: underline; text-u
 .dr-detail { min-width: 180px; color: var(--text-muted); }
 .dr-group-pills { min-width: 0; max-width: 100%; }
 .dr-drill-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; width: 100%; }
+.dr-drill-foot.is-end { justify-content: flex-end; }
 .dr-drill-range { font-size: 13px; color: var(--text-muted); }
 .dr-drill-pager { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-muted); }
 

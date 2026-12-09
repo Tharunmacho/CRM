@@ -98,6 +98,9 @@ test('every hand-built table has S.No, numbered from its own rows (pages carry o
     'screens/todos/todo-report.tsx': [2, 2, 0],
     'features/staff-report/staff-weekly-report.tsx': [3, 3, 1],
     'features/staff-report/staff-drawer.tsx': [2, 2, 0], // the drawer's Stage by stage panel is three rows of figures, not a list
+    'features/daily-report/submission-panels.tsx': [2, 2, 0], // a report's figures, and the submitted-reports list
+    'screens/todos/todo-import.tsx': [1, 1, 0], // the lines to add (the rows it cannot place keep their file row)
+    'features/candidate-import/components/candidate-card.tsx': [1, 1, 0], // each candidate's files
   }
   for (const [file, [heads, rows, totals]] of Object.entries(tables)) {
     const source = await read(file)
@@ -108,6 +111,7 @@ test('every hand-built table has S.No, numbered from its own rows (pages carry o
   }
   assert.match(await read('features/daily-report/drilldown-drawer.tsx'), /<SerialCell n=\{serialOf\(index, data\.page \?\? page, size\)\} \/>/)
   assert.match(await read('features/reports/fee-collections.tsx'), /<SerialCell n=\{data\.offset \+ index \+ 1\} \/>/)
+  assert.match(await read('features/daily-report/submission-panels.tsx'), /<SerialCell n=\{serialOf\(index, data\.page \?\? page, size\)\} \/>/)
   // the spans that cover the whole row grew by the new column
   assert.match(await read('features/reports/client-by-client.tsx'), /colSpan=\{widths\.length \+ 2\}/)
   assert.match(await read('features/reports/client-by-client.tsx'), /<td colSpan=\{8\}>/)
@@ -127,6 +131,9 @@ test('rules that picked a column by its position follow it to its new place afte
   assert.match(await read('styles/report-tables.css'), /\.dwr-status > table\.dw-table col:nth-child\(n \+ 3\) \{ width: 150px !important; \}/)
   const fees = await read('styles/ops-tables.css')
   assert.match(fees, /\.ops-fees tr > :is\(:nth-child\(3\), :nth-child\(4\), :nth-child\(6\), :nth-child\(9\)\) \{ display: none; \}/) // Invoice, fee, total, balance fold on a phone
+  const files = await read('styles/import-candidates.css')
+  assert.match(files, /\.ic-files th:nth-child\(3\), \.ic-files td:nth-child\(3\) \{ width: 24%; \} \.ic-files th:nth-child\(4\), \.ic-files td:nth-child\(4\) \{ width: 21%; \} \.ic-files th:nth-child\(5\), \.ic-files td:nth-child\(5\) \{ width: 27%; \}/)
+  assert.doesNotMatch(files, /\.ic-files th:nth-child\(2\)|:nth-child\(4\)\) \{ text-align: left/)
   const todo = await read('styles/todo-sheet.css')
   const shares = [...todo.matchAll(/\.td-fig thead th:nth-child\((\d+)\) \{ width: (\d+)%; \}/g)]
   assert.deepEqual(shares.map(m => Number(m[1])), [2, 3, 4, 5, 6, 7, 8])
@@ -151,6 +158,18 @@ test('in a phone card S.No is one labelled line beside the others: the value col
   const todo = await read('styles/todo-sheet.css')
   assert.match(todo, /\.td-table tbody td\.tbl-serial \{ --serial-align: left; --serial-pad: 0; \}/)
   assert.match(todo, /\.td-team-table tbody td\.tbl-serial \{ --serial-align: left; --serial-pad: 0; \}/)
+  assert.match(await read('styles/import-candidates.css'), /\.ic-files td\.tbl-serial \{ display: flex; align-items: baseline; gap: 6px; --serial-align: left; --serial-pad: 0; \}/)
+  // the submitted-reports list and a report's figures label every cell of their phone cards, as the drill-down list does
+  const panels = await read('features/daily-report/submission-panels.tsx')
+  for (const label of ['Day', 'Name', 'Submitted', 'Note', 'Key figures', 'Now']) assert.ok(panels.includes(`data-label="${label}"`), label)
+})
+
+test('a table whose rows already carry their own running number (a file row, a page) gets no second one', async () => {
+  const todo = await read('screens/todos/todo-import.tsx')
+  assert.match(todo, /<table><thead><tr><th>Row<\/th><th>Sheet<\/th>/) // the rows it cannot place, named by their row in the file
+  const ocr = await read('features/candidates/components/ocr-sections.tsx')
+  assert.match(ocr, /<th className=\{th\}>Page<\/th>/) // one line per page of the document, numbered by the page
+  assert.ok(!ocr.includes('SerialHead'))
 })
 
 test('the Tasks 48-hour list numbers its rows and keeps its expanded row across every column', async () => {
