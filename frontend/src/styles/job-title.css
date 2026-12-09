@@ -1,19 +1,10 @@
-/*
- * The candidate's one job title: the Data Bank cell (table, cards and expanded row), the profile's source line and the edit
- * dialog's note. Tokens only, so the light and dark themes follow.
- */
-
 .dbt-title { display: flex; min-width: 0; max-width: 100%; }
 .dbt-title > .dbt-main { min-width: 0; }
 /* the table centres every cell (data-bank-table.css); the cards and the expanded row read from the left */
 .db-tbl.is-bank td > .dbt-title { justify-content: center; }
 
-/* profile: where the title came from, muted under it */
-.cp-fact-note { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 400; line-height: 1.4; color: var(--text-muted); }
-
-/* edit dialog: "Use automatic" after the note, a button that reads as a link; when it wraps it starts flush under the note */
-.ui-field-hint.jt-note { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; row-gap: 2px; }
-.jt-auto { padding: 0; border: 0; background: none; font: inherit; font-weight: 500; color: var(--primary); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+/* Keep the reset action aligned below the title input. */
+.jt-auto { align-self: flex-start; padding: 0; border: 0; background: none; font: inherit; font-weight: 500; color: var(--primary); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .jt-auto:hover { color: var(--primary-hover); }
 .jt-auto:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 3px; }
 .jt-auto:disabled { color: var(--text-light); text-decoration: none; cursor: default; }

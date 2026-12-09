@@ -25,7 +25,7 @@ import { BANK_FIELD_DEFS, DEFAULT_COLUMN_FIELDS, FIELD_PREFIX, type BankCandidat
 import { bankFormApplication } from '@/features/candidates/data-bank-assignment'
 import { highlightParts } from '@/features/candidates/data-bank-search'
 import { BANK_TABLE_COLUMNS, PLACEHOLDER_NAME, agentLabel, bankColumnWidth, candidateSubline, isPlaceholderName, sourceProvenance } from '@/features/candidates/data-bank-table'
-import { NO_JOB_TITLE, REVIEW_JOB_TITLE, fromResumeIntake, jobTitleNote, normalizeJobTitle } from '@/features/candidates/job-title'
+import { NO_JOB_TITLE, REVIEW_JOB_TITLE, fromResumeIntake, normalizeJobTitle } from '@/features/candidates/job-title'
 import '@/styles/data-bank-table.css'
 import '@/styles/candidate-ids.css'
 import '@/styles/job-title.css'
@@ -248,17 +248,14 @@ export function AgentLine({ candidate, mark = plain }: CellProps) {
   return agent ? <span className="dbt-main dbt-agent" title={`Agency: ${agent}`}>{mark(agent)}</span> : <span className="db-muted" title="No agency recorded">–</span>
 }
 
-/** The saved title, with its source available in the tooltip and to screen readers. */
 export function JobTitleText({ candidate, mark = plain, inline = false }: CellProps & { inline?: boolean }) {
   const title = normalizeJobTitle(candidate.jobTitle)
   if (!title && fromResumeIntake(candidate)) return <span className="db-muted" title={NO_JOB_TITLE}>{REVIEW_JOB_TITLE}</span>
   if (!title) return inline ? null : <span className="db-muted" title={NO_JOB_TITLE}><span aria-hidden="true">–</span><span className="sr-only">{NO_JOB_TITLE}</span></span>
-  const note = jobTitleNote(candidate.jobTitleSource, 'cell')
   return (
-    <span className="dbt-title" title={note ? `${title} · ${note}` : title}>
+    <span className="dbt-title" title={title}>
       {inline && <span className="sr-only">Job title: </span>}
       <span className="dbt-main">{mark(title)}</span>
-      {note && <span className="sr-only">{note}</span>}
     </span>
   )
 }

@@ -12,24 +12,6 @@ test('the helper module has no imports, so it loads on its own', () => {
   assert.doesNotMatch(source, /^\s*import\s/m)
 })
 
-test('a worked-out title says where it came from; the preferred job needs no note; staff titles only on a source line', () => {
-  assert.equal(title.jobTitleNote('experience'), 'Worked out from the most recent job in the work experience')
-  assert.equal(title.jobTitleNote('resume'), 'Worked out from the resume')
-  assert.equal(title.jobTitleNote('email'), 'Worked out from the email the resume came with')
-  assert.equal(title.jobTitleNote('whatsapp'), 'Worked out from the WhatsApp message the resume came with')
-  assert.equal(title.jobTitleNote('skills'), 'Worked out from the skills')
-  assert.equal(title.jobTitleNote('preferred'), '')
-  assert.equal(title.jobTitleNote('preferred', 'cell'), '')
-  assert.equal(title.jobTitleNote('manual'), 'Set by staff')
-  assert.equal(title.jobTitleNote('manual', 'line'), 'Set by staff')
-  assert.equal(title.jobTitleNote('manual', 'cell'), '')
-  for (const source of ['experience', 'resume', 'email', 'whatsapp', 'skills']) assert.equal(title.jobTitleNote(source, 'cell'), title.jobTitleNote(source))
-  assert.equal(title.jobTitleNote(null), '')
-  assert.equal(title.jobTitleNote(undefined, 'cell'), '')
-  assert.equal(title.jobTitleNote('something new'), '')
-  assert.equal(title.NO_JOB_TITLE, 'Review the resume and enter the job title in the candidate edit form')
-})
-
 test('jobTitle is sent only when the title changed: unchanged stays out, a new title is staff\'s own, empty or "Use automatic" is null', () => {
   // Unchanged, whatever the spacing: nothing is sent, so the automatic title is never frozen as staff's own.
   assert.equal(title.jobTitleUpdate('Welder', 'Welder'), undefined)
@@ -51,18 +33,17 @@ test('jobTitle is sent only when the title changed: unchanged stays out, a new t
   assert.equal(title.normalizeJobTitle(null), '')
 })
 
-test('the edit dialog note follows the box: source, staff title on save, automatic on save, nothing found', () => {
-  const note = title.jobTitleFieldNote
-  assert.deepEqual(note('Welder', 'experience', 'Welder', false), { note: 'Worked out from the most recent job in the work experience', offerAutomatic: false })
-  assert.deepEqual(note('Chef', 'preferred', 'Chef', false), { note: '', offerAutomatic: false })
-  // "Use automatic" only while the title is staff's own (saved so, or just typed).
-  assert.deepEqual(note('Chef', 'manual', 'Chef', false), { note: 'Set by staff', offerAutomatic: true })
-  assert.deepEqual(note('Welder', 'resume', 'Pipe fitter', false), { note: title.MANUAL_ON_SAVE, offerAutomatic: true })
-  assert.deepEqual(note('Chef', 'manual', '', false), { note: title.AUTOMATIC_ON_SAVE, offerAutomatic: false })
-  assert.deepEqual(note('Chef', 'manual', '', true), { note: title.AUTOMATIC_ON_SAVE, offerAutomatic: false })
-  assert.deepEqual(note('Welder', 'skills', '', false), { note: title.AUTOMATIC_ON_SAVE, offerAutomatic: false })
-  assert.deepEqual(note(null, null, '', false), { note: title.NO_JOB_TITLE, offerAutomatic: false })
-  assert.deepEqual(note(null, null, 'Driver', false), { note: title.MANUAL_ON_SAVE, offerAutomatic: true })
+test('Use automatic is available for saved and newly typed manual titles', () => {
+  const canUseAutomatic = title.canUseAutomaticJobTitle
+  assert.equal(canUseAutomatic('Welder', 'experience', 'Welder', false), false)
+  assert.equal(canUseAutomatic('Chef', 'preferred', 'Chef', false), false)
+  assert.equal(canUseAutomatic('Chef', 'manual', 'Chef', false), true)
+  assert.equal(canUseAutomatic('Welder', 'resume', 'Pipe fitter', false), true)
+  assert.equal(canUseAutomatic('Chef', 'manual', '', false), false)
+  assert.equal(canUseAutomatic('Chef', 'manual', '', true), false)
+  assert.equal(canUseAutomatic('Welder', 'skills', '', false), false)
+  assert.equal(canUseAutomatic(null, null, '', false), false)
+  assert.equal(canUseAutomatic(null, null, 'Driver', false), true)
 })
 
 test('the type-ahead list is text only, trimmed and each title once; anything else is an empty list', () => {
@@ -96,7 +77,7 @@ test('the Job title box uses the shared suggestion box, the options list and the
   assert.match(field, /useJobTitleOptions\(\)/)
   assert.match(field, /className=\{cn\('ui-field', className\)\}/)
   assert.match(field, /<label className="ui-field-label" htmlFor=\{id\}>Job title<\/label>/)
-  assert.match(field, /<span id=\{`\$\{id\}-note`\} className="ui-field-hint jt-note">\s*<span>\{note\}<\/span>/)
+  assert.doesNotMatch(field, /ui-field-hint|aria-describedby/)
   assert.match(field, /<button type="button" className="jt-auto" onClick=\{automatic\}>Use automatic<\/button>/)
   assert.match(field, /source === 'manual' \? onChange\('', true\) : onChange\(original \?\? '', false\)/)
   const hook = await read('../src/features/candidates/use-job-title-options.ts')
@@ -105,8 +86,7 @@ test('the Job title box uses the shared suggestion box, the options list and the
   const css = await read('../src/styles/job-title.css')
   assert.match(css, /\.jt-auto \{[^}]*color: var\(--primary\);[^}]*\}/)
   assert.match(css, /\.jt-auto:focus-visible \{/)
-  // "Use automatic" wraps flush under the note (a flex gap, never a margin that indents the wrapped line).
-  assert.match(css, /\.ui-field-hint\.jt-note \{[^}]*display: flex;[^}]*flex-wrap: wrap;[^}]*column-gap: 8px;[^}]*\}/)
+  assert.match(css, /\.jt-auto \{[^}]*align-self: flex-start/)
   assert.doesNotMatch(css, /\.jt-auto \{[^}]*margin-left/)
 })
 
@@ -128,11 +108,4 @@ test('the Data Bank sorts and filters the job title on job_title, reads saved co
   assert.doesNotMatch(css, /\.dbt-title-hint/)
   assert.match(css, /\.db-tbl\.is-bank td > \.dbt-title \{ justify-content: center; \}/)
   assert.doesNotMatch(css, /#[0-9a-f]{3,6}\b/i, 'tokens only, so dark mode follows')
-})
-
-test('the profile shows the source line under the job title (the Job preferred line stays), in the shared fact tiles', async () => {
-  const facts = await read('../src/features/candidates/components/fact-section.tsx')
-  assert.match(facts, /r\.note \? <>\{rowValue\(r\)\}<span className="cp-fact-note">\{r\.note\}<\/span><\/> : rowValue\(r\)/)
-  const css = await read('../src/styles/job-title.css')
-  assert.match(css, /\.cp-fact-note \{[^}]*color: var\(--text-muted\);[^}]*\}/)
 })

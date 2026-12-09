@@ -15,6 +15,7 @@ const bundle = await build({
   stdin: { contents: `
     export { AssignmentBar } from './components/assignment-bar'
     export { CandidateJobTitleField } from './components/candidate-job-title-field'
+    export { JobTitleField } from '../candidates/components/job-title-field'
     export { normalizeForm } from './form-model'
   `, resolveDir: path.join(root, 'src/features/application-form') },
   bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic',
@@ -38,7 +39,7 @@ const dependencies = {
 new Function('require', 'module', 'exports', 'document', bundle.outputFiles[0].text)(
   id => dependencies[id] ?? require(id), compiled, compiled.exports, { body: {}, addEventListener() {} },
 )
-const { AssignmentBar, CandidateJobTitleField, normalizeForm } = compiled.exports
+const { AssignmentBar, CandidateJobTitleField, JobTitleField, normalizeForm } = compiled.exports
 const options = [{ id: 'manager', name: 'Manager', role: 'manager' }]
 function render(recruiter, recruiters = options) {
   return renderToStaticMarkup(React.createElement(AssignmentBar, {
@@ -107,7 +108,7 @@ test('Overview shows Client and one candidate Job field for unplaced and placed 
       assert.match(html, /<input[^>]+id="af-candidate-job-title"[^>]+value="Design Engineer"/)
       assert.ok(html.indexOf('for="af-assign-client"') < html.indexOf('for="af-candidate-job-title"'))
       assert.doesNotMatch(html, /Client \(optional\)|>Job title<\/label>|af-assign-job|Choose a client first|role="dialog"/)
-      assert.match(html, mapped ? /Set by staff/ : /Worked out from the resume/)
+      assert.doesNotMatch(html, /Set by staff|Worked out from|af-candidate-title-source/)
       if (mapped) assert.match(html, /Use automatic/)
       else assert.match(html, /aria-label="Client"/)
     }
@@ -162,5 +163,24 @@ test('read-only Overview shows the saved or missing designation independently of
   const html = overview('whatsapp', { canEdit: false, mapped: true, jobTitle: '', jobTitleSource: '' })
   assert.match(html, /id="af-candidate-job-title">Review job title<\/p>/)
   assert.doesNotMatch(html, /<input[^>]+id="af-candidate-job-title"|Use automatic|Driver|af-assign-job/)
-  assert.match(overview('email', { canEdit: false }), /id="af-candidate-job-title">Design Engineer<\/p>/)
+  const saved = overview('email', { canEdit: false })
+  assert.match(saved, /id="af-candidate-job-title">Design Engineer<\/p>/)
+  assert.doesNotMatch(saved, /Worked out from|af-candidate-title-source|Use automatic/)
+})
+
+test('Edit Profile shows only the title label and the applicable Use automatic action', () => {
+  for (const [original, source, value, useAutomatic, canReset] of [
+    ['Engineer', 'resume', 'Engineer', false, false],
+    ['Engineer', 'manual', 'Engineer', false, true],
+    ['Engineer', 'resume', 'Design Engineer', false, true],
+    ['Engineer', 'manual', '', true, false],
+    ['Engineer', 'manual', '', false, false],
+    ['', '', '', false, false],
+  ]) {
+    const html = renderToStaticMarkup(React.createElement(JobTitleField, { original, source, value, useAutomatic, onChange: assert.fail }))
+    assert.equal(html.replace(/<[^>]+>/g, ''), canReset ? 'Job titleUse automatic' : 'Job title')
+    assert.ok(html.includes(`value="${value}"`))
+    assert.ok(html.includes(`placeholder="${useAutomatic ? 'Automatic job title' : 'Type a job title'}"`))
+    assert.doesNotMatch(html, /aria-describedby|ui-field-hint/)
+  }
 })

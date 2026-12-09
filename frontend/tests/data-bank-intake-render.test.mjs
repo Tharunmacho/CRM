@@ -155,18 +155,8 @@ test('the Data Bank keeps the job title beside the name at desktop and phone wid
   assert.equal(pageFit(columns, 1240).keys.includes('agent'), true)
 })
 
-test('the Job title cell: the title is text, automatic sources remain accessible, and a missing title has a fallback', () => {
-  const worked = renderTitle({ jobTitle: 'Welder', jobTitleSource: 'experience' })
-  assert.match(worked, /<span class="dbt-title" title="Welder · Worked out from the most recent job in the work experience"><span class="dbt-main">Welder<\/span>/)
-  assert.doesNotMatch(worked, /<svg\b/)
-  assert.match(worked, /<span class="sr-only">Worked out from the most recent job in the work experience<\/span>/)
-  for (const [source, note] of [['resume', 'Worked out from the resume'], ['email', 'Worked out from the email the resume came with'],
-    ['whatsapp', 'Worked out from the WhatsApp message the resume came with'], ['skills', 'Worked out from the skills']]) {
-    const title = renderTitle({ jobTitle: 'Cook', jobTitleSource: source })
-    assert.doesNotMatch(title, /<svg\b/)
-    assert.match(title, new RegExp(`<span class="sr-only">${note}</span>`))
-  }
-  for (const source of ['preferred', 'manual']) {
+test('the Job title cell shows the saved title in text and on hover, with guidance for a missing title', () => {
+  for (const source of ['experience', 'resume', 'email', 'whatsapp', 'skills', 'preferred', 'manual', undefined]) {
     const html = renderTitle({ jobTitle: ' Chef ', jobTitleSource: source })
     assert.equal(html, '<span class="dbt-title" title="Chef"><span class="dbt-main">Chef</span></span>')
   }
@@ -236,11 +226,11 @@ test('the phone table keeps intake provenance and referring agency distinct', ()
   assert.match(referral, />Al Noor Agency</)
 })
 
-test('the expanded row shows the job title with the same cell', () => {
+test('the expanded row shows the job title without a source caption', () => {
   const expanded = renderToStaticMarkup(React.createElement(StaticRouter, null,
     React.createElement(DataBankExpanded, { candidate: { ...candidate, jobTitle: 'Welder', jobTitleSource: 'resume', designations: ['Fitter'], languages: [], skills: [] }, store, context: bankContext(store), ...handlers })))
-  assert.match(expanded, /<dt title="Job title">Job title<\/dt><dd title="Welder"><span class="dbt-title" title="Welder · Worked out from the resume">/)
+  assert.match(expanded, /<dt title="Job title">Job title<\/dt><dd title="Welder"><span class="dbt-title" title="Welder"><span class="dbt-main">Welder<\/span>/)
   const titleRow = expanded.match(/<dt title="Job title">[\s\S]*?<\/dd>/)[0]
-  assert.doesNotMatch(titleRow, /<svg\b/)
+  assert.doesNotMatch(titleRow, /<svg\b|Worked out from/)
   assert.match(expanded, /<dt title="Job preferred">Job preferred<\/dt><dd title="Fitter">Fitter<\/dd>/)
 })

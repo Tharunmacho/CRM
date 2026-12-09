@@ -213,7 +213,7 @@ test('candidate profile shows the selected section and keeps every other panel h
   const module = { exports: {} }
   new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports)
   const { CandidateSections, ProfileTabContext, TabGroup } = module.exports
-  const cand = candidate()
+  const cand = candidate({ jobTitle: 'QA Engineer', jobTitleSource: 'manual' })
   const model = buildProfileModel(cand, veris, fmt)
   for (const id of ['documents', 'details', 'experience', 'passport', 'recruitment']) {
     const html = renderToStaticMarkup(React.createElement(ProfileTabContext.Provider, { value: `profile-${id}` },
@@ -224,21 +224,22 @@ test('candidate profile shows the selected section and keeps every other panel h
     const panels = [...html.matchAll(/<section id="profile-([^"]+)"[^>]*>/g)]
     assert.deepEqual(panels.filter(([tag]) => !tag.includes('hidden=""')).map(([, panel]) => panel), [id])
     assert.match(html, /id="profile-details"[\s\S]*?Work profile and source[\s\S]*?<\/section>/)
+    assert.match(html, /<dt>Job title<\/dt><dd>QA Engineer<\/dd>/)
   }
 })
 
-test('the job title leads the profile with where it came from; the jobs preferred keep their own line', () => {
+test('the profile shows a plain job title and keeps preferred jobs on their own line', () => {
   const row = (rows, label) => rows.find((r) => r.label === label)
   const worked = buildProfileModel(candidate({ jobTitle: 'Welder', jobTitleSource: 'experience', designations: ['Software Developer'] }), veris, fmt)
   assert.equal(worked.designation, 'Welder')
   assert.deepEqual(worked.details.slice(0, 4).map((r) => r.label), ['Name', 'Job title', 'Job preferred', 'Industry'])
-  assert.deepEqual(row(worked.details, 'Job title'), { label: 'Job title', value: 'Welder', kind: 'text', note: 'Worked out from the most recent job in the work experience' })
+  assert.deepEqual(row(worked.details, 'Job title'), { label: 'Job title', value: 'Welder', kind: 'text' })
   assert.equal(row(worked.details, 'Job preferred').value, 'Software Developer')
-  // Staff's own title says so; the preferred job needs no note (it is the job they asked for).
-  assert.equal(row(buildProfileModel(candidate({ jobTitle: 'Chef', jobTitleSource: 'manual' }), {}, fmt).details, 'Job title').note, 'Set by staff')
-  const preferred = buildProfileModel(candidate({ jobTitle: 'Chef', jobTitleSource: 'preferred', designations: ['Head Chef'] }), {}, fmt)
-  assert.equal(row(preferred.details, 'Job title').note, undefined)
-  assert.equal(row(preferred.details, 'Job preferred').value, 'Head Chef')
+  for (const source of ['resume', 'email', 'whatsapp', 'skills', 'manual', 'preferred']) {
+    const model = buildProfileModel(candidate({ jobTitle: 'Chef', jobTitleSource: source, designations: ['Head Chef'] }), {}, fmt)
+    assert.deepEqual(row(model.details, 'Job title'), { label: 'Job title', value: 'Chef', kind: 'text' })
+    assert.equal(row(model.details, 'Job preferred').value, 'Head Chef')
+  }
   // The title wins over the resume's own designation and over an exact claimed job.
   const claimed = buildProfileModel(candidate({ jobTitle: 'Electrician', jobTitleSource: 'resume', sourceClaims: { jobApplied: 'E&I Technician' } }), veris, fmt)
   assert.equal(claimed.designation, 'Electrician')
