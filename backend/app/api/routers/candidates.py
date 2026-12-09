@@ -79,14 +79,15 @@ def candidate_filters(q: str = Query(default="", max_length=500), pool: Pool = "
                       skills: list[str] = Query(default=[]), skill_mode: Literal["all", "any"] = "all", missing_skills: bool = False,
                       column_filters: str = Query(default="{}", max_length=5000), sort: str = "new_first", direction: Literal["asc", "desc"] = "desc",
                       staff: str | None = Query(default=None, max_length=36), position_id: str = Query(default="", max_length=36),
-                      mine_new: bool = False, travelled: Literal["yes", "no"] | None = None, user: User = Depends(current_user)):
+                      mine_new: bool = False, travelled: Literal["yes", "no"] | None = None, bank: bool = False, user: User = Depends(current_user)):
     if len(skills) > 50 or any(len(skill) > 200 for skill in skills):
         raise HTTPException(422, "Select at most 50 skills of at most 200 characters each.")
     if mine_new:
         # "My new candidates": the ones assigned to the signed-in person that are still New. A view, not a permission:
         # leaving the flag out shows the whole shared Data Bank exactly as before.
-        return Search(q, pool, skills, skill_mode, missing_skills, column_filters, sort, direction, user.id, fresh=True, order_id=position_id, travelled=travelled or "")
-    return Search(q, pool, skills, skill_mode, missing_skills, column_filters, sort, direction, staff or None, order_id=position_id, travelled=travelled or "")
+        return Search(q, pool, skills, skill_mode, missing_skills, column_filters, sort, direction, user.id, fresh=True, order_id=position_id, travelled=travelled or "", bank=bank)
+    # `bank`: the Data Bank screen's own list (no job in progress, never travelled, see Search.bank); without it the search covers everyone.
+    return Search(q, pool, skills, skill_mode, missing_skills, column_filters, sort, direction, staff or None, order_id=position_id, travelled=travelled or "", bank=bank)
 
 
 # The Data Bank summaries (pool sizes, skill facets, position groups) are the same for every signed-in user - the bank is
@@ -125,10 +126,10 @@ def candidate_export(filters: Search = Depends(candidate_filters), db: Session =
 
 @router.get("/skill-facets")
 def skill_facets(response: Response, pool: Pool = "all",
-                 staff: str | None = Query(default=None, max_length=36), matchable: bool = False,
+                 staff: str | None = Query(default=None, max_length=36), matchable: bool = False, bank: bool = False,
                  db: Session = Depends(get_db), user: User = Depends(current_user)):
     response.headers["Cache-Control"] = "private, no-store"
-    search = Search(pool=pool, staff=staff or None, matchable=matchable)
+    search = Search(pool=pool, staff=staff or None, matchable=matchable, bank=bank)
     return cached(("skill-facets", scope_of(db), repr(search)), BANK_TOPICS, BANK_SECONDS, lambda: candidate_skill_facets(db, search))
 
 

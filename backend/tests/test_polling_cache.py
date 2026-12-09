@@ -209,7 +209,7 @@ def test_data_bank_summaries_are_shared_kept_and_follow_candidate_changes(intake
 def test_pool_counts_and_facets_stay_within_their_statement_budgets(intake, api, monkeypatch):
     monkeypatch.setenv("CRM_RESPONSE_CACHE", "0")
     _, statements = statements_for(intake, api, "/api/candidates/pool-counts")
-    assert_select_budget(statements, 2)  # sign-in check + one statement for all five pools
+    assert_select_budget(statements, 2)  # sign-in check + one statement for all four pools
     _, statements = statements_for(intake, api, "/api/candidates/skill-facets")
     assert_select_budget(statements, 3)  # sign-in check + the facet list and the totals side by side
 

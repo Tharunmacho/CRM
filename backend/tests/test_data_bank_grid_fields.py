@@ -72,8 +72,8 @@ def test_export_has_the_same_extra_columns_with_the_labels_admins_set(grid):
         sheet = ElementTree.fromstring(archive.read('xl/worksheets/sheet1.xml'))
     rows = [[''.join(cell.itertext()) for cell in row.findall('{*}c')] for row in sheet.findall('{*}sheetData/{*}row')]
     header = rows[0]
-    # The sheet opens with the candidate's name: no generated ID (not the Data Bank ID, not the Traveller ID, not the CRM reference).
-    assert header[0] == 'Name' and not {'Care India ID', 'Traveller ID', 'CRM reference'} & set(header)
+    # The sheet opens with the row number and the candidate's name: no generated ID (not the Data Bank ID, not the Traveller ID, not the CRM reference).
+    assert header[:2] == ['S.No', 'Name'] and not {'Care India ID', 'Traveller ID', 'CRM reference'} & set(header)
     body = {row[header.index('Name')]: row for row in rows[1:]}
     start = header.index('Date of birth')
     assert header[start:start + 5] == ['Date of birth', 'WhatsApp', 'Preferred country', 'Service charges', 'Interest level']
