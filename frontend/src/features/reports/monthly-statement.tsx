@@ -4,6 +4,7 @@ import { useStore } from '@/shared/state/crm-store'
 import { cn } from '@/shared/lib/cn'
 import { downloadApiFile } from '@/shared/api/download'
 import { Button, IconButton } from '@/shared/ui/primitives'
+import { SerialCell, SerialCol, SerialHead } from '@/shared/ui/table-serial'
 import { SummaryCards } from '@/shared/ui/workspace'
 import { monthTitle } from '../attendance/format'
 import { useAgencyToday } from '../daily-report/use-agency-today'
@@ -98,13 +99,15 @@ export function MonthlyStatementReport() {
           : !people.length ? <div className="rm-state" role="status"><p className="rm-state-title">No employees to list</p></div>
             : <div className="rm-scroll is-cards" role="region" aria-label="Monthly statement table" tabIndex={0}>
               <table className={cn('rm-table is-cards ms-table', view === 'work' && 'ms-work-table')} aria-label={`Monthly statement, ${title}, ${view === 'pay' ? 'attendance and pay' : 'work done'}`}>
-                <colgroup><col />{columns.map((column) => <col key={column.key} style={view === 'pay' ? { width: `${column.width}px` } : undefined} />)}</colgroup>
+                <colgroup><SerialCol /><col className="ms-col-name" />{columns.map((column) => <col key={column.key} style={view === 'pay' ? { width: `${column.width}px` } : undefined} />)}</colgroup>
                 <thead><tr>
+                  <SerialHead />
                   <th scope="col" className="is-left">Employee</th>
                   {columns.map((column) => <th key={column.key} scope="col" title={column.title}>{column.label}</th>)}
                 </tr></thead>
                 <tbody>
                   {people.map((person, index) => <tr key={person.userId} className={cn(index % 2 === 1 && 'is-alt')}>
+                    <SerialCell n={index + 1} />
                     <th scope="row" className="is-left">
                       <span className="rm-who">{person.name}</span>
                     </th>

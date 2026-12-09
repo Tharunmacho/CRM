@@ -30,7 +30,7 @@
 }
 
 /* Reserve a readable Employee column on both monthly statement views. */
-:root:root:root .ms-table col:first-child { width: 9rem; }
+:root:root:root .ms-table col.ms-col-name { width: 9rem; }
 :root:root:root .ms-table thead th {
   padding-inline: 4px;
   letter-spacing: normal;
@@ -47,4 +47,5 @@
     text-align: right;
   }
   :root:root:root .ms-table.is-cards tbody td::before { text-align: left; }
+  :root .ms-table.is-cards > tbody > tr > td.tbl-serial { --serial-align: right; }
 }

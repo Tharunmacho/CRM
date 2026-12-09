@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { cn } from '@/shared/lib/cn'
 import { initials } from '@/shared/lib/format'
+import { SerialCell, SerialCol, SerialHead } from '@/shared/ui/table-serial'
 import { clockTime } from '../attendance/format'
 import { attendanceLabels, type EmployeeMonth } from '../attendance/policy-model'
 import { minutesText } from './attendance-rows'
@@ -20,11 +21,13 @@ export function MonthGridTable({ grid, zone, onOpen, today }: { grid: MonthGrid;
   return <div className="rm-scroll am-gridbox" role="region" aria-label="Monthly attendance grid, scroll sideways if the month does not fit" tabIndex={0}>
     <table className="rm-table am-grid" aria-label="Monthly attendance, one row per recruiter and one column per day">
       <colgroup>
+        <SerialCol />
         <col className="am-col-name" />
         {grid.dates.map((date) => <col key={date.date} className="am-col-day" />)}
         <col className="am-col-total" /><col className="am-col-total" /><col className="am-col-total" /><col className="am-col-total" />
       </colgroup>
       <thead><tr>
+        <SerialHead />
         <th scope="col" className="is-left">Recruiter</th>
         {grid.dates.map((date) => <th key={date.date} scope="col" className={cn('am-dayhead', date.weekend && 'is-weekend')} title={date.date}>
           <span className="tnum">{date.day}</span><small aria-hidden="true">{date.weekday}</small>
@@ -36,6 +39,7 @@ export function MonthGridTable({ grid, zone, onOpen, today }: { grid: MonthGrid;
       </tr></thead>
       <tbody>
         {grid.people.map((person, index) => <tr key={person.userId} className={cn(index % 2 === 1 && 'is-alt')}>
+          <SerialCell n={index + 1} />
           <th scope="row" className="is-left">
             <span className="rm-person">
               <span className={cn('record-avatar', `avatar-hue-${hueOf(person.name)}`)} aria-hidden="true">{initials(person.name)}</span>
@@ -56,6 +60,7 @@ export function MonthGridTable({ grid, zone, onOpen, today }: { grid: MonthGrid;
         </tr>)}
       </tbody>
       {grid.people.length > 1 && <tfoot><tr>
+        <SerialCell />
         <th scope="row" className="is-left">All recruiters</th>
         <td colSpan={grid.dates.length} aria-hidden="true" />
         <td className="tnum am-total">{grid.totals.present}</td>
@@ -91,11 +96,12 @@ export function DailyRecord({ employee, person, zone, today }: { employee: Emplo
       ? <div className="rm-state" role="status"><p className="rm-state-title">No records in this month</p></div>
       : <div className="rm-scroll am-rec-scroll" role="region" aria-label={`Daily record of ${employee.name}`} tabIndex={0}><table className="rm-table am-rec-table" aria-label={`Daily record of ${employee.name}`}>
         <thead><tr>
-          <th scope="col" className="is-left">Date</th><th scope="col">Day</th><th scope="col">Status</th><th scope="col">Shift</th>
+          <SerialHead /><th scope="col" className="is-left">Date</th><th scope="col">Day</th><th scope="col">Status</th><th scope="col">Shift</th>
           <th scope="col">Login</th><th scope="col">Logout</th><th scope="col">Hours worked</th><th scope="col">Late / early by</th>
         </tr></thead>
         <tbody>
-          {rows.map((row) => <tr key={row.date} className={cn(row.off && 'is-off', row.leave && 'is-leave')}>
+          {rows.map((row, index) => <tr key={row.date} className={cn(row.off && 'is-off', row.leave && 'is-leave')}>
+            <SerialCell n={index + 1} />
             <th scope="row" className="is-left tnum">{row.dayLabel}</th>
             <td>{row.weekday}</td>
             <td><span className={cn('rm-pill', `tone-${row.mark === 'LT' || row.mark === 'M' ? MARK_TONE[row.mark] : row.tone}`)}>{recordStatus(row.status, row.mark)}</span>{row.provisional && <small className="am-draft">Not final</small>}</td>
@@ -107,6 +113,7 @@ export function DailyRecord({ employee, person, zone, today }: { employee: Emplo
           </tr>)}
         </tbody>
         <tfoot><tr>
+          <SerialCell />
           <th scope="row" className="is-left" colSpan={4}>Month total</th>
           <td colSpan={2}>{totals.daysWorked} {totals.daysWorked === 1 ? 'day' : 'days'} worked</td>
           <td className="tnum">{minutesText(totals.workedMinutes)}</td>

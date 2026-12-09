@@ -346,3 +346,32 @@
 :root:root:root .sw-table .sw-meter { margin-inline: auto; }
 :root:root:root .sw-matrix :is(thead th, tbody td, tbody th, tfoot td, tfoot th):not(:first-child) { padding-inline: 4px; }
 :root:root:root .sw-matrix tbody th, :root:root:root .sw-matrix tfoot th { text-align: var(--table-align, center); }
+
+/*
+ * S.No (shared/ui/table-serial.tsx, table-serial.css) is the first column of these tables, so the rules above that picked the name as the first
+ * cell now meet S.No: the name column gets its own back here. The Stage by stage panel of the drawer is not a list (its three rows are figures),
+ * so it has no S.No. On a card (the container queries above) the name leads, S.No is one labelled line under it, and the Team row has none.
+ */
+.sw-staff td[data-label='Recruiter'] .sw-chip { display: table; }
+.sw-candidates td.tbl-serial { min-width: 0; }
+.sw-candidates td:nth-child(2) { min-width: 150px; }
+:root:root:root .sw-matrix thead th.tbl-serial { position: static; }
+:root:root:root .sw-matrix thead th:nth-child(2) { position: sticky; left: 0; z-index: 2; text-align: left; }
+:root:root:root:root .sw-matrix :is(thead th:nth-child(2), tbody th, tfoot th) { padding-left: 10px; padding-right: 8px; }
+@container sw (max-width: 979px) {
+  :root:root:root:root .sw-scroll .sw-table.sw-staff tbody td[data-label='Recruiter'] { grid-column: 1 / -1; order: -2; }
+  :root:root:root:root .sw-scroll .sw-table.sw-staff tbody td[data-label='Recruiter']::before { display: none; }
+  :root:root:root:root .sw-scroll .sw-table.sw-staff tbody td.tbl-serial { grid-column: 1 / -1; order: -1; display: flex; align-items: baseline; gap: 6px; --serial-align: left; --serial-pad: 0; }
+  :root:root:root:root .sw-scroll .sw-table.sw-staff tbody td.tbl-serial::before { display: block; margin-bottom: 0; }
+}
+@container sw (max-width: 779px) {
+  :root:root:root:root .sw-scroll .sw-table.sw-leads tbody td[data-label='Recruiter'] { grid-column: 1 / -1; order: -2; }
+  :root:root:root:root .sw-scroll .sw-table.sw-leads tbody td[data-label='Recruiter']::before { display: none; }
+  :root:root:root:root .sw-scroll .sw-table.sw-leads tbody td.tbl-serial { grid-column: 1 / -1; order: -1; display: flex; align-items: baseline; gap: 6px; --serial-align: left; --serial-pad: 0; }
+  :root:root:root:root .sw-scroll .sw-table.sw-leads tbody td.tbl-serial::before { display: block; margin-bottom: 0; }
+}
+@container sw (max-width: 719px) {
+  :root:root:root:root .sw-scroll .sw-table.sw-matrix :is(tbody, tfoot) th { grid-column: 1 / -1; order: -2; }
+  :root:root:root:root .sw-scroll .sw-table.sw-matrix tbody td.tbl-serial { grid-column: 1 / -1; order: -1; display: flex; align-items: baseline; gap: 6px; --serial-align: left; --serial-pad: 0; }
+  :root:root:root:root .sw-scroll .sw-table.sw-matrix tbody td.tbl-serial::before { display: block; margin-bottom: 0; }
+}

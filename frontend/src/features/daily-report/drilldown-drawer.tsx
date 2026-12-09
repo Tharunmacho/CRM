@@ -3,11 +3,29 @@ import { Link } from 'react-router-dom'
 import { AlertCircle, ChevronLeft, ChevronRight, Download, Loader2 } from 'lucide-react'
 import { Button } from '@/shared/ui/primitives'
 import { Sheet } from '@/shared/ui/overlay'
+import { SerialCell, SerialHead, serialOf } from '@/shared/ui/table-serial'
+import { ExcelButton } from '@/shared/ui/excel-button'
+import { collectPages, excelTable, type ExcelColumn } from '@/shared/lib/excel-table'
 import { allDrillRows, dailyReportApi, saveCsv } from './daily-report-api'
 import { buildCsv, clockTime, cohortLinks, csvFileName, dayInZone, drillHref, drillPeriod, drillWhenHeading, groupDrillChoices, hasStatusGroups, numberText, pageCount, pageRange, shortDay } from './daily-report-view'
 import type { DailyQuery, DrillPage, DrillRow } from './daily-report-types'
 
 const PAGE_SIZE = 25
+/** Rows per request while the Excel download reads the whole list. */
+const EXCEL_PAGE = 100
+
+/** The columns of the list as the drawer shows them, for its Excel download (S.No is added there). */
+function drillColumns(metric: string, grouped: boolean, timeZone: string): ExcelColumn<DrillRow>[] {
+  return [
+    { header: drillWhenHeading(metric), value: row => `${dayInZone(row.at, timeZone)} ${clockTime(row.at, timeZone)}` },
+    { header: 'Name', value: row => `${row.name || 'Unnamed'}${row.kind === 'lead' ? ' (Lead)' : ''}` },
+    { header: 'Recruiter', value: row => row.staffName },
+    { header: 'Client', value: row => row.client },
+    { header: 'Job', value: row => row.job },
+    ...(grouped ? [{ header: 'Status', value: (row: DrillRow) => row.group }] : []),
+    { header: 'Detail', value: row => row.detail },
+  ]
+}
 
 function Who({ row }: { row: DrillRow }) {
   const href = drillHref(row)
@@ -86,6 +104,19 @@ export function DrilldownDrawer({ metric, title, query, today, timeZone, version
     } finally { setDownloading(false) }
   }
 
+  /** The whole list (every page, the same filters) as an Excel file named for the list and its period. */
+  async function drillExcel() {
+    const chosen = metric
+    if (!chosen) throw new Error('Choose a list first.')
+    const rowsAll = await collectPages(async (index) => {
+      const part = await dailyReportApi.drilldown(chosen, { from, to, staff, client, all }, index, EXCEL_PAGE)
+      return { rows: part.rows, total: part.total }
+    })
+    const label = grouped ? `${drawerTitle} ${chosen.split(':')[2] || 'All'}` : drawerTitle
+    const when = period.snapshotDay ? `as of ${period.snapshotDay}` : all ? 'all time' : from === to ? from : `${from} to ${to}`
+    return excelTable(`${label || 'List'} ${when}.xlsx`, drillColumns(chosen, grouped, timeZone), rowsAll)
+  }
+
   const footer = data && (grouped || data.total > 0 || choices.length > 0)
     ? <div className="dr-drill-foot">
       <span className="dr-drill-range" role="status">{pageRange(data.total, data.page ?? page, size)}</span>
@@ -97,6 +128,7 @@ export function DrilldownDrawer({ metric, title, query, today, timeZone, version
       <Button size="sm" icon={downloading ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} disabled={downloading || loading} onClick={() => void downloadAll()}>
         {downloading ? 'Preparing…' : data.total > rows.length ? `Download all ${data.total.toLocaleString('en-IN')} (CSV)` : 'Download (CSV)'}
       </Button>
+      <ExcelButton size="sm" disabled={loading || !data.total} table={drillExcel} />
     </div>
     : undefined
 
@@ -136,8 +168,9 @@ export function DrilldownDrawer({ metric, title, query, today, timeZone, version
       {data && rows.length > 0 && <div className={loading ? 'dr-drill-scroll is-stale' : 'dr-drill-scroll'}>
         <table className="dr-drill-table">
           <caption className="dr-sr">{drawerTitle}</caption>
-          <thead><tr><th scope="col">{metric ? drillWhenHeading(metric) : 'When'}</th><th scope="col">Name</th><th scope="col">Recruiter</th><th scope="col">Client</th><th scope="col">Job</th>{grouped && <th scope="col">Status</th>}<th scope="col">Detail</th></tr></thead>
+          <thead><tr><SerialHead /><th scope="col">{metric ? drillWhenHeading(metric) : 'When'}</th><th scope="col">Name</th><th scope="col">Recruiter</th><th scope="col">Client</th><th scope="col">Job</th>{grouped && <th scope="col">Status</th>}<th scope="col">Detail</th></tr></thead>
           <tbody>{rows.map((row, index) => <tr key={`${row.at}-${row.candidateId ?? row.leadId ?? index}-${index}`}>
+            <SerialCell n={serialOf(index, data.page ?? page, size)} />
             <td data-label={metric ? drillWhenHeading(metric) : "When"} className="dr-when"><b>{clockTime(row.at, timeZone)}</b><small>{shortDay(dayInZone(row.at, timeZone))}</small></td>
             <td data-label="Name" className="dr-who"><Who row={row} /></td>
             <td data-label="Recruiter">{row.staffName}</td>

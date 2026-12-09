@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { cn } from '@/shared/lib/cn'
 import { ScrollEdges } from '@/screens/tasks/daily-table'
+import { SERIAL_WIDTH, SerialCell, SerialCol, SerialHead } from '@/shared/ui/table-serial'
 import { shortDay } from './daily-report-view'
 import { waitTone } from './report-management'
 import type { AgingLead, LongestWaiting } from './daily-report-types'
@@ -23,17 +24,19 @@ export function LongestWaitingPanel({ rows, line }: { rows: LongestWaiting[]; li
     <div className="dw-panel-head"><div><h2>Longest waiting</h2></div></div>
     {rows.length === 0 ? <Empty>Nobody is waiting at a stage right now.</Empty>
       : <ScrollEdges label="The ten candidates who have waited longest at their stage">
-        <table className="dwr-table dwm-table is-list is-longest" style={{ minWidth: 460 }}>
+        <table className="dwr-table dwm-table is-list is-longest" style={{ minWidth: 460 + SERIAL_WIDTH }}>
           <caption className="rp-sr">The ten candidates who have waited longest at their current stage</caption>
-          <colgroup><col style={{ width: 'auto' }} /><col style={{ width: 118 }} /><col style={{ width: 128 }} /><col style={{ width: 78 }} /></colgroup>
+          <colgroup><SerialCol /><col style={{ width: 'auto' }} /><col style={{ width: 118 }} /><col style={{ width: 128 }} /><col style={{ width: 78 }} /></colgroup>
           <thead><tr>
+            <SerialHead />
             <th scope="col" className="dwr-name-head">Candidate</th>
             <th scope="col" className="is-num">Recruiter</th>
             <th scope="col" className="is-num">Stage</th>
             <th scope="col" className="is-num" title={`Past ${line} days counts as stuck`}>Waiting</th>
           </tr></thead>
           <tbody>
-            {rows.map(item => <tr key={item.candidateId} className="dwm-row">
+            {rows.map((item, index) => <tr key={item.candidateId} className="dwm-row">
+              <SerialCell n={index + 1} />
               <th scope="row" className="dwr-name">
                 <Link to={`/candidates/${encodeURIComponent(item.candidateId)}`} className="rp-name-link" title={`Open ${item.name}`}>{item.name}</Link>
               </th>
@@ -53,17 +56,19 @@ export function AgingLeadsPanel({ rows, line }: { rows: AgingLead[]; line: numbe
     <div className="dw-panel-head"><div><h2>Aging leads</h2></div></div>
     {rows.length === 0 ? <Empty>{`Every lead has been contacted within ${line} days.`}</Empty>
       : <ScrollEdges label={`Leads nobody has contacted for more than ${line} days`}>
-        <table className="dwr-table dwm-table is-list is-aging" style={{ minWidth: 420 }}>
+        <table className="dwr-table dwm-table is-list is-aging" style={{ minWidth: 420 + SERIAL_WIDTH }}>
           <caption className="rp-sr">{`Leads nobody has contacted for more than ${line} days`}</caption>
-          <colgroup><col style={{ width: 'auto' }} /><col style={{ width: 128 }} /><col style={{ width: 84 }} /><col style={{ width: 84 }} /></colgroup>
+          <colgroup><SerialCol /><col style={{ width: 'auto' }} /><col style={{ width: 128 }} /><col style={{ width: 84 }} /><col style={{ width: 84 }} /></colgroup>
           <thead><tr>
+            <SerialHead />
             <th scope="col" className="dwr-name-head">Lead</th>
             <th scope="col" className="is-num">Recruiter</th>
             <th scope="col" className="is-num">Since</th>
             <th scope="col" className="is-num">Waiting</th>
           </tr></thead>
           <tbody>
-            {rows.map(item => <tr key={item.leadId} className="dwm-row">
+            {rows.map((item, index) => <tr key={item.leadId} className="dwm-row">
+              <SerialCell n={index + 1} />
               <th scope="row" className="dwr-name"><Link to={`/leads?lead=${encodeURIComponent(item.leadId)}`} className="rp-name-link" title={`Open ${item.name}`}>{item.name}</Link></th>
               <td className="is-num"><span className={cn('rp-wrap', !item.staffId && 'rp-muted')}>{item.staffName}</span></td>
               <td className="is-num"><span className="dwr-plain">{sinceText(item.since)}</span></td>

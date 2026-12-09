@@ -95,6 +95,7 @@ button.rm-who:focus-visible { outline: 2px solid var(--primary); outline-offset:
   .rm-scroll.is-cards { overflow: visible; }
   :root:root:root .rm-table.is-cards, :root:root:root .rm-table.is-cards tbody, :root:root:root .rm-table.is-cards tr, :root:root:root .rm-table.is-cards td, :root:root:root .rm-table.is-cards th { display: block; width: 100%; min-width: 0 !important; }
   :root:root:root .rm-table.is-cards colgroup, :root:root:root .rm-table.is-cards thead, :root:root:root .rm-table.is-cards tfoot { display: none; }
+  .rm-table.is-cards > tbody > tr > td.tbl-serial { --serial-align: left; --serial-pad: 0; }
   :root:root:root .rm-table.is-cards tbody tr { margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--rt-line); background: var(--bg-card); }
   :root:root:root .rm-table.is-cards tbody tr.is-alt { background: var(--rt-stripe); }
   :root:root:root .rm-table.is-cards tbody tr > * { height: auto; }

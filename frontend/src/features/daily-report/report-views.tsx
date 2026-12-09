@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Building2, CheckCircle2, ClipboardCheck, Clock3, FileText, Layers, Minus, PhoneCall, Percent, Plane, PlusCircle, Send, Stamp, UserCheck, Users, Video, type LucideIcon } from 'lucide-react'
 import { Badge } from '@/shared/ui/display'
 import { Select } from '@/shared/ui/primitives'
+import { SerialCell, SerialCol, SerialHead } from '@/shared/ui/table-serial'
 import { StatStrip, type StatTileData } from '@/screens/tasks/daily-stat-strip'
 import { FigureTable, type FigureGroup, type FigureRow } from './report-table'
 import { PeopleBoard } from './report-people'
@@ -140,8 +141,8 @@ export function LeadSheetView({ report, roster, scope, staff, onPickStaff, onDri
       ? <section className="dw-panel dwr-status" aria-label="Lead status now">
         <div className="dw-panel-head"><div><h2>Lead status now</h2></div></div>
         {status.length === 0 ? <p className="dwb-none">No leads on the sheet.</p>
-          : <table className="dw-table"><colgroup><col /><col style={{ width: '1%' }} /><col style={{ width: '1%' }} /></colgroup><thead><tr><th scope="col">Status</th><th scope="col" className="is-num">Leads</th><th scope="col" className="is-num">Share</th></tr></thead>
-            <tbody>{status.map(item => <tr key={item.key}><th scope="row" className="dwr-status-name">{item.label}</th><td className="is-num tnum">{numberText(item.count)}</td><td className="is-num tnum">{item.pct}%</td></tr>)}</tbody></table>}
+          : <table className="dw-table"><colgroup><SerialCol /><col /><col style={{ width: '1%' }} /><col style={{ width: '1%' }} /></colgroup><thead><tr><SerialHead /><th scope="col">Status</th><th scope="col" className="is-num">Leads</th><th scope="col" className="is-num">Share</th></tr></thead>
+            <tbody>{status.map((item, index) => <tr key={item.key}><SerialCell n={index + 1} /><th scope="row" className="dwr-status-name">{item.label}</th><td className="is-num tnum">{numberText(item.count)}</td><td className="is-num tnum">{item.pct}%</td></tr>)}</tbody></table>}
       </section>
       : <p className="dwr-quiet">{NEEDS_SERVER}</p>}
   </>

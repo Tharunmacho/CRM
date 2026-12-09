@@ -3,6 +3,7 @@ import { cn } from '@/shared/lib/cn'
 import { initials } from '@/shared/lib/format'
 import { SummaryCards } from '@/shared/ui/workspace'
 import { ScrollEdges } from '@/screens/tasks/daily-table'
+import { SERIAL_WIDTH, SerialCell, SerialCol, SerialHead } from '@/shared/ui/table-serial'
 import { hueOf } from './report-table'
 import { LongestWaitingPanel } from './report-lists'
 import { daysText, stuckOf, taskSummary, waitingByStage } from './report-management'
@@ -24,9 +25,9 @@ function Figure({ value, label, onOpen, tone }: { value: number | null | undefin
 const NAME_WIDTH = 150
 const TOTAL_WIDTH = 56
 const STUCK_WIDTH = 62
-const MATRIX_MIN = NAME_WIDTH + TOTAL_WIDTH + STUCK_WIDTH + 14 * 44
+const MATRIX_MIN = SERIAL_WIDTH + NAME_WIDTH + TOTAL_WIDTH + STUCK_WIDTH + 14 * 44
 const WORK_LABEL_WIDTH = 68
-const WORK_MIN = NAME_WIDTH + TOTAL_WIDTH + STUCK_WIDTH + WORK_LABEL_WIDTH + 12 * 44
+const WORK_MIN = SERIAL_WIDTH + NAME_WIDTH + TOTAL_WIDTH + STUCK_WIDTH + WORK_LABEL_WIDTH + 12 * 44
 
 function Person({ name }: { name: string }) {
   return <span className="dwr-person"><span className={cn('record-avatar', `avatar-hue-${hueOf(name)}`)} aria-hidden="true">{initials(name)}</span><span className="dwr-who">{name}</span></span>
@@ -65,14 +66,16 @@ export function TaskReportView({ report, roster, staff, today, clientFilter, onD
     return value > 0 ? () => onDrill(`${kind === 'done' ? 'taskDone' : 'taskLost'}:${which}`, id) : undefined
   }
 
-  const workRow = (item: WorkDoneRow) => <tr key={item.id} className="dwm-row">
+  const workRow = (item: WorkDoneRow, index: number) => <tr key={item.id} className="dwm-row">
+    <SerialCell n={index + 1} />
     <th scope="row" className="dwr-name"><Person name={item.name} /></th>
     {work!.stages.map(stage => <td key={stage.no} className="is-num"><Figure value={item.cells[stage.no] ?? 0} label={`completed at ${stage.name}`} onOpen={doneDrill('done', String(stage.no), item.id, item.cells[stage.no] ?? 0)} /></td>)}
     <td className="is-num is-strong"><Figure value={item.total} label="stages completed in total" onOpen={doneDrill('done', 'all', item.id, item.total)} /></td>
     <td className="is-num"><Figure value={item.lost} tone="stuck" label="stopped or lost" onOpen={doneDrill('lost', 'all', item.id, item.lost)} /></td>
   </tr>
 
-  const row = (item: MatrixRow) => <tr key={item.id} className="dwm-row">
+  const row = (item: MatrixRow, index: number) => <tr key={item.id} className="dwm-row">
+    <SerialCell n={index + 1} />
     <th scope="row" className="dwr-name"><Person name={item.name} /></th>
     <td className="is-num"><Figure value={item.cells['0']} label="with no job" onOpen={drill(0, item.id)} /></td>
     {matrix.stages.map(stage => <td key={stage.no} className="is-num"><Figure value={item.cells[String(stage.no)]} label={stage.name} onOpen={drill(stage.no, item.id)} /></td>)}
@@ -102,8 +105,9 @@ export function TaskReportView({ report, roster, staff, today, clientFilter, onD
         : <ScrollEdges label="Work done in the chosen period, by recruiter and stage. Scroll sideways for more stages">
           <table className="dwr-table dwm-table is-matrix is-done" style={{ minWidth: WORK_MIN }}>
             <caption className="rp-sr">Stage records completed for candidates on the current Tasks All list in the period ({periodText}), by recruiter and stage, with the number that ended the placement</caption>
-            <colgroup><col style={{ width: NAME_WIDTH }} /><col style={{ width: WORK_LABEL_WIDTH }} />{work.stages.slice(1).map(stage => <col key={stage.no} />)}<col style={{ width: TOTAL_WIDTH }} /><col style={{ width: STUCK_WIDTH }} /></colgroup>
+            <colgroup><SerialCol /><col style={{ width: NAME_WIDTH }} /><col style={{ width: WORK_LABEL_WIDTH }} />{work.stages.slice(1).map(stage => <col key={stage.no} />)}<col style={{ width: TOTAL_WIDTH }} /><col style={{ width: STUCK_WIDTH }} /></colgroup>
             <thead><tr>
+              <SerialHead />
               <th scope="col" className="dwr-name-head">Recruiter</th>
               {work.stages.map(stage => <th key={stage.no} scope="col" className="is-num" title={`Stage ${stage.no}: ${stage.name} (completed records, including declined and rejected outcomes)`}><span className="dwm-h-no">{stage.no}</span><span className="dwm-h-name">{stage.no === 1 ? 'Prescreened' : stage.no === 2 ? 'Forwarding' : stage.short}</span></th>)}
               <th scope="col" className="is-num" title="Stage records completed in the period"><span className="dwm-h-no">&Sigma;</span><span className="dwm-h-name">Total</span></th>
@@ -111,6 +115,7 @@ export function TaskReportView({ report, roster, staff, today, clientFilter, onD
             </tr></thead>
             <tbody>{work.rows.map(workRow)}</tbody>
             <tfoot><tr className="dwr-total dwm-row">
+              <SerialCell />
               <th scope="row" className="dwr-name">Total</th>
               {work.stages.map(stage => <td key={stage.no} className="is-num"><Figure value={work.total.cells[stage.no] ?? 0} label={`completed at ${stage.name}`} onOpen={doneDrill('done', String(stage.no), null, work.total.cells[stage.no] ?? 0)} /></td>)}
               <td className="is-num is-strong"><Figure value={work.total.total} label="stages completed in total" onOpen={doneDrill('done', 'all', null, work.total.total)} /></td>
@@ -130,8 +135,9 @@ export function TaskReportView({ report, roster, staff, today, clientFilter, onD
         : <ScrollEdges label="Candidates waiting now at each stage, by recruiter. Scroll sideways for more stages">
           <table className="dwr-table dwm-table is-matrix" style={{ minWidth: MATRIX_MIN }}>
             <caption className="rp-sr">Candidates waiting at each stage now, by recruiter, with the number stuck for more than {line} days</caption>
-            <colgroup><col style={{ width: NAME_WIDTH }} />{Array.from({ length: 14 }, (_, i) => <col key={i} />)}<col style={{ width: TOTAL_WIDTH }} /><col style={{ width: STUCK_WIDTH }} /></colgroup>
+            <colgroup><SerialCol /><col style={{ width: NAME_WIDTH }} />{Array.from({ length: 14 }, (_, i) => <col key={i} />)}<col style={{ width: TOTAL_WIDTH }} /><col style={{ width: STUCK_WIDTH }} /></colgroup>
             <thead><tr>
+              <SerialHead />
               <th scope="col" className="dwr-name-head">Recruiter</th>
               <th scope="col" className="is-num" title="No job yet: candidates who are on the recruiter's list but not yet matched to a job (order) of a client."><span className="dwm-h-no">{'–'}</span><span className="dwm-h-name">No job</span></th>
               {matrix.stages.map(stage => <th key={stage.no} scope="col" className="is-num" title={`Stage ${stage.no}: ${stage.name}`}><span className="dwm-h-no">{stage.no}</span><span className="dwm-h-name">{stage.short}</span></th>)}
@@ -140,6 +146,7 @@ export function TaskReportView({ report, roster, staff, today, clientFilter, onD
             </tr></thead>
             <tbody>{matrix.rows.map(row)}</tbody>
             <tfoot><tr className="dwr-total dwm-row">
+              <SerialCell />
               <th scope="row" className="dwr-name">Total</th>
               <td className="is-num"><Figure value={matrix.total['0']} label="with no job" onOpen={drill(0, null)} /></td>
               {matrix.stages.map(stage => <td key={stage.no} className="is-num"><Figure value={matrix.total[String(stage.no)]} label={stage.name} onOpen={drill(stage.no, null)} /></td>)}
@@ -153,10 +160,11 @@ export function TaskReportView({ report, roster, staff, today, clientFilter, onD
     <section className="dw-panel dwm-panel rp-panel" aria-label={flowTitle}>
       <div className="dw-panel-head"><div><h2>{flowTitle}</h2></div></div>
       <ScrollEdges label="Stage by stage: waiting now, how long, completed and stopped in the period">
-        <table className="dwr-table dwm-table is-flow is-stages" style={{ minWidth: 740 }}>
+        <table className="dwr-table dwm-table is-flow is-stages" style={{ minWidth: 740 + SERIAL_WIDTH }}>
           <caption className="rp-sr">Stage by stage: candidates waiting now, how long they have waited, and stage records completed and stopped in the period</caption>
-          <colgroup><col style={{ width: 'auto' }} /><col style={{ width: 110 }} /><col style={{ width: 120 }} /><col style={{ width: 110 }} /><col style={{ width: 110 }} /><col style={{ width: 110 }} /></colgroup>
+          <colgroup><SerialCol /><col style={{ width: 'auto' }} /><col style={{ width: 110 }} /><col style={{ width: 120 }} /><col style={{ width: 110 }} /><col style={{ width: 110 }} /><col style={{ width: 110 }} /></colgroup>
           <thead><tr>
+            <SerialHead />
             <th scope="col" className="dwr-name-head">Stage</th>
             <th scope="col" className="is-num">Waiting now</th>
             <th scope="col" className="is-num" title="The average number of days the candidates now at this stage have been waiting">Average wait</th>
@@ -164,7 +172,8 @@ export function TaskReportView({ report, roster, staff, today, clientFilter, onD
             <th scope="col" className="is-num" title="Stage records completed in the period, whatever the outcome">Completed</th>
             <th scope="col" className="is-num" title="Of those, the ones that ended the placement">Stopped</th>
           </tr></thead>
-          <tbody>{stageRows.map(({ stage, waiting, wait, done }) => <tr key={stage.no} className="dwm-row">
+          <tbody>{stageRows.map(({ stage, waiting, wait, done }, index) => <tr key={stage.no} className="dwm-row">
+            <SerialCell n={index + 1} />
             <th scope="row" className="dwr-name"><span className="dwr-who">{stage.no} {'·'} {stage.name}</span></th>
             <td className="is-num"><Figure value={waiting} label={`waiting at ${stage.name}`} onOpen={waiting > 0 ? () => onDrill(`stage:${stage.no}`, picked || null) : undefined} /></td>
             <td className="is-num">{wait?.avgDays != null ? <span className="dwr-plain">{daysText(wait.avgDays)}</span> : <span className="dw-none" aria-label="nobody waiting">{'–'}</span>}</td>
@@ -173,6 +182,7 @@ export function TaskReportView({ report, roster, staff, today, clientFilter, onD
             <td className="is-num"><Figure value={done?.stopped} label={`stopped at ${stage.name}`} /></td>
           </tr>)}</tbody>
           <tfoot><tr className="dwr-total dwm-row">
+            <SerialCell />
             <th scope="row" className="dwr-name">Total</th>
             <td className="is-num"><Figure value={waitingTotal} label="waiting now" /></td>
             <td className="is-num"><span className="dw-none" aria-hidden="true">{'–'}</span></td>

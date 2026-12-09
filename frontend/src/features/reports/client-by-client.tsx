@@ -3,6 +3,7 @@ import { Building2, ChevronDown, ChevronRight, FileSpreadsheet, Loader2, Refresh
 import { cn } from '@/shared/lib/cn'
 import { agencyDay } from '@/shared/lib/task-time'
 import { Button, SearchInput } from '@/shared/ui/primitives'
+import { SerialCell, SerialCol, SerialHead } from '@/shared/ui/table-serial'
 import {
   ORDER_STATUS_WORDS, STATUS_TABS, STATUS_TONE, STATUS_WORDS, activityText, rateText, stageGroups, tabCounts,
   type ClientLine, type ClientOrder, type StatusTab,
@@ -67,8 +68,9 @@ export function ClientsPanel({ clients, all, tab, onTab, query, onQuery, today, 
           : !clients.length ? <div className="rm-state" role="status"><p className="rm-state-title">No clients match</p><p>{tab === 'stalled' ? `No active client has been quiet for ${stalledDays} days.` : 'Change the search or the tab.'}</p></div>
             : <div className="rm-scroll is-cards" role="region" aria-label="Clients table, scroll sideways for more columns" tabIndex={0}>
               <table className="rm-table is-cards cm-table" aria-label="Clients">
-                <colgroup><col />{widths.map((width, i) => <col key={i} style={{ width: width + 'px' }} />)}</colgroup>
+                <colgroup><SerialCol /><col className="cm-col-client" />{widths.map((width, i) => <col key={i} style={{ width: width + 'px' }} />)}</colgroup>
                 <thead><tr>
+                  <SerialHead />
                   <th scope="col" className="is-left">Client</th>
                   <th scope="col">Orders</th>
                   <th scope="col" title="Openings still to fill on open orders, after those already placed">Openings</th>
@@ -85,6 +87,7 @@ export function ClientsPanel({ clients, all, tab, onTab, query, onQuery, today, 
                     const last = client.lastActivity ? agencyDay(client.lastActivity, zone) : null
                     return <Fragment key={client.id}>
                       <tr className={cn(index % 2 === 1 && 'is-alt', expanded && 'is-picked', client.status === 'stalled' && 'is-stalled')}>
+                        <SerialCell n={index + 1} />
                         <th scope="row" className="is-left">
                           <button type="button" className="cm-toggle" aria-expanded={expanded} aria-controls={detailId} onClick={() => toggle(client.id)}
                             title={expanded ? 'Hide its orders and candidates' : 'Show its orders and candidates'}>
@@ -101,7 +104,7 @@ export function ClientsPanel({ clients, all, tab, onTab, query, onQuery, today, 
                         <td data-label="Last activity" title={last ?? undefined}><span className={cn('cm-two', client.stalled && 'is-warn')}><strong>{activityText(last, today)}</strong></span></td>
                         <td data-label="Status"><span className={cn('rm-pill', `tone-${STATUS_TONE[client.status]}`)}>{STATUS_WORDS[client.status]}</span></td>
                       </tr>
-                      {expanded && <tr className="cm-detail" id={detailId}><td colSpan={widths.length + 1}><OrderDetail client={client} /></td></tr>}
+                      {expanded && <tr className="cm-detail" id={detailId}><td colSpan={widths.length + 2}><OrderDetail client={client} /></td></tr>}
                     </Fragment>
                   })}
                 </tbody>
@@ -114,22 +117,23 @@ export function ClientsPanel({ clients, all, tab, onTab, query, onQuery, today, 
 function OrderDetail({ client }: { client: ClientLine }) {
   return <div className="cm-orders">
     <table className="rm-table cm-orders-table" aria-label={`Orders of ${client.name}`}>
-      <colgroup><col /><col style={{ width: '104px' }} /><col style={{ width: '96px' }} /><col style={{ width: '84px' }} /><col style={{ width: '74px' }} /><col style={{ width: '74px' }} /><col style={{ width: '86px' }} /></colgroup>
+      <colgroup><SerialCol /><col /><col style={{ width: '104px' }} /><col style={{ width: '96px' }} /><col style={{ width: '84px' }} /><col style={{ width: '74px' }} /><col style={{ width: '74px' }} /><col style={{ width: '86px' }} /></colgroup>
       <thead><tr>
-        <th scope="col" className="is-left">Position</th><th scope="col">Country</th><th scope="col">Status</th>
+        <SerialHead /><th scope="col" className="is-left">Position</th><th scope="col">Country</th><th scope="col">Status</th>
         <th scope="col">Openings</th><th scope="col">Placed</th><th scope="col">Open</th><th scope="col">In process</th>
       </tr></thead>
       <tbody>
-        {client.orders.map((order) => <OrderRows key={order.id} order={order} />)}
+        {client.orders.map((order, index) => <OrderRows key={order.id} order={order} n={index + 1} />)}
       </tbody>
     </table>
   </div>
 }
 
-function OrderRows({ order }: { order: ClientOrder }) {
+function OrderRows({ order, n }: { order: ClientOrder; n: number }) {
   const groups = stageGroups(order.candidates)
   return <>
     <tr className="cm-order-row">
+      <SerialCell n={n} />
       <th scope="row" className="is-left">{order.position || DASH}</th>
       <td>{order.country || DASH}</td>
       <td><span className={cn('rm-pill', `tone-${order.isOpen ? 'green' : order.status === 'filled' ? 'blue' : 'neutral'}`)}>{ORDER_STATUS_WORDS[order.status] ?? order.status}</span></td>
@@ -139,7 +143,7 @@ function OrderRows({ order }: { order: ClientOrder }) {
       <td className="tnum">{order.inProcess || DASH}</td>
     </tr>
     <tr className="cm-stage-row">
-      <td colSpan={7}>{groups.length
+      <td colSpan={8}>{groups.length
         ? <ul className="cm-stages" aria-label={`Candidates on ${order.position || 'this order'} by stage`}>{groups.map((group) => <li key={group.key} className={cn(group.key === 'travelled' && 'is-travelled')}><b>{group.label}</b><span className="cm-stage-count tnum">{group.names.length}</span><span className="cm-stage-names">{group.names.join(', ')}</span></li>)}</ul>
         : <span className="cm-nobody">No candidates on this order yet.</span>}</td>
     </tr>

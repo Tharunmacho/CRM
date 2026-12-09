@@ -4,6 +4,7 @@ import { useAgencyToday, useNowMs } from './use-agency-today'
 import { cn } from '@/shared/lib/cn'
 import { initials } from '@/shared/lib/format'
 import { DatePicker } from '@/shared/ui/date-picker'
+import { SerialCell, SerialCol, SerialHead } from '@/shared/ui/table-serial'
 import { clockTime, dayLabel } from '../attendance/format'
 import { durationLabel } from '../attendance/model'
 import { buildAttendanceRows, dayInZone, presenceLabel, punctualityText, type AttendanceRow } from './attendance-rows'
@@ -31,8 +32,9 @@ export function AttendanceBoard({ rows, zone, staff, onOpen, empty, day }: { row
   const widths = [118, 112, 84, 118, 96, 104, ...(showPresence ? [124] : []), 76]
   return <div className="rm-scroll is-cards" role="region" aria-label="Login and logout for the day, scroll sideways for more columns" tabIndex={0}>
     <table className="rm-table is-cards am-board" aria-label="Login and logout for the day">
-      <colgroup><col />{widths.map((width, i) => <col key={i} style={{ width: width + 'px' }} />)}</colgroup>
+      <colgroup><SerialCol /><col className="am-col-who" />{widths.map((width, i) => <col key={i} style={{ width: width + 'px' }} />)}</colgroup>
       <thead><tr>
+        <SerialHead />
         <th scope="col" className="is-left">Recruiter</th>
         <th scope="col">Status</th>
         <th scope="col">Shift</th>
@@ -45,6 +47,7 @@ export function AttendanceBoard({ rows, zone, staff, onOpen, empty, day }: { row
       </tr></thead>
       <tbody>
         {rows.map((row, index) => <tr key={row.id} className={cn(index % 2 === 1 && 'is-alt', row.id === staff && 'is-picked')}>
+          <SerialCell n={index + 1} />
           <th scope="row" className="is-left">
             <span className="rm-person">
               <span className={cn('record-avatar', `avatar-hue-${hueOf(row.name)}`)} aria-hidden="true">{initials(row.name)}</span>

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { ListChecks, PieChart } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { ScrollEdges } from '@/screens/tasks/daily-table'
+import { SerialCell, SerialCol, SerialHead } from '@/shared/ui/table-serial'
 import { leadStatusTable, numberText, stageProgress } from './daily-report-view'
 import type { DailyReport } from './daily-report-types'
 
@@ -32,19 +33,22 @@ function Share({ pct, empty }: { pct: number; empty: boolean }) {
 function SectionTable({ caption, nameHeader, cols, rows, total, widths }: { caption: string; nameHeader: string; cols: SimpleCol[]; rows: SimpleRow[]; total: SimpleRow; widths: number[] }) {
   return <ScrollEdges label={caption}>
     <table className="dw-table dw-main dwr-table" aria-label={caption}>
-      <colgroup><col style={{ width: 'auto' }} />{widths.map((width, i) => <col key={i} style={{ width: `${width}px` }} />)}</colgroup>
+      <colgroup><SerialCol /><col style={{ width: 'auto' }} />{widths.map((width, i) => <col key={i} style={{ width: `${width}px` }} />)}</colgroup>
       <thead><tr>
+        <SerialHead />
         <th scope="col" className="is-left dwr-name-head">{nameHeader}</th>
         {cols.map(col => <th key={col.id} scope="col" className="is-num" title={col.info}>{col.head}</th>)}
       </tr></thead>
       <tbody>
         {rows.map((row, index) => <tr key={row.id} className={cn('dw-staff-row', index % 2 === 1 && 'is-alt')}>
+          <SerialCell n={index + 1} />
           <th scope="row" className="dwr-name"><span className="dwr-who">{row.name}</span></th>
           {cols.map(col => <td key={col.id} data-label={col.head} className="is-num">{row.cells[col.id]}</td>)}
         </tr>)}
       </tbody>
       <tfoot>
         <tr className="dwr-total">
+          <SerialCell />
           <th scope="row" className="dwr-name">{total.name}</th>
           {cols.map(col => <td key={col.id} data-label={col.head} className="is-num">{total.cells[col.id]}</td>)}
         </tr>

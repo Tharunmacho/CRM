@@ -25,7 +25,7 @@ html:root:root:root .dwr .dwl-table.is-matrix td.is-num .dwr-pct .dwb-meter { fl
   html:root:root:root .dwr .dwl-table.is-matrix :is(tbody, tfoot, tr) { display: block; width: 100%; min-width: 0 !important; }
   html:root:root:root .dwr .dwl-table.is-matrix thead { display: none; }
   html:root:root:root .dwr .dwl-table.is-matrix th.dwr-name { position: static; display: block; width: 100%; height: auto; break-after: avoid; }
-  html:root:root:root .dwr .dwl-table.is-matrix td.is-num { display: flex; align-items: baseline; justify-content: space-between; gap: 1em; height: auto; padding: 2px 8px; break-inside: avoid; }
-  html:root:root:root .dwr .dwl-table.is-matrix td.is-num::before { content: attr(data-label); text-align: left; white-space: normal; }
+  html:root:root:root .dwr .dwl-table.is-matrix td:is(.is-num, .tbl-serial) { display: flex; align-items: baseline; justify-content: space-between; gap: 1em; height: auto; padding: 2px 8px; break-inside: avoid; }
+  html:root:root:root .dwr .dwl-table.is-matrix td:is(.is-num, .tbl-serial)::before { content: attr(data-label); text-align: left; white-space: normal; }
   html:root:root:root .dwr .dwl-table.is-matrix td.is-num > * { margin-inline: 0; }
 }

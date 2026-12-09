@@ -35,7 +35,7 @@
 
 /* Lead status now: always a table; keep it compact and the same centre lines */
 html:root:root:root:root .dwr .dwr-status > table.dw-table { width: 100%; max-width: 760px; }
-html:root:root:root:root .dwr .dwr-status > table.dw-table col:nth-child(n + 2) { width: 150px !important; }
+html:root:root:root:root .dwr .dwr-status > table.dw-table col:nth-child(n + 3) { width: 150px !important; }
 html:root:root:root:root .dwr .dwr-status > table.dw-table :is(thead th, tbody td).is-num { padding: 8px 10px; text-align: center; }
 html:root:root:root:root .dwr .dwr-status > table.dw-table thead th.is-left, html:root:root:root:root .dwr .dwr-status > table.dw-table tbody th.dwr-status-name { padding-left: 16px; text-align: left; }
 html:root:root:root:root .dwr .dwr-status > table.dw-table tbody :is(td, th) { border-bottom: 1px solid var(--rt-line); }

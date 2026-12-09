@@ -29,7 +29,7 @@
 
 /* the month grid: a name, one narrow column per day, then four total columns. At laptop widths it fits the panel; a narrower panel scrolls it sideways with the name column kept in view */
 :root:root:root .am-gridbox { overflow-x: auto; }
-:root:root:root .am-grid { min-width: 1000px; table-layout: fixed; }
+:root:root:root .am-grid { min-width: 1056px; table-layout: fixed; }
 :root:root:root .am-grid .am-col-name { width: 156px; }
 :root:root:root .am-grid .am-col-day { width: auto; }
 :root:root:root .am-grid .am-col-total { width: 54px; }
@@ -40,7 +40,8 @@
 .am-dayhead > span { display: block; font-size: 12px; font-weight: 700; line-height: 1.15; }
 .am-dayhead > small { display: block; font-size: 9.5px; font-weight: 600; line-height: 1.2; opacity: .8; }
 :root:root:root .am-grid thead th.is-weekend { background: color-mix(in srgb, var(--on-primary) 10%, var(--primary)); }
-:root:root:root .am-grid :is(th.is-left, td:first-child) { position: sticky; left: 0; z-index: 1; }
+/* the name stays in view (S.No before it scrolls away with the days) */
+:root:root:root .am-grid th.is-left { position: sticky; left: 0; z-index: 1; }
 :root:root:root .am-grid tbody th.is-left, :root:root:root .am-grid tfoot th.is-left { z-index: 1; background: var(--bg-card); }
 :root:root:root .am-grid tbody tr.is-alt > th.is-left { background: var(--rt-stripe); }
 :root:root:root .am-grid tbody tr:hover > th.is-left { background: color-mix(in srgb, var(--primary) 8%, var(--bg-card)); }
@@ -92,7 +93,7 @@
 }
 
 @media screen and (min-width: 900px) {
-  :root:root:root .am-board col:first-child { width: 9rem; }
+  :root:root:root .am-board col.am-col-who { width: 9rem; }
 }
 @media print {
   :root:root:root .am-grid, :root:root:root .am-rec .am-rec-table { min-width: 0; }
@@ -100,5 +101,5 @@
   :root:root:root .am-grid .am-col-total { width: 4.5%; }
   :root:root:root .am-grid thead th.am-dayhead { padding-inline: 0; }
   .am-dayhead > span, .am-dayhead > small { font-size: 6pt; }
-  :root:root:root .am-grid :is(th.is-left, td:first-child) { position: static; }
+  :root:root:root .am-grid th.is-left { position: static; }
 }

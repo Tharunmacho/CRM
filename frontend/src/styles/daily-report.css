@@ -152,6 +152,11 @@ button.dwr-who:hover { color: var(--primary); text-decoration: underline; text-u
   :root:root .dwr .dwr-table tfoot .dwr-total > th { grid-column: 1 / -1; }
   .dwr .dwr-table tfoot .dwr-total > td[data-label]::before { content: attr(data-label); display: block; text-align: var(--table-align, center); margin-bottom: 3px; font-size: 12px; font-weight: 500; color: var(--text-muted); }
   .dwr .dwr-table .dw-staff-row > td[data-label]::before { font-size: 12.5px; font-weight: 500; }
+  /* S.No, as in the shared table's phone layout: one short line ("S.No 3") under the name that leads the card; the Total card has none */
+  :root:root .dwr .dwr-table .dw-staff-row > th.dwr-name { order: -2; }
+  :root:root .dwr .dwr-table .dw-staff-row > td.tbl-serial { grid-column: 1 / -1; order: -1; display: flex; align-items: baseline; gap: 6px; --serial-align: left; --serial-pad: 0; }
+  :root:root .dwr .dwr-table .dw-staff-row > td.tbl-serial::before { margin-bottom: 0; }
+  :root:root .dwr .dwr-table tfoot .dwr-total > td.tbl-serial { display: none; }
 }
 @container dw (min-width: 640px) and (max-width: 1079px) {
   .dwr .dwr-table tbody > .dw-staff-row { border-radius: 6px; }
@@ -269,6 +274,7 @@ button.dwr-who:hover { color: var(--primary); text-decoration: underline; text-u
 @media screen and (max-width: 639px) {
   .dr-drill { padding: 12px; }
   .dr-drill .dr-drill-table { display: block; min-width: 0; }
+  .dr-drill-table td.tbl-serial { --serial-align: left; --serial-pad: 0; }
   .dr-drill-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .dr-drill-table tbody { display: grid; gap: 12px; }
   .dr-drill-table tbody tr { display: block; padding: 8px 12px; border: 1px solid var(--border-main); border-radius: 10px; }

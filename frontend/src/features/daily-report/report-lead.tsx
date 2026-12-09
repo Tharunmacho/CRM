@@ -4,6 +4,7 @@ import { cn } from '@/shared/lib/cn'
 import { initials } from '@/shared/lib/format'
 import { SummaryCards } from '@/shared/ui/workspace'
 import { ScrollEdges } from '@/screens/tasks/daily-table'
+import { SerialCell, SerialHead } from '@/shared/ui/table-serial'
 import { hueOf } from './report-table'
 import { AgingLeadsPanel } from './report-lists'
 import { leadSummary } from './report-management'
@@ -84,6 +85,7 @@ export function LeadReportView({ report, roster, staff, onDrill }: ViewProps) {
           <table className="dwr-table dwm-table dwl-table is-matrix">
             <caption className="rp-sr">Leads by status, by recruiter, with conversion to interested and the leads not contacted for more than {line} days</caption>
             <thead><tr>
+              <SerialHead />
               <th scope="col" className="dwr-name-head">Recruiter</th>
               <Heading label="Assigned" title="Assigned: leads the recruiter holds right now, whatever their status" />
               {matrix.columns.map(c => <Heading key={c.key} label={c.label} title={`${c.label}: leads currently in this status`} />)}
@@ -91,11 +93,13 @@ export function LeadReportView({ report, roster, staff, onDrill }: ViewProps) {
               <Heading label="Conversion %" title="Of the leads contacted in the period, the share whose last answer was interested" />
               <Heading label={`Aging ${line}+ days`} title={`New leads with no calls, assigned more than ${line} days ago (or created then if no assignment date is recorded)`} className="is-stuck" />
             </tr></thead>
-            <tbody>{matrix.rows.map(row => <tr key={row.id} className={cn('dwm-row', row.idle && 'is-idle')}>
+            <tbody>{matrix.rows.map((row, index) => <tr key={row.id} className={cn('dwm-row', row.idle && 'is-idle')}>
+              <SerialCell n={index + 1} />
               <th scope="row" className="dwr-name"><Person row={row} /></th>
               {cells(row)}
             </tr>)}</tbody>
             {matrix.total && <tfoot><tr className="dwr-total dwm-row">
+              <SerialCell />
               <th scope="row" className="dwr-name">Total</th>
               {cells(matrix.total)}
             </tr></tfoot>}

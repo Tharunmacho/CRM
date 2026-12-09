@@ -59,6 +59,6 @@
 :root:root:root .fee-collection-table.ops-fees :is(col.fc-invoice, col.fc-fee, col.fc-gst, col.fc-total, col.fc-invoiced, col.fc-received, col.fc-balance, col.fc-status, col.fc-manage) { width: 1%; }
 :root:root:root .fee-collection-table.ops-fees thead th { height: 44px; padding: 4px 8px; overflow: visible; line-height: 1.2; text-align: var(--table-align, center); white-space: normal; overflow-wrap: normal; }
 :root:root:root .fee-collection-table.ops-fees tbody td { padding: 8px; text-align: var(--table-align, center); font-variant-numeric: tabular-nums; }
-:root:root:root .fee-collection-table.ops-fees tbody td:is(:nth-child(2), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6), :nth-child(7), :nth-child(8), :nth-child(10)) { white-space: nowrap; }
+:root:root:root .fee-collection-table.ops-fees tbody td:is(:nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6), :nth-child(7), :nth-child(8), :nth-child(9), :nth-child(11)) { white-space: nowrap; }
 :root:root:root .fee-collection-table.ops-fees tbody td .fee-payment-status { white-space: normal; }
 :root:root:root .fee-collection-table.ops-fees tbody td.fee-collection-empty { text-align: var(--table-align, center); }

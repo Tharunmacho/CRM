@@ -25,7 +25,7 @@ function stubImports(source, globals) {
   })
 }
 const compile = async (path, globals = {}) => {
-  const raw = await readFile(new URL(`../src/${path}`, import.meta.url), 'utf8')
+  const raw = (await readFile(new URL(`../src/${path}`, import.meta.url), 'utf8')).replace(/^import '[^']+\.css'\r?\n/gm, '')
   const out = ts.transpileModule(stubImports(raw, globals), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React } }).outputText
   return import(`data:text/javascript;base64,${Buffer.from(out).toString('base64')}`)
 }
@@ -44,7 +44,8 @@ globalThis.__dailyTable = {
   columnLayout: cols => { const total = cols.reduce((s, c) => s + c.width, 0); return { minWidth: total, share: c => `${((c.width / total) * 100).toFixed(3)}%` } },
 }
 globalThis.__strip = await compile('screens/tasks/daily-stat-strip.tsx', { cn: 'globalThis.__cn', 'lucide-react': 'globalThis.__lucide' })
-const G = { 'daily-report-view': 'globalThis.__view', react: 'globalThis.__react', cn: 'globalThis.__cn', format: 'globalThis.__format', 'lucide-react': 'globalThis.__lucide', 'report-parts': 'globalThis.__parts', 'daily-table': 'globalThis.__dailyTable' }
+globalThis.__serial = await compile('shared/ui/table-serial.tsx') // the S.No pieces of the hand-built tables, as they are
+const G = { 'table-serial': 'globalThis.__serial', 'daily-report-view': 'globalThis.__view', react: 'globalThis.__react', cn: 'globalThis.__cn', format: 'globalThis.__format', 'lucide-react': 'globalThis.__lucide', 'report-parts': 'globalThis.__parts', 'daily-table': 'globalThis.__dailyTable' }
 globalThis.__table = await compile('features/daily-report/report-table.tsx', G)
 globalThis.__sections = await compile('features/daily-report/report-sections.tsx', G)
 // The attendance panel is another file's job (it reads the server): a recognisable stand-in that records what it was given.
@@ -79,8 +80,9 @@ test('Lead sheet monitoring: five tiles tied to the Lead sheet screen, a table w
   assert.ok(html.includes('title="All the leads on the sheet, whatever the period"'))
   assert.ok(html.includes('title="Leads never contacted, whatever the period: the same number as the Lead sheet screen"')) // the all-time tiles say so
   assert.ok(!/vs yesterday|vs previous|fewer than|more than/.test(html), 'a tile never compares with the previous period')
-  assert.deepEqual(headings(html), ['Recruiter', 'Assigned', 'Contacted', 'Interested', 'Call back', 'Not interested', 'Wrong number', 'No response', 'Not contacted', 'Contacted %'])
-  assert.deepEqual(personRows(html), [10, 10, 10, 10]) // three recruiters and Unassigned
+  assert.deepEqual(headings(html), ['S.No', 'Recruiter', 'Assigned', 'Contacted', 'Interested', 'Call back', 'Not interested', 'Wrong number', 'No response', 'Not contacted', 'Contacted %'])
+  assert.deepEqual(personRows(html), [11, 11, 11, 11]) // three recruiters and Unassigned (S.No, the name, nine figures)
+  assert.deepEqual([...html.matchAll(/<td class="tbl-serial" data-label="S\.No">(\d+)<\/td><th scope="row" class="dwr-name">/g)].slice(0, 4).map(m => Number(m[1])), [1, 2, 3, 4]) // S.No runs on across the groups
   assert.match(t, /Meera Nair 8 20 4 5 2 1 6 55 33%/) // assigned today, contacted, ..., never contacted, contacted of the workload (20 of 60)
   assert.match(t, /Unassigned [–\s]+30/) // leads nobody owns: Assigned is a dash, Not contacted is theirs
   const foot = html.slice(html.indexOf('<tfoot>'), html.indexOf('</tfoot>'))
@@ -88,8 +90,8 @@ test('Lead sheet monitoring: five tiles tied to the Lead sheet screen, a table w
   assert.match(text(foot), /180/) // and its Not contacted is the tile's 180
   assert.ok(foot.includes('font') || foot.includes('dwr-total')) // pinned, bold by CSS
   assert.ok(!/not contacted yet|not assigned|Leads called or updated|select a number|Where every lead/.test(t), 'no captions or subtitles')
-  assert.match(t, /Lead status now Status Leads Share/)
-  assert.equal(count(html, /<tr><th scope="row" class="dwr-status-name">/g), 9) // all nine statuses
+  assert.match(t, /Lead status now S\.No Status Leads Share/)
+  assert.equal(count(html, /<tr><td class="tbl-serial" data-label="S\.No">\d+<\/td><th scope="row" class="dwr-status-name">/g), 9) // all nine statuses, numbered
   assert.ok(!/Stage|Overdue|Pending|Candidates|Prescreened|Forwarded|Day closed/.test(t), 'nothing about candidates, stages or the daily figures')
 })
 

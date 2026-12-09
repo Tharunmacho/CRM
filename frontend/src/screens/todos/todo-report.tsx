@@ -5,6 +5,7 @@ import { downloadApiFile } from '@/shared/api/download'
 import { useStore } from '@/shared/state/crm-store'
 import { DatePicker } from '@/shared/ui/date-picker'
 import { Button, Select } from '@/shared/ui/primitives'
+import { SerialCell, SerialCol, SerialHead } from '@/shared/ui/table-serial'
 import { useAgencyToday } from '@/features/daily-report/use-agency-today'
 import { sheetApi, type Report } from './sheet-api'
 import {
@@ -14,8 +15,9 @@ import {
 const FALLBACK_ZONE = 'Asia/Kolkata'
 const rateBar = (value: number) => <span className="td-bar" role="img" aria-label={`${value}% completed`}><i style={{ width: `${value}%` }} /></span>
 
-function Figures({ row, name, first }: { row: Tally; name: string; first: string }) {
+function Figures({ row, name, first, n }: { row: Tally; name: string; first: string; n: number }) {
   return <tr>
+    <SerialCell n={n} />
     <th scope="row" data-label={first}>{name}{first === 'Employee' && row.total === 0 && <span className="td-noentries">No entries yet</span>}</th>
     <td className="is-num" data-label="Total">{row.total}</td>
     <td className="is-num" data-label="Completed">{row.completed}</td>
@@ -27,16 +29,17 @@ function Figures({ row, name, first }: { row: Tally; name: string; first: string
 }
 
 const FigureHead = ({ first }: { first: string }) => <thead><tr>
-  <th scope="col">{first}</th><th scope="col" className="is-num">Total</th><th scope="col" className="is-num">Completed</th><th scope="col" className="is-num">Pending</th>
+  <SerialHead /><th scope="col">{first}</th><th scope="col" className="is-num">Total</th><th scope="col" className="is-num">Completed</th><th scope="col" className="is-num">Pending</th>
   <th scope="col" className="is-num">Carried over</th><th scope="col" className="is-num">Overdue</th><th scope="col">Completion</th>
 </tr></thead>
 
-function LineRow({ line, columns, timeZone, showPerson, showDate, earlier }: { line: SheetLine; columns: SheetColumn[]; timeZone: string; showPerson: boolean; showDate: boolean; earlier: boolean }) {
+function LineRow({ line, n, columns, timeZone, showPerson, showDate, earlier }: { line: SheetLine; n: number; columns: SheetColumn[]; timeZone: string; showPerson: boolean; showDate: boolean; earlier: boolean }) {
   const done = line.status === 'completed'
   const worked = line.completedAt && done
     ? `Completed by ${line.completedByName || 'someone'}, ${stampTime(line.completedAt, timeZone)}`
     : `${line.updatedByName || line.createdByName || 'Someone'}, ${stampTime(line.updatedAt, timeZone)}`
   return <tr className={cn(done && 'is-done', line.overdue && 'is-overdue')}>
+    <SerialCell n={n} />
     {showPerson && <td data-label="Employee">{line.ownerName}</td>}
     {showDate && <td data-label="Date">{dayText(line.workDate, false)}{line.carried && <span className="td-carried is-inline">Carried</span>}</td>}
     {columns.map(column => <td key={column.id} className="is-text" data-label={column.name}>{shownValue(column, line.cells[column.id] ?? '') || '—'}</td>)}
@@ -167,12 +170,12 @@ export function TodoReport({ onBack, show, onShow }: { onBack: () => void; show:
           <section className="td-report-card" aria-label="By employee">
             <h3>By employee</h3>
             <div className="td-team-scroll"><table className="td-team-table td-fig"><FigureHead first="Employee" />
-              <tbody>{[...data.summary.byEmployee].sort((a, b) => Number(b.total > 0) - Number(a.total > 0)).map(item => <Figures key={item.id} row={item} name={item.name} first="Employee" />)}</tbody></table></div>
+              <tbody>{[...data.summary.byEmployee].sort((a, b) => Number(b.total > 0) - Number(a.total > 0)).map((item, index) => <Figures key={item.id} row={item} name={item.name} first="Employee" n={index + 1} />)}</tbody></table></div>
           </section>
           <section className="td-report-card" aria-label="By section">
             <h3>By section</h3>
             <div className="td-team-scroll"><table className="td-team-table td-fig"><FigureHead first="Section" />
-              <tbody>{data.summary.bySection.map(item => <Figures key={item.key} row={item} name={item.label} first="Section" />)}</tbody></table></div>
+              <tbody>{data.summary.bySection.map((item, index) => <Figures key={item.key} row={item} name={item.label} first="Section" n={index + 1} />)}</tbody></table></div>
           </section>
         </div>
 
@@ -190,15 +193,15 @@ export function TodoReport({ onBack, show, onShow }: { onBack: () => void; show:
               {lines.length === 0 ? <p className="td-none">{show === 'all' ? 'No entries in this period.' : `No ${show} entries in this period.`}</p> : <div className="td-table-wrap">
                 <table className="td-table td-report-table">
                   <colgroup>
-                    {showPerson && <col className="td-rc-person" />}{showDate && <col className="td-rc-date" />}
+                    <SerialCol />{showPerson && <col className="td-rc-person" />}{showDate && <col className="td-rc-date" />}
                     {mine.map(column => <col key={column.id} className="td-rc-data" />)}{earlier && <col className="td-rc-data" />}<col className="td-rc-status" />
                   </colgroup>
                   <thead><tr>
-                    {showPerson && <th scope="col">Employee</th>}{showDate && <th scope="col">Date</th>}
+                    <SerialHead />{showPerson && <th scope="col">Employee</th>}{showDate && <th scope="col">Date</th>}
                     {mine.map(column => <th scope="col" key={column.id}>{column.name}</th>)}{earlier && <th scope="col">Earlier entry</th>}
                     <th scope="col">Status</th>
                   </tr></thead>
-                  <tbody>{lines.map(line => <LineRow key={line.id} line={line} columns={mine} timeZone={timeZone} showPerson={showPerson} showDate={showDate} earlier={earlier} />)}</tbody>
+                  <tbody>{lines.map((line, index) => <LineRow key={line.id} line={line} n={index + 1} columns={mine} timeZone={timeZone} showPerson={showPerson} showDate={showDate} earlier={earlier} />)}</tbody>
                 </table>
               </div>}
             </section>

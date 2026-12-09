@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ExternalLink } from 'lucide-react'
 import { Sheet } from '@/shared/ui/overlay'
+import { SerialCell, SerialHead } from '@/shared/ui/table-serial'
 import { useStore } from '@/shared/state/crm-store'
 import { LEAD_REPORT_TOPICS, useReportData } from '@/features/reports/report-api'
 import { staffReportPath } from './staff-report-api'
@@ -77,8 +78,9 @@ export function StaffDrawer({ row, report, onClose }: { row: StaffRow; report: S
       <section aria-label="Day by day">
         <h3>Day by day</h3>
         <div className="sw-scroll"><table className="sw-table sw-days">
-          <thead><tr><th>Day</th><th>Attendance</th><th>In / out</th><th className="num">Hours</th><th className="num">Active</th><th className="num">Tasks done</th><th className="num">Missed</th><th className="num">Stage moves</th></tr></thead>
-          <tbody>{detail.days.map(day => <tr key={day.date} className={day.state === 'absent' ? 'is-flag' : undefined}>
+          <thead><tr><SerialHead /><th>Day</th><th>Attendance</th><th>In / out</th><th className="num">Hours</th><th className="num">Active</th><th className="num">Tasks done</th><th className="num">Missed</th><th className="num">Stage moves</th></tr></thead>
+          <tbody>{detail.days.map((day, index) => <tr key={day.date} className={day.state === 'absent' ? 'is-flag' : undefined}>
+            <SerialCell n={index + 1} />
             <td><b>{weekdayName(day.date)}</b> {day.date.slice(8)}</td>
             <td><span className={`sw-chip is-${stateTone(day.state)}`}>{STATE_LABEL[day.state]}</span>{day.missingCheckout && <span className="sw-chip is-warn">No check-out</span>}</td>
             <td>{day.firstIn ? `${clockTime(day.firstIn, zone)} - ${day.lastOut ? clockTime(day.lastOut, zone) : 'now'}` : ''}</td>
@@ -115,8 +117,9 @@ export function StaffDrawer({ row, report, onClose }: { row: StaffRow; report: S
         {candidates && <>
           <p className="sw-note">{candidates.total > candidates.shown ? `Showing ${candidates.shown} of ${candidates.total}: in-progress candidates first, then deployed and closed.` : `${candidates.total} candidate${candidates.total === 1 ? '' : 's'} placed on orders.`}</p>
           {shown.length === 0 ? <p className="sw-empty">No candidates match this filter.</p> : <div className="sw-scroll"><table className="sw-table sw-candidates">
-            <thead><tr><th>Candidate</th><th>Job</th><th>Progress through the 13 stages</th><th>Now</th><th className="num">Days there</th><th className="num">Moved</th></tr></thead>
-            <tbody>{shown.map(item => <tr key={item.applicationId} className={item.status === 'active' && (item.daysInStage ?? 0) >= report.thresholds.stuckDays ? 'is-flag' : undefined}>
+            <thead><tr><SerialHead /><th>Candidate</th><th>Job</th><th>Progress through the 13 stages</th><th>Now</th><th className="num">Days there</th><th className="num">Moved</th></tr></thead>
+            <tbody>{shown.map((item, index) => <tr key={item.applicationId} className={item.status === 'active' && (item.daysInStage ?? 0) >= report.thresholds.stuckDays ? 'is-flag' : undefined}>
+              <SerialCell n={index + 1} />
               <td><button type="button" className="sw-link" onClick={() => navigate(`/candidates/${item.candidateId}`)}>{item.candidate}<ExternalLink size={12} aria-hidden="true" /></button></td>
               <td>{item.designation || 'Job'}<small>{item.client}</small></td>
               <td><Track item={item} labels={labels} /></td>

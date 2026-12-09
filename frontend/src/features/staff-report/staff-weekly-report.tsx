@@ -13,6 +13,7 @@ import { useStore } from '@/shared/state/crm-store'
 import { useLiveStatus } from '@/shared/state/live'
 import { Button, Input } from '@/shared/ui/primitives'
 import { SummaryCards } from '@/shared/ui/workspace'
+import { SerialCell, SerialHead } from '@/shared/ui/table-serial'
 import { LEAD_REPORT_TOPICS, useReportData } from '@/features/reports/report-api'
 import { downloadStaffReport, staffReportPath } from './staff-report-api'
 import { StaffDrawer } from './staff-drawer'
@@ -158,12 +159,12 @@ export function StaffWeeklyBody({ weekly, staffId, onOpenStaff }: { weekly: Staf
       <section className="rv-card sw-card" aria-label="Recruiters">
         <header className="sw-head"><div><h3>Recruiters</h3></div></header>
         {rows.length === 0 ? <p className="sw-empty">No recruiter accounts to report on.</p> : <div className="sw-scroll"><table className="sw-table sw-staff">
-          <thead><tr>{COLUMNS.map(column => <Fragment key={column.key}>
+          <thead><tr><SerialHead />{COLUMNS.map(column => <Fragment key={column.key}>
             <th aria-sort={sort.key === column.key ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'} title={column.title}>
               <button type="button" onClick={() => sortBy(column.key)}>{column.label}{sort.key === column.key && (sort.direction === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}</button></th>
             {notes && column.key === 'completion' && <th className="num" title={NOTES_COLUMN.title}>{NOTES_COLUMN.label}</th>}
           </Fragment>)}</tr></thead>
-          <tbody>{rows.map(row => <StaffLine key={row.id} row={row} notes={notes} onOpen={() => onOpenStaff(row.id)} />)}</tbody>
+          <tbody>{rows.map((row, index) => <StaffLine key={row.id} n={index + 1} row={row} notes={notes} onOpen={() => onOpenStaff(row.id)} />)}</tbody>
         </table></div>}
         <details className="sw-how"><summary>How the score is worked out</summary>
           <ul>{data.formula.lines.map(line => <li key={line}>{line}</li>)}</ul>
@@ -173,22 +174,23 @@ export function StaffWeeklyBody({ weekly, staffId, onOpenStaff }: { weekly: Staf
       {leadSheet && <section className="rv-card sw-card" aria-label="Lead sheet by recruiter">
         <header className="sw-head"><div><h3>Lead sheet</h3></div></header>
         <div className="sw-scroll"><table className="sw-table sw-leads">
-          <thead><tr>{LEAD_COLUMNS.map(column => <th key={column.label} className={column.key === 'name' ? undefined : 'num'} aria-sort={column.key && sort.key === column.key ? (sort.direction === 'asc' ? 'ascending' : 'descending') : undefined} title={column.title}>
+          <thead><tr><SerialHead />{LEAD_COLUMNS.map(column => <th key={column.label} className={column.key === 'name' ? undefined : 'num'} aria-sort={column.key && sort.key === column.key ? (sort.direction === 'asc' ? 'ascending' : 'descending') : undefined} title={column.title}>
             {column.key ? <button type="button" onClick={() => sortBy(column.key as SortKey)}>{column.label}{sort.key === column.key && (sort.direction === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}</button> : column.label}</th>)}</tr></thead>
-          <tbody>{rows.map(row => <LeadLine key={row.id} row={row} onOpen={() => onOpenStaff(row.id)} />)}</tbody>
+          <tbody>{rows.map((row, index) => <LeadLine key={row.id} n={index + 1} row={row} onOpen={() => onOpenStaff(row.id)} />)}</tbody>
         </table></div>
       </section>}
 
       <section className="rv-card sw-card" aria-label="Stages by recruiter">
         <header className="sw-head"><div><h3>Stage by stage</h3></div></header>
         <div className="sw-scroll"><table className="sw-table sw-matrix">
-          <thead><tr><th>Recruiter</th>{data.funnel.map(stage => <th key={stage.stage} className="num" title={stage.label}><span>{stage.stage}</span><small>{stage.label}</small></th>)}</tr></thead>
-          <tbody>{rows.map(row => <tr key={row.id}>
+          <thead><tr><SerialHead /><th>Recruiter</th>{data.funnel.map(stage => <th key={stage.stage} className="num" title={stage.label}><span>{stage.stage}</span><small>{stage.label}</small></th>)}</tr></thead>
+          <tbody>{rows.map((row, index) => <tr key={row.id}>
+            <SerialCell n={index + 1} />
             <th data-label="Recruiter"><button type="button" className="sw-link" onClick={() => onOpenStaff(row.id)}>{row.name}</button></th>
             {data.funnel.map(stage => { const now = row.stages.inStageNow[stage.stage] ?? 0; const moved = row.stages.movesByStage[stage.stage] ?? 0
               return <td key={stage.stage} className="num" data-label={`Stage ${stage.stage}`}>{now || moved ? <><b>{now}</b>{moved ? <em>({moved})</em> : null}</> : ''}</td> })}
           </tr>)}</tbody>
-          <tfoot><tr><th data-label="Recruiter">Team</th>{data.funnel.map(stage => <td key={stage.stage} className="num" data-label={`Stage ${stage.stage}`}><b>{stage.inStageNow || ''}</b>{stage.movesInPeriod ? <em>({stage.movesInPeriod})</em> : null}</td>)}</tr></tfoot>
+          <tfoot><tr><SerialCell /><th data-label="Recruiter">Team</th>{data.funnel.map(stage => <td key={stage.stage} className="num" data-label={`Stage ${stage.stage}`}><b>{stage.inStageNow || ''}</b>{stage.movesInPeriod ? <em>({stage.movesInPeriod})</em> : null}</td>)}</tr></tfoot>
         </table></div>
       </section>
 
@@ -219,11 +221,12 @@ function LiveBadge({ status, updatedAt, zone, flash }: { status: string; updated
   </span>
 }
 
-function StaffLine({ row, notes, onOpen }: { row: StaffRow; notes: boolean; onOpen: () => void }) {
+function StaffLine({ row, n, notes, onOpen }: { row: StaffRow; n: number; notes: boolean; onOpen: () => void }) {
   const a = row.attendance
   const t = row.tasks
   const hoursShare = a.expectedHours ? Math.min(100, Math.round((a.hoursWorked / a.expectedHours) * 100)) : a.hoursWorked ? 100 : 0
   return <tr className={row.status === 'no_attendance' ? 'is-flag' : undefined} onClick={onOpen}>
+    <SerialCell n={n} />
     <td data-label="Recruiter"><button type="button" className="sw-link" onClick={event => { event.stopPropagation(); onOpen() }}>{row.name}</button>
       <span className={`sw-chip is-${statusTone(row.status)}`}>{STATUS_LABEL[row.status]}</span>{!row.active && <span className="sw-chip is-muted">Inactive</span>}</td>
     <td data-label="Days"><b>{a.workedDays}</b> worked{a.absentDays ? <span className="sw-bad"> - {a.absentDays} absent</span> : null}
@@ -242,10 +245,11 @@ function StaffLine({ row, notes, onOpen }: { row: StaffRow; notes: boolean; onOp
   </tr>
 }
 
-function LeadLine({ row, onOpen }: { row: StaffRow; onOpen: () => void }) {
+function LeadLine({ row, n, onOpen }: { row: StaffRow; n: number; onOpen: () => void }) {
   const leads = row.leads
   const none = <span className="sw-muted">0</span>
   return <tr onClick={onOpen}>
+    <SerialCell n={n} />
     <td data-label="Recruiter"><button type="button" className="sw-link" onClick={event => { event.stopPropagation(); onOpen() }}>{row.name}</button></td>
     {!leads?.available
       ? <td colSpan={LEAD_COLUMNS.length - 1} className="sw-muted" data-label="Leads">No lead data</td>

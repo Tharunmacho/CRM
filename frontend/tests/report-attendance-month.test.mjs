@@ -225,7 +225,13 @@ test('the grid and the tables follow the report table rules: centred cells, name
   assert.match(grid, /scope="col"/); assert.match(grid, /scope="row"/)
   assert.match(grid, /className="sr-only"/) // a cell's mark is spoken in words
   assert.match(board, /data-label="Status"/) // the card mode names every value
-  // the grid at 1366 and 1500: a name (156) + four totals (54 each) + 31 day columns of 21 fit a 1078px panel without scrolling
-  assert.ok(156 + 4 * 54 + 31 * 21 <= 1078, 'the grid fits')
-  assert.match(css, /\.am-grid \{ min-width: 1000px/)
+  // the grid at 1366 and 1500: S.No (56) + a name (156) + four totals (54 each) + 31 day columns of 20 fit a 1078px panel without scrolling
+  assert.ok(56 + 156 + 4 * 54 + 31 * 20 <= 1078, 'the grid fits')
+  assert.match(css, /\.am-grid \{ min-width: 1056px/)
+  // S.No in the board, the month grid (its total row too) and the daily record; only the name stays in view when the days scroll
+  assert.equal((grid.match(/<SerialHead \/>/g) ?? []).length, 2)
+  assert.equal((grid.match(/<SerialCell \/>/g) ?? []).length, 2) // the two total rows keep the column, empty
+  assert.match(board, /<SerialCol \/><col className="am-col-who" \/>/)
+  assert.match(css, /\.am-grid th\.is-left \{ position: sticky; left: 0/)
+  assert.match(css, /\.am-board col\.am-col-who \{ width: 9rem; \}/)
 })

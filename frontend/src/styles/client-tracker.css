@@ -73,7 +73,7 @@
 .cm-tools { margin-left: auto; }
 :root:root:root .cm-table { table-layout: fixed; }
 :root:root:root .cm-table tbody tr > * { height: 56px; }
-:root:root:root .cm-table tbody tr.is-stalled > th:first-child { box-shadow: inset 3px 0 0 var(--warning-ink); }
+:root:root:root .cm-table tbody tr.is-stalled > :first-child { box-shadow: inset 3px 0 0 var(--warning-ink); }
 .cm-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 4px 6px 4px 0; border: 0; border-radius: 6px; background: none; color: var(--text-main); font: inherit; text-align: left; cursor: pointer; }
 .cm-toggle > svg { flex: none; color: var(--text-muted); }
 .cm-toggle:hover .rm-who, .cm-toggle:hover > svg { color: var(--primary); }
@@ -126,7 +126,7 @@
 }
 
 @media screen and (min-width: 900px) {
-  :root:root:root .cm-table > colgroup > col:first-child { width: 12rem; }
+  :root:root:root .cm-table > colgroup > col.cm-col-client { width: 12rem; }
 }
 @media print {
   .ct-table { container-type: normal; }

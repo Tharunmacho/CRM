@@ -87,7 +87,7 @@ html:root:root:root .dwr .dwm-table.is-matrix:not(.dwl-table) thead th.is-num { 
 html:root:root:root .dwr .dwm-table.is-matrix:not(.dwl-table) .dwm-h-name { font-size: 10px; letter-spacing: normal; white-space: normal; overflow: visible; word-break: normal; overflow-wrap: anywhere; }
 
 @media screen {
-  html:root:root:root .dwr .dwm-table.is-done col:nth-child(3) { width: 4.5rem; }
+  html:root:root:root .dwr .dwm-table.is-done col:nth-child(4) { width: 4.5rem; }
 }
 @media print {
   html:root:root:root .dwr .dwm-panel:has(.dwm-table:is(.is-matrix:not(.dwl-table), .is-stages, .is-longest)) { break-inside: auto; }

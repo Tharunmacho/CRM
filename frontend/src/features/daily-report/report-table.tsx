@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from 'react'
 import { cn } from '@/shared/lib/cn'
 import { initials } from '@/shared/lib/format'
 import { ScrollEdges } from '@/screens/tasks/daily-table'
+import { SERIAL_WIDTH, SerialCell, SerialCol, SerialHead } from '@/shared/ui/table-serial'
 import { useChangedCells } from './report-parts'
 import { numberText, type Cells, type TableCol } from './daily-report-view'
 
@@ -96,7 +97,7 @@ export function FigureTable({ caption, cols, tailHead, tailWidth = 136, tailNume
   // When the figure columns and the name's least width do not fit the 1080px of the narrowest table, every figure column gives up some of its padding (never below 6px)
   const wanted = (pad: number) => heads.map((word, i) => Math.max(44, word + pad, i === cols.length && !tailNumeric ? tailWidth : 0))
   let pad = CELL_PAD
-  while (pad > 6 && wanted(pad).reduce((sum, width) => sum + width, 0) + nameLeast > TABLE_MIN_WIDTH) pad -= 1
+  while (pad > 6 && wanted(pad).reduce((sum, width) => sum + width, 0) + nameLeast + SERIAL_WIDTH > TABLE_MIN_WIDTH) pad -= 1
   const colWidths = wanted(pad).map(width => width + 'px')
   const tailClass = tailNumeric ? 'is-num' : 'is-tail'
   const bands = groups.length > 1
@@ -114,8 +115,9 @@ export function FigureTable({ caption, cols, tailHead, tailWidth = 136, tailNume
   }
   return <ScrollEdges label={caption}>
     <table className={cn('dw-table dw-main dwr-table', dense && 'is-dense')} aria-label={caption}>
-      <colgroup><col style={{ width: 'auto' }} />{colWidths.map((width, i) => <col key={i} style={{ width }} />)}</colgroup>
+      <colgroup><SerialCol /><col style={{ width: 'auto' }} />{colWidths.map((width, i) => <col key={i} style={{ width }} />)}</colgroup>
       <thead><tr>
+        <SerialHead />
         <th scope="col" className="dwr-name-head">{nameHeader}</th>
         {cols.map(col => <th key={col.id} scope="col" className="is-num" title={col.info ? (col.head ? `${col.label}. ${col.info}` : col.info) : col.label}>{col.head ?? col.label}</th>)}
         {tailHead && <th scope="col" className={tailClass}>{tailHead}</th>}
@@ -123,11 +125,12 @@ export function FigureTable({ caption, cols, tailHead, tailWidth = 136, tailNume
       <tbody>
         {groups.map(group => <Fragment key={group.key}>
           {bands && <tr className={cn('dw-group', group.tone === 'done' && 'is-done')}>
-            <th colSpan={cols.length + 1 + (tailHead ? 1 : 0)} scope="colgroup"><span className="dw-group-title">{group.icon}{group.title}<b className="tnum">{group.rows.length}</b></span></th>
+            <th colSpan={cols.length + 2 + (tailHead ? 1 : 0)} scope="colgroup"><span className="dw-group-title">{group.icon}{group.title}<b className="tnum">{group.rows.length}</b></span></th>
           </tr>}
           {group.rows.map(row => {
             index += 1
             return <tr key={row.id} className={cn('dw-staff-row', index % 2 === 0 && 'is-alt', row.idle && 'is-idle', row.id === selectedId && 'is-active')}>
+              <SerialCell n={index} />
               <th scope="row" className="dwr-name">
                 <span className="dwr-person">
                   <span className={cn('record-avatar', `avatar-hue-${hueOf(row.name)}`)} aria-hidden="true">{initials(row.name)}</span>
@@ -144,6 +147,7 @@ export function FigureTable({ caption, cols, tailHead, tailWidth = 136, tailNume
       </tbody>
       {total && <tfoot>
         <tr className="dwr-total">
+          <SerialCell />
           <th scope="row" className="dwr-name">{total.name}</th>
           {cols.map(col => figure(total, col, null))}
           {tailHead && <td className={tailClass} data-label={tailHead}>{total.tail}</td>}

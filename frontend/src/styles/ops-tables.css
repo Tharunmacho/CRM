@@ -74,11 +74,11 @@
 :root:root .ops-fees tbody tr:hover > td { background: color-mix(in srgb, var(--primary) 4%, var(--bg-card)); }
 .ops-fees td b { font-weight: 600; }
 .ops-fees .fee-payment-status { white-space: normal; }
-.ops-fees td:is(:nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6), :nth-child(7), :nth-child(8)) { font-variant-numeric: tabular-nums; }
+.ops-fees td:is(:nth-child(4), :nth-child(5), :nth-child(6), :nth-child(7), :nth-child(8), :nth-child(9)) { font-variant-numeric: tabular-nums; }
 @media (max-width: 1279px) { .ops-fees :is(.fc-low, col.fc-gst, col.fc-invoiced) { display: none; } }
 @media (max-width: 700px) {
   .ops-fees :is(col.fc-fee, col.fc-total, col.fc-invoice, col.fc-balance) { display: none; }
-  .ops-fees tr > :is(:nth-child(2), :nth-child(3), :nth-child(5), :nth-child(8)) { display: none; }
+  .ops-fees tr > :is(:nth-child(3), :nth-child(4), :nth-child(6), :nth-child(9)) { display: none; }
   .ops-fees thead th, .ops-fees tbody td { padding-inline: 8px; }
 }
 

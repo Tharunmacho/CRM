@@ -192,8 +192,9 @@
 :root:root:root .td .td-table tbody tr.is-done > td { color: var(--text-muted); }
 .td-team-table tbody tr:last-child > *, .td-table tbody tr:last-child > * { border-bottom: 0; }
 .td .td-table tbody tr:hover td { background: color-mix(in srgb, var(--primary) 5%, var(--bg-card)); }
-.td-fig thead th:nth-child(1) { width: 28%; } .td-fig thead th:nth-child(2) { width: 10%; } .td-fig thead th:nth-child(3) { width: 12%; } .td-fig thead th:nth-child(4) { width: 11%; }
-.td-fig thead th:nth-child(5) { width: 13%; } .td-fig thead th:nth-child(6) { width: 10%; } .td-fig thead th:nth-child(7) { width: 16%; }
+/* S.No (56px, table-serial.css) first; the shares of the rest add up to 100% and give up the 56px together */
+.td-fig thead th:nth-child(2) { width: 28%; } .td-fig thead th:nth-child(3) { width: 10%; } .td-fig thead th:nth-child(4) { width: 12%; } .td-fig thead th:nth-child(5) { width: 11%; }
+.td-fig thead th:nth-child(6) { width: 13%; } .td-fig thead th:nth-child(7) { width: 10%; } .td-fig thead th:nth-child(8) { width: 16%; }
 .td-team-rate { display: grid; grid-template-columns: minmax(40px, 1fr) 36px; align-items: center; gap: 8px; min-width: 80px; }
 .td-team-rate b { font-size: 12.5px; text-align: right; }
 .td-noentries { display: inline-block; margin-left: 8px; padding: 2px 10px; border-radius: 999px; background: var(--error-fill); color: var(--error-ink); font-size: 12px; font-weight: 600; }
@@ -319,6 +320,7 @@
   :root:root:root .td .td-table tbody td { display: grid; grid-template-columns: min(34%, 124px) minmax(0, 1fr); align-items: start; height: auto; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--border-faint); }
   :root:root:root .td .td-table tbody tr:last-child > * { border-bottom: 1px solid var(--border-faint); }
   :root:root:root .td .td-table tbody td::before { content: attr(data-label); padding: 2px 0 0 14px; font-size: 12px; font-weight: 700; color: var(--text-muted); text-align: left; }
+  .td-table tbody td.tbl-serial { --serial-align: left; --serial-pad: 0; }
   .td-pill { white-space: normal; }
   .td-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
@@ -330,6 +332,7 @@
   :root:root:root .td .td-team-table tbody :is(td, th) { display: grid; grid-template-columns: min(34%, 124px) minmax(0, 1fr); align-items: center; height: auto; padding: 8px 12px 8px 0; text-align: left; border-bottom: 1px solid var(--border-faint); }
   :root:root:root .td .td-team-table tbody tr:last-child > * { border-bottom: 1px solid var(--border-faint); }
   :root:root:root .td .td-team-table tbody :is(td, th)::before { content: attr(data-label); padding: 0 0 0 14px; font-size: 12px; font-weight: 700; color: var(--text-muted); text-align: left; }
+  .td-team-table tbody td.tbl-serial { --serial-align: left; --serial-pad: 0; }
 }
 }
 
