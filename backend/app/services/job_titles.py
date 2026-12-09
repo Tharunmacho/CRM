@@ -37,6 +37,8 @@ from datetime import date
 from typing import Any, Iterable
 
 MAX_LENGTH = 120
+MAX_HISTORY_ROWS = 100
+MAX_ADDITIONAL_DOCUMENTS = 50
 MANUAL = "manual"
 # Where a title came from (``crm_candidates.job_title_source``; the CHECK constraint lists the same values).
 SOURCES = (MANUAL, "preferred", "experience", "resume", "email", "whatsapp", "skills")
@@ -449,7 +451,7 @@ def job_title_of(entry: Any) -> str:
     return ""
 
 
-def by_recency(entries: Any, today: date, *other_histories: Any) -> list:
+def by_recency(entries: Any, today: date, *other_histories: Any, additional_resume_histories: Any = None) -> list:
     """The jobs, most recent first: dated jobs by latest end, a tie going to the later start (then the order written);
     undated jobs after every dated one. When no job has a readable date at all, the list keeps the order it was written in:
     a CV lists the latest job first."""
@@ -458,17 +460,23 @@ def by_recency(entries: Any, today: date, *other_histories: Any) -> list:
         if isinstance(history, dict):
             history = [history]
         if isinstance(history, (list, tuple)):
-            rows.extend(entry for entry in history[:100] if isinstance(entry, (dict, str)))
-    dated = [(job_dates(entry, today), index, entry) for index, entry in enumerate(rows)]
-    if not any(when for when, _index, _entry in dated):
-        return rows
-    ranked = sorted((item for item in dated if item[0]), key=lambda item: (-item[0][0], -item[0][1], item[1]))
-    return [entry for _when, _index, entry in ranked] + [entry for when, _index, entry in dated if not when]
+            rows.extend(entry for entry in history[:MAX_HISTORY_ROWS] if isinstance(entry, (dict, str)))
+    ranked = [(job_dates(entry, today), entry) for entry in rows]
+    # A later upload can describe an older job. Only a readable role date adds evidence from another CV.
+    if isinstance(additional_resume_histories, list):
+        for history in additional_resume_histories[-MAX_ADDITIONAL_DOCUMENTS:]:
+            if isinstance(history, list):
+                for entry in history[:MAX_HISTORY_ROWS]:
+                    when = job_dates(entry, today)
+                    if when is not None:
+                        ranked.append((when, entry))
+    ranked.sort(key=lambda item: item[0] or (-1, -1), reverse=True)
+    return [entry for _when, entry in ranked]
 
 
-def most_recent_title(entries: Any, today: date, *other_histories: Any) -> str | None:
+def most_recent_title(entries: Any, today: date, *other_histories: Any, additional_resume_histories: Any = None) -> str | None:
     """The title of the most recent job that gives one (the next most recent when the latest names nothing usable)."""
-    for entry in by_recency(entries, today, *other_histories):
+    for entry in by_recency(entries, today, *other_histories, additional_resume_histories=additional_resume_histories):
         title = canonical_title(job_title_of(entry))
         if title:
             return title
@@ -491,6 +499,7 @@ class Evidence:
     message_files: Any = None         # attachment / media file names (a list or one string)
     resume_text: Any = None
     skills: Any = None
+    additional_resume_histories: Any = None  # one experience array per additional CV, in stored order
 
 
 def channel_of(source_detail: Any) -> tuple[str | None, str | None]:
@@ -527,7 +536,8 @@ def profile_title(evidence: Evidence, today: date | None = None) -> tuple[str, s
     today = today or date.today()
     designations = _strings(evidence.designations)
     from_document = bool(designations) and _from_document(evidence, designations)
-    latest = most_recent_title(evidence.work_history, today, evidence.resume_experience)
+    latest = most_recent_title(evidence.work_history, today, evidence.resume_experience,
+                               additional_resume_histories=evidence.additional_resume_histories)
     if latest and evidence.channel == "email" and evidence.preference_mark != "manual":
         return latest, "experience"
     if designations and not from_document:

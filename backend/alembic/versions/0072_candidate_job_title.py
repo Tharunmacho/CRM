@@ -80,20 +80,36 @@ def downgrade() -> None:
 
 PREFERENCE_KEY = "screening.jobPreference"
 RESUME_CHARS = 8000
+MAX_HISTORY_ROWS = 100
+MAX_ADDITIONAL_DOCUMENTS = 50
+
+
+def _experience_sql(resume: str) -> str:
+    """Project up to one history's worth of title and date fields in their original role order."""
+    history = f"{resume} -> 'experience'"
+    return f"""(SELECT jsonb_agg((
+                   SELECT jsonb_object_agg(field.key, field.value) FROM jsonb_each(e) AS field
+                    WHERE jsonb_typeof(field.value) = 'string'
+                      AND field.key IN ('designation', 'title', 'position', 'role', 'job_title', 'jobTitle',
+                                        'start', 'start_date', 'startDate', 'from', 'end', 'end_date', 'endDate', 'to',
+                                        'period', 'dates', 'date_range', 'tenure', 'duration', 'years'))
+                   ORDER BY role_num)
+          FROM jsonb_path_query(CASE WHEN jsonb_typeof({history}) = 'array' THEN {history} END,
+                                '$[0 to {MAX_HISTORY_ROWS - 1}]') WITH ORDINALITY AS jobs(e, role_num)
+         WHERE jsonb_typeof(e) = 'object')"""
+
 
 PROFILE_SQL = f"""
 SELECT c.id, c.updated_at, c.job_title, c.job_title_source, c.designations, c.skills, c.work_history, c.source_detail,
        c.field_sources ->> '{PREFERENCE_KEY}' AS preference_mark,
        c.source_claims ->> 'jobApplied' AS job_applied,
        c.ocr_data -> 'resume' -> 'designation' AS headline,
-       (SELECT coalesce(jsonb_agg(jsonb_build_object(
-                   'title', e -> 'title', 'designation', e -> 'designation', 'position', e -> 'position', 'role', e -> 'role',
-                   'job_title', e -> 'job_title', 'start', e -> 'start', 'start_date', e -> 'start_date', 'from', e -> 'from',
-                   'end', e -> 'end', 'end_date', e -> 'end_date', 'to', e -> 'to', 'period', e -> 'period', 'dates', e -> 'dates',
-                   'date_range', e -> 'date_range', 'tenure', e -> 'tenure', 'duration', e -> 'duration')), '[]'::jsonb)
-          FROM jsonb_array_elements(CASE WHEN jsonb_typeof(c.ocr_data -> 'resume' -> 'experience') = 'array'
-                                         THEN c.ocr_data -> 'resume' -> 'experience' ELSE '[]'::jsonb END) AS e
-         WHERE jsonb_typeof(e) = 'object') AS resume_experience,
+       {_experience_sql("c.ocr_data -> 'resume'")} AS resume_experience,
+       (SELECT jsonb_agg({_experience_sql("doc -> 'resume'")} ORDER BY doc_num)
+          FROM jsonb_path_query(CASE WHEN jsonb_typeof(c.ocr_data -> 'additional_documents') = 'array'
+                                     THEN c.ocr_data -> 'additional_documents' END,
+                                '$[last - {MAX_ADDITIONAL_DOCUMENTS - 1} to last]') WITH ORDINALITY AS docs(doc, doc_num)
+         WHERE jsonb_typeof(doc -> 'resume' -> 'experience') = 'array') AS additional_resume_histories,
        em.subject AS email_subject,
        (SELECT array_agg(f.file_name) FROM (SELECT a.file_name FROM email_attachments a WHERE a.message_id = em.id
                                             ORDER BY a.file_name LIMIT 20) AS f) AS email_files,
@@ -116,6 +132,7 @@ def _row_evidence(row) -> "Evidence":
     return Evidence(
         designations=row["designations"], preference_mark=row["preference_mark"], work_history=row["work_history"],
         resume_experience=row["resume_experience"], job_applied=row["job_applied"], headline=row["headline"], channel=channel,
+        additional_resume_histories=row["additional_resume_histories"],
         message_text=row["email_subject"] if channel == "email" else row["whatsapp_text"] if channel == "whatsapp" else None,
         message_files=row["email_files"] if channel == "email" else [row["whatsapp_file"]] if channel == "whatsapp" else None,
         skills=row["skills"],
@@ -609,7 +626,7 @@ def job_title_of(entry: Any) -> str:
     return ""
 
 
-def by_recency(entries: Any, today: date, *other_histories: Any) -> list:
+def by_recency(entries: Any, today: date, *other_histories: Any, additional_resume_histories: Any = None) -> list:
     """The jobs, most recent first: dated jobs by latest end, a tie going to the later start (then the order written);
     undated jobs after every dated one. When no job has a readable date at all, the list keeps the order it was written in:
     a CV lists the latest job first."""
@@ -618,17 +635,23 @@ def by_recency(entries: Any, today: date, *other_histories: Any) -> list:
         if isinstance(history, dict):
             history = [history]
         if isinstance(history, (list, tuple)):
-            rows.extend(entry for entry in history[:100] if isinstance(entry, (dict, str)))
-    dated = [(job_dates(entry, today), index, entry) for index, entry in enumerate(rows)]
-    if not any(when for when, _index, _entry in dated):
-        return rows
-    ranked = sorted((item for item in dated if item[0]), key=lambda item: (-item[0][0], -item[0][1], item[1]))
-    return [entry for _when, _index, entry in ranked] + [entry for when, _index, entry in dated if not when]
+            rows.extend(entry for entry in history[:MAX_HISTORY_ROWS] if isinstance(entry, (dict, str)))
+    ranked = [(job_dates(entry, today), entry) for entry in rows]
+    # A later upload can describe an older job. Only a readable role date adds evidence from another CV.
+    if isinstance(additional_resume_histories, list):
+        for history in additional_resume_histories[-MAX_ADDITIONAL_DOCUMENTS:]:
+            if isinstance(history, list):
+                for entry in history[:MAX_HISTORY_ROWS]:
+                    when = job_dates(entry, today)
+                    if when is not None:
+                        ranked.append((when, entry))
+    ranked.sort(key=lambda item: item[0] or (-1, -1), reverse=True)
+    return [entry for _when, entry in ranked]
 
 
-def most_recent_title(entries: Any, today: date, *other_histories: Any) -> str | None:
+def most_recent_title(entries: Any, today: date, *other_histories: Any, additional_resume_histories: Any = None) -> str | None:
     """The title of the most recent job that gives one (the next most recent when the latest names nothing usable)."""
-    for entry in by_recency(entries, today, *other_histories):
+    for entry in by_recency(entries, today, *other_histories, additional_resume_histories=additional_resume_histories):
         title = canonical_title(job_title_of(entry))
         if title:
             return title
@@ -651,6 +674,7 @@ class Evidence:
     message_files: Any = None         # attachment / media file names (a list or one string)
     resume_text: Any = None
     skills: Any = None
+    additional_resume_histories: Any = None  # one experience array per additional CV, in stored order
 
 
 def channel_of(source_detail: Any) -> tuple[str | None, str | None]:
@@ -687,7 +711,8 @@ def profile_title(evidence: Evidence, today: date | None = None) -> tuple[str, s
     today = today or date.today()
     designations = _strings(evidence.designations)
     from_document = bool(designations) and _from_document(evidence, designations)
-    latest = most_recent_title(evidence.work_history, today, evidence.resume_experience)
+    latest = most_recent_title(evidence.work_history, today, evidence.resume_experience,
+                               additional_resume_histories=evidence.additional_resume_histories)
     if latest and evidence.channel == "email" and evidence.preference_mark != "manual":
         return latest, "experience"
     if designations and not from_document:

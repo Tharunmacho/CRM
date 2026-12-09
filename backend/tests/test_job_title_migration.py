@@ -27,6 +27,14 @@ ROWS = {
         {"title": "Software Developer", "start": "2008", "end": "2018"}, {"title": "Pipe Fitter", "start": "2021", "end": "present"}]}}},
         "Fitter", "experience"),
     "claims": ({"source_claims": {"jobApplied": "Driver"}}, "Driver", "resume"),
+    "merged-email": ({
+        "source_detail": "email_message:mail-subject", "work_history": [{"title": "Mason", "end": "2021"}],
+        "ocr_data": {"resume": {"experience": [{"title": "Painter", "end": "2020"}]}, "additional_documents": [
+            None, {"resume": {"experience": "Welder"}},
+            {"resume": {"experience": [{"jobTitle": "Rigger", "endDate": "2024"}]}},
+            {"resume": {"designation": "Chef", "experience": [{"title": "Driver", "end": "2019"}]}},
+        ]},
+    }, "Rigger", "experience"),
     "email-subject": ({"source_detail": "email_message:mail-subject"}, "Electrician", "email"),
     "email-file": ({"source_detail": "email_message:mail-file"}, "Scaffolder", "email"),
     "whatsapp-file": ({"source_detail": "whatsapp_message:wa-file"}, "Electrician", "whatsapp"),
@@ -161,3 +169,4 @@ def test_a_failing_statement_or_the_time_limit_stops_the_backfill_without_failin
     with Session(engine) as db:
         assert refresh_all(db)["updated"] == sum(1 for _columns, expected, _source in ROWS.values() if expected)
     assert titles(engine)["whatsapp-file"] == ("Electrician", "whatsapp")
+    assert titles(engine)["merged-email"] == ("Rigger", "experience")

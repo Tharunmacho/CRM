@@ -57,6 +57,50 @@ def test_newest_role_across_the_saved_history_and_resume_wins():
                  resume_experience=[{"title": "Electrician", "start": "2020", "end": "present"}]) == ("Electrician", "experience")
 
 
+def test_merged_email_resumes_compete_by_role_dates_on_save():
+    from app.db.models import Candidate
+    from app.services import job_title_sync
+    from app.services.candidate_identity import merge_ocr_data
+
+    candidate = Candidate(source_detail="email_message:first", work_history=[{"designation": "Mason", "period": "2018-2020"}],
+                          ocr_data={"resume": {"experience": [{"title": "Driver", "end": "2021"}]}})
+    # An undated headline and a later email containing an older job both lose to the dated electrical work.
+    for resume in ({"designation": "Chef", "experience": [{"title": "Electrician", "start": "2023", "end": "present"}]},
+                   {"experience": [{"title": "Painter", "end": "2019"}]}):
+        candidate.ocr_data = merge_ocr_data(candidate.ocr_data, {"resume": resume})
+    assert derive_title(job_title_sync._evidence(candidate, None), TODAY) == ("Electrician", "experience")
+
+    candidate.work_history = [{"designation": "Welder", "period": "2025 - present"}]
+    assert derive_title(job_title_sync._evidence(candidate, None), TODAY) == ("Welder", "experience")
+    candidate.job_title, candidate.job_title_source = "Pipe Fitter", "manual"
+    assert job_title_sync._plan(candidate) is None
+
+
+def test_undated_and_malformed_additional_documents_leave_the_primary_fallback():
+    from app.db.models import Candidate
+    from app.services import job_title_sync
+
+    candidate = Candidate(source_detail="email_message:first", ocr_data={
+        "resume": {"designation": "Mason"},
+        "additional_documents": [
+            None, {"passport": {"experience": [{"title": "Driver", "end": "present"}]}},
+            {"resume": {"experience": {"title": "Welder", "end": "present"}}},
+            {"resume": {"designation": "Painter", "experience": [None, {"title": "Chef"}]}},
+        ],
+    })
+    assert derive_title(job_title_sync._evidence(candidate, None), TODAY) == ("Mason", "resume")
+
+
+def test_new_cvs_have_their_own_role_limit_when_the_primary_history_is_full():
+    from app.services.job_titles import MAX_ADDITIONAL_DOCUMENTS, MAX_HISTORY_ROWS
+
+    old = {"title": "Painter", "end": "2010"}
+    outside_limit = {"title": "Driver", "end": "present"}
+    last_cv = [old] * (MAX_HISTORY_ROWS - 1) + [{"title": "Mason", "end": "2022"}, outside_limit]
+    histories = [[outside_limit]] + [None] * (MAX_ADDITIONAL_DOCUMENTS - 1) + [last_cv]
+    assert title(resume_experience=[old] * MAX_HISTORY_ROWS, additional_resume_histories=histories) == ("Mason", "experience")
+
+
 # ------------------------------------------------------------------------------------------------------ the priorities
 
 def test_the_sources_in_priority_order():

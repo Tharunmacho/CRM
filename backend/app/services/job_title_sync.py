@@ -34,7 +34,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import PASSIVE_NO_INITIALIZE, get_history, set_committed_value
 
 from app.services import job_titles
-from app.services.job_titles import MANUAL, PREFERENCE_KEY, Evidence
+from app.services.job_titles import MANUAL, MAX_ADDITIONAL_DOCUMENTS, MAX_HISTORY_ROWS, PREFERENCE_KEY, Evidence
 
 log = logging.getLogger("job_title_sync")
 _installed = False
@@ -44,22 +44,35 @@ _INPUTS = ("designations", "work_history", "ocr_data", "skills", "resume_text", 
 _KEYED = (("field_sources", PREFERENCE_KEY), ("source_claims", "jobApplied"))
 RESUME_CHARS = 8000
 
-# Everything the rules read except the resume text, in one narrow statement: the stored document output is cut down in SQL
-# to the resume's headline and the dates and titles of its jobs, and the intake message to its subject / caption and file
-# names. Any JSON shape is tolerated (a value that is not what is expected reads as NULL). Migration 0072 has a frozen copy.
+
+def _experience_sql(resume: str) -> str:
+    """Project up to one history's worth of title and date fields in their original role order."""
+    history = f"{resume} -> 'experience'"
+    return f"""(SELECT jsonb_agg((
+                   SELECT jsonb_object_agg(field.key, field.value) FROM jsonb_each(e) AS field
+                    WHERE jsonb_typeof(field.value) = 'string'
+                      AND field.key IN ('designation', 'title', 'position', 'role', 'job_title', 'jobTitle',
+                                        'start', 'start_date', 'startDate', 'from', 'end', 'end_date', 'endDate', 'to',
+                                        'period', 'dates', 'date_range', 'tenure', 'duration', 'years'))
+                   ORDER BY role_num)
+          FROM jsonb_path_query(CASE WHEN jsonb_typeof({history}) = 'array' THEN {history} END,
+                                '$[0 to {MAX_HISTORY_ROWS - 1}]') WITH ORDINALITY AS jobs(e, role_num)
+         WHERE jsonb_typeof(e) = 'object')"""
+
+
+# Read the primary headline and role fields from each CV. Later CVs are appended to additional_documents.
+# Migration 0072 has a frozen copy of this projection.
 PROFILE_SQL = f"""
 SELECT c.id, c.updated_at, c.job_title, c.job_title_source, c.designations, c.skills, c.work_history, c.source_detail,
        c.field_sources ->> '{PREFERENCE_KEY}' AS preference_mark,
        c.source_claims ->> 'jobApplied' AS job_applied,
        c.ocr_data -> 'resume' -> 'designation' AS headline,
-       (SELECT coalesce(jsonb_agg(jsonb_build_object(
-                   'title', e -> 'title', 'designation', e -> 'designation', 'position', e -> 'position', 'role', e -> 'role',
-                   'job_title', e -> 'job_title', 'start', e -> 'start', 'start_date', e -> 'start_date', 'from', e -> 'from',
-                   'end', e -> 'end', 'end_date', e -> 'end_date', 'to', e -> 'to', 'period', e -> 'period', 'dates', e -> 'dates',
-                   'date_range', e -> 'date_range', 'tenure', e -> 'tenure', 'duration', e -> 'duration')), '[]'::jsonb)
-          FROM jsonb_array_elements(CASE WHEN jsonb_typeof(c.ocr_data -> 'resume' -> 'experience') = 'array'
-                                         THEN c.ocr_data -> 'resume' -> 'experience' ELSE '[]'::jsonb END) AS e
-         WHERE jsonb_typeof(e) = 'object') AS resume_experience,
+       {_experience_sql("c.ocr_data -> 'resume'")} AS resume_experience,
+       (SELECT jsonb_agg({_experience_sql("doc -> 'resume'")} ORDER BY doc_num)
+          FROM jsonb_path_query(CASE WHEN jsonb_typeof(c.ocr_data -> 'additional_documents') = 'array'
+                                     THEN c.ocr_data -> 'additional_documents' END,
+                                '$[last - {MAX_ADDITIONAL_DOCUMENTS - 1} to last]') WITH ORDINALITY AS docs(doc, doc_num)
+         WHERE jsonb_typeof(doc -> 'resume' -> 'experience') = 'array') AS additional_resume_histories,
        em.subject AS email_subject,
        (SELECT array_agg(f.file_name) FROM (SELECT a.file_name FROM email_attachments a WHERE a.message_id = em.id
                                             ORDER BY a.file_name LIMIT 20) AS f) AS email_files,
@@ -101,6 +114,7 @@ def row_evidence(row) -> Evidence:
     return Evidence(
         designations=row["designations"], preference_mark=row["preference_mark"], work_history=row["work_history"],
         resume_experience=row["resume_experience"], job_applied=row["job_applied"], headline=row["headline"], channel=channel,
+        additional_resume_histories=row["additional_resume_histories"],
         message_text=row["email_subject"] if channel == "email" else row["whatsapp_text"] if channel == "whatsapp" else None,
         message_files=row["email_files"] if channel == "email" else [row["whatsapp_file"]] if channel == "whatsapp" else None,
         skills=row["skills"],
@@ -184,8 +198,12 @@ def _evidence(candidate, row) -> Evidence:
     if in_memory:
         resume = _resume_part(ocr_data)
         headline, experience = resume.get("designation"), resume.get("experience")
+        documents = _key(ocr_data, "additional_documents")
+        additional = ([_resume_part(doc).get("experience") for doc in documents[-MAX_ADDITIONAL_DOCUMENTS:]]
+                      if isinstance(documents, list) else [])
     else:
         headline, experience = row["headline"], row["resume_experience"]
+        additional = row["additional_resume_histories"]
     in_memory, sources = held("field_sources")
     mark = _key(sources, PREFERENCE_KEY) if in_memory else row["preference_mark"]
     in_memory, claims = held("source_claims")
@@ -194,7 +212,7 @@ def _evidence(candidate, row) -> Evidence:
         channel=job_titles.channel_of(_value(candidate, state, "source_detail", row))[0],
         designations=_value(candidate, state, "designations", row), preference_mark=mark,
         work_history=_value(candidate, state, "work_history", row), resume_experience=experience, job_applied=applied,
-        headline=headline, skills=_value(candidate, state, "skills", row),
+        additional_resume_histories=additional, headline=headline, skills=_value(candidate, state, "skills", row),
     )
 
 
