@@ -9,6 +9,7 @@ therefore keeps Prescreening on the candidate itself:
 * ``save``    writes the feedback (an audit entry, nothing else changes: the candidate stays on the Tasks list);
 * ``decline`` / ``reject`` record the call outcome through the one rule every other screen uses (`candidate_call.apply_call`), so the
   candidate lands on the Declined / Rejected tab at once and is never missing from "All";
+* ``reopen`` starts another round of candidate-level work and retains the previous call and placement history;
 * ``forward`` is the only action that needs the job: in ONE transaction it puts the candidate on the order (`perform_map`, with every
   check the normal mapping has), records stage 1 as COMPLETED with the feedback, and leaves the placement at stage 2 with its task, exactly
   as completing stage 1 in the stage window does.
@@ -25,10 +26,12 @@ from sqlalchemy import select
 from app.db.models import Application, ApplicationStage, ApplicationStatus, AuditEntry, Candidate, CandidateStatus, User
 from app.domain.stages import stage_by_no, validate_payload
 from app.services.candidate_call import NEGATIVE_ANSWERS, apply_call
+from app.services.candidate_review import start_initial_call
 
 REQUIRED_FROM_STAGE_2 = "Choose the client and the job: they are required from stage 2."
 ON_A_JOB = "This candidate is already on a job. Open the job's stages to continue."
 SAVE_AUDIT = "Saved prescreening feedback"
+REOPEN_AUDIT = "Reopened candidate prescreening"
 FORWARD_AUDIT = "Forwarded from candidate prescreening"
 
 #: The states the screen shows for a candidate without a placement.
@@ -58,7 +61,7 @@ def state_of(db, candidate: Candidate) -> dict:
         state = ON_JOB
     elif candidate.status == CandidateStatus.not_interested and candidate.call_interested in NEGATIVE_ANSWERS:
         state = DECLINED if candidate.call_interested == "no" else REJECTED
-    elif saved is not None:
+    elif saved is not None or candidate.prescreen_reopened_at is not None:
         state = IN_PROGRESS
     else:
         state = NOT_STARTED
@@ -96,6 +99,28 @@ def close(db, user: User, candidate: Candidate, interested: str, feedback: str |
     result = apply_call(db, user, candidate, called=True, interested=interested, remarks=(feedback or "").strip() or None,
                         source="prescreening", now=datetime.now(timezone.utc))
     return result
+
+
+def reopen(db, user: User, candidate: Candidate) -> dict:
+    """Resume a declined or rejected candidate under the caller's candidate row lock."""
+    _refuse_if_past_prescreening(db, candidate, closing=False)
+    if candidate.status != CandidateStatus.not_interested or candidate.call_interested not in NEGATIVE_ANSWERS:
+        if candidate.prescreen_reopened_at and candidate.status in (CandidateStatus.new, CandidateStatus.needs_review):
+            return {"ok": True, "notice": "Prescreening is already open."}
+        raise HTTPException(409, "Only declined or rejected prescreening can be reopened.")
+
+    at = datetime.now(timezone.utc)
+    previous = {"previousOutcome": candidate.call_interested, "remarks": candidate.call_remarks,
+                "decidedAt": candidate.call_recorded_at.isoformat() if candidate.call_recorded_at else None}
+    db.add(AuditEntry(actor_id=user.id, action=REOPEN_AUDIT, entity_type="candidate", entity_id=candidate.id,
+                      target=candidate.name, at=at, meta=previous))
+    candidate.prescreen_reopened_at = at
+    candidate.status = CandidateStatus.needs_review if candidate.needs_review else CandidateStatus.new
+    if candidate.interest_level == "not_interested":
+        candidate.interest_level = None
+    if candidate.owner_id:
+        start_initial_call(db, candidate, candidate.owner_id, at, reopening=True)
+    return {"ok": True, "notice": "Prescreening reopened."}
 
 
 def forward(db, user: User, candidate_id: str, order_id: str | None, feedback: str | None) -> dict:

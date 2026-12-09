@@ -320,16 +320,18 @@ def test_a_rejected_candidate_is_on_the_rejected_tab_only_and_the_counts_agree_e
 
 
 def test_a_yes_call_after_a_rejection_puts_the_candidate_back_on_todays_list_not_the_rejected_tab(desk):
-    ended_desk(desk)
+    apps, _ = ended_desk(desk)
     with desk.sessions() as db:
-        db.execute(text("UPDATE crm_candidates SET call_recorded_at = now() + interval '1 hour', call_called = true, call_interested = 'yes' WHERE id = 'c1'"))
+        db.execute(text("UPDATE crm_candidates c SET call_recorded_at = a.closed_at + interval '1 hour', call_called = true, call_interested = 'yes' "
+                        "FROM crm_applications a WHERE a.id = :app AND c.id = a.candidate_id"), {"app": apps["c1"]})
         db.commit()
     assert ids(view(desk, "asha", "rejected")) == [] and view(desk, "asha", "current")["viewCounts"]["rejected"] == 0
     assert "c1" in current_ids(desk) and view(desk, "asha", "current")["summary"]["total"] == 3
     assert sorted(ids(view(desk, "asha", "all"))).count("c1") == 1
     # an older yes (before the closure) or a no does not bring them back
     with desk.sessions() as db:
-        db.execute(text("UPDATE crm_candidates SET call_recorded_at = now() - interval '30 days', call_interested = 'yes' WHERE id = 'c1'"))
+        db.execute(text("UPDATE crm_candidates c SET call_recorded_at = a.closed_at - interval '1 hour', call_interested = 'yes' "
+                        "FROM crm_applications a WHERE a.id = :app AND c.id = a.candidate_id"), {"app": apps["c1"]})
         db.commit()
     assert ids(view(desk, "asha", "rejected")) == ["c1"] and "c1" not in current_ids(desk)
 

@@ -1,7 +1,7 @@
 """Candidate-level Prescreening (stage 1 without a client or job): read the state, save feedback, decline, reject or forward.
 
 `GET  /api/candidates/{id}/prescreen`  the state shown by the Prescreening panel of the application form.
-`POST /api/candidates/{id}/prescreen`  {action: save | decline | reject | forward, feedback, orderId}. Only `forward` needs a job (an
+`POST /api/candidates/{id}/prescreen`  {action: save | decline | reject | reopen | forward, feedback, orderId}. Only `forward` needs a job (an
 order): the client and the job are mandatory from stage 2. The rules live in `app.services.prescreening`.
 """
 from __future__ import annotations
@@ -24,7 +24,7 @@ router = APIRouter(prefix="/api/candidates", tags=["prescreening"])
 
 class PrescreenIn(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    action: Literal["save", "decline", "reject", "forward"]
+    action: Literal["save", "decline", "reject", "reopen", "forward"]
     feedback: str | None = Field(default=None, max_length=10000)
     orderId: str | None = Field(default=None, max_length=36)
 
@@ -53,6 +53,8 @@ def prescreen(candidate_id: str, body: PrescreenIn, db: Session = Depends(get_db
             ensure_can_work_candidate(candidate, user, db)
             if body.action == "save":
                 return_value = {"action": "save", **prescreening.save(db, user, candidate, body.feedback)}
+            elif body.action == "reopen":
+                return_value = {"action": "reopen", **prescreening.reopen(db, user, candidate)}
             else:
                 outcome = prescreening.close(db, user, candidate, "no" if body.action == "decline" else "rejected", body.feedback)
                 return_value = {"action": body.action, **outcome}

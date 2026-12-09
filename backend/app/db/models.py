@@ -520,6 +520,7 @@ class Candidate(Base, PkMixin, TimestampMixin):
     call_interested: Mapped[str | None] = mapped_column(String(20))
     call_remarks: Mapped[str | None] = mapped_column(Text)
     call_recorded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    prescreen_reopened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
         # Duplicate detection on ingest runs against these three.

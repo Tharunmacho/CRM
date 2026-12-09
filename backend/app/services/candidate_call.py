@@ -25,6 +25,8 @@ def _placement_tab(db, c: Candidate) -> str | None:
     last = db.scalars(select(Application).where(Application.candidate_id == c.id).order_by(Application.created_at.desc(), Application.id.desc()).limit(1)).first()
     if last is None or last.status != ApplicationStatus.closed or last.closure_reason is None or last.closure_reason in NOT_OUTCOMES:
         return None
+    if c.prescreen_reopened_at and c.prescreen_reopened_at > (last.closed_at or last.updated_at):
+        return None
     return "Declined" if last.closure_reason in DECLINE_CLOSURES else "Rejected"
 
 
@@ -62,6 +64,8 @@ def apply_call(db, user: User, c: Candidate, *, called: bool, interested: str, r
     # list (their closed placement is only cancelled by that "yes"). The time and the remarks of the failed call are still recorded.
     decisive = {"yes", *NEGATIVE_ANSWERS}
     keeps_answer = interested not in decisive and c.call_interested in decisive and not (c.call_interested == "yes" and c.status == CandidateStatus.not_interested)
+    if c.prescreen_reopened_at and (c.call_recorded_at is None or c.call_recorded_at <= c.prescreen_reopened_at):
+        keeps_answer = False
     if not keeps_answer:
         c.call_called = called
         c.call_interested = interested

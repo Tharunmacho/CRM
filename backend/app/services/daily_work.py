@@ -134,7 +134,8 @@ def goals_from_rows(rows, user_ids: list[str]) -> dict[str, dict]:
 
 def _call_done():
     """The initial call has a real outcome: made, with interest answered yes or no (an unanswered call stays to be worked)."""
-    return and_(Candidate.call_recorded_at.is_not(None), Candidate.call_called.is_(True), Candidate.call_interested.in_(["yes", "no", "rejected"]))
+    return and_(Candidate.call_recorded_at.is_not(None), Candidate.call_called.is_(True), Candidate.call_interested.in_(["yes", "no", "rejected"]),
+                or_(Candidate.prescreen_reopened_at.is_(None), Candidate.call_recorded_at > Candidate.prescreen_reopened_at))
 
 
 def _waiting_since():
@@ -152,6 +153,7 @@ def _done_at(start: datetime, end: datetime):
              .join(Application, Application.id == ApplicationStage.application_id)
              .where(Application.candidate_id == Candidate.id, ApplicationStage.stage == 1, ApplicationStage.completed_at >= start, ApplicationStage.completed_at < end,
                     ApplicationStage.reopened_reason.is_(None), ApplicationStage.outcome.is_distinct_from(UNFIT_REAPPLYING),
+                    or_(Candidate.prescreen_reopened_at.is_(None), ApplicationStage.completed_at > Candidate.prescreen_reopened_at),
                     func.coalesce(ApplicationStage.owner_id, ApplicationStage.completed_by) == Candidate.owner_id)
              .correlate(Candidate).scalar_subquery())
     call = case((and_(_call_done(), Candidate.call_recorded_at >= start, Candidate.call_recorded_at < end), Candidate.call_recorded_at))
@@ -187,14 +189,17 @@ def _negative_end():
 
 def _no_outcome():
     """The (subject) placement is no outcome of its own, so the candidate's call / status decides: there is none, or it was only unmapped / swapped,
-    or it is a legacy row closed with no reason at all (never a deployed one)."""
+    or it is a legacy row closed with no reason at all. An explicit reopen supersedes a prior placement closure."""
     return or_(Application.id.is_(None),
                and_(Application.status == ApplicationStatus.closed,
-                    or_(Application.closure_reason.is_(None), Application.closure_reason.in_(NOT_OUTCOMES))))
+                    or_(Application.closure_reason.is_(None), Application.closure_reason.in_(NOT_OUTCOMES),
+                        func.coalesce(Candidate.prescreen_reopened_at > _closed_time(), false()))))
 
 
-def _is_no_outcome(app) -> bool:
-    return app.status == ApplicationStatus.closed and (app.closure_reason is None or app.closure_reason in NOT_OUTCOMES)
+def _is_no_outcome(app, cand) -> bool:
+    return app.status == ApplicationStatus.closed and (
+        app.closure_reason is None or app.closure_reason in NOT_OUTCOMES
+        or (cand.prescreen_reopened_at is not None and cand.prescreen_reopened_at > (app.closed_at or app.updated_at)))
 
 
 def _closed_time():
@@ -202,11 +207,10 @@ def _closed_time():
     return func.coalesce(Application.closed_at, Application.updated_at)
 
 
-def _called_yes_since():
-    """A "yes" call was recorded after the (subject) placement closed: the candidate is interested again. Not when the candidate's status was
-    edited back to "not interested" afterwards (then the status wins and they are on Declined / Rejected)."""
-    return and_(Candidate.call_recorded_at.is_not(None), Candidate.call_interested == "yes",
-                Candidate.call_recorded_at > _closed_time(), Candidate.status != CandidateStatus.not_interested)
+def _resumed_since_closure():
+    """A later Yes call or an explicit reopen resumes work after the placement closed."""
+    return or_(and_(Candidate.status != CandidateStatus.not_interested, Candidate.call_interested == "yes",
+                    Candidate.call_recorded_at > _closed_time()), Candidate.prescreen_reopened_at > _closed_time())
 
 
 def _parked():
@@ -216,15 +220,11 @@ def _parked():
     brings them back at prescreening.
 
     "Last" is the greatest (created_at, id), so two placements created in the same instant never both count as the last one.
-    The candidate is NOT parked any more when, after that placement was closed, a call was recorded with the answer "yes"
-    (`record_call` puts a not-interested candidate back to "new" on a yes): they are interested again and are to be worked
-    without waiting for a new mapping. "After it was closed" is `Candidate.call_recorded_at` later than the closed placement's
-    closing time (`closed_at`, else the last update of a row closed before that column existed). The status plays no part here:
-    a candidate who is "Needs review" and declined stays parked (their status is kept so the flag still shows)."""
+    A Yes call or explicit candidate reopen after the closure resumes work. A later off-order decision belongs to the
+    candidate's current round of prescreening. The earlier placement retains its own closure reason and date."""
     latest = _last_application()
-    called_yes_since = _called_yes_since()
     ended = exists().where(Application.id == latest, Application.candidate_id == Candidate.id, _negative_end(),
-                           ~func.coalesce(called_yes_since, false())).correlate(Candidate)   # explicit: this is also used inside other sub-selects
+                           ~func.coalesce(_resumed_since_closure(), false())).correlate(Candidate)
     active = exists().where(Application.candidate_id == Candidate.id, Application.status == ApplicationStatus.active).correlate(Candidate)
     return and_(ended, ~active)
 
@@ -709,7 +709,7 @@ def _outcome_conditions() -> dict:
     """SQL conditions per outcome kind, over `Candidate` joined to `Application` = the subject placement."""
     active = aliased(Application)
     nothing_active = ~exists().where(active.candidate_id == Candidate.id, active.status == ApplicationStatus.active).correlate(Candidate)
-    called_yes_since = _called_yes_since()
+    still_closed = ~func.coalesce(_resumed_since_closure(), false())
     # The candidate is "not interested" (their own no at the call, the recruiter's rejection at the call, or marked so by an edit / an import) and
     # has no placement that ended in an outcome of its own (no placement at all, or only one that was unmapped / swapped): `Application` is then
     # NULL (the subject join is an outer join) or a NOT_OUTCOMES closure. The status is what parks them (not interested is not WORKABLE; a later
@@ -719,9 +719,9 @@ def _outcome_conditions() -> dict:
     said_no_off_order = and_(off_order, Candidate.call_interested.is_distinct_from("rejected"))
     return {
         "declined": or_(and_(Application.status == ApplicationStatus.closed, Application.closure_reason.in_(DECLINE_CLOSURES),
-                             ~func.coalesce(called_yes_since, false()), nothing_active), said_no_off_order),
+                             still_closed, nothing_active), said_no_off_order),
         "rejected": or_(and_(_negative_end(), Application.closure_reason.notin_(DECLINE_CLOSURES),
-                             ~func.coalesce(called_yes_since, false()), nothing_active),
+                             still_closed, nothing_active),
                         rejected_at_call),
         "travelled": Application.status == ApplicationStatus.deployed,
     }
@@ -796,7 +796,7 @@ def assemble_outcome_rows(rows, remark_rows, fact_rows, closed_by: dict | None =
     for cand, app, order, company, client, designation, agency in rows:
         # A placement that was only unmapped or swapped is not an outcome: the row is listed because the candidate said no at the call,
         # so it reads as that (Declined, no stage, no order) and not as a "Rejected / Unmapped" placement.
-        if app is not None and _is_no_outcome(app):
+        if app is not None and _is_no_outcome(app, cand):
             app = order = company = client = designation = None
         stage_no = app.current_stage if app is not None else None
         out.append({

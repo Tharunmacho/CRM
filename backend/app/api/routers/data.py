@@ -9,7 +9,7 @@ table outgrows a single payload, this is the seam to paginate behind.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 import re
 from typing import Any, Literal
@@ -1584,7 +1584,7 @@ def reassign(body: ReassignIn, db: Session = Depends(get_db), user: User = Depen
     ownership_changes = []
     # A candidate that waited only for an owner leaves review once it has one; any other
     # reason (missing name or phone, document warnings) still needs a person's check.
-    from app.services.candidate_review import release_ownership_review, review_reasons
+    from app.services.candidate_review import release_ownership_review, review_reasons, start_initial_call
     waiting_review = [c for c in candidates if c.owner_id is None and c.needs_review]
     blockers = review_reasons(db, waiting_review)
     for c in candidates:
@@ -1599,9 +1599,7 @@ def reassign(body: ReassignIn, db: Session = Depends(get_db), user: User = Depen
                 meta={"fromUserId": previous_owner, "toUserId": target.id, "reason": reason}))
         if c.intake_owner_id is None:
             c.intake_owner_id = target.id
-        if not db.scalar(select(Task.id).where(Task.candidate_id == c.id).limit(1)) and not c.call_recorded_at:
-            db.add(Task(kind=TaskKind.initial_call, title="Initial call: confirm interest", candidate_id=c.id,
-                        owner_id=target.id, created_at=now, sla_started_at=now, due_at=now + timedelta(hours=48)))
+        start_initial_call(db, c, target.id, now)
     from app.services.workflow_scheduler import add_event, restart_sla
     changed_candidate_ids = {change[0] for change in ownership_changes}
     task_only_changes = []

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 
 from app.db.models import AuditEntry, Candidate, CandidateStatus, Notification, Role, Task, TaskKind, User
 
@@ -155,9 +155,24 @@ def release_ownership_review(candidate, reasons: set[str]) -> bool:
     return True
 
 
-def start_initial_call(db, candidate, owner_id: str, at: datetime) -> bool:
-    """The 48-hour initial-call task, once, for a candidate that has no work yet."""
-    if db.scalar(select(Task.id).where(Task.candidate_id == candidate.id).limit(1)) or candidate.call_recorded_at:
+def start_initial_call(db, candidate, owner_id: str, at: datetime, *, reopening: bool = False) -> bool:
+    """Start the 48-hour call task once at intake or in a newly reopened round."""
+    existing = select(Task.id).where(Task.candidate_id == candidate.id)
+    reopened = candidate.prescreen_reopened_at
+    if reopening:
+        existing = existing.where(Task.kind == TaskKind.initial_call, Task.completed_at.is_(None), Task.cancelled_at.is_(None))
+    elif reopened is None:
+        if candidate.call_recorded_at:
+            return False
+    else:
+        if candidate.status not in (CandidateStatus.new, CandidateStatus.needs_review):
+            return False
+        if (candidate.call_recorded_at and candidate.call_recorded_at > reopened
+                and candidate.call_called and candidate.call_interested in ("yes", "no", "rejected")):
+            return False
+        existing = existing.where(Task.kind == TaskKind.initial_call, or_(
+            and_(Task.completed_at.is_(None), Task.cancelled_at.is_(None)), Task.created_at >= reopened))
+    if db.scalar(existing.limit(1)):
         return False
     db.add(Task(kind=TaskKind.initial_call, title="Initial call: confirm interest", candidate_id=candidate.id,
                 owner_id=owner_id, created_at=at, sla_started_at=at, due_at=at + timedelta(hours=48)))
