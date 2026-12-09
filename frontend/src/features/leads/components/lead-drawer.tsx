@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { AlertTriangle, ExternalLink, FileUp, Link2, ListChecks, Lock, Pencil, MessageCircle, PhoneCall, Trash2, UserCheck, UserMinus, UserPlus, UserRoundX, Loader2, Undo2, History } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { AlertTriangle, FileUp, Link2, ListChecks, Lock, Pencil, MessageCircle, PhoneCall, Trash2, UserCheck, UserMinus, UserPlus, UserRoundX, Loader2, Undo2, History } from 'lucide-react'
+import { applicationFormHref } from '@/features/application-form/form-model'
+import { ApplicationFormButton } from '@/features/application-form/components/application-form-button'
 import { cn } from '@/shared/lib/cn'
 import type { User } from '@/shared/model/types'
 import { Sheet } from '@/shared/ui/overlay'
@@ -64,7 +66,6 @@ const CONVERTED_REASON = 'This lead is already a candidate.'
 
 /** The side drawer of one lead: everything we know, what to do next, and the timeline. */
 export function LeadDrawer({ lead: row, me, users, gate, version, workRefusal, canAssign, onClose, onChanged, onLogCall, onConvert, onAssign, onUnassign, onUploadResume, onGateRefusal, canDelete, onDelete, onUnconvert, onEdit, onChangeStatus, onNotInterested, onStatusChange, onViewLog }: Props) {
-  const navigate = useNavigate()
   const [detail, setDetail] = useState<LeadDetail | null>(null)
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
@@ -138,7 +139,7 @@ export function LeadDrawer({ lead: row, me, users, gate, version, workRefusal, c
       <div className="ld-drawer">
         <div className="ld-d-top">
           <span className={cn('db-tone', `is-${st.tone}`, 'ld-d-status')}>{st.label}</span>
-          {shown.candidateId && <button type="button" className="ld-cand" onClick={() => navigate(`/candidates/${shown.candidateId}`)}><span>Candidate</span><b>{shown.candidateName || 'open'}</b></button>}
+          {shown.candidateId && <Link className="ld-cand" title="Open application form" to={applicationFormHref(shown.candidateId)}><span>Candidate</span><b>{shown.candidateName || 'open'}</b></Link>}
           {followState !== 'none' && followState !== 'closed' && <span className={cn('ld-d-follow', followState === 'overdue' && 'is-late')}>Follow up: {followUpLabel(shown.nextFollowUpAt)}</span>}
         </div>
 
@@ -149,7 +150,7 @@ export function LeadDrawer({ lead: row, me, users, gate, version, workRefusal, c
           <div className="ld-dup is-soft">
             <p className="ld-dup-title"><Link2 size={16} aria-hidden="true" />Already in the Data Bank</p>
             <p>{shown.matchedCandidateName || 'A candidate'} has the same phone or email. Open them, or convert this lead to link it.</p>
-            <div className="ld-dup-actions"><Button variant="secondary" icon={<ExternalLink className="h-4 w-4" />} onClick={() => navigate(`/candidates/${shown.matchedCandidateId}`)}>Open that candidate</Button></div>
+            <div className="ld-dup-actions"><ApplicationFormButton candidateId={shown.matchedCandidateId} label="Open application form" /></div>
           </div>
         )}
 

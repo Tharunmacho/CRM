@@ -5,6 +5,7 @@ import { Dialog } from '@/shared/ui/overlay'
 import { Button, Field, Input } from '@/shared/ui/primitives'
 import { FileDrop } from '@/shared/ui/file-drop'
 import { ApplicationFormButton } from '@/features/application-form/components/application-form-button'
+import { applicationFormHref } from '@/features/application-form/form-model'
 import { checkLeadResume, readLeadResumeCheck, convertLead, existingCandidateFrom, gateFromRefusal, leadApi, resumeRequiredFrom, type ConvertResponse, type ExistingCandidate, type LeadResumeCheck } from '../lead-api'
 import { cleanPhone, dobLabel, RESUME_REQUIRED_REASON, type Lead } from '../lead-model'
 import type { LeadGate } from '../lead-gate'
@@ -40,7 +41,7 @@ export function changedOverrides(lead: Lead, fields: Fields): Record<string, unk
 /**
  * Convert a lead to a Data Bank candidate: shows the candidate data that will be created, lets the recruiter correct it and
  * attach the updated resume, handles "this person is already a candidate" (open them, or link this lead) and ends with the
- * way into the new candidate and its application form.
+ * action to open the candidate's application form.
  */
 export function ConvertDialog({ lead, onClose, onChanged, blockedReason, onGateRefusal }: Props) {
   const navigate = useNavigate()
@@ -134,7 +135,6 @@ export function ConvertDialog({ lead, onClose, onChanged, blockedReason, onGateR
       <Dialog open onClose={onClose} title={done ? 'Candidate created' : 'Lead linked'} width="md"
         footer={<div className="ld-done-actions">
           <ApplicationFormButton candidateId={candidate.id} label="Open application form" variant="primary" className="ld-done-primary" />
-          <Button variant="secondary" onClick={() => { onClose(); navigate(`/candidates/${candidate.id}`) }}>Open candidate</Button>
           <Button variant="ghost" onClick={onClose}>Done</Button>
         </div>}>
         <div className="ld-done" role="status">
@@ -166,7 +166,7 @@ export function ConvertDialog({ lead, onClose, onChanged, blockedReason, onGateR
             <p className="ld-dup-title"><AlertTriangle size={16} aria-hidden="true" />This person is already a candidate</p>
             <p><strong>{existing.name}</strong>{existing.phone ? ` · ${existing.phone}` : ''}{existing.ownerName ? ` · looked after by ${existing.ownerName}` : ''}. Same {(existing.matchedOn ?? ['phone or email']).join(' and ')}. Nothing was created.</p>
             <div className="ld-dup-actions">
-              <Button variant="secondary" onClick={() => { onClose(); navigate(`/candidates/${existing.id}`) }}>Open that candidate</Button>
+              <Button variant="secondary" onClick={() => { onClose(); navigate(applicationFormHref(existing.id)) }}>Open application form</Button>
               <Button variant="primary" icon={<Link2 className="h-4 w-4" />} disabled={busy || Boolean(blockedReason)} title={blockedReason ?? undefined} onClick={() => void link()}>Link this lead</Button>
             </div>
           </div>

@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Check, CheckCircle2, Copy, FileUp, Instagram, Facebook, UserCheck, Globe, Link2, BellRing } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
+import { applicationFormHref } from '@/features/application-form/form-model'
 import { cn } from '@/shared/lib/cn'
 import { Dialog } from '@/shared/ui/overlay'
 import { whatsappHref } from '@/features/candidates/data-bank-view'
@@ -225,19 +226,18 @@ export function FollowUpCell({ lead }: { lead: Lead }) {
 
 /** The green candidate link, or "Resume received" with Convert, or the Upload resume button; a Data Bank match shows above. */
 export function ResumeCell({ lead, block, onUpload, onConvert }: { lead: Lead; block: string | null; onUpload: (lead: Lead, file: File) => void; onConvert: (lead: Lead) => void }) {
-  const navigate = useNavigate()
   const input = useRef<HTMLInputElement>(null)
   if (lead.candidateId) {
     return (
-      <button type="button" className="ld-cand" title="Open the candidate" onClick={(event) => { event.stopPropagation(); navigate(`/candidates/${lead.candidateId}`) }}>
+      <Link className="ld-cand" title="Open application form" to={applicationFormHref(lead.candidateId)} onClick={event => event.stopPropagation()}>
         <span>Candidate</span><b>{lead.candidateName || 'open'}</b>
-      </button>
+      </Link>
     )
   }
   // Not interested, not reachable and not contacted leads can still be sent a resume; only a converted lead (above) has nothing to upload.
   const closed = isClosed(lead.status)
   const match = lead.matchedCandidateId
-    ? <button type="button" className="ld-match" title={`${lead.matchedCandidateName || 'A candidate'} with this phone or email is already in the Data Bank`} onClick={(event) => { event.stopPropagation(); navigate(`/candidates/${lead.matchedCandidateId}`) }}>In Data Bank</button>
+    ? <Link className="ld-match" title={`${lead.matchedCandidateName || 'A candidate'} with this phone or email is already in the Data Bank. Open application form.`} to={applicationFormHref(lead.matchedCandidateId)} onClick={event => event.stopPropagation()}>In Data Bank</Link>
     : null
   if (lead.hasResume) {
     return (
