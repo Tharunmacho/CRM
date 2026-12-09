@@ -34,8 +34,8 @@ test('New job: step 1 is the job title only, step 2 the clients; no other field 
   for (const field of ['Salary', 'Openings', 'Deadline', 'Currency', 'Benefits', 'Interview date', 'Responsibilities']) {
     assert.doesNotMatch(dialogs, new RegExp(`label="${field}`), `${field} is filled in on the job's page`)
   }
-  assert.match(dialogs, /api\.post<Designation>\('\/designations', designationBody\(decision\.title, null, requirementsOf\(null\)\)\)/, 'a new title is saved once, with no requirements yet')
-  assert.match(dialogs, /settleLimited\(pending, AT_ONCE, \(id\) => api\.post<Order>\('\/orders', newJobBody\(/, 'one job per ticked client, a few at a time')
+  assert.doesNotMatch(dialogs, /api\.post<Designation>|'\/designations'/, 'the wizard never saves a title separately')
+  assert.match(dialogs, /settleLimited\(pending, AT_ONCE, \(id\) => api\.post<Order>\('\/orders\/new-job', newJobBody\(/, 'one atomic job request per ticked client')
   assert.match(dialogs, /Already has this job/)
   assert.match(dialogs, /if \(step === 'clients'\) pickBox\.current\?\.querySelector<HTMLInputElement>\('input\[type="text"\], input\[type="checkbox"\]:not\(:disabled\)'\)\?\.focus\(\)/,
     'step 2 starts on the client search or the first client that can be ticked, not on the close button')
@@ -67,8 +67,9 @@ test('the job page form shows the job, then the four groups of requirements, and
     assert.ok(panel.includes(`label="${label}"`), label)
   }
   assert.match(panel, /validateJob\(/)
-  assert.match(panel, /buildJobPayload\(/)
-  assert.match(panel, /planDesignation\(/)
+  assert.match(panel, /jobDetailsBody\(/)
+  assert.match(panel, /api\.put<Order>\('\/orders\/' \+ order\.id \+ '\/job-details', payload\)/)
+  assert.doesNotMatch(panel, /'\/designations/)
   assert.match(panel, /jobErrorsFromApi\(/)
   assert.match(panel, /window\.addEventListener\('beforeunload', beforeUnload\)/, 'closing or reloading the tab asks first')
   assert.match(panel, /document\.addEventListener\('click', click, true\)/, 'a link inside the app asks first')

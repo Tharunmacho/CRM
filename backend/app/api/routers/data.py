@@ -531,12 +531,15 @@ class CompanyIn(MasterInput):
     status: Literal["active", "inactive"] = "active"
 
 
-class DesignationIn(MasterInput):
-    title: str = Field(min_length=1, max_length=160)
-    category: str | None = Field(default=None, max_length=120)
+class JobRequirementsIn(MasterInput):
     description: str | None = Field(default=None, max_length=20000)
     requiredSkills: list[str] = Field(default_factory=list, max_length=100)
     minExperience: int = Field(default=0, ge=0, le=60)
+
+
+class DesignationIn(JobRequirementsIn):
+    title: str = Field(min_length=1, max_length=160)
+    category: str | None = Field(default=None, max_length=120)
 
 
 class OrderIn(MasterInput):
@@ -567,6 +570,32 @@ class OrderIn(MasterInput):
         if self.interviewDate and self.deadline and self.interviewDate > self.deadline:
             raise ValueError("The interview date must be on or before the order deadline")
         return self
+
+
+class JobOrderIn(OrderIn):
+    # The New job workflow can resolve a typed title inside the order transaction.
+    designationId: str | None = Field(default=None, min_length=1, max_length=36)
+
+
+# ECMAScript whitespace used by the title picker, independent of the database locale.
+JOB_TITLE_SPACES = ("[\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006"
+                    "\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+")
+
+
+class NewJobIn(MasterInput):
+    title: str = Field(min_length=1, max_length=160)
+    order: JobOrderIn
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def clean_title(cls, value):
+        return re.sub(JOB_TITLE_SPACES, " ", value).strip(" ") if isinstance(value, str) else value
+
+
+class JobDetailsIn(NewJobIn):
+    expectedOrder: OrderOut
+    requirements: JobRequirementsIn | None = None
+    expectedRequirements: JobRequirementsIn | None = None
 
 
 def _master_row(db: Session, model, identifier: str):
@@ -889,21 +918,18 @@ def export_jobs(order_ids: list[str], db: Session = Depends(get_db), user: User 
                     headers={"Content-Disposition": 'attachment; filename="Jobs.xlsx"'})
 
 
-@router.post("/orders", status_code=status.HTTP_201_CREATED)
-def create_order(body: OrderIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
+def _insert_order(db, user, body):
     _order_requirements(db, body)
     row = Order()
     saved = _master_save(db, user, row, body, "order", OrderOut, new=True, commit=False)
-    # The staff allocated to the client are told in the same transaction, so a notice never exists for a job that failed to save.
     client_routing.notify_new_job(db, row, actor_id=user.id)
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(409, "A related record changed while saving. Refresh and try again.")
-    except SQLAlchemyError:
-        db.rollback()
-        raise HTTPException(503, "The record could not be saved. Please try again.")
+    return saved
+
+
+@router.post("/orders", status_code=status.HTTP_201_CREATED)
+def create_order(body: OrderIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    saved = _insert_order(db, user, body)
+    _commit_or_conflict(db)
     return saved
 
 
@@ -913,6 +939,71 @@ def update_order(order_id: str, body: OrderIn, db: Session = Depends(get_db), us
     row = _master_row(db, Order, order_id)
     _order_requirements(db, body, row)
     return _master_save(db, user, row, body, "order", OrderOut)
+
+
+def _job_title_key(value):
+    return func.lower(func.btrim(func.regexp_replace(value, JOB_TITLE_SPACES, " ", "g")))
+
+
+def _resolve_job_title(db, user, body: NewJobIn, wanted: JobRequirementsIn | None = None,
+                       expected: JobRequirementsIn | None = None) -> Designation:
+    # Lock even when no designation exists yet. Identical keys serialize the lookup,
+    # optional insert and (for the wizard) the live-order check through commit.
+    key = _job_title_key(body.title)
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtext("new-job-title"), func.hashtext(key))))
+    matches = select(Designation).where(_job_title_key(Designation.title) == key)
+    if body.order.designationId:
+        matches = matches.where(Designation.id == body.order.designationId)
+    title = db.scalar(matches.order_by(Designation.id).limit(1).with_for_update())
+    if title is None and body.order.designationId:
+        raise HTTPException(409, "The selected job title changed. Refresh and choose it again.")
+
+    if title is None:
+        title = Designation()
+        values = DesignationIn(title=body.title, **(wanted.model_dump() if wanted else {}))
+        _master_save(db, user, title, values, "designation", DesignationOut, new=True, commit=False)
+    elif wanted is not None:
+        actual = JobRequirementsIn(description=title.description or "", requiredSkills=title.required_skills,
+                                   minExperience=title.min_experience)
+        if actual == wanted:
+            return title
+        if not body.order.designationId or actual != expected:
+            raise HTTPException(409, "The job title requirements changed. Refresh before editing them.")
+        values = DesignationIn(title=title.title, category=title.category, **wanted.model_dump())
+        _master_save(db, user, title, values, "designation", DesignationOut, commit=False)
+    return title
+
+
+def _resolved_order(body, title):
+    return OrderIn(**body.order.model_dump(exclude_unset=True, exclude={"designationId"}), designationId=title.id)
+
+
+@router.post("/orders/new-job", status_code=status.HTTP_201_CREATED)
+def create_job(body: NewJobIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    if body.order.status != OrderStatus.open:
+        raise HTTPException(422, "A new job starts open.")
+    title = _resolve_job_title(db, user, body)
+    live_order = select(Order.id).join(Designation, Designation.id == Order.designation_id).where(
+        Order.company_id == body.order.companyId, _job_title_key(Designation.title) == _job_title_key(body.title),
+        Order.status.in_((OrderStatus.open, OrderStatus.on_hold))).limit(1)
+    if db.scalar(live_order):
+        raise HTTPException(409, "This client already has an open or on-hold job with this title.")
+    saved = _insert_order(db, user, _resolved_order(body, title))
+    _commit_or_conflict(db)
+    return saved
+
+
+@router.put("/orders/{order_id}/job-details")
+def save_job_details(order_id: str, body: JobDetailsIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    row = _master_row(db, Order, order_id)
+    if OrderOut.model_validate(row) != body.expectedOrder:
+        raise HTTPException(409, "This job changed while you were editing. Refresh before saving.")
+    title = _resolve_job_title(db, user, body, body.requirements, body.expectedRequirements)
+    order = _resolved_order(body, title)
+    _order_requirements(db, order, row)
+    saved = _master_save(db, user, row, order, "order", OrderOut, commit=False)
+    _commit_or_conflict(db)
+    return saved
 
 
 @router.get("/master-data/{kind}/{record_id}/audit")

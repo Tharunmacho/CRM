@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Plus, Search } from 'lucide-react'
 import { api, ApiError } from '@/shared/api/client'
-import type { Client, Company, Designation, Order } from '@/shared/model/types'
+import type { Client, Company, Order } from '@/shared/model/types'
 import { useStore } from '@/shared/state/crm-store'
 import { activeCurrencies } from '@/shared/lib/agency'
 import { cn } from '@/shared/lib/cn'
@@ -13,7 +13,7 @@ import { DialogMark } from '@/features/master-data/components/dialog-mark'
 import { ClientDialog } from '@/features/clients/components/client-dialog'
 import { ComboInput } from '@/features/jobs/components/search-select'
 import { canonicalCountry } from '@/features/jobs/country-options'
-import { buildClientOptions, decideTitle, designationBody, filterClientOptions, jobErrorsFromApi, requirementsOf, titleKey } from '@/features/jobs/job-form'
+import { buildClientOptions, decideTitle, filterClientOptions, jobErrorsFromApi } from '@/features/jobs/job-form'
 import {
   afterCreate, clientChoices, clientSubline, clientsLabel, createdMessage, newJobBody, partialMessage, pendingClients, sameTitleIds, settleLimited,
   titleChoices, titleHint, titleProblem,
@@ -68,8 +68,6 @@ export function NewJobDialog({ companyId, onClose }: { companyId?: string; onClo
   // The jobs this dialog made (company id -> job id) and why the others failed, so Try again only retries the failed ones.
   const [made, setMade] = useState<Record<string, string>>({})
   const [failed, setFailed] = useState<Record<string, string>>({})
-  // Titles this dialog already added (title key -> id), so a second try never adds a copy.
-  const createdTitles = useRef(new Map<string, string>())
   const titleBox = useRef<HTMLInputElement>(null)
   const pickBox = useRef<HTMLDivElement>(null)
 
@@ -81,13 +79,13 @@ export function NewJobDialog({ companyId, onClose }: { companyId?: string; onClo
     companies: [...store.companies, ...createdClients.map((record) => record.company).filter((record) => !store.companies.some((row) => row.id === record.id))],
     orders: store.orders,
   }), [store.clients, store.companies, store.orders, createdClients])
-  const titleIds = useMemo(() => sameTitleIds(title, store.designations, createdTitles.current), [title, store.designations])
+  const titleIds = useMemo(() => sameTitleIds(title, store.designations), [title, store.designations])
   const choices = useMemo(() => clientChoices(options, store.orders, titleIds, new Set(Object.keys(made))), [options, store.orders, titleIds, made])
   const shown = useMemo(() => {
     const matching = new Set(filterClientOptions(options, query).map((option) => option.companyId))
     return choices.filter((choice) => matching.has(choice.option.companyId))
   }, [choices, options, query])
-  const decision = decideTitle(title, store.designations, createdTitles.current)
+  const decision = decideTitle(title, store.designations)
   const chosenTitle = decision.kind === 'empty' ? '' : decision.title
   const ticked = pendingClients(selected, choices)
   const madeIds = [...selected.filter((id) => made[id]), ...Object.keys(made).filter((id) => !selected.includes(id))].map((id) => made[id])
@@ -133,24 +131,10 @@ export function NewJobDialog({ companyId, onClose }: { companyId?: string; onClo
     const pending = ticked
     if (pending.length === 0) { setListError('Tick at least one client.'); return }
     setSaving(true); setGeneral(''); setListError(''); setFailed({})
-    let designationId = decision.kind === 'existing' ? decision.id : ''
-    if (decision.kind === 'new') {
-      try {
-        const record = await api.post<Designation>('/designations', designationBody(decision.title, null, requirementsOf(null)))
-        createdTitles.current.set(titleKey(decision.title), record.id)
-        designationId = record.id
-      } catch (cause) {
-        setGeneral(reasonOf(cause, 'We could not add this job title. Please try again.'))
-        // A title saved before its answer was lost is then found and used, never added twice.
-        await store.refresh({ keepCurrent: true }).catch(() => undefined)
-        setSaving(false)
-        return
-      }
-    }
-    if (!designationId) { setSaving(false); setStep('title'); setTitleError('Enter or choose the job title.'); return }
+    if (decision.kind === 'empty') { setSaving(false); setStep('title'); setTitleError('Enter or choose the job title.'); return }
     const optionOf = new Map(options.map((option) => [option.companyId, option]))
     const defaults = { offered: activeCurrencies(store.settings.currencies).map((item) => item.code), fallback: store.settings.defaultOrderCurrency, codeOf: countryCode, properCountry }
-    const results = await settleLimited(pending, AT_ONCE, (id) => api.post<Order>('/orders', newJobBody(optionOf.get(id)!, designationId, defaults)))
+    const results = await settleLimited(pending, AT_ONCE, (id) => api.post<Order>('/orders/new-job', newJobBody(optionOf.get(id)!, decision, defaults)))
     const nextMade = { ...made }
     const nextFailed: Record<string, string> = {}
     results.forEach((result, index) => {
