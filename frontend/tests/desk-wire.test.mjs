@@ -130,6 +130,23 @@ const staff = { id: 'staff', role: 'staff' }
 const payloadFor = me => ({ me, candidates: [{ id: me.id }], revision: me.id })
 const options = () => ({ previous: null, early: false, signal: new AbortController().signal, identity: () => staff })
 
+test('a workspace poll reuses the accepted snapshot on 304 and replaces it when records change', async () => {
+  const previous = expandDesk({ ...payloadFor(staff), revision: 'r1' })
+  globalThis.fetch = async (_url, init) => {
+    assert.equal(init.headers['If-None-Match'], '"r1"')
+    return new Response(null, { status: 304 })
+  }
+  const unchanged = await readConfirmedWorkspace({ ...options(), previous })
+  assert.strictEqual(unchanged, previous)
+
+  const updated = { ...payloadFor(staff), candidates: [{ id: 'new' }], revision: 'r2' }
+  globalThis.fetch = async () => Response.json(updated)
+  const changed = await readConfirmedWorkspace({ ...options(), previous: unchanged })
+  assert.notStrictEqual(changed, previous)
+  assert.equal(changed.revision, 'r2')
+  assert.deepEqual(changed.desk.candidates, updated.candidates)
+})
+
 test('a fast desk waits for the session and discards another account or role before retrying', async () => {
   for (const wrong of [{ id: 'other', role: 'staff' }, { ...staff, role: 'admin' }]) {
     const { promise: checked, resolve } = Promise.withResolvers()

@@ -25,7 +25,7 @@ test('the figure tables have no inline min-width: the scroll frame receives the 
 test('the figure tables use the Tasks look on screen and scroll inside their frame when the columns need more room', async () => {
   const css = await read('styles/daily-report.css')
   const wide = css.slice(css.indexOf('/* The report table'), css.indexOf('/* "Lead status now"'))
-  assert.match(wide, /thead th \{[^}]*height: 44px;[^}]*background: var\(--primary\); color: var\(--on-primary\);[^}]*text-transform: uppercase;/)
+  assert.match(wide, /thead th \{[^}]*height: 44px;[^}]*background: var\(--primary\); color: var\(--on-primary\);[^}]*text-transform: none;[^}]*white-space: normal;[^}]*word-break: normal;/)
   assert.match(wide, /border-bottom: var\(--table-line-width\) solid var\(--table-line\)/) // a line under every row
   assert.match(wide, /border-right: var\(--table-line-width\) solid var\(--table-column-line\)/) // a light line between the body columns
   assert.match(wide, /thead th:not\(:last-child\) \{ border-right: var\(--table-line-width\) solid var\(--table-header-line\)/)

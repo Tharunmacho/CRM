@@ -200,6 +200,7 @@ export default function ClientDetailPage() {
   const candidatesExcel = () => excelTable(excelFileName(`${title} candidates`), [
     { header: 'Candidate', value: (row: CandidateRow) => row.candidate.name },
     { header: 'Phone', value: (row: CandidateRow) => row.candidate.phone ?? '' },
+    { header: 'Email (when no phone)', value: (row: CandidateRow) => row.candidate.phone ? '' : row.candidate.email ?? '' },
     { header: 'Job', value: (row: CandidateRow) => row.title },
     { header: 'Company', value: (row: CandidateRow) => row.company },
     { header: 'Stage', value: (row: CandidateRow) => stageText(row.app) },

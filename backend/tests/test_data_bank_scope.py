@@ -34,7 +34,7 @@ def seed(db):
                                ('declined', []), ('rejected', []), ('not-interested', []), ('travelled', ['Forklift']), ('changed', []),
                                ('remapped', []), ('twice', [])]:
         add(db, identifier, skills=skills, owner_id=None if identifier in ('never', 'active-1') else 'asha',
-            job_title='Crane Operator' if identifier == 'twice' else None)
+            work_history=[{'designation': 'Crane Operator', 'period': '2024 - Present'}] if identifier == 'twice' else [])
     active, closed, deployed = m.ApplicationStatus.active, m.ApplicationStatus.closed, m.ApplicationStatus.deployed
     placement(db, 'p-active-1', 'active-1', active, 1)
     placement(db, 'p-active-7', 'active-7', active, 7)
@@ -139,7 +139,7 @@ def test_counts_facets_and_export_follow_the_same_rule(bank):
     assert set(body) == IN_THE_BANK
     assert body['declined'][placement:placement + 3] == ['Welder · Al Noor Contracting', 'Al Noor Contracting', 'Declined at 6 · Advance payment']
     assert body['twice'][placement:placement + 3] == ['Electrician · Qatar Steelworks', 'Qatar Steelworks', 'Unmapped']
-    assert body['twice'][header.index('Job title')] == 'Crane Operator'
+    assert body['twice'][header.index('Job title')] == 'Equipment Operator'
     assert body['never'][placement:placement + 3] == ['', '', 'Never mapped']
     other_header = sheet_rows(export_candidates(bank, Search()))[0]
     assert 'Last client' not in other_header

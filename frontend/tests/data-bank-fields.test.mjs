@@ -38,7 +38,7 @@ const candidate = {
   nextFollowUpDate: '2026-11-20', source: 'email', sourceDetail: 'Agent One', status: 'in_process', ownerId: 'u1', addedAt: '2026-11-01T10:00:00Z',
   documents: [{ key: 'resume', label: 'Resume', versions: [{}] }, { key: 'passport', label: 'Passport', versions: [] }],
   callOutcome: { called: true, interested: 'yes', remarks: '', recordedAt: '2026-11-02T10:00:00Z' },
-  lastPlacement: { job: 'Welder · Al Noor', outcome: 'Declined at 5 · Offer letter', kind: 'declined' },
+  lastPlacement: { job: 'Welder · Al Noor', client: 'Al Noor', outcome: 'Declined at 5 · Offer letter', kind: 'declined' },
 }
 
 test('the registry covers every candidate field the list API returns', async () => {
@@ -99,6 +99,8 @@ test('every field of a full candidate is written, with the exact headings the PR
   assert.equal(rows.order, undefined)
   assert.equal(rows.lastJob.label, 'Last job')
   assert.equal(rows.lastJob.value, 'Welder · Al Noor')
+  assert.equal(rows.lastClient.label, 'Last client')
+  assert.equal(rows.lastClient.value, 'Al Noor')
   assert.equal(rows.outcome.label, 'Outcome')
   assert.equal(rows.outcome.value, 'Declined at 5 · Offer letter')
   assert.equal(rows.status.value, 'In process')

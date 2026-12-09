@@ -91,8 +91,8 @@ test('Matched candidates, Travelled and the plain DbTable tables are centred; Tr
   assert.match(travelled, /\.tv-table th \{[^}]*text-align: center;/)
   assert.match(travelled, /\.tv-table td \{[^}]*text-align: center;/)
   assert.match(travelled, /table-layout: auto/)
-  // the cards (under 900px) keep their left labels
-  assert.match(travelled, /:root:root \.tv-table td \{ height: auto; padding: 6px 0; border: 0; font-size: 14px; text-align: left; \}/)
+  assert.match(travelled, /@container tvt \(max-width: 1039px\) \{\s*\.tv-table-wrap \{ overflow-x: auto; \}\s*\.tv-table-wrap \.tv-table \{ min-width: 1040px; \}/)
+  assert.doesNotMatch(travelled, /\.tv-table (?:th|td) \{[^}]*text-align: (?:left|right);/, 'narrow frames keep headings and cells centred')
 })
 
 test('the DataTable screens (Clients, Agencies, Jobs, Users, Currencies, WhatsApp, agency import, Order detail) centre every column', async () => {

@@ -69,15 +69,16 @@ test('agencyPayloadFor sends the saved agency unchanged except for the Active ma
 
 test('the agencies table has exactly Agency, Contact, Location, Specialisation, Country, Actions, Active; no Team, no avatar, no Active badge', async () => {
   const screen = await read('src/screens/clients/clients.tsx')
-  const table = screen.slice(screen.indexOf('function AgencyTable('), screen.indexOf('function Skeleton('))
+  assert.match(screen, /<DataTable\b[^>]*columns=\{agencyColumns\(query, actions\)\}/)
+  const table = screen.slice(screen.indexOf('function agencyColumns('), screen.indexOf('function AgencyTable('))
   const headers = [...table.matchAll(/header: '([^']+)'/g)].map((match) => match[1])
   assert.deepEqual(headers, ['Agency', 'Contact', 'Location', 'Specialisation', 'Country', 'Actions', 'Active'])
   assert.doesNotMatch(table, /Team|recruiter/)
   assert.match(table, /<Identity avatar=\{false\}/)
   assert.doesNotMatch(screen, /ActiveBadge|cs-active-badge/)
   // empty chip lists are a dash, never the words "Not added"
-  const chips = screen.slice(screen.indexOf('function ChipList('), screen.indexOf('/** One card'))
-  assert.match(chips, /—/)
+  const chips = screen.match(/^function ChipList\([\s\S]*?^\}/m)?.[0] ?? ''
+  assert.match(chips, /if \(!values\?\.length\) return <span[^>]*>—<\/span>/)
   assert.doesNotMatch(chips, /Not added/)
 })
 

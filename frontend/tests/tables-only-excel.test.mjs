@@ -96,12 +96,89 @@ test('a list the server pages is downloaded whole: every page with the same sear
 })
 
 test('client detail exports the same candidate rows and all visible data columns for each job', async () => {
-  const detail = await read('screens/clients/client-detail.tsx')
-  const columns = detail.slice(detail.indexOf('const candidateExcel'), detail.indexOf('], rows)'))
-  assert.deepEqual([...columns.matchAll(/header: '([^']+)'/g)].map(match => match[1]),
-    ['Candidate', 'Stage', 'Recruiter', 'Updated', 'Status'])
-  assert.match(detail, /<ExcelButton size="sm" table=\{candidateExcel\}/)
-  assert.match(detail, /rows\.map\(\(\{ application, candidate \}, index\)/)
+  const { createRequire } = await import('node:module')
+  const require = createRequire(import.meta.url)
+  const React = require('react')
+  const { renderToStaticMarkup } = require('react-dom/server')
+  const ts = require('typescript')
+  const unusedUI = new Proxy({}, { get: () => () => null })
+  async function load(file, dependencies = {}) {
+    const { outputText } = ts.transpileModule(await read(file), { fileName: file, compilerOptions: {
+      target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX,
+    } })
+    const exports = {}
+    new Function('exports', 'require', outputText)(exports, id => dependencies[id]
+      ?? (id.startsWith('@/') || id.startsWith('./') ? unusedUI : require(id)))
+    return exports
+  }
+
+  const companies = [{ id: 'a', clientId: 'client', name: 'Alpha' }, { id: 'b', clientId: 'client', name: 'Beta' },
+    { id: 'outside', clientId: 'other', name: 'Other company' }]
+  const orders = ['Welder', 'Driver', 'Chef', 'Fitter'].map((title, i) => ({
+    id: title, designationId: title, companyId: ['a', 'b', 'b', 'outside'][i], status: 'open',
+    createdAt: '2026-01-0' + (i + 1), deadline: '2026-12-15', openings: 3, salary: i * 500, currency: 'INR', country: 'India', city: 'Chennai',
+  }))
+  const applications = orders.map((order, i) => ({ id: 'app-' + i, orderId: order.id, candidateId: String(i),
+    status: i === 1 ? 'closed' : 'active', closureReason: i === 1 ? 'unmapped' : null, currentStage: 2, updatedAt: '2026-01-01T10:00:00' }))
+  const store = { agencyTimezone: 'UTC', clients: [{ id: 'client', name: 'Contact', status: 'active' }], companies, orders, applications,
+    designation: id => ({ title: id }), company: id => companies.find(company => company.id === id), can: () => false,
+    candidate: id => ({ id, name: 'Candidate ' + id, phone: id === '0' ? '1234567' : '', email: id + '@example.test' }), user: () => ({ name: 'Asha R' }) }
+
+  // Feed each table's filtered order into the real view hook and capture the request from its Excel button.
+  const tables = [], clicks = [], downloads = []
+  const excel = await load('shared/lib/excel-table.ts')
+  const api = await load('shared/api/table-excel.ts', { '@/shared/lib/excel-table': excel,
+    '@/shared/api/download': { downloadApiFile: (path, name, timeout, body) => downloads.push({ path, name, body }) } })
+  const { ExcelButton } = await load('shared/ui/excel-button.tsx', { '@/shared/api/table-excel': api,
+    '@/shared/state/crm-store': { useOptionalStore: () => null },
+    './primitives': { Button: ({ onClick, disabled }) => { assert.equal(disabled, false); clicks.push(onClick); return null } } })
+  const { useTableView } = await load('shared/ui/table.tsx')
+  const { default: Page } = await load('screens/clients/client-detail.tsx', {
+    'react-router-dom': { useParams: () => ({ id: 'client' }), useNavigate: () => () => {}, Link: () => null },
+    '@/shared/state/crm-store': { useStore: () => store }, '@/features/master-data/use-workspace-ready': { useWorkspaceReady: () => ({ ready: true }) },
+    '@/features/daily-report/use-agency-today': { useAgencyToday: () => '2026-12-01' }, '@/shared/lib/excel-table': excel,
+    '@/features/jobs/order-counts': await load('features/jobs/order-counts.ts'), '@/features/jobs/order-meta': await load('features/jobs/order-meta.ts'),
+    '@/shared/workflow/stages': await load('shared/workflow/stages.ts'), '@/shared/lib/format': await load('shared/lib/format.ts'),
+    '@/shared/ui/display': { Panel: ({ children }) => children, PanelHeader: ({ action }) => action, StatusPill: () => null },
+    '@/shared/ui/excel-button': { ExcelButton }, '@/shared/ui/table': { useTableView, DataTable: props => { tables.push(props); return null } },
+  })
+  renderToStaticMarkup(React.createElement(Page))
+  assert.equal(clicks.length, 2)
+  const [jobs, candidates] = tables
+  assert.deepEqual(jobs.columns.filter(c => !c.actions).map(c => c.header),
+    ['Job', 'Location', 'Salary', 'Openings', 'Number of profiles', 'Matched', 'Selected', 'Deadline', 'Status'])
+  assert.deepEqual(candidates.columns.filter(c => !c.actions).map(c => c.header), ['Candidate', 'Job', 'Stage', 'Recruiter', 'Updated', 'Status'])
+  assert.deepEqual(jobs.rows.map(row => row.title), ['Chef', 'Driver', 'Welder'])
+  assert.deepEqual(candidates.rows.map(row => row.title), ['Chef', 'Welder', 'Driver'])
+
+  const contact = candidates.columns.find(column => column.key === 'candidate')
+  assert.match(renderToStaticMarkup(contact.render(candidates.rows[2])), />1@example\.test</)
+  assert.match(renderToStaticMarkup(contact.render(candidates.rows[1])), />1234567</)
+
+  // Both tables have three rows. Give them different filtered orders before downloading.
+  jobs.onView([jobs.rows[2], jobs.rows[0]])
+  candidates.onView([candidates.rows[2], candidates.rows[1]])
+  for (const click of clicks) click()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(downloads.length, 2)
+  for (const { path, name, body } of downloads) {
+    assert.equal(path, '/exports/table')
+    assert.equal(name, body.fileName)
+    assert.match(name, /\.xlsx$/)
+  }
+  const [jobSheet, candidateSheet] = downloads.map(download => download.body)
+  assert.equal(jobSheet.sheet, 'Jobs')
+  assert.deepEqual(jobSheet.columns, ['S.No', 'Job', 'Company', 'Location', 'Salary (per month)', 'Currency', 'Openings', 'Filled', 'Number of profiles', 'Matched', 'Selected', 'Deadline', 'Status'])
+  assert.deepEqual(jobSheet.rows, [
+    [1, 'Welder', 'Alpha', 'India, Chennai', 0, 'INR', 3, 0, 1, 1, 0, '15 Dec 2026', 'Open'],
+    [2, 'Chef', 'Beta', 'India, Chennai', 1000, 'INR', 3, 0, 1, 1, 0, '15 Dec 2026', 'Open'],
+  ])
+  assert.equal(candidateSheet.sheet, 'Candidates')
+  assert.deepEqual(candidateSheet.columns, ['S.No', 'Candidate', 'Phone', 'Email (when no phone)', 'Job', 'Company', 'Stage', 'Recruiter', 'Updated', 'Status'])
+  assert.deepEqual(candidateSheet.rows, [
+    [1, 'Candidate 1', '', '1@example.test', 'Driver', 'Beta', 'Removed from this job', 'Asha R', '1 Jan 2026, 10:00', 'Closed'],
+    [2, 'Candidate 0', '1234567', '', 'Welder', 'Alpha', '2. Forwarded to client', 'Asha R', '1 Jan 2026, 10:00', 'Active'],
+  ])
 })
 
 test('report workbooks send each displayed table order across all pages', async () => {

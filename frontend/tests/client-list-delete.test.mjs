@@ -5,13 +5,12 @@ import { test } from 'node:test'
 const read = (relative) => readFile(new URL(relative, import.meta.url), 'utf8')
 const page = await read('../src/screens/clients/clients.tsx')
 
-test('the client list offers Delete in the table row and on the card, only to roles that may delete records', () => {
+test('the client list offers a named Delete action in its shared table only with delete permission', () => {
   assert.match(page, /const canDelete = store\.can\('delete_records'\)/)
-  assert.match(page, /onDelete=\{canDelete \? setDeletingClient : undefined\}/g)
+  assert.match(page, /return <ClientTable\b[^>]*onDelete=\{canDelete \? setDeletingClient : undefined\}/)
+  assert.match(page, /<DataTable\b[^>]*columns=\{clientColumns\(query, actions\)\}/)
   // Table: the same 32px icon button the agency rows use, beside Edit (hidden without permission).
   assert.match(page, /\{onDelete && <button type="button" className="cs-icon-act is-danger"[^\n]*aria-label=\{`Delete \$\{row\.agencyName \|\| row\.client\.name\}`\}/)
-  // Card: the same equal-width destructive button the agency card uses.
-  assert.match(page, /\{onDelete && <button type="button" className="cl-open cs-wide is-danger"[^\n]*aria-label=\{`Delete \$\{name\}`\}/)
 })
 
 test('deleting a client goes through the shared confirm dialog that names the record and shows the server refusal', async () => {

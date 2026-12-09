@@ -144,7 +144,9 @@ test('DocInput keeps what is being typed while a change arrives, and the workspa
   const store = await read('shared/state/crm-store.tsx')
   assert.match(store, /const reload = \(\): Promise<void> \| void => \{/)
   assert.match(store, /return attempt/)
-  assert.match(store, /if \(!unchangedRef\.current\) persistSoon\('bootstrap'/)
+  assert.match(store, /liveInterval\(reload, WORKSPACE_POLL_MS/, 'the timer receives the reload promise so it can back off on failure')
+  assert.match(store, /const unchanged = snapshot === deskRef\.current\s+deskRef\.current = snapshot/, 'compare with the previously accepted snapshot before replacing it')
+  assert.match(store, /if \(!unchanged\) persistSoon\('bootstrap', payload\.me\.id, \(\) => payload\)/, 'only a new snapshot schedules a write')
 })
 
 test('every page that needs "today" takes it from the one hook, so they all agree and all roll over at midnight', async () => {
