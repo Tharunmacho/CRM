@@ -1,11 +1,14 @@
 import { useMemo, useState } from 'react'
-import { AlertTriangle, CalendarDays, Download, KeyRound, LogOut, Pencil, Plus, RefreshCw, RotateCw, ScrollText, Trash2, UserCheck, UserCog, UserX, Users } from 'lucide-react'
+import { AlertTriangle, CalendarDays, KeyRound, LogOut, Pencil, Plus, RefreshCw, RotateCw, ScrollText, Trash2, UserCheck, UserCog, UserX, Users } from 'lucide-react'
 import { api } from '@/shared/api/client'
 import { useStore } from '@/shared/state/crm-store'
 import type { Role, User } from '@/shared/model/types'
 import { EmptyState, PageHeader, Panel, StatusPill } from '@/shared/ui/display'
 import { PageSkeleton } from '@/shared/ui/page-loading'
-import { DataTable, RowMenu, type Column } from '@/shared/ui/table'
+import { DataTable, RowMenu, useTableView, type Column } from '@/shared/ui/table'
+import { ExcelButton } from '@/shared/ui/excel-button'
+import { dataTableExcel } from '@/shared/ui/table-excel'
+import { excelFileName } from '@/shared/lib/excel-table'
 import { Button, SearchInput, Select, Switch } from '@/shared/ui/primitives'
 import { Tabs } from '@/shared/ui/overlay'
 import { SummaryCards } from '@/shared/ui/workspace'
@@ -21,7 +24,7 @@ import { SecurityDialog } from './security-dialog'
 import { UserDialog } from './user-dialog'
 import { DeleteUserDialog } from './delete-user-dialog'
 import { canDeleteUser } from '@/features/staff/delete-user-model'
-import { PanelHead, RolePill, UserAvatar, downloadRows, failureText, roleLabels } from './user-ui'
+import { PanelHead, RolePill, UserAvatar, failureText, roleLabels } from './user-ui'
 import '@/styles/users-v2.css'
 import '@/styles/ops-tables.css'
 import '@/styles/table-theme.css'
@@ -91,6 +94,8 @@ function TeamPage() {
       return a.name.localeCompare(b.name)
     })
   }, [people, query, roleFilter, statusFilter, availability.data, sort, work])
+  // The Excel download takes the people as the table lists them (a heading clicked to sort counts too).
+  const shown = useTableView(rows)
   const filtered = query.trim() !== '' || roleFilter !== 'all' || statusFilter !== 'all'
   const activeCount = people.filter((u) => u.active).length
   const clearFilters = () => { setQuery(''); setRoleFilter('all'); setStatusFilter('all') }
@@ -116,13 +121,6 @@ function TeamPage() {
     if (current) return { text: availabilityWords(current.status, current.label), tone: current.eligible ? 'is-ok' : isLeave(current) ? 'is-leave' : '' }
     return { text: availability.loading ? 'Checking…' : 'Unavailable', tone: '' }
   }
-  const exportCsv = () => downloadRows(
-    `team-directory-${new Date().toISOString().slice(0, 10)}.csv`,
-    ['Name', 'Email', 'Phone', 'Role', 'Account', 'Gets new candidates', 'On leave', 'Status', 'Open candidates', 'Open tasks'],
-    rows.map((u) => [u.name, u.email, u.phone || '', roleLabels[u.role], u.active ? 'Active' : 'Inactive',
-      u.role === 'staff' ? (u.receivesAutoAssign ? 'Yes' : 'No') : '', u.role === 'staff' ? (u.onLeave ? 'Yes' : 'No') : '',
-      statusLine(u).text, work(u.id).candidates, work(u.id).tasks]),
-  )
 
   const header = (actions?: boolean) => <PageHeader title="User Management" eyebrow="People & permissions"
     actions={actions ? <><Button icon={<RefreshCw className="h-4 w-4" />} onClick={() => { accountRead.refresh(); availability.refresh() }}>Refresh</Button>
@@ -143,15 +141,20 @@ function TeamPage() {
 
   const columns: Column<User>[] = [
     {
-      key: 'name', header: 'Team member', width: '12%', sortable: true, align: 'text', value: (u) => u.name.toLowerCase(),
+      key: 'name', header: 'Team member', width: '12%', sortable: true, align: 'text', value: (u) => u.name.toLowerCase(), exportValue: (u) => u.name,
       // The name alone, from the left. The e-mail (and "You" for your own row) are the tooltip and the screen-reader text.
       render: (u) => <span className="uv-member" title={u.email + (u.id === store.me.id ? ' (you)' : '')}>
         {u.name}<span className="sr-only">{u.id === store.me.id ? ' (you), ' : ', '}{u.email}</span>
       </span>,
     },
-    { key: 'role', header: 'Role', width: '11%', sortable: true, value: (u) => roleRank[u.role], render: (u) => <RolePill role={u.role} /> },
+    { key: 'role', header: 'Role', width: '11%', sortable: true, value: (u) => roleRank[u.role], exportValue: (u) => roleLabels[u.role], render: (u) => <RolePill role={u.role} /> },
     {
       key: 'sources', header: 'Assigned intake sources', width: '20%', align: 'text',
+      exportValue: (u) => {
+        if (u.role !== 'staff') return 'N/A'
+        const sources = intake.accounts.filter(account => account.recruiterId === u.id)
+        return sources.length ? sources.map(account => `${account.kind === 'email' ? 'Email' : 'WhatsApp'}: ${account.label}`).join('\n') : intake.loading || intake.error ? '' : 'None assigned'
+      },
       render: (u) => {
         if (u.role !== 'staff') return <span className="uv-none" title="Only recruiters are given intake sources">N/A</span>
         if (intake.loading) return <span className="uv-none">Loading…</span>
@@ -164,11 +167,11 @@ function TeamPage() {
       },
     },
     {
-      key: 'phone', header: 'Phone', width: '10%',
+      key: 'phone', header: 'Phone', width: '10%', exportValue: (u) => u.phone,
       render: (u) => u.phone ? <div><a className="uv-phone" href={'tel:' + u.phone.replace(/\s+/g, '')} title={'Call ' + u.name}>{u.phone}</a></div> : <span className="uv-none" aria-label="Phone not set">—</span>,
     },
     {
-      key: 'status', header: 'Status', width: '9%',
+      key: 'status', header: 'Status', width: '9%', exportValue: (u) => u.active ? 'Active' : 'Inactive',
       render: (u) => { const line = statusLine(u); return <div className="uv-status" title={u.role === 'staff' ? line.text : undefined}>
         <StatusPill status={u.active ? 'active' : 'inactive'} />
         
@@ -176,6 +179,7 @@ function TeamPage() {
     },
     {
       key: 'assignment', header: 'New candidates', width: '15%',
+      exportValue: (u) => u.role === 'staff' && u.active ? `Auto-assign: ${u.receivesAutoAssign ? 'On' : 'Off'}\nOn leave: ${u.onLeave ? 'On' : 'Off'}` : '',
       render: (u) => u.role === 'staff' && u.active ? <div className="uv-flags">
         <label className={cn(flagText.muted && 'is-muted')} title={flagText.note || undefined}><span>Auto-assign</span><Switch checked={u.receivesAutoAssign} disabled={!!pending} label={flagText.label + ': ' + u.name} compact onChange={(on) => void changeFlag(u, { receivesAutoAssign: on })} /></label>
         <label><span>On leave</span><Switch checked={u.onLeave} disabled={!!pending} label={'On leave: ' + u.name} compact onChange={(on) => void changeFlag(u, { onLeave: on })} /></label>
@@ -183,6 +187,7 @@ function TeamPage() {
     },
     {
       key: 'work', header: 'Open work', width: '10%', sortable: true, value: (u) => work(u.id).candidates + work(u.id).tasks,
+      exportValue: (u) => { const counts = work(u.id); return `${counts.candidates} ${counts.candidates === 1 ? 'candidate' : 'candidates'}\n${counts.tasks} open ${counts.tasks === 1 ? 'task' : 'tasks'}` },
       render: (u) => { const counts = work(u.id); return <div className="uv-work">
         <span><b>{counts.candidates}</b> {counts.candidates === 1 ? 'candidate' : 'candidates'}</span>
         <span><b>{counts.tasks}</b> open {counts.tasks === 1 ? 'task' : 'tasks'}</span>
@@ -205,6 +210,8 @@ function TeamPage() {
   ]
 
   const toggleStatus = (key: StatusFilter) => setStatusFilter((current) => current === key ? 'all' : key)
+  // The file has the table's columns, with each person's e-mail after the name (the table shows it as the name's tooltip).
+  const teamExcel = () => dataTableExcel(excelFileName('Team directory'), [columns[0], { key: 'email', header: 'Email', value: (u) => u.email }, ...columns.slice(1)], shown.rows())
 
   return <div className="uv">
     {header(true)}
@@ -240,7 +247,7 @@ function TeamPage() {
 
     <Panel flush className="uv-panel uv-directory tb-blue ops-fit ops-users">
       <PanelHead id="uv-directory-title" title="Team directory" description={filtered ? `${rows.length} of ${people.length} accounts` : `${people.length} accounts`}
-        actions={rows.length > 0 ? <Button size="sm" icon={<Download className="h-3.5 w-3.5" />} onClick={exportCsv} title="Download the people shown here as a spreadsheet (CSV)">Export CSV</Button> : undefined} />
+        actions={rows.length > 0 ? <ExcelButton size="sm" table={teamExcel} /> : undefined} />
       <Tabs tabs={STATUS_TABS} active={statusFilter} onChange={(key) => setStatusFilter(key as StatusFilter)} />
       <div className={cn('uv-toolbar', filtered && 'has-clear')}>
         <SearchInput value={query} onChange={setQuery} placeholder="Search name, email or phone" />
@@ -248,7 +255,7 @@ function TeamPage() {
         <div className="uv-sort-narrow"><Select aria-label="Sort team members" value={sort} onChange={(e) => setSort(e.target.value as SortKey)}><option value="name">Sort: Name</option><option value="role">Sort: Role</option><option value="work">Sort: Open work</option></Select></div>
         {filtered && <Button variant="ghost" onClick={clearFilters}>Clear filters</Button>}
       </div>
-      <DataTable compact plain stackBelow={1280} pageSize={PAGE_SIZE} rows={rows} columns={columns.map(column => ({ align: 'center' as const, ...column }))} rowKey={(u) => u.id}
+      <DataTable compact plain stackBelow={1280} pageSize={PAGE_SIZE} rows={rows} columns={columns.map(column => ({ align: 'center' as const, ...column }))} rowKey={(u) => u.id} onView={shown.onView}
         resetPageKey={`${query}|${roleFilter}|${statusFilter}`} rowClassName={(u) => cn(!u.active && 'uv-row-off')}
         empty={<EmptyState title="No team members match" description="Try a different name, email or filter."
           action={filtered ? <Button onClick={clearFilters}>Clear filters</Button> : undefined} />} />

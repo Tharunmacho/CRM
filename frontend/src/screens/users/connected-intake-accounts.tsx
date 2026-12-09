@@ -5,6 +5,9 @@ import { RefreshCw } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
 import { Panel } from '@/shared/ui/display'
 import { DataTable, type Column } from '@/shared/ui/table'
+import { ExcelButton } from '@/shared/ui/excel-button'
+import { dataTableExcel } from '@/shared/ui/table-excel'
+import { excelFileName, excelLines } from '@/shared/lib/excel-table'
 import { Button, Select, Switch } from '@/shared/ui/primitives'
 import { PanelHead } from './user-ui'
 
@@ -56,28 +59,30 @@ export function ConnectedIntakeAccounts({ users, intake }: { users: User[]; inta
   const store = useStore()
   const zone = store.settings.timezone || store.agencyTimezone || 'Asia/Kolkata'
   const columns: Column<Account>[] = [
-    { key: 'channel', header: 'Channel', width: '12%', render: account => <span className={'uv-channel is-' + account.kind}>{account.kind === 'email' ? 'Email' : 'WhatsApp'}</span> },
+    { key: 'channel', header: 'Channel', width: '12%', exportValue: account => account.kind === 'email' ? 'Email' : 'WhatsApp', render: account => <span className={'uv-channel is-' + account.kind}>{account.kind === 'email' ? 'Email' : 'WhatsApp'}</span> },
     {
       key: 'account', header: 'Account', width: '25%', align: 'text',
+      exportValue: account => excelLines(account.label, account.hasError && 'Connection error reported'),
       render: account => <span className="uv-intake-account" title={account.label}>
         <span>{account.label}</span>
         {account.hasError && <strong className="uv-intake-error">Connection error reported</strong>}
       </span>,
     },
     {
-      key: 'activity', header: 'Last activity', width: '15%',
+      key: 'activity', header: 'Last activity', width: '15%', exportValue: account => moment(account.lastActivityAt, zone) || 'None yet',
       render: account => moment(account.lastActivityAt, zone)
         ? <time dateTime={account.lastActivityAt ?? undefined} title={account.kind === 'email' ? 'Last sync' : 'Last message'}>{moment(account.lastActivityAt, zone)}</time>
         : <span className="uv-none" title={account.kind === 'email' ? 'No sync recorded' : 'No message recorded'}>None yet</span>,
     },
     {
-      key: 'worker', header: 'Worker last seen', width: '15%',
+      key: 'worker', header: 'Worker last seen', width: '15%', exportValue: account => moment(account.workerSeenAt, zone) || 'Never reported',
       render: account => moment(account.workerSeenAt, zone)
         ? <time dateTime={account.workerSeenAt ?? undefined}>{moment(account.workerSeenAt, zone)}</time>
         : <span className="uv-none">Never reported</span>,
     },
     {
       key: 'recruiter', header: 'Assigned recruiter', width: '21%',
+      exportValue: account => (account.recruiterId && users.find(u => u.id === account.recruiterId)?.name) || 'Default assignment',
       render: account => <Select aria-label={'Recruiter for ' + account.label} disabled={busy || loading} value={account.recruiterId || ''} onChange={e => update(account, { recruiterId: e.target.value || null })}>
         <option value="">Default assignment</option>
         {users.filter(u => (u.active && u.role === 'staff') || u.id === account.recruiterId).map(u =>
@@ -85,7 +90,7 @@ export function ConnectedIntakeAccounts({ users, intake }: { users: User[]; inta
       </Select>,
     },
     {
-      key: 'auto', header: 'Auto-ingest', width: '12%',
+      key: 'auto', header: 'Auto-ingest', width: '12%', exportValue: account => account.autoIngest ? 'On' : 'Off',
       render: account => <span className={'uv-intake-switch' + (account.autoIngest ? ' is-on' : '')}>
         <Switch compact label={'Automatic intake for ' + account.label} checked={account.autoIngest} disabled={busy || loading} onChange={value => update(account, { autoIngest: value })} />
         <span>{account.autoIngest ? 'On' : 'Off'}</span>
@@ -94,7 +99,10 @@ export function ConnectedIntakeAccounts({ users, intake }: { users: User[]; inta
   ]
   return <Panel flush className="uv-panel uv-intake tb-blue ops-fit" aria-label="Intake automation">
     <PanelHead title="WhatsApp and email automation"
-      actions={<Button size="sm" icon={<RefreshCw className="h-3.5 w-3.5" />} disabled={loading || busy} onClick={refresh}>Refresh status</Button>} />
+      actions={<>
+        <ExcelButton size="sm" disabled={loading || !accounts.length} table={() => dataTableExcel(excelFileName('Connected accounts'), columns, accounts)} />
+        <Button size="sm" icon={<RefreshCw className="h-3.5 w-3.5" />} disabled={loading || busy} onClick={refresh}>Refresh status</Button>
+      </>} />
     {error && <p role="alert" className="uv-error uv-banner">{error}</p>}
     <DataTable compact plain stackBelow={1280} pageSize={50} rows={accounts} loading={loading} columns={columns.map(column => ({ align: 'center' as const, ...column }))}
       rowKey={account => account.kind + account.id}

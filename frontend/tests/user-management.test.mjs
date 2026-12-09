@@ -10,16 +10,13 @@ async function load(path) {
 }
 const read = (path) => readFile(new URL(`../src/${path}`, import.meta.url), 'utf8')
 
-test('a CSV cell never starts like a spreadsheet formula, but a phone number keeps its plus', async () => {
-  const { csvCell } = await load('../src/features/staff/user-text.ts')
-  assert.equal(csvCell('=HYPERLINK("x")'), '"\'=HYPERLINK(""x"")"')
-  assert.equal(csvCell('@cmd'), "'@cmd")
-  assert.equal(csvCell('-Evil'), "'-Evil")
-  assert.equal(csvCell('+971 50 000 0000'), '+971 50 000 0000')
-  assert.equal(csvCell('Priya Nair'), 'Priya Nair')
-  assert.equal(csvCell('Nair, Priya'), '"Nair, Priya"')
-  assert.equal(csvCell(7), '7')
-  assert.equal(csvCell(null), '')
+test("the team directory downloads as Excel: the table's columns with the e-mail after the name, in the order listed, never a CSV", async () => {
+  const users = await read('screens/users/users.tsx')
+  assert.match(users, /<ExcelButton size="sm" table=\{teamExcel\} \/>/)
+  assert.match(users, /dataTableExcel\(excelFileName\('Team directory'\), \[columns\[0\], \{ key: 'email', header: 'Email', value: \(u\) => u\.email \}, \.\.\.columns\.slice\(1\)\], shown\.rows\(\)\)/)
+  assert.match(users, /onView=\{shown\.onView\}/)
+  assert.doesNotMatch(users, /CSV|downloadRows/)
+  assert.doesNotMatch(await read('screens/users/user-ui.tsx'), /downloadRows|csvCell/)
 })
 
 test('a server form check reads as plain words, other messages are untouched', async () => {
