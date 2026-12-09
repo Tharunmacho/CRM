@@ -190,6 +190,15 @@ def build_workbook(sheets: list[dict]) -> bytes:
     return out.getvalue()
 
 
+def lead_workbook(header: list[str], rows: list[list]) -> bytes:
+    """Number filtered or selected leads in their query order, including header-only exports."""
+    # An imported sheet can have its own S.No in the custom questions. Preserve that value under a distinct heading.
+    fields = ["Source S.No" if label.casefold() == "s.no" else label for label in header]
+    sheet = [["S.No", *fields]]
+    sheet.extend([number, *row] for number, row in enumerate(rows, 1))
+    return build_workbook([{"name": "Lead sheet", "rows": sheet, "widths": fit_widths(sheet)}])
+
+
 def fit_widths(rows: list[list], minimum: float = 8, maximum: float = 48) -> list[float]:
     """Widths from the longest line in the first 200 rows (dates count as 14 characters)."""
     width = max((len(r) for r in rows), default=0)

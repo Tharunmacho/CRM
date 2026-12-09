@@ -4,6 +4,7 @@ import re
 import zipfile
 from io import BytesIO
 from types import SimpleNamespace
+from xml.etree import ElementTree as ET
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -44,9 +45,38 @@ def test_the_rows_on_screen_come_back_as_a_workbook_with_a_frozen_filtered_heade
         assert 'name="Clients"' in archive.read("xl/workbook.xml").decode("utf-8")
 
 
+def test_only_an_opted_in_last_data_row_uses_the_workbooks_bold_style():
+    body = {"fileName": "Summary", "columns": ["S.No", "Name", "Count"],
+            "rows": [[1, "Matched", 7], [None, "Total", 7]]}
+    for options in ({}, {"boldLastRow": False}, {"boldLastRow": True}, {"boldLastRow": True, "rows": []}):
+        response = client().post("/api/exports/table", json={**body, **options})
+        assert response.status_code == 200, response.text
+        with zipfile.ZipFile(BytesIO(response.content)) as archive:
+            sheet = ET.fromstring(archive.read("xl/worksheets/sheet1.xml"))
+            styles = ET.fromstring(archive.read("xl/styles.xml"))
+        rows = sheet.findall(".//{*}row")
+        formats = styles.find("{*}cellXfs")
+        fonts = styles.find("{*}fonts")
+
+        def bold(cell):
+            style = formats[int(cell.get("s", 0))]
+            return fonts[int(style.get("fontId"))].find("{*}b") is not None
+
+        assert all(int(c.get("s")) == subject.lead_xlsx.HEADER for c in rows[0])
+        if options.get("rows") == []:
+            assert len(rows) == 1
+            continue
+        assert len(rows) == 3 and all(not bold(c) for c in rows[1])
+        assert all(bold(c) == options.get("boldLastRow", False) for c in rows[2])
+        if options.get("boldLastRow"):
+            assert [c.get("r") for c in rows[2]] == ["A3", "B3", "C3"]  # includes the blank serial cell
+        total = rows[2].find("{*}c[@r='C3']")
+        assert total.findtext("{*}v") == "7" and total.get("t") != "inlineStr"
+
+
 def test_cells_are_cleaned_numbers_stay_numbers_and_rows_match_the_header_width():
     body = {"fileName": "x", "columns": ["A", "B", "C"],
-            "rows": [["=HYPERLINK(\"http://evil\")", True, None], [1.5], ["a", "b", "c", "extra"]]}
+            "rows": [["=HYPERLINK(\"http://evil\")", True, None], [1.5], ["a", "b", "c"]]}
     response = client().post("/api/exports/table", json=body)
     assert response.status_code == 200, response.text
     xml = sheet_xml(response)
@@ -69,7 +99,10 @@ def test_limits_and_shape_are_checked():
     assert client().post("/api/exports/table", json=too_wide).status_code == 422
     assert client().post("/api/exports/table", json={"fileName": "x", "columns": [], "rows": []}).status_code == 422
     assert client().post("/api/exports/table", json={"fileName": "x", "columns": ["A"], "rows": [], "extra": 1}).status_code == 422
-    assert subject.cell("x" * (subject.CELL_LIMIT + 5)) == "x" * (subject.CELL_LIMIT - 1) + "…"
+    for row in (["one", "extra"], ["x" * (subject.CELL_LIMIT + 1)], ["😀" * 16384]):
+        response = client().post("/api/exports/table", json={"fileName": "x", "columns": ["A"], "rows": [row]})
+        assert response.status_code == 422
+    assert subject.cell("x" * subject.CELL_LIMIT) == "x" * subject.CELL_LIMIT
     assert subject.cell(float("nan")) == "" and subject.cell(float("inf")) == ""
 
 

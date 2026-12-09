@@ -298,7 +298,7 @@ function TravelTable({ rows, total, page, pageSize, filtered, canEditDoc, onSave
   const shown = pageRows(rows, page, pageSize)
   const go = (next: number) => { onPage(next); wrap.current?.scrollIntoView({ block: 'start' }) }   // the page scrolls (no inner box): back to the top of the table
   return <section className="tv-card tv-table-card" aria-label="Travelled candidates">
-    <div ref={wrap} className="tv-table-wrap">
+    <div ref={wrap} className="tv-table-wrap" role="region" aria-label="Travelled candidates table" tabIndex={0}>
       <table className="tv-table">
         <colgroup><col className="tv-c-sno" /><col className="tv-c-doc" /><col className="tv-c-date" /><col className="tv-c-who" /><col className="tv-c-client" /><col className="tv-c-country" /><col className="tv-c-job" /><col className="tv-c-agency" /><col className="tv-c-docs" /><col className="tv-c-recruiter" /></colgroup>
         <thead><tr><th>S NO</th><th>DOC</th><th className="tv-th-wrap">Date of travel</th><th>Candidate</th><th>Client</th><th>Country</th><th>Job</th><th>Agency</th><th className="tv-th-wrap">Uploaded documents</th><th>Recruiter</th></tr></thead>

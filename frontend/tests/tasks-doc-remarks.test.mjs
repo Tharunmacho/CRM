@@ -68,12 +68,12 @@ test('NOTES is a column of every table; TODAY is a column only when the panel ho
   assert.deepEqual(daily.taskColumnsFor(false, false).map((c) => c.key), ['no', 'doc', 'client', 'position', 'candidate', 'agency', 'stage', 'remarks', 'notes', 'actions'])
   for (const supervisor of [true, false]) {
     const plan = daily.taskPlanWidth(supervisor, true)
-    assert.equal(daily.todayPlace(supervisor, Math.max(plan, 1100)), 'column')   // (below 1100px it is a card with a TODAY row, whatever the plan)
+    assert.equal(daily.todayPlace(supervisor, Math.max(plan, 1100)), 'column')
     assert.equal(daily.todayPlace(supervisor, plan - 1), 'stage')
     assert.equal(daily.todayPlace(supervisor, 1111), 'stage', 'a 1440px window has no room for TODAY: its chip is in the stage cell')
     assert.equal(daily.todayPlace(supervisor, 1590), 'column', 'a 1920px window has')
     assert.equal(daily.todayPlace(supervisor, 0), 'stage', 'before the first measurement')
-    assert.equal(daily.todayPlace(supervisor, 1099), 'row', 'a phone card has a TODAY row of its own')
+    assert.equal(daily.todayPlace(supervisor, 1099), 'row', 'the narrow scrolling table has a separate TODAY cell')
     assert.equal(daily.todayPlace(supervisor, 1100), 'stage', 'the narrowest table')
     assert.equal(plan, daily.taskPlanWidth(supervisor, false) + daily.TASK_LIST_COLUMNS.find((c) => c.key === 'today').width)
   }

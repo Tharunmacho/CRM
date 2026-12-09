@@ -8,7 +8,7 @@ import { build } from 'esbuild'
 
 /*
  * Client tracker, management reading: the by-client lines (status tabs, search, "3 weeks ago" wording, candidates by stage, the Excel address) and the
- * screen's layout rules (the shared cards and table look, centred figures, a card per row under 900px, theme tokens only).
+ * screen's layout rules (the shared cards and table look, centred figures, a scrollable table on phones, theme tokens only).
  */
 const root = fileURLToPath(new URL('../', import.meta.url))
 async function compile(entry) {
@@ -93,20 +93,21 @@ test('the screen: four summary cards, status tabs, search, Export Excel, an orde
   assert.match(panel, /aria-expanded=\{expanded\}/)            // a client opens and closes: a real button with its state
   assert.match(panel, /aria-controls=\{detailId\}/)
   assert.match(panel, /scope="col"/); assert.match(panel, /scope="row"/)
-  assert.match(panel, /data-label="Fill rate"/)                // the card mode names every value
+  assert.match(panel, /data-label="Fill rate"/)                // the cell keeps its label
   assert.match(panel, /role="meter"/)
   const sheet = await text('../src/features/reports/client-placement-sheet.tsx')
   assert.match(sheet, /Export Excel/)
   assert.match(sheet, /scope="col"/)
 })
 
-test('layout: the shared table look (centred figures, names left, bright lines), a card per row under 900px, no hard-coded colours, no sideways scroll at laptop widths', async () => {
+test('layout: the shared table look (centred figures, names left, bright lines), a scrollable table on phones, no hard-coded colours, no sideways scroll at laptop widths', async () => {
   const shared = await text('../src/styles/report-mgmt-tabs.css')
   const css = shared + (await text('../src/styles/client-tracker.css'))
   assert.match(shared, /--rt-line: color-mix\(in srgb, var\(--text-muted\) 42%, var\(--bg-card\)\)/)
   assert.match(shared, /\.rm-table :is\(th, td\) \{[^}]*text-align: center/)
   assert.match(shared, /\.rm-table \{[^}]*table-layout: fixed/)
-  assert.match(shared, /@media \(max-width: 899px\)[\s\S]*\.rm-table\.is-cards tbody td::before \{ content: attr\(data-label\)/)
+  assert.match(shared, /\.rm-scroll \{ min-width: 0; overflow-x: auto; \}/)
+  assert.doesNotMatch(css, /\.cm-table[^{]*\.cm-detail > td \{ display: block/)
   assert.match(shared, /@media \(max-width: 1100px\) \{ \.rm-cards \.workspace-summary \{ grid-template-columns: repeat\(3/)
   assert.match(css, /\.cm-table \{ table-layout: fixed; \}/)
   for (const line of css.split('\n')) if (/\{.*#[0-9a-fA-F]{3,6}\b/.test(line)) assert.fail(`a hard-coded colour: ${line.trim().slice(0, 90)}`)

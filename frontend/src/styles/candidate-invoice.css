@@ -44,13 +44,9 @@
 .af .af-payment-form > .ui-button { margin-top: 16px; }
 .af :is(.af-payment-history, .af-payment-advances) { margin-top: 18px; font-size: 13px; }
 .af :is(.af-payment-history, .af-payment-advances) summary { cursor: pointer; font-weight: 600; }
-.af :is(.af-payment-history, .af-payment-advances) ul { padding: 0; margin: 12px 0 0; list-style: none; }
-.af :is(.af-payment-history, .af-payment-advances) li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border-faint); }
-.af .af-payment-history li > div { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
-.af .af-payment-history li span, .af .af-payment-history small, .af .af-payment-advances p { font-size: 12px; color: var(--text-muted); }
-.af .af-payment-history li p { margin: 0; font-size: 12px; }
-.af .af-payment-history li.is-void { opacity: .65; }
-.af .af-payment-history li.is-void b { text-decoration: line-through; }
+.af :is(.af-payment-history, .af-payment-advances) > .ui-button { margin-block: 8px; }
+.af .af-payment-advances p { font-size: 12px; color: var(--text-muted); }
+.af .af-payment-history tr.is-void b { text-decoration: line-through; }
 @media (max-width: 700px) {
   .af .af-invoice { padding: 20px 16px; }
   .af .af-invoice-body, .af .af-invoice-settings-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
@@ -61,7 +57,6 @@
   .af .af-payment-summary { grid-template-columns: minmax(0, 1fr); }
   .af .af-payment-summary > div { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .af .af-payment-summary dd { margin: 0; font-size: 15px; }
-  .af .af-payment-history li, .af .af-payment-advances li { flex-wrap: wrap; }
   .af .af-payment-form { padding: 12px; }
 }
 

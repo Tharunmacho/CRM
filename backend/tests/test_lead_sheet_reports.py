@@ -139,7 +139,7 @@ def test_export_has_text_phones_real_dates_and_the_custom_question_columns(env):
     book = read_book(env.client.get("/api/leads/export.xlsx", params={"q": "Test Lead"}).content)
     sheet = book["Lead sheet"]
     head = texts(sheet)[0]
-    assert head[0] == "Name / Age / Contact" and "Do you have a passport" in head and "Preferred shift" in head
+    assert head[:2] == ["S.No", "Name / Age / Contact"] and "Do you have a passport" in head and "Preferred shift" in head
     from test_lead_experience_answers import excel_rows
     first = excel_rows(env.client.get("/api/leads/export.xlsx", params={"q": "Test Lead"}).content)[1]
     assert first[head.index("Created")][2] == 3 and first[head.index("Created")][1] == "n", "Created is a real date-time"

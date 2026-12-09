@@ -338,10 +338,10 @@
 .ic-expanded { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid var(--border-faint); }
 .ic-job { max-width: 360px; }
 .ic-grouping, .ic-putback { color: var(--text-muted); font-size: 13px; line-height: 1.5; }
-.ic-files-block { display: grid; gap: 4px; }
+.ic-files-block { display: grid; min-width: 0; gap: 4px; }
 .ic-files-title { margin: 0; font-size: 13px; font-weight: 600; }
 .ic-files-caption { margin: 0 0 4px; color: var(--text-muted); font-size: 12.5px; line-height: 1.45; }
-.ic-files-wrap { overflow-x: auto; border: var(--table-line-width) solid var(--table-line); border-radius: 12px; }
+.ic-files-wrap { min-width: 0; overflow-x: auto; border: var(--table-line-width) solid var(--table-line); border-radius: 12px; }
 .ic-files { width: 100%; border-collapse: collapse; font-size: 13px; }
 .ic-files th { padding: 9px 12px; background: var(--tint-1); color: var(--text-muted); font-size: 12px; font-weight: 600; text-align: center; }
 .ic-files td { padding: 8px 12px; border-top: var(--table-line-width) solid var(--table-line); vertical-align: middle; text-align: center; }
@@ -373,6 +373,10 @@
 .ic-sticky-text strong .ic-ok { width: 18px; height: 18px; color: var(--ic-green); }
 .ic-sticky-text span { color: var(--text-muted); font-size: 12.5px; line-height: 1.45; }
 .ic-sticky-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+
+@media screen {
+  .ic-files { min-width: 720px; }
+}
 
 /* ---------- Tablet and phone ---------- */
 @media (max-width: 900px) {
@@ -420,19 +424,6 @@
   .ic-track { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 8px; }
   .ic-stage:nth-child(2)::after { display: none; }
   .ic-info { flex-wrap: wrap; }
-  .ic-files-wrap { overflow: visible; border: 0; }
-  .ic-files, .ic-files tbody, .ic-files tr, .ic-files td { display: block; width: 100%; }
-  :root:root:root .ic-files { overflow: visible; border: 0; border-radius: 0; }
-  .ic-files thead { display: none; }
-  .ic-files tr { margin-bottom: 10px; padding: 10px 12px; border: var(--table-line-width) solid var(--table-line); border-radius: 12px; }
-  .ic-files td, .ic-files th:nth-child(n), .ic-files td:nth-child(n) { width: 100%; padding: 4px 0; border: 0; text-align: left; }
-  .ic-files td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 3px; color: var(--text-light); font-size: 11.5px; font-weight: 600; }
-  .ic-files td.ic-file-name::before { display: none; }
-  .ic-files td.ic-file-name { font-weight: 500; }
-  .ic-files td.ic-saved-as { padding-top: 6px; }
-  /* S.No: one short line ("S.No 2") at the top of the file's card, on the card's left edge */
-  .ic-files td.tbl-serial { display: flex; align-items: baseline; gap: 6px; --serial-align: left; --serial-pad: 0; }
-  .ic-files td.tbl-serial::before { margin-bottom: 0; }
   .ic-leftout li { grid-template-columns: 1fr; }
   .ic-bar-wrap { position: sticky; bottom: 0; margin: 0 -16px -16px; }
   .ic-sticky { flex-direction: column; align-items: stretch; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; border-bottom: 0; }

@@ -27,7 +27,7 @@ test('every ops table sits under ops-fit and loads the one sheet', async () => {
   }
 })
 
-test('no ops table has an inner scroll box or a country flag in a cell', async () => {
+test('these ops tables have no bounded vertical scroll box or a country flag in a cell', async () => {
   for (const file of ['screens/clients/clients.tsx', 'screens/jobs/jobs.tsx', 'screens/users/currency-card.tsx']) {
     assert.doesNotMatch(await read(file), /sticky maxHeight|<DataTable[^>]* sticky/, `${file}: the page scrolls`)
   }
@@ -35,7 +35,7 @@ test('no ops table has an inner scroll box or a country flag in a cell', async (
   assert.doesNotMatch(await read('screens/jobs/jobs.tsx'), /<Flag/)
 })
 
-test('the column shares of each list add up to 100 per cent, so the table fills its panel and never scrolls sideways', async () => {
+test('the column shares of each list add up to 100 per cent, so the table fills its panel on wide screens', async () => {
   const sum = (source, from, to) => [...source.slice(source.indexOf(from), source.indexOf(to)).matchAll(/width: '(\d+)%'/g)].reduce((n, m) => n + Number(m[1]), 0)
   const actions = { clients: 21, agencies: 15, jobs: 21, users: 13 }
   const clients = await read('screens/clients/clients.tsx')
@@ -48,7 +48,8 @@ test('the column shares of each list add up to 100 per cent, so the table fills 
 test('the sheet fits, wraps at spaces and uses the shared frame tokens', async () => {
   const css = await read('styles/ops-tables.css')
   assert.match(css, /\.ops-fit \.ui-data-table table \{ width: 100%; min-width: 0; table-layout: fixed; \}/)
-  assert.match(css, /overflow-x: clip/)
+  assert.doesNotMatch(css, /\.ui-table-scroll[^}]*overflow(?:-x)?: (?:clip|hidden)/)
+  assert.match(await read('styles/data-table.css'), /\.ui-table-scroll \{[^}]*overflow-x: auto;/)
   assert.doesNotMatch(css, /overflow-wrap: anywhere/, 'words are only broken at spaces')
   assert.match(css, /border-radius: var\(--table-frame-radius, 6px\)/)
   assert.match(css, /var\(--table-frame-width, 1px\)/)
@@ -56,14 +57,15 @@ test('the sheet fits, wraps at spaces and uses the shared frame tokens', async (
   assert.doesNotMatch(css, /border-radius: (10|12|16)px/)
 })
 
-test('fee collections: a fixed table whose two low-priority columns fold away below 1280px', async () => {
+test('fee collections keeps every monetary column available in its narrow-screen scroll area', async () => {
   const source = await read('features/reports/fee-collections.tsx')
   assert.match(source, /<colgroup>/)
   assert.equal([...source.matchAll(/fc-low/g)].length, 4)
   const css = await read('styles/ops-tables.css')
   const widths = [...css.matchAll(/col\.fc-\w+ \{ width: (\d+)%; \}/g)].reduce((n, m) => n + Number(m[1]), 0)
   assert.equal(widths, 100)
-  assert.match(css, /@media \(max-width: 1279px\) \{ \.ops-fees :is\(\.fc-low/)
+  assert.match(css, /\.ops-fees \.fee-collection-scroll table \{ min-width: 62rem;/)
+  assert.doesNotMatch(css, /\.ops-fees[^{}]*\{ display: none;/)
 })
 
 test('the client-detail candidate list is framed with the thin 6px frame inside the job card', async () => {

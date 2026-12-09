@@ -255,7 +255,7 @@ function TeamPage() {
         <div className="uv-sort-narrow"><Select aria-label="Sort team members" value={sort} onChange={(e) => setSort(e.target.value as SortKey)}><option value="name">Sort: Name</option><option value="role">Sort: Role</option><option value="work">Sort: Open work</option></Select></div>
         {filtered && <Button variant="ghost" onClick={clearFilters}>Clear filters</Button>}
       </div>
-      <DataTable compact plain stackBelow={1280} pageSize={PAGE_SIZE} rows={rows} columns={columns.map(column => ({ align: 'center' as const, ...column }))} rowKey={(u) => u.id} onView={shown.onView}
+      <DataTable compact plain pageSize={PAGE_SIZE} rows={rows} columns={columns.map(column => ({ align: 'center' as const, ...column }))} rowKey={(u) => u.id} onView={shown.onView}
         resetPageKey={`${query}|${roleFilter}|${statusFilter}`} rowClassName={(u) => cn(!u.active && 'uv-row-off')}
         empty={<EmptyState title="No team members match" description="Try a different name, email or filter."
           action={filtered ? <Button onClick={clearFilters}>Clear filters</Button> : undefined} />} />

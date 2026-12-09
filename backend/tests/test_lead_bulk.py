@@ -263,6 +263,7 @@ def test_selected_export_keeps_literal_experience_and_question_context(env):
     rows = excel_rows(exported.content)
     header = [cell[0] for cell in rows[0]]
     assert len(rows) == 3
+    assert header[0] == "S.No" and [row[0][:2] for row in rows[1:]] == [("1", "n"), ("2", "n")]
     assert {row[header.index("Experience (total)")][0] for row in rows[1:]} == {"Yes", "No"}
     assert all(row[header.index("Total experience question")][0] == question for row in rows[1:])
     env.db.rollback()

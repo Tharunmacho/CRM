@@ -4,9 +4,13 @@ import { useStore } from '@/shared/state/crm-store'
 import { useReportData } from '@/features/reports/report-api'
 import { agencyDay } from '@/shared/lib/task-time'
 import { dateLabel } from '@/shared/lib/format'
+import { excelFileName } from '@/shared/lib/excel-table'
+import { ExcelButton } from '@/shared/ui/excel-button'
+import { DataTable, type Column } from '@/shared/ui/table'
+import { dataTableExcel } from '@/shared/ui/table-excel'
 import { Button, Field, Input, Select, Textarea } from '@/shared/ui/primitives'
 import { DatePicker } from '@/shared/ui/date-picker'
-import { candidatePaymentsPath, recordCandidatePayment, voidCandidatePayment, type CandidatePayments, type PaymentMethod } from '../payment-api'
+import { candidatePaymentsPath, recordCandidatePayment, voidCandidatePayment, type CandidatePayment, type CandidatePayments, type PaymentMethod } from '../payment-api'
 import { invoiceMoney, paymentPaise } from '../invoice-model'
 
 const PAYMENT_TOPICS = ['payments', 'invoices', 'applications', 'reports']
@@ -50,6 +54,25 @@ export function CandidatePaymentsPanel({ candidateId, applicationId, revision }:
     setDraft({ amount: advance.amount, date: advance.date || '', method: advance.method ?? '', reference: advance.reference ?? '', note: '', sourceStageId: advance.sourceStageId })
     setEditing(true); setError('')
   }
+  const receiptColumns: Column<CandidatePayment>[] = [
+    { key: 'amount', header: 'Amount (₹)', value: p => Number(p.amount), render: p => <b>{currency(p.amount)}</b> },
+    { key: 'date', header: 'Received date', value: p => dateLabel(p.date) },
+    { key: 'method', header: 'Method', value: p => METHODS[p.method] },
+    { key: 'reference', header: 'Reference', value: p => p.reference },
+    { key: 'note', header: 'Note', align: 'text', value: p => p.note },
+    { key: 'by', header: 'Recorded by', value: p => p.createdBy.name || 'Former team member' },
+    { key: 'status', header: 'Status', value: p => p.voidedAt ? ['Voided', p.voidReason].filter(Boolean).join(' · ') : 'Received' },
+  ]
+  if (data?.canVoid) receiptColumns.push({
+    key: 'actions', header: 'Actions', actions: true,
+    render: p => !p.voidedAt && <Button size="sm" variant="ghost" disabled={busy} icon={<RotateCcw />} onClick={() => { setVoiding(p.id); setVoidReason('') }}>Void receipt</Button>,
+  })
+  const advanceColumns: Column<CandidatePayments['availableAdvances'][number]>[] = [
+    { key: 'amount', header: 'Amount (₹)', value: a => Number(a.amount), render: a => <b>{currency(a.amount)}</b> },
+    { key: 'date', header: 'Date', value: a => a.date ? dateLabel(a.date) : '' },
+    { key: 'method', header: 'Method', value: a => a.method && METHODS[a.method] },
+    { key: 'confirm', header: 'Actions', actions: true, render: a => <Button size="sm" disabled={busy || !data?.canRecord} onClick={() => confirmAdvance(a)}>Confirm receipt</Button> },
+  ]
   return <section className="af-payments" aria-label="Candidate payments">
     <header><div><Banknote aria-hidden="true" /><h4>Payments received</h4></div>{data?.canRecord && !editing && <Button size="sm" icon={<Plus />} onClick={() => { setEditing(true); setError('') }}>Record payment</Button>}</header>
     {(readError || error) && <p className="af-note is-error" role="alert">{error || readError} {(readError || retryingReceipt) && <button type="button" disabled={busy} onClick={refresh}>{retryingReceipt ? 'Check saved payments' : 'Retry'}</button>}</p>}
@@ -68,11 +91,17 @@ export function CandidatePaymentsPanel({ candidateId, applicationId, revision }:
         </div>
         <Button variant="primary" disabled={busy || (!data.canRecord && !retryingReceipt) || !parsed || (tooMuch && !retryingReceipt) || !draft.date || !draft.method} onClick={() => void save()} icon={busy ? <Loader2 className="animate-spin" /> : <Check />}>{busy ? 'Recording…' : retryingReceipt ? 'Retry recording receipt' : 'Record received amount'}</Button>
       </div>}
-      {data.availableAdvances.length > 0 && <details className="af-payment-advances"><summary>Review {data.availableAdvances.length} earlier {data.availableAdvances.length === 1 ? 'advance' : 'advances'}</summary><p>These stage records are not included in money received until you confirm the actual receipt.</p><ul>{data.availableAdvances.map((advance) => <li key={advance.sourceStageId}><span><b>{currency(advance.amount)}</b>{advance.date ? ` · ${dateLabel(advance.date)}` : ''}{advance.method ? ` · ${METHODS[advance.method]}` : ''}</span><Button size="sm" disabled={busy || !data.canRecord} onClick={() => confirmAdvance(advance)}>Confirm receipt</Button></li>)}</ul></details>}
-      {data.payments.length ? <details className="af-payment-history" open><summary>Payment history ({data.payments.length})</summary><ul>{data.payments.map((payment) => <li key={payment.id} className={payment.voidedAt ? 'is-void' : ''}>
-        <div><b>{currency(payment.amount)}</b><span>{dateLabel(payment.date)} · {METHODS[payment.method]}{payment.reference ? ` · ${payment.reference}` : ''}</span>{payment.note && <p>{payment.note}</p>}<small>Recorded by {payment.createdBy.name || 'Former team member'}{payment.voidedAt ? ` · Voided: ${payment.voidReason}` : ''}</small></div>
-        {data.canVoid && !payment.voidedAt && <Button size="sm" variant="ghost" disabled={busy} icon={<RotateCcw />} onClick={() => { setVoiding(payment.id); setVoidReason('') }}>Void receipt</Button>}
-      </li>)}</ul></details> : null}
+      {data.availableAdvances.length > 0 && <details className="af-payment-advances">
+        <summary>Review {data.availableAdvances.length} earlier {data.availableAdvances.length === 1 ? 'advance' : 'advances'}</summary>
+        <p>These stage records are not included in money received until you confirm the actual receipt.</p>
+        <ExcelButton size="sm" table={() => dataTableExcel(excelFileName('Earlier advances'), advanceColumns, data.availableAdvances)} />
+        <DataTable compact rows={data.availableAdvances} columns={advanceColumns} rowKey={a => a.sourceStageId} />
+      </details>}
+      {data.payments.length > 0 && <details className="af-payment-history" open>
+        <summary>Payment history ({data.payments.length})</summary>
+        <ExcelButton size="sm" table={() => dataTableExcel(excelFileName('Payment history'), receiptColumns, data.payments)} />
+        <DataTable compact rows={data.payments} columns={receiptColumns} rowKey={p => p.id} rowClassName={p => p.voidedAt ? 'is-void' : undefined} />
+      </details>}
       {voiding && <div className="af-payment-form"><Field label="Reason for voiding this receipt" required hint="Use at least 3 characters. This corrects the record. It does not refund money."><Textarea value={voidReason} disabled={busy} minLength={3} maxLength={1000} onChange={(event) => setVoidReason(event.target.value)} /></Field><div className="af-invoice-actions"><Button variant="danger" disabled={busy || voidReason.trim().length < 3} onClick={() => void voidPayment()}>Void receipt record</Button><Button disabled={busy} onClick={() => setVoiding(null)}>Cancel</Button></div></div>}
     </>}
   </section>

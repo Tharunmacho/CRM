@@ -18,7 +18,7 @@ export interface FigureRow {
 }
 export interface FigureGroup { key: string; title: string; icon: ReactNode; tone?: 'done'; rows: FigureRow[] }
 
-/** The narrowest panel at which the figure tables are tables (the Tasks list's 1080px); below it every row is a card. */
+/** Target width for tightening figure-column padding before the panel scrolls. */
 export const TABLE_MIN_WIDTH = 1080
 /** Side padding of a heading or figure cell in the wide table, both sides (8px + 8px), plus the 1px column line. */
 const CELL_PAD = 17
@@ -88,7 +88,7 @@ export function FigureTable({ caption, cols, tailHead, tailWidth = 136, tailNume
   for (const group of groups) for (const row of group.rows) for (const [id, value] of Object.entries(row.cells)) all[`${row.id}:${id}`] = value
   if (total) for (const [id, value] of Object.entries(total.cells)) all[`total:${id}`] = value
   const flash = useChangedCells(`rows|${scope}`, all)
-  // Column plan. The table is fixed-layout at 100% of its panel, so it always fits (no sideways scroll, no inline min-width). Every figure column
+  // Column plan. The table fills the panel and scrolls when the measured columns need more room. Every figure column
   // is exactly as wide as the longest word of its own heading (headings wrap at spaces, uppercase, measured) plus its padding, and no narrower than
   // its widest figure; the name column is the remainder and never less than its longest word. Nothing here is a per-screen number: it follows `cols`.
   const heads = [...cols.map(col => col.head ?? col.label), ...(tailHead ? [tailHead] : [])].map(headWordWidth)
@@ -98,7 +98,8 @@ export function FigureTable({ caption, cols, tailHead, tailWidth = 136, tailNume
   const wanted = (pad: number) => heads.map((word, i) => Math.max(44, word + pad, i === cols.length && !tailNumeric ? tailWidth : 0))
   let pad = CELL_PAD
   while (pad > 6 && wanted(pad).reduce((sum, width) => sum + width, 0) + nameLeast + SERIAL_WIDTH > TABLE_MIN_WIDTH) pad -= 1
-  const colWidths = wanted(pad).map(width => width + 'px')
+  const colWidths = wanted(pad)
+  const tableWidth = SERIAL_WIDTH + nameLeast + colWidths.reduce((sum, width) => sum + width, 0)
   const tailClass = tailNumeric ? 'is-num' : 'is-tail'
   const bands = groups.length > 1
   let index = 0
@@ -113,7 +114,7 @@ export function FigureTable({ caption, cols, tailHead, tailWidth = 136, tailNume
           : <span className="dw-none" aria-label={value === 0 ? '0' : 'not available'}>{'–'}</span>}
     </td>
   }
-  return <ScrollEdges label={caption}>
+  return <ScrollEdges label={caption} tableWidth={tableWidth}>
     <table className={cn('dw-table dw-main dwr-table', dense && 'is-dense')} aria-label={caption}>
       <colgroup><SerialCol /><col style={{ width: 'auto' }} />{colWidths.map((width, i) => <col key={i} style={{ width }} />)}</colgroup>
       <thead><tr>

@@ -27,7 +27,7 @@ export function EntryRows({ kind, value, onChange, errors }: {
         columns={kind === 'education' ? EDUCATION_COLUMNS : EXPERIENCE_COLUMNS}
         rows={rows}
         editing
-        cols={kind === 'education' ? 'minmax(0,1.4fr) minmax(0,.55fr) minmax(0,1.8fr)' : 'minmax(0,1.4fr) minmax(0,1.2fr) minmax(0,.9fr) minmax(0,1fr)'}
+        widths={kind === 'education' ? [1.4, 0.55, 1.8] : [1.4, 1.2, 0.9, 1]}
         errors={errors}
         errorPrefix="education"
         onChange={(rowId, key, text) => commit(rows.map((row) => (row.rowId === rowId ? { ...row, [key]: text } : row)))}

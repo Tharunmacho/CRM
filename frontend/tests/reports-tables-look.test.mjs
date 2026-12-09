@@ -1,27 +1,30 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 
 /**
  * The Reports tables, the Client tracker, the Recruiters board, the weekly staff report and the Attendance tables all wear the approved Tasks table look
- * (blue 44px header, thin 1px frame with a 6px curve, faint row lines, light column lines, wrapping at spaces, no sideways scroll). The geometry was
+ * (blue 44px header, thin 1px frame with a 6px curve, faint row lines, light column lines, wrapping at spaces, horizontal scrolling inside narrow panels). The geometry was
  * measured in the browser (1440, 1366, 1280, 1024, 768 and 390px, light and dark); these tests pin the rules that produce it.
  */
 const read = (path) => readFile(new URL(`../src/${path}`, import.meta.url), 'utf8')
 
-test('the figure tables have no inline min-width: they fit their panel, columns are measured percentages and the name column takes the rest', async () => {
+test('the figure tables have no inline min-width: the scroll frame receives the measured column widths and the name column takes the rest', async () => {
   const table = await read('features/daily-report/report-table.tsx')
   assert.ok(!/minWidth|style=\{\{ minWidth/.test(table), 'no min-width in the code')
   assert.match(table, /<col style=\{\{ width: 'auto' \}\} \/>/) // the name column is the remainder
   assert.match(table, /headWordWidth\(/) // each figure column is as wide as the longest word of its own heading
-  assert.match(table, /const TABLE_MIN_WIDTH = 1080/) // the Tasks list's breakpoint: a table from 1080px, cards below
+  assert.match(table, /const TABLE_MIN_WIDTH = 1080/) // target width for tightening cell padding
+  assert.match(table, /<ScrollEdges label=\{caption\} tableWidth=\{tableWidth\}/)
   const views = await read('features/daily-report/report-views.tsx')
   assert.ok(!/colWidth=/.test(views))
 })
 
-test('the figure tables use the Tasks look inside the 1080px container query; below it they are cards', async () => {
+test('the figure tables use the Tasks look on screen and scroll inside their frame when the columns need more room', async () => {
   const css = await read('styles/daily-report.css')
-  const wide = css.slice(css.indexOf('@container dw (min-width: 1080px)'))
+  const wide = css.slice(css.indexOf('/* The report table'), css.indexOf('/* "Lead status now"'))
   assert.match(wide, /thead th \{[^}]*height: 44px;[^}]*background: var\(--primary\); color: var\(--on-primary\);[^}]*text-transform: uppercase;/)
   assert.match(wide, /border-bottom: var\(--table-line-width\) solid var\(--table-line\)/) // a line under every row
   assert.match(wide, /border-right: var\(--table-line-width\) solid var\(--table-column-line\)/) // a light line between the body columns
@@ -29,9 +32,8 @@ test('the figure tables use the Tasks look inside the 1080px container query; be
   assert.match(wide, /height: 56px;/)
   assert.match(wide, /\.dwr-who \{[^}]*white-space: normal; overflow-wrap: break-word;/) // names wrap at spaces, never an ellipsis
   assert.ok(!/overflow-wrap: anywhere/.test(wide))
-  assert.match(css, /@container dw \(max-width: 1079px\)/) // the card layout
-  // the thin 6px frame is the scroll box's (daily-work.css), with the table never wider than it
-  assert.match(wide, /:root \.dwr \.tk-table-wrap \{ overflow: hidden; \}/)
+  assert.match(wide, /min-width: var\(--dw-table-width, 0px\)/)
+  assert.doesNotMatch(css, /(?:\.dw-staff-row|\.dr-drill-table tbody tr|tfoot \.dwr-total) \{ display: (?:grid|block)/)
   const base = await read('styles/daily-work.css')
   assert.match(base, /\.dw \.tk-table-wrap \{ box-sizing: border-box; overflow-x: auto; border: var\(--table-frame-width\) solid var\(--table-line-strong\); border-radius: var\(--table-frame-radius, 6px\); \}/)
 })
@@ -51,13 +53,11 @@ test('the Recruiters board has no chrome of its own at any width, so its cards s
   assert.match(css, /\.dwb-card-name b \{ overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: break-word; \}/)
 })
 
-test('the Client tracker is a table from 960px of card width (auto layout) and labelled cards below it, never a scroller', async () => {
+test('the Client tracker keeps the serial and heading cells inside its scroll frame on phones', async () => {
   const css = await read('styles/client-tracker.css')
-  assert.match(css, /\.ct-table \{ container: ct \/ inline-size; \}/)
-  const cards = css.slice(css.indexOf('@container ct (max-width: 959px)'))
-  assert.match(cards, /max-height: none; overflow: visible;/)
-  assert.match(cards, /td:first-child \{ display: none; \}/) // the serial number is not shown on a card
-  assert.match(cards, /td\[data-label='Name'\] \{ grid-column: 1 \/ -1; order: -1;/)
+  assert.match(css, /\.ct-scroll \{[^}]*overflow: auto;/)
+  assert.match(css, /\.ct-table \.ct-scroll table \{[^}]*min-width: 960px; table-layout: auto;/)
+  assert.doesNotMatch(css, /\.ct-scroll (?:tbody tr|thead|tbody td:first-child) \{[^}]*display: (?:none|grid|block)/)
 })
 
 test('the weekly staff report tables use the same look', async () => {
@@ -93,25 +93,34 @@ test('Reports (legacy tabs): the DataTable report tables wrap headings at spaces
   assert.ok(!/overflow-wrap: anywhere/.test(css), 'no mid-word breaking in the report styles')
   const views = await read('features/reports/report-views.tsx')
   assert.match(views, /className=\{`rv-card rv-table tb-blue \$\{className\}`\}/) // the shared Tasks-look theme
-  assert.match(views, /stackBelow/) // labelled cards below the fit width
+  assert.match(views, /<DataTable\b[^>]*rows=\{rows\}/) // shared horizontal scroll area
 })
 
-test('Reports (legacy tabs): the weekly staff report tables fit their panel and become labelled cards below their fit width', async () => {
+test('Reports (legacy tabs): the weekly staff report tables keep their column widths and scroll inside the panel', async () => {
   const css = await read('styles/staff-report.css')
-  assert.match(css, /\.sw-body \{ container: sw \/ inline-size; \}/)
+  assert.match(css, /\.sw-scroll \{ overflow-x: auto; \}/)
   assert.match(css, /:root:root \.rv-card\.sw-card:has\(> \.sw-scroll\) \{ border-color: transparent; \}/) // one frame
-  assert.match(css, /\.sw-staff \{ min-width: 0; \}/) // the 880px minimum is gone
   assert.match(css, /\.sw-staff td:not\(:first-child\) \{ white-space: normal; \}/)
   assert.match(css, /\.sw-table thead th \{ white-space: normal; text-overflow: clip; overflow-wrap: normal;/)
-  for (const [name, width] of [['staff', 979], ['leads', 779], ['matrix', 719]]) {
-    const block = css.slice(css.indexOf(`@container sw (max-width: ${width}px)`))
-    assert.match(block, new RegExp(String.raw`\.sw-scroll:has\(> \.sw-${name}\) \{ overflow: visible; padding: 0 16px 16px; border: 0; border-radius: 0; \}`), `${name}: the cards have no frame`)
-    assert.match(block, new RegExp(String.raw`\.sw-table\.sw-${name} :is\(tbody, tfoot\) td::before \{ content: attr\(data-label\)`), `${name}: every cell shows its label`)
+  for (const [name, width] of [['staff', 980], ['leads', 780], ['matrix', 720]]) {
+    assert.ok(css.includes('.sw-' + name + ' { min-width: ' + width + 'px; }'))
   }
+  assert.doesNotMatch(css, /\.sw-scroll [^{]*(?:thead|tr) \{[^}]*(?:clip: rect|display: grid)/)
   assert.ok(!/overflow-wrap: anywhere/.test(css))
   const tsx = await read('features/staff-report/staff-weekly-report.tsx')
   for (const label of ['Recruiter', 'Days', 'Hours', 'Daily tasks', 'Stage moves', 'Sent to client', 'Visa', 'Deployed', 'Stuck', 'Score', 'Assigned', 'Interested', 'Calls', 'Resumes', 'Converted', 'Overdue']) {
     assert.ok(tsx.includes(`data-label="${label}"`), `${label} cell is labelled`)
   }
   assert.match(tsx, /data-label=\{`Stage \$\{stage\.stage\}`\}/)
+})
+
+test('mobile task and report tables keep aligned columns and scroll within their own frames in Chromium', {
+  skip: !process.env.CHROME_PATH && 'Set CHROME_PATH to run the browser layout check',
+}, async () => {
+  const fixture = new URL('./fixtures/mobile-report-tables.html', import.meta.url)
+  const { stdout } = await promisify(execFile)(process.env.CHROME_PATH, [
+    '--headless', '--disable-gpu', '--disable-background-networking', '--dump-dom',
+    '--allow-file-access-from-files', '--virtual-time-budget=3000', fixture.href,
+  ], { windowsHide: true, maxBuffer: 2 * 1024 * 1024 })
+  assert.match(stdout, /<body data-layout-check="passed">/, /<output id="result">([^<]*)/.exec(stdout)?.[1])
 })

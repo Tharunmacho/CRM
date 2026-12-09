@@ -6,6 +6,9 @@ import type { AgencySettings, CurrencyOption } from '@/shared/model/types'
 import { currencyFormErrors, serverFieldErrors, type CurrencyForm } from '@/shared/lib/agency'
 import { Badge, EmptyState, Panel } from '@/shared/ui/display'
 import { DataTable, type Column } from '@/shared/ui/table'
+import { ExcelButton } from '@/shared/ui/excel-button'
+import { dataTableExcel } from '@/shared/ui/table-excel'
+import { excelFileName } from '@/shared/lib/excel-table'
 import { Dialog } from '@/shared/ui/overlay'
 import { Button, Field, Input, Switch } from '@/shared/ui/primitives'
 import { PanelHead, failureText } from './user-ui'
@@ -38,15 +41,17 @@ export function CurrencyCard({ editable, defaultOrder, defaultAdvance }: { edita
 
   const sorted = [...rows].sort((x, y) => x.sortOrder - y.sortOrder || x.code.localeCompare(y.code))
   const columns: Column<CurrencyOption>[] = [
-    { key: 'code', header: 'Code', width: '9%', align: 'center', render: (c) => <strong className="as-code">{c.code}</strong> },
-    { key: 'name', header: 'Name', width: '22%', align: 'center', render: (c) => <span className="as-name">{c.name}</span> },
-    { key: 'symbol', header: 'Symbol', width: '10%', align: 'center', render: (c) => c.symbol ? <b className="as-symbol">{c.symbol}</b> : <span className="uv-none" aria-label="None">—</span> },
+    { key: 'code', header: 'Code', width: '9%', align: 'center', value: c => c.code, render: (c) => <strong className="as-code">{c.code}</strong> },
+    { key: 'name', header: 'Name', width: '22%', align: 'center', value: c => c.name, render: (c) => <span className="as-name">{c.name}</span> },
+    { key: 'symbol', header: 'Symbol', width: '10%', align: 'center', value: c => c.symbol, render: (c) => c.symbol ? <b className="as-symbol">{c.symbol}</b> : <span className="uv-none" aria-label="None">—</span> },
     {
       key: 'offered', header: 'Offered', width: '18%', align: 'center',
+      value: c => c.active ? 'Offered' : 'Not offered',
       render: (c) => <label className="as-switch"><Switch compact checked={c.active} disabled={!editable || !!pending} label={`${c.code} is offered`} onChange={(on) => void toggle(c, on)} /><span>{c.active ? 'Offered' : 'Not offered'}</span></label>,
     },
     {
       key: 'defaults', header: 'Default for', width: '16%', align: 'center',
+      value: c => [c.code === defaultOrder && 'Orders', c.code === defaultAdvance && 'Advances'].filter(Boolean).join(', '),
       render: (c) => c.code === defaultOrder || c.code === defaultAdvance ? <div className="as-tags">
         {c.code === defaultOrder && <Badge tone="navy" variant="chip">Orders</Badge>}
         {c.code === defaultAdvance && <Badge tone="navy" variant="chip">Advances</Badge>}
@@ -62,9 +67,10 @@ export function CurrencyCard({ editable, defaultOrder, defaultAdvance }: { edita
   ]
   return <Panel flush className="uv-panel as-currencies tb-blue ops-fit ops-currencies">
     <PanelHead id="as-currencies-title" title="Currencies"
-      actions={<Button variant="primary" icon={<Plus className="h-4 w-4" />} disabled={!editable} onClick={() => { setError(''); setEditing('new') }}>Add currency</Button>} />
+      actions={<><ExcelButton size="sm" disabled={!sorted.length} table={() => dataTableExcel(excelFileName('Currencies'), columns, sorted)} />
+        <Button variant="primary" icon={<Plus className="h-4 w-4" />} disabled={!editable} onClick={() => { setError(''); setEditing('new') }}>Add currency</Button></>} />
     {error && <p role="alert" className="uv-error as-inline">{error}</p>}
-    <DataTable compact stackBelow={1024} pageSize={50} rows={sorted} columns={columns} rowKey={(c) => c.code} rowClassName={(c) => c.active ? undefined : 'uv-row-off'}
+    <DataTable compact pageSize={50} rows={sorted} columns={columns} rowKey={(c) => c.code} rowClassName={(c) => c.active ? undefined : 'uv-row-off'}
       empty={<EmptyState title="No currencies yet" />} />
     {editing && <CurrencyDialog key={editing === 'new' ? 'new' : editing.code} item={editing === 'new' ? null : editing} existing={rows}
       onClose={() => setEditing(null)} onSaved={afterChange} />}

@@ -52,7 +52,7 @@
  * ALIGNMENT (the shared table rule, styles/table-default.css): every heading and cell is centred, horizontally and vertically, the money columns too (tabular
  * figures). Layout AUTO instead of the old per-column percentages: the money, invoice, status and manage columns are as wide as their own content or the
  * longest word of their heading (width 1% = the minimum content width; headings wrap at spaces), the Candidate column takes what is left and never less than
- * its longest word, so a column that is hidden (GST and Invoiced under 1280px) or a different panel width re-flows by itself. No sideways scroll, no cut words.
+ * its longest word. On narrow screens all columns remain in the scroll area.
  */
 :root:root:root .fee-collection-table.ops-fees table { table-layout: auto; width: 100%; }
 :root:root:root .fee-collection-table.ops-fees col { width: auto; }

@@ -158,11 +158,6 @@
 :root:root .rv-table .ui-data-table.is-grid tbody td .tnum { white-space: nowrap; }
 :root:root .rv-table.tb-blue .ui-data-table .ui-th-inner > button { overflow: visible; text-align: inherit; text-overflow: clip; white-space: normal; overflow-wrap: normal; }
 
-/* Stacked cards: every cell carries its own label (data-label), so the visually hidden header row is dropped instead of lingering over the first card. */
-@media (max-width: 1279px) { .rv-table .ui-table-stack-1280 thead { display: none; } }
-@media (max-width: 1023px) { .rv-table .ui-table-stack-1024 thead { display: none; } }
-@media (max-width: 767px) { .rv-table .ui-table-stack-768 thead { display: none; } }
-
 @media (max-width: 1280px) {
   .rv-filter-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

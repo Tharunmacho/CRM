@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import ts from 'typescript'
 
 /* The Excel download every table offers (src/shared/lib/excel-table.ts): S.No first, clean cells, safe shapes. */
-const moduleUrl = (source) => {
+const moduleUrl = async (source) => {
+  const { default: ts } = await import('typescript')
   const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } })
   return `data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`
 }
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8')
-const m = await import(moduleUrl(await read('../src/shared/lib/excel-table.ts')))
+const m = process.features.typescript ? await import('../src/shared/lib/excel-table.ts')
+  : await import(await moduleUrl(await read('../src/shared/lib/excel-table.ts')))
 
 test('the file name says what the list is and the day it was taken', () => {
   assert.equal(m.excelFileName('Clients', new Date(2026, 11, 9)), 'Clients 2026-12-09.xlsx')
@@ -39,12 +40,20 @@ test('S.No is added as the first column and numbers the rows in the order given,
 })
 
 test('the request body is S.No-numbered, rectangular and names its sheet', () => {
-  const body = m.excelBody({ fileName: 'Clients 2026-12-09.xlsx', columns: ['Company', 'Openings'], rows: [['AAE', 4, 'extra'], ['Annapoorna']] })
+  const body = m.excelBody({ fileName: 'Clients 2026-12-09.xlsx', columns: ['Company', 'Openings'], rows: [['AAE', 4], ['Annapoorna']] })
   assert.deepEqual(body, {
     fileName: 'Clients 2026-12-09.xlsx', sheet: 'Clients 2026-12-09',
     columns: ['S.No', 'Company', 'Openings'], rows: [[1, 'AAE', 4], [2, 'Annapoorna', '']],
   })
   assert.equal(m.excelBody({ fileName: 'x', sheet: 'A very long sheet name that Excel would refuse', columns: ['A'], rows: [] }).sheet.length, 31)
+})
+
+test('a summary opts into a bold final row and ordinary requests omit the option', () => {
+  const summary = { fileName: 'Summary', columns: ['Count'], rows: [[7], [7]] }
+  assert.equal(m.excelBody({ ...summary, boldLastRow: true }).boldLastRow, true)
+  for (const table of [summary, { ...summary, boldLastRow: false }]) {
+    assert.ok(!Object.hasOwn(m.excelBody(table), 'boldLastRow'))
+  }
 })
 
 test('excelTable reads rows through the same columns the screen renders', () => {
@@ -76,7 +85,35 @@ test('a list the server pages is read in full for its download, page after page,
   assert.deepEqual(single, [{ id: 'a' }])
   const empty = await m.collectPages(async () => ({ rows: [], total: 0 }))
   assert.deepEqual(empty, [])
-  // the list moved while it was read: a row pushed onto the next page is kept once
-  const moved = await m.collectPages(async (index) => ({ rows: index === 0 ? [{ id: 'a' }, { id: 'b' }] : [{ id: 'b' }, { id: 'c' }], total: 4 }), { keyOf: row => row.id })
-  assert.deepEqual(moved.map(row => row.id), ['a', 'b', 'c'])
+})
+
+test('a changing, repeated or short page fails before a workbook can be produced', async () => {
+  const page = (total, ...ids) => ({ total, rows: ids.map(id => ({ id })) })
+  for (const pages of [
+    [page(4, 'a', 'b'), page(4, 'b', 'c')],
+    [page(4, 'a', 'b'), page(4)],
+    [page(4, 'a', 'b'), page(4, 'c')],
+    [page(4, 'a', 'b'), page(5, 'c', 'd')],
+    [page(4)],
+    [page(1, 'a', 'b')],
+  ]) {
+    await assert.rejects(m.collectPages(async index => pages[index], { keyOf: row => row.id }), /incomplete/)
+    await assert.rejects(m.collectPages(async index => pages[index]), /incomplete/)
+  }
+  const twins = await m.collectPages(async () => page(2, 'a', 'a'))
+  assert.equal(twins.length, 2)
+})
+
+test('the collector supports the workbook row limit and refuses the next row before fetching later pages', async () => {
+  const total = 50_000
+  const rows = await m.collectPages(async i => ({ rows: Array.from({ length: 100 }, (_, n) => i * 100 + n), total }), { keyOf: String })
+  assert.equal(rows.length, total)
+  assert.equal(rows.at(-1), 49_999)
+  await assert.rejects(m.collectPages(async index => {
+    assert.equal(index, 0)
+    return { rows: [1], total: total + 1 }
+  }), /50,001 rows/)
+  assert.throws(() => m.excelBody({ fileName: 'x', columns: ['Name'], rows: [['a', 'extra']] }), /more values/)
+  assert.throws(() => m.excelBody({ fileName: 'x', columns: Array(100).fill('A'), rows: [] }), /100 columns/)
+  assert.throws(() => m.excelBody({ fileName: 'x', columns: Array(19).fill('A'), rows: Array(total).fill([]) }), /1,000,000 cells/)
 })

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsUpDown, ListFilter, MoreHorizontal, type LucideIcon } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
@@ -24,7 +24,7 @@ export interface Column<T> {
   width?: string
   /** Never narrower than this (CSS length, e.g. '12rem'); key columns use it so they are not cut. */
   minWidth?: string
-  /** Columns marked `low` fold away below 1280px, `medium` below 1024px (put the fact in the identity cell's second line instead). */
+  /** @deprecated All columns remain available in the horizontal scroll area. */
   priority?: 'high' | 'medium' | 'low'
   /**
    * A row-actions column: as narrow as its buttons, never wrapped or clipped. Give it a `width` share when the other columns are shares
@@ -70,10 +70,7 @@ interface DataTableProps<T> {
    */
   sticky?: boolean
   maxHeight?: string
-  /**
-   * Below this viewport width the table becomes stacked label/value cards instead of a squeezed
-   * table. 768 (default), 1024 or 1280; `false` keeps a table at every width.
-   */
+  /** @deprecated Accepted for existing callers. DataTable uses a native scrolling table at every width. */
   stackBelow?: 768 | 1024 | 1280 | false
   /** Shows shaped placeholder rows instead of the rows (first load). */
   loading?: boolean
@@ -118,6 +115,8 @@ export function useTableView<T>(fallback: T[]) {
   return { onView, rows: () => shown.current ?? fallback }
 }
 
+/** Keep a single native table at every viewport width. Put horizontal overflow inside the table wrapper
+ * so headers, row actions, selection and S.No stay in their respective columns. */
 export function DataTable<T>({
   rows,
   columns,
@@ -135,7 +134,6 @@ export function DataTable<T>({
   compact = false,
   sticky = false,
   maxHeight = '70vh',
-  stackBelow = 768,
   loading = false,
   plain = false,
   zebra = true,
@@ -178,7 +176,7 @@ export function DataTable<T>({
     return [...filtered].sort((a, b) => {
       const av = col.value!(a)
       const bv = col.value!(b)
-      if (av == null) return 1
+      if (av == null) return bv == null ? 0 : 1
       if (bv == null) return -1
       const cmp =
         typeof av === 'number' && typeof bv === 'number'
@@ -189,7 +187,7 @@ export function DataTable<T>({
   }, [filtered, sort, columns, server, rows])
 
   // The Excel download reads the rows as listed; a ref on the screen's side keeps this from causing a render.
-  useEffect(() => { onView?.(sorted) })
+  useLayoutEffect(() => { onView?.(sorted) }, [onView, sorted])
 
   const total = server?.total ?? sorted.length
   const pageCount = Math.max(1, Math.ceil(total / pageSize))
@@ -216,7 +214,7 @@ export function DataTable<T>({
     )
 
   const scrollRef = useRef<HTMLDivElement>(null)
-  const edgeKey = `${pageRows.length}:${columns.length}:${stackBelow}`
+  const edgeKey = `${pageRows.length}:${columns.length}`
   useEffect(() => {
     const el = scrollRef.current
     if (!el) return
@@ -255,8 +253,8 @@ export function DataTable<T>({
     if (rem) return Number(rem[1]) * 16
     return col.actions ? 96 : 120
   }
-  const minWidthFor = (skip: (col: Column<T>) => boolean) =>
-    columns.filter((col) => !skip(col)).reduce((sum, col) => sum + widthOf(col), 0) + (selectable ? SELECT_WIDTH : 0) + (serial ? SERIAL_WIDTH : 0) + (openColumn ? 64 : 0)
+  const minWidth = columns.reduce((sum, col) => sum + widthOf(col), 0)
+    + (selectable ? SELECT_WIDTH : 0) + (serial ? SERIAL_WIDTH : 0) + (openColumn ? 64 : 0)
   // The frozen block at the start: the selection box, S.No and the identity column stay in view together while the rows scroll sideways.
   const selectWidth = selectable ? SELECT_WIDTH : 0
   const pinSerial = serial && columns.length > 0 && pinOf(columns[0], 0) === 'start'
@@ -264,13 +262,7 @@ export function DataTable<T>({
     pin === 'start' ? { left: selectWidth + (pinSerial ? SERIAL_WIDTH : 0) } : pin === 'end' ? { right: 0 } : undefined
   const serialStyle: React.CSSProperties = { width: SERIAL_WIDTH, ...(pinSerial ? { left: selectWidth } : {}) }
   const firstSerial = serialOf(0, safePage, pageSize, serialStart)
-  const tableVars = grid
-    ? ({
-        '--tbl-min': `${minWidthFor(() => false)}px`,
-        '--tbl-min-md': `${minWidthFor((col) => col.priority === 'low')}px`,
-        '--tbl-min-sm': `${minWidthFor((col) => col.priority === 'low' || col.priority === 'medium')}px`,
-      } as React.CSSProperties)
-    : undefined
+  const tableVars = { '--tbl-min': `${minWidth}px` } as React.CSSProperties
   const skeletonRows = Array.from({ length: Math.min(pageSize, 6) })
 
   if (!rows.length && !server && !loading) {
@@ -278,8 +270,8 @@ export function DataTable<T>({
   }
 
   return (
-    <div className={cn('ui-data-table min-w-0 max-w-full', compact && 'is-compact', dense && 'is-dense', grid ? 'is-grid' : 'is-plain', grid && zebra && 'is-zebra', loading && 'is-loading', stackBelow && `ui-table-stack-${stackBelow}`)}>
-      <div ref={scrollRef} data-edge-start="false" data-edge-end="false" className={cn('ui-table-scroll scrollbar-thin max-w-full overflow-x-auto', sticky && 'is-sticky overflow-y-auto')} style={sticky ? { maxHeight } : undefined}>
+    <div className={cn('ui-data-table min-w-0 max-w-full', compact && 'is-compact', dense && 'is-dense', grid ? 'is-grid' : 'is-plain', grid && zebra && 'is-zebra', loading && 'is-loading')}>
+      <div ref={scrollRef} tabIndex={0} data-edge-start="false" data-edge-end="false" className={cn('ui-table-scroll scrollbar-thin max-w-full overflow-x-auto', sticky && 'is-sticky overflow-y-auto')} style={sticky ? { maxHeight } : undefined}>
         <table className={cn('w-full border-collapse', compact ? 'text-[13px]' : 'text-[14px]', fixedLayout && 'is-fixed')} style={tableVars} aria-busy={loading || undefined}>
           <thead>
             <tr className="border-b border-rule">
@@ -312,6 +304,7 @@ export function DataTable<T>({
                 return (
                   <th
                     key={col.key}
+                    scope="col"
                     aria-sort={
                       col.sortable
                         ? isSorted
@@ -324,7 +317,6 @@ export function DataTable<T>({
                       'relative align-middle text-[13px] font-medium text-ink-500',
                       headPad,
                       rule,
-                      col.priority && `col-p-${col.priority}`,
                       col.actions && 'ui-actions-cell',
                       grid
                         ? [`ui-c-${al}`, pin && `is-pin-${pin}`, col.sortable && 'is-sortable', isSorted && 'is-sorted']
@@ -419,7 +411,7 @@ export function DataTable<T>({
                 {selectable && <td className="ui-select-cell is-pin-start" data-label="" />}
                 {serial && <td className={cn('ui-serial-cell is-index ui-c-center', pinSerial && 'is-pin-start')} data-label="S.No" data-serial="" style={pinSerial ? { left: selectWidth } : undefined}><span className="ui-skel" style={{ width: '60%' }} /></td>}
                 {columns.map((col, colIndex) => (
-                  <td key={col.key} data-label={col.header} className={cn(`ui-c-${alignOf(col, colIndex)}`, col.priority && `col-p-${col.priority}`, col.actions && 'ui-actions-cell')}>
+                  <td key={col.key} data-label={col.header} className={cn(`ui-c-${alignOf(col, colIndex)}`, col.actions && 'ui-actions-cell')}>
                     <span className="ui-skel" style={{ width: `${46 + ((rowIndex * 7 + colIndex * 13) % 40)}%` }} />
                   </td>
                 ))}
@@ -486,7 +478,6 @@ export function DataTable<T>({
                         'align-middle text-ink-700',
                         pad,
                         rule,
-                        col.priority && `col-p-${col.priority}`,
                         col.actions && 'ui-actions-cell',
                         grid
                           ? [`ui-c-${al}`, pin && `is-pin-${pin}`]

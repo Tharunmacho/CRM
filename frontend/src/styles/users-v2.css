@@ -1,7 +1,6 @@
 /*
  * User Management: flat, token based. Cards are white with a 1px hairline (no shadow, no gradient),
- * the directory is a compact DataTable that keeps every column visible from 1280px up and becomes
- * stacked cards below. The dialog and sheet classes (.uv-*) are global because those render in a
+ * the directory uses a compact DataTable with an internal horizontal scroll area. The dialog and sheet classes (.uv-*) are global because those render in a
  * portal outside .uv; every name carries the uv- prefix so nothing else is affected.
  */
 .uv { min-width: 0; font-family: inherit; }
@@ -95,26 +94,12 @@ a.uv-phone:focus-visible { outline: 2px solid var(--primary); outline-offset: 2p
 :is(.uv-edit, .uv-menu-btn):focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 .uv-actions .ui-menu { text-align: left; }
 
-/* ---------- Stacked cards below 1280px ---------- */
+/* Directory controls on narrow screens. */
 @media (max-width: 1279px) {
-  .uv .ui-table-stack-1280 tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; padding: 14px 16px; }
-  .uv .ui-table-stack-1280 tbody td { display: block; min-width: 0; padding: 0; text-align: left; }
-  .uv .ui-table-stack-1280 tbody td::before { display: block; margin-bottom: 4px; font-size: 12px; color: var(--text-muted); }
-  .uv .ui-table-stack-1280 tbody td[data-label='Team member'] { grid-column: 1 / -1; }
-  .uv .ui-table-stack-1280 tbody td[data-label='Team member']::before, .uv .ui-table-stack-1280 tbody td[data-label='Actions']::before { display: none; }
-  .uv .ui-table-stack-1280 tbody td[data-label='Actions'] { grid-column: 1 / -1; display: flex; justify-content: flex-end; padding-top: 10px; border-top: var(--table-line-width) solid var(--table-line); }
   .uv-toolbar, .uv-toolbar.has-clear { grid-template-columns: minmax(0, 1fr) 180px 190px; }
   .uv-toolbar.has-clear > .ui-button { grid-column: 1 / -1; justify-self: start; }
 }
 @media (max-width: 767px) {
-  .uv .ui-table-stack-1280 tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .uv .ui-table-stack-1280 tbody td[data-label='Team member'] { order: 0; }
-  .uv .ui-table-stack-1280 tbody td[data-label='Role'] { order: 1; }
-  .uv .ui-table-stack-1280 tbody td[data-label='Phone'] { order: 2; }
-  .uv .ui-table-stack-1280 tbody td[data-label='Status'] { order: 3; }
-  .uv .ui-table-stack-1280 tbody td[data-label='Open work'] { order: 4; }
-  .uv .ui-table-stack-1280 tbody td[data-label='New candidates'] { order: 5; grid-column: 1 / -1; }
-  .uv .ui-table-stack-1280 tbody td[data-label='Actions'] { order: 6; }
   .uv .uv-flags { width: 100%; max-width: none; }
   .uv .uv-phone { white-space: normal; overflow-wrap: anywhere; }
 }
@@ -193,8 +178,6 @@ a.uv-phone:focus-visible { outline: 2px solid var(--primary); outline-offset: 2p
 /* Row menus in the lower rows open upward so they are never cut off by the bottom of the card or window. */
 .uv tbody tr:nth-last-child(-n+3):nth-child(n+4) .uv-actions .ui-menu { top: auto; bottom: calc(100% + 6px); }
 
-/* Stacked cards drop the header row (labels come from each cell, sorting from the Sort select in the toolbar). */
-@media (max-width: 1279px) { .uv .ui-table-stack-1280 thead { display: none; } }
 .uv-rotation-body > *, .uv-rotation-group { min-width: 0; }
 .uv-sort-narrow { display: none; }
 @media (max-width: 1279px) { .uv-sort-narrow { display: block; } }
@@ -224,8 +207,6 @@ a.uv-phone:focus-visible { outline: 2px solid var(--primary); outline-offset: 2p
   .uv-directory > .ui-tabs .ui-tab { min-width: 44px; }
   .uv-head-actions { width: 100%; }
   .uv-head-actions .ui-button { flex: 1 1 auto; }
-  .uv .ui-table-stack-1280 tbody td[data-label='Actions'] { gap: 8px; }
-  .uv .ui-table-stack-1280 tbody td[data-label='Actions'] .uv-actions { width: 100%; }
   .uv-actions .uv-edit { flex: 1; justify-content: center; }
   .uv .uv-toolbar input, .uv .uv-toolbar select { font-size: 16px; }
   .uv-audit .ui-button { min-height: 40px; }
@@ -276,8 +257,7 @@ a.uv-phone:focus-visible { outline: 2px solid var(--primary); outline-offset: 2p
 
 /* ---------- Team member column: the name alone, from the left (heading and cells), at the table width; the other columns keep their centre ---------- */
 @media (min-width: 1280px) {
-  :root:root:root .ops-fit.ops-users .ui-data-table.ui-table-stack-1280 :is(thead th:first-child, td.ui-c-text) { text-align: left; }
-  :root:root:root .ops-fit.ops-users .ui-data-table.ui-table-stack-1280 tbody td { height: 72px; }
+  :root:root:root .ops-fit.ops-users .ui-data-table :is(th:has(button[title='Team member']), td[data-label='Team member']) { text-align: left; }
 }
 
 /* Connected inboxes and numbers: the same table look as the team directory, one account per row */
@@ -290,7 +270,6 @@ a.uv-phone:focus-visible { outline: 2px solid var(--primary); outline-offset: 2p
 .uv-intake td select, .uv-intake td .custom-select { width: 100%; min-width: min(11rem, 100%); }
 .uv-intake-switch { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
 .uv-intake-switch.is-on { color: var(--success-ink); }
-:root:root:root .uv-intake .ui-data-table :is(td[data-label='Assigned recruiter'], td[data-label='Account']) { grid-column: 1 / -1; }
 .uv-intake-empty { margin: 0; padding: 20px; text-align: center; color: var(--text-muted); font-size: 13.5px; }
 
 /* Assigned intake sources: one line per inbox or number, the channel tag first, the account after it (it wraps at its own line, never letter by letter) */
@@ -306,7 +285,7 @@ a.uv-phone:focus-visible { outline: 2px solid var(--primary); outline-offset: 2p
 
 /* One row height for every account: rows with the two switches are 73px tall, so the others match them (they were 72px). */
 @media (min-width: 1280px) {
-  :root:root:root .ops-fit.ops-users .ui-data-table.ui-table-stack-1280 tbody td { height: 73px; }
+  :root:root:root .ops-fit.ops-users .ui-data-table tbody td { height: 73px; }
 }
 
 @media screen and (max-width: 640px) {

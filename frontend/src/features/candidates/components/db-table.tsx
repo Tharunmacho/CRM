@@ -1,6 +1,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, ChevronUp, ChevronsUpDown } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
+import { SERIAL_HEADER } from '@/shared/lib/excel-table'
+import { SERIAL_WIDTH } from '@/shared/ui/table-serial'
 import { Checkbox } from '@/shared/ui/primitives'
 import '@/styles/db-fit.css'
 import '@/styles/candidate-tables.css'
@@ -28,7 +30,12 @@ export interface DbColumn<T> {
   fixed?: boolean
   /** Extra class on the column's header and body cells (a screen's own alignment tweaks). */
   className?: string
-  render: (row: T) => ReactNode
+  render: (row: T, index: number) => ReactNode
+  exportValue?: (row: T) => unknown
+}
+
+export function serialColumn<T>(offset = 0): DbColumn<T> {
+  return { key: 'serial', header: SERIAL_HEADER, width: SERIAL_WIDTH, fixed: true, align: 'center', sticky: 'start', render: (_, index) => offset + index + 1 }
 }
 
 interface Props<T> {
@@ -104,6 +111,7 @@ interface RowLayout<T> {
 
 interface RowProps<T> {
   row: T
+  rowIndex: number
   id: string
   selected: boolean
   open: boolean
@@ -120,7 +128,7 @@ interface RowProps<T> {
  * One body row. Memoised on the row, whether it is ticked or open, and the (stable) columns/layout/handlers: ticking one
  * checkbox or opening a popover re-renders that row, not every row on the page.
  */
-function DbRowView<T>({ row, id, selected, open, extraClass, columns, layout, clickable, onRowClick, onToggleExpand, onToggleSelect }: RowProps<T>) {
+function DbRowView<T>({ row, rowIndex, id, selected, open, extraClass, columns, layout, clickable, onRowClick, onToggleExpand, onToggleSelect }: RowProps<T>) {
   const { selectable, merged, expandable, checkPinned, cellClass, cellStyle } = layout
   return (
     <tr className={cn(clickable && 'is-clickable', selected && 'is-selected', open && 'is-open', extraClass)}
@@ -143,10 +151,10 @@ function DbRowView<T>({ row, id, selected, open, extraClass, columns, layout, cl
                   </button>
                 )}
                 {merged && <Checkbox checked={selected} aria-label="Select this row" onChange={() => onToggleSelect(id)} />}
-                {column.render(row)}
+                {column.render(row, rowIndex)}
               </span>
             )
-            : column.render(row)}
+            : column.render(row, rowIndex)}
         </td>
       ))}
     </tr>
@@ -269,7 +277,7 @@ export function DbTable<T>({ rows, columns, rowKey, onRowClick, sort, onSort, se
           const id = ids[index]
           const open = expandable && !!expandedIds?.includes(id)
           return [
-            <DbRow key={id} row={row} id={id} selected={selectedSet.has(id)} open={open} extraClass={rowClassName?.(row)} columns={columns} layout={layout}
+            <DbRow key={id} row={row} rowIndex={index} id={id} selected={selectedSet.has(id)} open={open} extraClass={rowClassName?.(row)} columns={columns} layout={layout}
               clickable={clickable} onRowClick={clickRow} onToggleExpand={toggleExpand} onToggleSelect={toggleSelect} />,
             open ? (
               <tr key={`${id}:more`} className="db-xrow">

@@ -3,8 +3,7 @@
  * (job-requirements.css) in one place. (report-management.css is the Task report / Lead sheet report's own sheet; this one is .rm-*, theirs is .rp-*.)
  * Summary cards on top (the shared SummaryCards), then panels: a toolbar (search, status tabs), a filter row, then a table in the report-table
  * look: a primary-blue header band (uppercase, faint dividers), a bright 1px line under every row and between every column (--rt-line), zebra
- * stripes, a hover tint, headings and figures centred and names left. The table fills its panel (no sideways scroll at laptop widths); below
- * 900px a row becomes a labelled card. Colours are theme tokens only, so dark mode follows.
+ * stripes, a hover tint, headings and figures centred and names left. The table fills its panel (no sideways scroll at laptop widths); a narrower panel scrolls horizontally. Colours are theme tokens only, so dark mode follows.
  */
 .rm { --rt-line: color-mix(in srgb, var(--text-muted) 42%, var(--bg-card)); --rt-stripe: color-mix(in srgb, var(--primary) 3.5%, var(--bg-card)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; max-width: 100%; }
 
@@ -90,21 +89,7 @@ button.rm-who:focus-visible { outline: 2px solid var(--primary); outline-offset:
 .rm-alert > span { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .rm-alert button { border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 
-/* Below 900px on screen, each row becomes a labelled card. */
 @media screen and (max-width: 899px) {
-  .rm-scroll.is-cards { overflow: visible; }
-  :root:root:root .rm-table.is-cards, :root:root:root .rm-table.is-cards tbody, :root:root:root .rm-table.is-cards tr, :root:root:root .rm-table.is-cards td, :root:root:root .rm-table.is-cards th { display: block; width: 100%; min-width: 0 !important; }
-  :root:root:root .rm-table.is-cards colgroup, :root:root:root .rm-table.is-cards thead, :root:root:root .rm-table.is-cards tfoot { display: none; }
-  .rm-table.is-cards > tbody > tr > td.tbl-serial { --serial-align: left; --serial-pad: 0; }
-  :root:root:root .rm-table.is-cards tbody tr { margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--rt-line); background: var(--bg-card); }
-  :root:root:root .rm-table.is-cards tbody tr.is-alt { background: var(--rt-stripe); }
-  :root:root:root .rm-table.is-cards tbody tr > * { height: auto; }
-  :root:root:root .rm-table.is-cards tbody td, :root:root:root .rm-table.is-cards tbody tr:hover > td { display: grid; grid-template-columns: 130px minmax(0, 1fr); align-items: center; gap: 8px; min-height: 40px; padding: 4px 0; border: 0; border-bottom: 1px dashed var(--rt-line); background: transparent; text-align: left; }
-  :root:root:root .rm-table.is-cards tbody td:last-child { border-bottom: 0; }
-  :root:root:root .rm-table.is-cards tbody td::before { content: attr(data-label); color: var(--text-muted); font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: none; }
-  :root:root:root .rm-table.is-cards tbody td > * { justify-self: start; text-align: left; }
-  :root:root:root .rm-table.is-cards tbody th, :root:root:root .rm-table.is-cards tbody tr:hover > th { padding: 0 0 8px; border: 0; background: transparent; text-align: left; }
-  :root:root:root .rm-table.is-cards td > .rm-dash { text-align: left; }
   .rm-toolbar { padding: 12px; }
   .rm-search { max-width: none; flex-basis: 100%; }
   .rm-tabs { width: 100%; }
@@ -114,7 +99,6 @@ button.rm-who:focus-visible { outline: 2px solid var(--primary); outline-offset:
 @media screen and (max-width: 600px) {
   .rm-tabs { flex-wrap: wrap; }
   .rm-tab { flex: 1 1 8rem; min-height: 44px; }
-  :root:root:root .rm-table.is-cards tbody td { grid-template-columns: minmax(0, 36%) minmax(0, 1fr); overflow-wrap: anywhere; }
 }
 
 @media print {

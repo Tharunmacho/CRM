@@ -101,7 +101,8 @@ test('the section tables reuse the report table classes and the Tasks scroll fra
   assert.match(src, /className="dw-panel dwr-stages"/)
   assert.match(src, /className="dw-panel dwr-leadstatus"/)
   assert.match(src, /'dw-staff-row', index % 2 === 1 && 'is-alt'/) // the stripes and the hover of report-tables.css
-  assert.match(src, /data-label=\{col\.head\}/) // a labelled card where the table does not fit
+  assert.match(src, /data-label=\{col\.head\}/)
+  assert.match(src, /<ScrollEdges label=\{caption\} tableWidth=\{tableWidth\}/)
 })
 
 test('the report strip: the label above its figure, both centred in the card, only inside the Reports page (.dwr), the Tasks strip is untouched', async () => {

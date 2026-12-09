@@ -115,7 +115,7 @@ const logCss = await readFile(new URL('../src/features/inbox/ingested.css', impo
 
 test('the log is a server-paged DataTable in the Tasks look: S.No comes from the table, the pager follows the page the server sent', () => {
   assert.match(logSource, /<div className=\{cn\('ig-table tb-blue'/)
-  assert.match(logSource, /<DataTable compact sticky maxHeight="none" stackBelow=\{1280\}/)
+  assert.match(logSource, /<DataTable compact sticky maxHeight="none"/)
   assert.match(logSource, /server=\{\{ page: list\.data\?\.page \?\? page, total, onPageChange: setPage \}\}/)
   assert.doesNotMatch(logSource, /serial=\{false\}|ig-rows|IngestedRow|ig-foot/, 'no list rows or own pager left')
   for (const header of ['Email', 'Received', 'Result', 'Candidate', 'Note']) assert.match(logSource, new RegExp(`header: '${header}'`))

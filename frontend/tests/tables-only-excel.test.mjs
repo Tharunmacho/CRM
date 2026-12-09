@@ -3,9 +3,8 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 
 /**
- * The owner's rule of 2026-12-09: a list is a table (no card or box view, no table/cards switch; a table still stacks into labelled rows
- * on a phone), and every table can be downloaded as Excel: the same columns, the filters and order on screen, every matching row (a list
- * the server pages is read page after page, never just the page on screen).
+ * Record lists keep their table layout and scroll locally on phones. Excel uses the displayed columns, filters and order
+ * across every page of matching records.
  */
 const read = (path) => readFile(new URL(`../src/${path}`, import.meta.url), 'utf8')
 
@@ -28,7 +27,7 @@ test('the Staff directory is a table only: no cards, no list/cards switch', asyn
 
 test('Attendance requests are a table: every action of the old cards stays, the Actions column only where something waits on you', async () => {
   const requests = await read('features/attendance/components/attendance-requests.tsx')
-  assert.match(requests, /<DataTable compact stackBelow=\{1280\} rows=\{rows\} columns=\{columns\}/)
+  assert.match(requests, /<DataTable compact\b[^>]*\brows=\{rows\} columns=\{columns\}/)
   for (const action of ["'nominate'", "'decline_cover'", "'accept_cover'", "'reject'", "'approve'"]) assert.ok(requests.includes(`onDecision(request, ${action})`), action)
   assert.match(requests, /withActions: all\.some\(canAct\)/) // the column does not come and go with the filter
   assert.ok(!requests.includes('RequestCard') && !requests.includes('att-req-grid'))
@@ -38,7 +37,7 @@ test('Attendance requests are a table: every action of the old cards stays, the 
 
 test('the recruiters board of the Tasks page is a compact table; a row picks that recruiter, as the card did', async () => {
   const board = await read('screens/tasks/daily-staff-board.tsx')
-  assert.match(board, /<DataTable compact stackBelow=\{1024\} pageSize=\{50\} rows=\{shown\} columns=\{columns\} rowKey=\{\(person\) => person\.userId\}/)
+  assert.match(board, /<DataTable compact\b[^>]*\bpageSize=\{50\} rows=\{shown\} columns=\{columns\} rowKey=\{\(person\) => person\.userId\}/)
   assert.match(board, /onRowClick=\{solo \? undefined : \(person\) => onSelect\(selected === person\.userId \? 'all' : person\.userId\)\}/)
   assert.ok(!board.includes('WorkCard'))
 })
@@ -49,7 +48,8 @@ test('the emails turned into candidates are a server-paged table; the WhatsApp l
   assert.match(log, /server=\{/)
   assert.ok(!log.includes('ig-rows') && !log.includes('ig-paging'))
   const whatsapp = await read('screens/inbox/whatsapp.tsx')
-  assert.match(whatsapp, /server=\{data\.total > 0 \? \{ page: page - 1, total: data\.total, onPageChange: \(next\) => setPage\(next \+ 1\) \} : undefined\}/)
+  assert.match(whatsapp, /server=\{data\.total > 0 \? \{ page: data\.page - 1, total: data\.total, onPageChange: \(next\) => setPage\(next \+ 1\) \} : undefined\}/)
+  assert.match(whatsapp, /if \(page > lastPage\) \{\s+setPage\(current => current === page \? lastPage : current\)\s+return/)
   assert.ok(!whatsapp.includes('wa-pager'))
   assert.doesNotMatch(await read('styles/inbox-v2.css'), /\.wa-pager/)
 })
@@ -88,10 +88,31 @@ test('a list the server pages is downloaded whole: every page with the same sear
   assert.match(fees, /api\.get<FeeCollections>\(feePath\(query, status, EXCEL_PAGE, index \* EXCEL_PAGE\)\)/)
   assert.match(fees, /const EXCEL_PAGE = 100/) // the finance summary gives at most 100 rows a request
   assert.match(fees, /\{ keyOf: rowKey \}/)
+  assert.match(fees, /if \(offset > lastOffset\) setOffset\(current => current === offset \? lastOffset : current\)/)
   const history = await read('features/daily-report/submission-panels.tsx')
   assert.match(history, /dailyReportApi\.history\(\{ from, to, staff, client, all \}, index, EXCEL_PAGE\)/)
   assert.match(history, /const EXCEL_PAGE = 100/) // the history endpoint gives at most 100 a request too
   assert.match(history, /<ExcelButton size="sm" disabled=\{loading \|\| !data\.total\} table=\{historyExcel\} \/>/)
+})
+
+test('client detail exports the same candidate rows and all visible data columns for each job', async () => {
+  const detail = await read('screens/clients/client-detail.tsx')
+  const columns = detail.slice(detail.indexOf('const candidateExcel'), detail.indexOf('], rows)'))
+  assert.deepEqual([...columns.matchAll(/header: '([^']+)'/g)].map(match => match[1]),
+    ['Candidate', 'Stage', 'Recruiter', 'Updated', 'Status'])
+  assert.match(detail, /<ExcelButton size="sm" table=\{candidateExcel\}/)
+  assert.match(detail, /rows\.map\(\(\{ application, candidate \}, index\)/)
+})
+
+test('report workbooks send each displayed table order across all pages', async () => {
+  const views = await read('features/reports/report-views.tsx')
+  assert.deepEqual([...views.matchAll(/<RTable field="([^"]+)"/g)].map(match => match[1]),
+    ['pipeline', 'staff', 'sources', 'accounts', 'orders', 'rejections', 'advances', 'advanceMonths'])
+  assert.match(views, /orders\?\.set\(field, \(\) => view\.rows\(\)\.map\(rowKey\)\)/)
+  assert.match(views, /onView=\{view\.onView\}/)
+  assert.match(await read('shared/ui/table.tsx'), /onView\?\.\(sorted\)/)
+  assert.match(await read('screens/reports/other-reports.tsx'), /await downloadReport\(report, format, query, order\)/)
+  assert.match(await read('features/reports/report-api.ts'), /export\.xlsx\?\$\{query\}`, name, 90_000, order\)/)
 })
 
 test('the submitted-reports file has the list\'s columns with the whole note and every figure; a report\'s figures download as they show', async () => {
@@ -116,5 +137,5 @@ test('the drill-down and fee files have the columns on screen (S.No is added by 
   assert.deepEqual(feeHeads, ['Candidate', 'Invoice', 'Service fee', 'GST', 'Agreed total', 'Invoiced', 'Received', 'Balance', 'Payment status'])
   const screenHeads = [...fees.matchAll(/<th>([^<]+)<\/th>/g)].map(m => m[1])
   assert.deepEqual(screenHeads, ['Candidate', 'Invoice', 'Service fee', 'Agreed total', 'Received', 'Balance', 'Payment status'])
-  for (const head of ['GST', 'Invoiced']) assert.match(fees, new RegExp(`<th className="fc-low">${head}</th>`)) // folded on laptops, still in the file
+  for (const head of ['GST', 'Invoiced']) assert.match(fees, new RegExp(`<th className="fc-low">${head}</th>`)) // numeric headings appear both on screen and in the file
 })

@@ -62,17 +62,18 @@ export interface TaskTableProps {
   busy?: boolean
 }
 
-/** The table's own width (it is as wide as the panel), kept current. 0 until measured. */
+/** The scroll viewport's width determines which columns fit. 0 until measured. */
 function useTableWidth() {
   const [element, setElement] = useState<HTMLTableElement | null>(null)
   const [width, setWidth] = useState(0)
   useEffect(() => {
-    if (!element) return
-    const read = () => setWidth(Math.round(element.getBoundingClientRect().width))
+    const viewport = element?.parentElement
+    if (!viewport) return
+    const read = () => setWidth(viewport.clientWidth)
     read()
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(read)
-    observer.observe(element)
+    observer.observe(viewport)
     return () => observer.disconnect()
   }, [element])
   return [setElement, width] as const
@@ -183,7 +184,7 @@ export function TaskTable({ rows, zone, supervisor, staffName, canWork, onOpen, 
   const mayDelete = (row: TaskRow, note: DailyNote) => !!onDeleteNote && !!canDeleteNote?.(row, note)
   const ask = (row: TaskRow, note: DailyNote) => () => setAsking({ row, note })
   const place = todayPlace(supervisor, panelWidth)
-  // As the panel narrows: TODAY folds into STAGE first, then a supervisor's Recruiter folds under the candidate's name (staffPlace); cards keep every field as a labelled row.
+  // As the panel narrows: TODAY folds into STAGE first, then a supervisor's Recruiter folds under the candidate's name (staffPlace); the horizontally scrolling list has room for both columns.
   const staff = staffPlace(supervisor, panelWidth)
   const columns = taskColumnsFor(supervisor, place !== 'stage', closedRowsOf(rows), staff !== 'candidate')   // ended rows: a wider STAGE, and no TODAY column when every row ended
   const showToday = columns.some((c) => c.key === 'today')
@@ -192,7 +193,7 @@ export function TaskTable({ rows, zone, supervisor, staffName, canWork, onOpen, 
   const effective = columns.map((c) => ({ ...c, width: widths[c.key] }))
   const layout = columnLayout(effective)
   return (
-    <ScrollEdges label="Candidates, scroll sideways for more columns" labelledBy={labelledBy} busy={busy}>
+    <ScrollEdges tableWidth={layout.minWidth} label="Candidates, scroll sideways for more columns" labelledBy={labelledBy} busy={busy}>
       <table ref={measure} className="dw-table dw-main tw-table" aria-label="Candidates">
         <colgroup>{effective.map((c) => <col key={c.key} style={{ width: layout.share(c) }} />)}</colgroup>
         <thead><tr>{columns.map((c) => <th key={c.key} scope="col" title={c.tip} className={cn(c.key === 'actions' && 'is-actions')}>{c.quiet ? <span className="sr-only">{c.title}</span> : c.title}</th>)}</tr></thead>

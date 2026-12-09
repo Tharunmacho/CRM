@@ -1,11 +1,7 @@
 /*
  * The requirement form of the Job requirements screen (screens/job-requirements/job-requirement-form.tsx): the client's "Job Requirement Form" as four numbered
  * sections. Each section is one bordered card: a primary-blue band (like the table header of the sheet), a quiet column header, rows, and an action line.
- * One grid for every section: the same 16px side padding, an S.No column and a Delete column of fixed width at the two ends (so they line up from one section to
- * the next), flexible text columns between them. Headings of the text columns start where the text inside the boxes starts, and the text inside a box is
- * left-aligned like every other editable cell of the CRM. Rhythm: 20px between cards, 12px between a row's boxes, every box is 40px tall (44px on a phone).
- * Colours are tokens only, so the form follows the palette and dark mode. From 700px a row is one line of columns; below it every row is a small card with its
- * labels shown above the boxes.
+ * Position, requirement and employment rows share a scrollable table layout.
  */
 .jrf { --jrf-gap: 12px; --jrf-pad: 16px; --jrf-control: 40px; --jrf-no: 40px; --jrf-rm: 56px; --jrf-ink-pad: 13px; display: grid; gap: 20px; min-width: 0; padding-bottom: 24px; }
 .jrf-section { min-width: 0; border: 1px solid var(--border-control); border-radius: 10px; background: var(--bg-card); overflow: hidden; }
@@ -22,21 +18,19 @@
 .jrf-head { align-items: center; min-height: 36px; padding-block: 0; border-bottom: 1px solid var(--border-main); background: var(--tint-1); color: var(--text-muted); font-size: 11.5px; font-weight: 700; letter-spacing: .05em; line-height: 1.2; text-transform: none; }
 .jrf-row + .jrf-row { border-top: 1px solid var(--border-main); }
 .jrf-row.has-error { background: color-mix(in srgb, var(--error-ink) 5%, var(--bg-card)); }
-.jrf-pos { grid-template-columns: var(--jrf-no) minmax(0, 1fr) minmax(124px, 144px) minmax(120px, 176px) var(--jrf-rm); grid-template-areas: 'no title vac sal rm'; }
-.jrf-req { grid-template-columns: var(--jrf-no) minmax(0, 1fr) minmax(0, 1.7fr) var(--jrf-rm); grid-template-areas: 'no field details rm'; }
-.jrf-gen { grid-template-columns: var(--jrf-no) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.2fr) var(--jrf-rm); grid-template-areas: 'no label details remarks rm'; }
+.jrf-scroll { min-width: 0; overflow-x: auto; }
+.jrf-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+@media screen { .jrf-table { min-width: 640px; } }
+.jrf-table th:first-child { width: calc(var(--jrf-no) + 12px); }
+.jrf-table th:last-child { width: calc(var(--jrf-rm) + 12px); }
+.jrf-table .jrf-error { padding: 4px 0 0; }
+.jrf-table .has-error { background: color-mix(in srgb, var(--error-ink) 5%, var(--bg-card)); }
+.jrf-scroll:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 /* headings: the S.No and Delete columns are centred, the text columns start where the text inside the boxes starts (box border plus padding) */
 .jrf-head > .jrf-h-rm { white-space: nowrap; letter-spacing: .02em; }
 .jrf-head > span { min-width: 0; padding-inline: var(--jrf-ink-pad); text-align: left; overflow-wrap: anywhere; }
 .jrf-head > span:first-child, .jrf-head > .jrf-h-rm { padding-inline: 0; text-align: center; }
 .jrf-row > .jrf-no { grid-area: no; }
-.jrf-cell[data-area='title'] { grid-area: title; }
-.jrf-cell[data-area='vac'] { grid-area: vac; }
-.jrf-cell[data-area='sal'] { grid-area: sal; }
-.jrf-cell[data-area='field'] { grid-area: field; }
-.jrf-cell[data-area='details'] { grid-area: details; }
-.jrf-cell[data-area='label'] { grid-area: label; }
-.jrf-cell[data-area='remarks'] { grid-area: remarks; }
 .jrf .jrf-rm { grid-area: rm; width: var(--jrf-control); height: var(--jrf-control); justify-self: center; border: 1px solid transparent; border-radius: 8px; color: var(--text-muted); transition: border-color .14s, background-color .14s, color .14s; }
 .jrf .jrf-rm:hover { border-color: color-mix(in srgb, var(--error-ink) 30%, var(--border-control)); background: color-mix(in srgb, var(--error-ink) 7%, var(--bg-card)); color: var(--error-ink); }
 .jrf .jrf-rm:focus-visible { border-color: var(--error-ink); background: color-mix(in srgb, var(--error-ink) 7%, var(--bg-card)); color: var(--error-ink); outline: 2px solid var(--error-ink); outline-offset: 1px; }
@@ -87,21 +81,16 @@
 .workspace-dialog:has(.jrf) > header > div, .workspace-dialog:has(.jrx) > header > div, .workspace-dialog:has(.jr-form.is-single) > header > div { padding-left: 32px; text-align: center; }
 .workspace-dialog:has(.jrf) > footer, .workspace-dialog:has(.jrx) > footer, .workspace-dialog:has(.jr-form.is-single) > footer { justify-content: center; }
 
-/* below 700px every row is a card: its labels show above the boxes (left-aligned like the boxes), the Delete button sits top right of the card, tap targets are 44px */
 @media (max-width: 699px) {
   .jrf { --jrf-control: 44px; --jrf-rm: 44px; gap: 16px; padding-bottom: 16px; }
   .workspace-dialog:has(.jrf) .dialog-head { padding: 14px 16px; }
   .workspace-dialog:has(.jrf) .dialog-body { padding: 16px 16px 0; }
   .workspace-dialog:has(.jrf) > footer { padding: 12px 16px; }
-  .jrf-head { display: none; }
+  .td-colform .jrf-head { display: none; }
   .jrf-band { min-height: 40px; padding-inline: var(--jrf-gap); }
   .jrf-band-no, .jrf-pcard-no { margin-inline: 0; }
   .jrf-pcard-head { padding-inline: var(--jrf-gap); }
   .jrf-row { row-gap: 12px; padding: var(--jrf-gap); }
-  .jrf-pos { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'no rm' 'title title' 'vac sal'; }
-  .jrf-req { grid-template-columns: minmax(0, 1fr) var(--jrf-rm); grid-template-areas: 'no rm' 'field field' 'details details'; }
-  .jrf-gen { grid-template-columns: minmax(0, 1fr) var(--jrf-rm); grid-template-areas: 'no rm' 'label label' 'details details' 'remarks remarks'; }
-  .jrf-pos > .jrf-rm { justify-self: end; }
   .jrf-row > .jrf-no { display: flex; align-items: center; justify-content: flex-start; height: var(--jrf-control); color: var(--text-main); }
   .jrf-no-word { display: inline; white-space: pre; }
   .jrf-cell { gap: 4px; }

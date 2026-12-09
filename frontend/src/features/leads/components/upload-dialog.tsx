@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { AlertTriangle, ArrowLeft, CheckCircle2, CloudUpload, Download, FileSpreadsheet, Loader2 } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
+import { SERIAL_HEADER } from '@/shared/lib/excel-table'
+import { SERIAL_WIDTH } from '@/shared/ui/table-serial'
 import type { User } from '@/shared/model/types'
 import { Dialog } from '@/shared/ui/overlay'
 import { Button, Input, Select } from '@/shared/ui/primitives'
@@ -18,7 +20,7 @@ import { RecruiterPicker } from './recruiter-picker'
 
 type Stage = 'choose' | 'checking' | 'preview' | 'importing' | 'result'
 type PreviewTab = 'rows' | 'ignored' | 'invalid'
-type SampleRow = NonNullable<ImportResponse['sample']>[number]
+type SampleRow = NonNullable<ImportResponse['sample']>[number] & { previewNumber: number }
 /** How many skipped rows matched an already stored (or earlier) lead by lead ID, phone number or e-mail. */
 type SkippedBy = { lead_id?: number; phone?: number; email?: number }
 type UploadResponse = ImportResponse & { duplicatesByReason?: SkippedBy }
@@ -144,6 +146,7 @@ const contactCell = (phone?: string | null, email?: string | null) => (
 )
 
 const previewColumns: DbColumn<SampleRow>[] = [
+  { key: 'serial', header: SERIAL_HEADER, width: SERIAL_WIDTH, align: 'center', render: row => row.previewNumber },
   { key: 'created', header: 'Created', width: 68, render: (l) => <CreatedCell lead={l as Lead} /> },
   { key: 'name', header: 'Name', width: 130, render: (l) => <span className="db-2l is-name"><strong className="db-clamp">{l.name || 'Unnamed'}</strong>{l.gender && <small>{l.gender}</small>}</span> },
   { key: 'phone', header: 'Phone / Email', width: 176, render: (l) => contactCell(l.phone, l.email) },
@@ -263,7 +266,7 @@ export function UploadLeadsDialog({ open, onClose, users, onImported, onViewBatc
     <Button variant="secondary" onClick={onClose}>Cancel</Button>
   )
 
-  const sample = (preview?.sample ?? []).slice(0, PREVIEW_ROWS)
+  const sample = (preview?.sample ?? []).slice(0, PREVIEW_ROWS).map((row, index) => ({ ...row, previewNumber: index + 1 }))
   return (
     <Dialog open={open} onClose={() => { if (stage !== 'importing') onClose() }} title="Upload leads" width="xl"
       description={stage === 'result' ? undefined : 'Add the sheet your ad platform gave you. We check it first and save nothing until you confirm. Only new people are added: anyone already in the sheet (same lead ID, phone number or e-mail) is skipped and never added twice or changed.'}
@@ -317,7 +320,7 @@ export function UploadLeadsDialog({ open, onClose, users, onImported, onViewBatc
               </div>
               <div className="db ld-preview-table">
                 {tab === 'rows' && (sample.length
-                  ? <DbTable<SampleRow> variant="grid" label="First rows of the file" rows={sample} columns={previewColumns} rowKey={(l) => `${l.externalId ?? ''}-${l.phone ?? ''}-${l.email ?? ''}-${l.name ?? ''}-${l.createdTime ?? ''}`} />
+                  ? <DbTable<SampleRow> variant="grid" label="First rows of the file" rows={sample} columns={previewColumns} rowKey={row => String(row.previewNumber)} />
                   : <p className="ld-empty">No rows to show.</p>)}
                 {tab === 'ignored' && (preview.duplicates.length
                   ? <DbTable<DuplicateRow> variant="grid" label="Rows that will be skipped" rows={preview.duplicates} columns={duplicateColumns} rowKey={(r) => String(r.row)} />

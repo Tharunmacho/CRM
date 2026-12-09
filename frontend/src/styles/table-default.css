@@ -15,7 +15,7 @@
  * the older skin (depth.css, skin.css). Specificity is deliberately low: it beats those older grey rules, while a screen that writes its
  * own theme with a longer selector (.dw .tw-table.dw-table.dw-main thead th, :root:root .jobs-simple ...) still wins. Tokens only.
  * Stacked cards: a table that turns into cards hides its header and zeroes its cell borders in its own media rule; the row rule here skips
- * cells that carry a data-label (the card label) under 1280px, so a card never gets a stray line.
+ * labelled cells in hand-written layouts under 1280px. The plain DataTable uses the regular row metrics at every width.
  */
 
 /* ---------- the outer frame (not the DataTable's own box, which frames itself in data-table.css) ----------
@@ -57,8 +57,8 @@
 :root:root :is(.workspace, .workspace-dialog, .workspace-sheet) table:where(:not(.ui-data-table.is-grid table)) thead .custom-checkbox:is(:checked, :indeterminate)::after { background-color: var(--primary); }
 
 /* ---------- rows: a faint line under every row (the last too), a light line between columns, 56px, centred, hover tint ---------- */
-:root:root :is(.workspace, .workspace-dialog, .workspace-sheet) table:where(:not(.ui-data-table.is-grid table)) tbody td:where(:not([data-label])),
-:root:root :is(.workspace, .workspace-dialog, .workspace-sheet) table:where(:not(.ui-data-table.is-grid table)) tbody th:where(:not([data-label])) {
+:root:root :is(.workspace, .workspace-dialog, .workspace-sheet) table:where(:not(.ui-data-table.is-grid table)) tbody td:where(:not([data-label]), .ui-data-table td, .ui-data-table th),
+:root:root :is(.workspace, .workspace-dialog, .workspace-sheet) table:where(:not(.ui-data-table.is-grid table)) tbody th:where(:not([data-label]), .ui-data-table td, .ui-data-table th) {
   box-sizing: border-box; height: 56px; padding-top: 8px; padding-bottom: 8px; padding-inline: 14px; vertical-align: middle; border-bottom: var(--table-line-width) solid var(--table-line); overflow-wrap: break-word;
 }
 @media (min-width: 1280px) {
@@ -67,7 +67,7 @@
     box-sizing: border-box; height: 56px; padding-top: 8px; padding-bottom: 8px; padding-inline: 14px; vertical-align: middle; border-bottom: var(--table-line-width) solid var(--table-line); overflow-wrap: break-word;
   }
 }
-:root:root :is(.workspace, .workspace-dialog, .workspace-sheet) table:where(:not(.ui-data-table.is-grid table)) tbody :is(td, th):where(:not([data-label])):not(:last-child) { border-right: var(--table-line-width) solid var(--table-column-line); }
+:root:root :is(.workspace, .workspace-dialog, .workspace-sheet) table:where(:not(.ui-data-table.is-grid table)) tbody :is(td, th):where(:not([data-label]), .ui-data-table td, .ui-data-table th):not(:last-child) { border-right: var(--table-line-width) solid var(--table-column-line); }
 @media (min-width: 1280px) {
   :root:root :is(.workspace, .workspace-dialog, .workspace-sheet) table:where(:not(.ui-data-table.is-grid table)) tbody :is(td, th)[data-label]:not(:last-child) { border-right: var(--table-line-width) solid var(--table-column-line); }
 }
@@ -77,7 +77,7 @@
   :root:root :is(.workspace, .workspace-dialog, .workspace-sheet) table:where(:not(.ui-data-table.is-grid table)) tbody td:is([data-label='S NO' i], [data-label='S.NO' i], [data-label='S. NO' i], [data-label='SNO' i], [data-label='#']) { padding-inline: 8px; }
 }
 :root:root :is(.workspace, .workspace-dialog, .workspace-sheet) table:where(:not(.ui-data-table.is-grid table)) th:is(.is-index, :has(button[title='S NO' i], button[title='S.NO' i], button[title='S. NO' i], button[title='SNO' i], button[title='#'])) { padding-inline: 8px; }
-:root:root :is(.workspace, .workspace-dialog, .workspace-sheet) table:where(:not(.ui-data-table.is-grid table)) tbody tr:hover > :is(td, th):where(:not([data-label])) { background-color: color-mix(in srgb, var(--primary) 5%, var(--bg-card)); }
+:root:root :is(.workspace, .workspace-dialog, .workspace-sheet) table:where(:not(.ui-data-table.is-grid table)) tbody tr:hover > :is(td, th):where(:not([data-label]), .ui-data-table td, .ui-data-table th) { background-color: color-mix(in srgb, var(--primary) 5%, var(--bg-card)); }
 @media (min-width: 1280px) {
   :root:root :is(.workspace, .workspace-dialog, .workspace-sheet) table:where(:not(.ui-data-table.is-grid table)) tbody tr:hover > :is(td, th) { background-color: color-mix(in srgb, var(--primary) 5%, var(--bg-card)); }
 }

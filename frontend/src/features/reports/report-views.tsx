@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from 'react'
+import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react'
 import { Ban, BarChart3, Banknote, Footprints, HeartPulse, Mail, MessageCircle, Table2, UserMinus, UserX, Users, Workflow } from 'lucide-react'
-import { DataTable, type Column } from '@/shared/ui/table'
+import { DataTable, useTableView, type Column } from '@/shared/ui/table'
 import { EmptyState, StatusPill } from '@/shared/ui/display'
 import { RecordIdentity } from '@/shared/ui/workspace'
 import { useStore } from '@/shared/state/crm-store'
@@ -13,17 +13,25 @@ import { MANUAL_SOURCES, REASON_COLOURS, SERIES, SOURCE_COLOURS, fmtDate, fmtHou
 
 type Data = ReportResult
 type Go = (path: string) => void
-type Stack = 768 | 1024 | 1280
+type ReportTableField = 'pipeline' | 'staff' | 'sources' | 'accounts' | 'orders' | 'rejections' | 'advances' | 'advanceMonths'
+export type ReportTableOrders = Map<ReportTableField, () => string[]>
+export const ReportOrderContext = createContext<ReportTableOrders | null>(null)
 
 const num = (value: number) => value.toLocaleString()
 const plural = (count: number, one: string, many = `${one}s`) => `${num(count)} ${count === 1 ? one : many}`
 
-function RTable<T>({ rows, columns, rowKey, onRowClick, title, pageSize = 12, stackBelow = 1024, className = '' }: {
-  rows: T[]; columns: (c: Builders<T>) => Column<T>[]; rowKey: (row: T) => string; onRowClick?: (row: T) => void; title: string; caption?: string; pageSize?: number; stackBelow?: Stack; className?: string
+function RTable<T>({ field, rows, columns, rowKey, onRowClick, title, pageSize = 12, className = '' }: {
+  field: ReportTableField; rows: T[]; columns: (c: Builders<T>) => Column<T>[]; rowKey: (row: T) => string; onRowClick?: (row: T) => void; title: string; caption?: string; pageSize?: number; className?: string
 }) {
+  const orders = useContext(ReportOrderContext)
+  const view = useTableView(rows)
+  useLayoutEffect(() => {
+    orders?.set(field, () => view.rows().map(rowKey))
+    return () => { orders?.delete(field) }
+  }, [orders, field, view, rowKey])
   return <section className={`rv-card rv-table tb-blue ${className}`} aria-label={title}>
     <header><h3>{title}</h3></header>
-    <DataTable compact stackBelow={stackBelow} rows={rows} columns={columns(builders<T>())} rowKey={rowKey} pageSize={pageSize} onRowClick={onRowClick}
+    <DataTable compact rows={rows} onView={view.onView} columns={columns(builders<T>())} rowKey={rowKey} pageSize={pageSize} onRowClick={onRowClick}
       empty={<EmptyState title="Nothing to show for this period" description="Choose a longer date range or clear a filter." icon={<BarChart3 size={26} strokeWidth={1.4} />} />} />
   </section>
 }
@@ -49,7 +57,7 @@ export function FunnelReport({ data }: { data: Data }) {
   const losses = rows.map((row, index) => ({ row, drop: stageDropOff(rows, index) })).filter((item): item is { row: typeof rows[number]; drop: { lost: number; percent: number } } => !!item.drop && item.drop.lost > 0)
   const worst = losses.reduce<typeof losses[number] | null>((best, item) => (!best || item.drop.lost > best.drop.lost ? item : best), null)
   const next = worst ? rows[rows.indexOf(worst.row) + 1] : null
-  const table = <RTable rows={rows} rowKey={r => String(r.stage)} title="Stage detail" caption="Lost before next stage counts applications that reached a stage but never reached the next one."
+  const table = <RTable field="pipeline" rows={rows} rowKey={r => String(r.stage)} title="Stage detail" caption="Lost before next stage counts applications that reached a stage but never reached the next one."
     columns={c => [
       c.col('stage', 'Stage', '24%', r => `${r.stage}. ${r.label}`, { render: r => <StageChip stage={r.stage} label={r.label} /> }),
       c.num('reached', 'Reached', '11%', r => r.reached), c.num('active', 'Active', '12%', r => r.active),
@@ -106,7 +114,7 @@ export function StaffReport({ data }: { data: Data }) {
         insight={top && top[metric] > 0 ? (leaders.length === 1 ? <><b>{top.name}</b> leads with {num(top[metric])} {active.long}.</> : <><b>{plural(leaders.length, 'person', 'people')}</b> tie at {num(top[metric])} {active.long}.</>) : `No ${active.long} in this period.`}>
         <Lollipops rows={board} colour={active.colour} label={`Recruiters ranked by ${active.long}`} />
       </ChartCard>
-    <RTable rows={data.staff} rowKey={r => r.id} title="Recruiter detail" caption="One row per person. Admins and MDs see the whole team. Recruiters see only themselves."
+    <RTable field="staff" rows={data.staff} rowKey={r => r.id} title="Recruiter detail" caption="One row per person. Admins and MDs see the whole team. Recruiters see only themselves."
       columns={c => [
         c.col('name', 'Recruiter', '25%', r => r.name, { render: r => <RecordIdentity name={r.name} /> }), c.num('assigned', 'Assigned', '12%', r => r.assigned), c.num('done', 'Tasks done', '12%', r => r.completedTasks),
         c.num('hours', 'Avg hours / stage', '14%', r => r.averageStageHours, r => <span className="tnum">{fmtHours(r.averageStageHours)}</span>),
@@ -144,10 +152,10 @@ export function SourceReport({ data }: { data: Data }) {
       </ChartCard>
     </div>
     <div className="rv-pair">
-      <RTable rows={data.sources} rowKey={r => r.source} title="By source" columns={c => [
+      <RTable field="sources" rows={data.sources} rowKey={r => r.source} title="By source" columns={c => [
         c.col('label', 'Source', '50%', r => r.label, { render: r => <SourceTag source={r.source} label={r.label} /> }),
         c.num('count', 'Candidates', '25%', r => r.count), c.num('share', 'Share', '25%', r => pct(r.count, total), r => <span className="tnum">{pct(r.count, total)}%</span>)]} />
-      <RTable rows={data.accounts} rowKey={r => r.account} title="By email account" columns={c => [c.col('account', 'Email account', '72%', r => r.account), c.num('count', 'Candidates', '28%', r => r.count)]} />
+      <RTable field="accounts" rows={data.accounts} rowKey={r => r.account} title="By email account" columns={c => [c.col('account', 'Email account', '72%', r => r.account), c.num('count', 'Candidates', '28%', r => r.count)]} />
     </div>
   </>
 }
@@ -167,7 +175,7 @@ export function OrdersReport({ data, go }: { data: Data; go: Go }) {
       insight={openings > 0 ? <><b>{num(deployed)} of {num(openings)}</b> openings are deployed across these orders; {plural(filled, 'order')} {filled === 1 ? 'is' : 'are'} fully filled.</> : 'These orders have no openings set.'}>
       <OrderLadders orders={shown} country={id => store.order(id)?.country} onOpen={id => go(`/orders/${id}`)} />
     </ChartCard>
-    <RTable rows={data.orders} rowKey={r => r.id} onRowClick={r => go(`/orders/${r.id}`)} title="Order detail" caption="Select a row to open the order." stackBelow={1280}
+    <RTable field="orders" rows={data.orders} rowKey={r => r.id} onRowClick={r => go(`/orders/${r.id}`)} title="Order detail" caption="Select a row to open the order."
       columns={c => [
         c.col('designation', 'Job title', '16%', r => r.designation, { render: r => <span className="rv-order"><Flag country={store.order(r.id)?.country} /><b>{r.designation || 'Job'}</b></span> }),
         c.col('client', 'Client', '15%', r => r.client), c.col('company', 'Company', '18%', r => r.company),
@@ -208,7 +216,7 @@ export function RejectionsReport({ data }: { data: Data }) {
       insight={worst && topReason ? <>Most applications end at <b>Stage {worst.stage} · {worst.label}</b> ({num(worst.total)} of {num(total)}, {pct(worst.total, total)}%). Most common reason: <b>{topReason.name}</b> ({num(topReason.value)}).</> : undefined}>
       <ReasonBars rows={rows} grand={total} />
     </ChartCard>
-    <RTable rows={data.rejections} rowKey={r => `${r.stage}:${r.reason}`} title="Details"
+    <RTable field="rejections" rows={data.rejections} rowKey={r => `${r.stage}:${r.reason}`} title="Details"
       columns={c => [
         c.col('stage', 'Stage', '34%', r => stageName(r.stage), { render: r => <StageChip stage={r.stage} label={names.get(r.stage) ?? 'Stage'} /> }),
         c.col('reason', 'Reason', '32%', r => r.label, { render: r => <span className="rv-reason" style={{ ['--tone' as string]: REASON_COLOURS[r.reason] ?? SERIES.green }}><i />{r.label}</span> }),
@@ -252,12 +260,12 @@ export function AdvanceReport({ data, go }: { data: Data; go: Go }) {
         </ChartCard>
       })}
     </div>}
-    <RTable rows={data.advances} rowKey={r => r.id} onRowClick={r => go(`/candidates/${r.candidateId}`)} title="Collected per candidate" caption="Select a row to open the candidate."
+    <RTable field="advances" rows={data.advances} rowKey={r => r.id} onRowClick={r => go(`/candidates/${r.candidateId}`)} title="Collected per candidate" caption="Select a row to open the candidate."
       columns={c => [
         c.col('candidate', 'Candidate', '30%', r => r.candidate, { render: r => <RecordIdentity name={r.candidate} /> }), c.col('order', 'Order', '18%', r => r.order), c.col('date', 'Collected on', '20%', r => r.date, { render: r => fmtDate(r.date) }),
         c.col('currency', 'Currency', '12%', r => r.currency), c.num('amount', 'Amount', '20%', r => Number(r.amount), r => <span className="tnum">{fmtMoney(r.amount)}</span>),
       ]} />
-    {data.advanceMonths.length > 0 && <RTable rows={data.advanceMonths} rowKey={r => `${r.month}:${r.currency}`} title="Collected per month" caption="Totals for each month and currency."
+    {data.advanceMonths.length > 0 && <RTable field="advanceMonths" rows={data.advanceMonths} rowKey={r => `${r.month}:${r.currency}`} title="Collected per month" caption="Totals for each month and currency."
       columns={c => [
         c.col('month', 'Month', '40%', r => r.month, { render: r => fmtMonth(r.month) }), c.col('currency', 'Currency', '25%', r => r.currency), c.num('amount', 'Amount', '35%', r => Number(r.amount), r => <span className="tnum">{fmtMoney(r.amount)}</span>),
       ]} />}

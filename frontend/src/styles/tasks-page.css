@@ -1,7 +1,6 @@
 /*
  * Tasks: KPI cards that double as the view filter, a 48-hour on-time meter, one panel with a title,
- * search, line tabs, a filter row and a fixed-layout table whose nine columns always fit (stacked
- * cards when the panel gets narrow). Tokens only: no hard-coded colours, no gradients, no shadows.
+ * search, line tabs, a filter row and a fixed-layout table that scrolls inside the panel. Tokens only: no hard-coded colours, no gradients, no shadows.
  */
 .tk { min-width: 0; font-family: inherit; }
 .tk :is(button, input, select, textarea) { font-family: inherit; }
@@ -182,49 +181,14 @@
 @keyframes tk-pulse { 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .tk-skeleton i { animation: none; } .tk-row, .tk-act, .tk-chip, .tk-meter-track i { transition: none; } }
 
-/* ---------- Narrow panels: every task becomes a labelled card ---------- */
-@container tk (max-width: 1010px) {
-  .tk-table, .tk-table tbody { display: block; }
-  :root:root:root .tk-table { overflow: visible; border: 0; border-radius: 0; }
-  .tk-table colgroup { display: none; }
-  .tk-table thead { display: none; }
-  .tk-row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px 16px; padding: 16px 20px; border-bottom: var(--table-line-width) solid var(--table-line); }
-  .tk-row.is-expanded { border-bottom-color: transparent; }
-  .tk-table .tk-row > td, .tk-table .tk-row > td:first-child, .tk-table .tk-row > td:last-child { display: block; min-width: 0; padding: 0; border: 0; text-align: left; }
-  .tk-row.is-over > td:first-child, .tk-row.is-esc > td:first-child, .tk-row.is-soon > td:first-child { box-shadow: none; }
-  .tk-row.is-over, .tk-row.is-esc { box-shadow: inset 3px 0 0 var(--error-ink); }
-  .tk-row.is-soon { box-shadow: inset 3px 0 0 var(--warning-ink); }
-  .tk-row > td[data-label]:not([data-label=''])::before { content: attr(data-label); display: block; margin-bottom: 4px; font-size: 12px; font-weight: 500; color: var(--text-muted); }
-  .tk-row > td { grid-column: span 4; }
-  .tk-row > td.tk-cell-candidate { grid-column: span 4; }
-  .tk-row > td[data-label='Assigned to'] { grid-column: span 3; }
-  .tk-row > td[data-label='Created'], .tk-row > td[data-label='Due'] { grid-column: span 2; }
-  .tk-row > td[data-label='Time left'] { grid-column: span 5; }
-  .tk-row > td[data-label='Daily update'], .tk-row > td.tk-cell-actions { grid-column: span 6; }
-  .tk-row > td.tk-cell-actions { align-self: end; }
-  .tk-cell-actions .tk-acts { justify-content: flex-end; }
-  .tk-row > td.tk-cell-candidate::before { display: none; }
-  /* S.No opens the card as one small line, "S.No 3", above the candidate */
-  .tk-table .tk-row > td.tk-serial { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 6px; text-align: left; }
-  .tk-table .tk-row > td.tk-serial::before { margin-bottom: 0; }
-  .tk-row > td[data-label='Daily update'] { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
-  .tk-row > td[data-label='Daily update']::before { flex: 0 0 100%; margin-bottom: 0; }
-  .tk-row > td[data-label='Daily update'] .tk-sub { margin-top: 0; }
-  .tk-cell-actions .tk-acts { display: flex; gap: 8px; }
-  .tk-act { width: auto; padding: 0 14px; height: 36px; }
-  .tk-act-label { display: inline; }
-    .tk-track { max-width: 100%; }
-  .tk-expand-row, .tk-expand-row > td { display: block; }
-  .tk-expand-row > td, .tk-expand-row > td:first-child { padding: 0 20px 16px; }
+@media screen {
+  .tk .tk-table-wrap { overflow-x: auto; }
+  .tk .tk-table { min-width: 1010px; }
 }
 @container tk (max-width: 760px) {
   .tk-remarks { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 16px; }
 }
 @container tk (max-width: 640px) {
-  .tk-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tk-row > td, .tk-row > td[data-label='Assigned to'], .tk-row > td[data-label='Created'], .tk-row > td[data-label='Due'], .tk-row > td[data-label='Time left'] { grid-column: span 1; }
-  .tk-row > td.tk-cell-candidate, .tk-row > td[data-label='Daily update'], .tk-row > td.tk-cell-actions { grid-column: 1 / -1; }
-  .tk-cell-actions .tk-acts { justify-content: flex-start; }
   .tk-panel-head, .tk-toolbar, .tk-foot { padding-left: 16px; padding-right: 16px; }
   .tk-panel-head .tk-search { flex: 1 1 100%; width: 100%; }
   .tk-toolbar > *, .tk-toolbar > .custom-select { flex: 1 1 100%; width: auto !important; max-width: none !important; }
@@ -233,7 +197,6 @@
   .tk-toolbar .tk-chips .tk-chip { flex: 1 1 auto; justify-content: center; }
   .tk-toolbar .tk-date { flex: 1 1 100%; justify-content: space-between; }
   .tk-toolbar .tk-date input { width: 12rem; max-width: 60%; }
-  .tk-row { padding: 16px; }
   .tk-expand-row > td, .tk-expand-row > td:first-child { padding: 0 16px 16px; }
 }
 
@@ -269,8 +232,9 @@
   .tk-reset-reason { font-size: 16px; }
 }
 @container tk (max-width: 1010px) {
-  .tk-cell-actions .tk-acts { display: flex; width: 100%; gap: 8px; }
-  .tk-act { flex: 1 1 0; height: 44px; }
+  .tk-cell-actions .tk-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tk-act { flex: 1 0 100%; width: auto; height: 44px; }
+  .tk-act-label { display: inline; }
   .tk-link { display: flex; align-items: center; width: fit-content; min-height: 40px; margin-top: 2px; }
 }
 

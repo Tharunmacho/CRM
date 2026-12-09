@@ -129,7 +129,7 @@ test('the toolbar and the table sit above the fold: slim header, 40px controls, 
   assert.ok(order.every((position, index) => position > 0 && (index === 0 || position > order[index - 1])), order.join(','))
 })
 
-test('phone: search and one Filters button, totals scroll sideways, filters open as a bottom sheet, rows are cards', async () => {
+test('phone: search and one Filters button, totals scroll sideways, filters open as a bottom sheet, table scrolls inside its frame', async () => {
   const css = await read('styles/travelled.css')
   const source = await read('screens/travelled/travelled.tsx')
   assert.match(source, /const PHONE = '\(max-width: 768px\)'/)
@@ -139,8 +139,8 @@ test('phone: search and one Filters button, totals scroll sideways, filters open
   const phone = css.slice(css.indexOf('@media (max-width: 768px)'))
   assert.match(phone, /\.tv-more-panel \{ position: fixed;[^}]*bottom: 0;[^}]*border-radius: 16px 16px 0 0;/)
   assert.match(phone, /\.tv-backdrop \{ position: fixed; inset: 0;/)
-  assert.match(css, /@media \(max-width: 899px\) \{[\s\S]*\.tv-table-wrap \{ overflow: visible; \}/, 'no clipping box for cards')
-  assert.match(css, /\.tv-table td::before \{ content: attr\(data-label\);/)
+  assert.match(css, /@container tvt \(max-width: 1039px\) \{\s*\.tv-table-wrap \{ overflow-x: auto; \}\s*\.tv-table-wrap \.tv-table \{ min-width: 1040px;/)
+  assert.doesNotMatch(css, /\.tv-table (?:thead|tr|td::before) \{[^}]*(?:clip: rect|display: grid|content: attr)/)
   assert.match(css, /\.tv \{ overflow-x: clip; \}/, 'nothing pushes the page sideways')
 })
 
@@ -166,7 +166,7 @@ test('the rows keep their information but lose the redundant captions', async ()
   const headings = [...table.matchAll(/<th(?: className="[^"]*")?>([^<]+)<\/th>/g)].map(match => match[1])
   assert.deepEqual(headings, ['S NO', 'DOC', 'Date of travel', 'Candidate', 'Client', 'Country', 'Job', 'Agency', 'Uploaded documents', 'Recruiter'], 'the owner columns, in order')
   const labels = [...table.matchAll(/<td data-label="([^"]+)"/g)].map(match => match[1])
-  assert.deepEqual(labels, headings, 'every cell carries its label for the phone cards, in column order')
+  assert.deepEqual(labels, headings, 'every cell carries its column label, in column order')
   const colgroup = table.match(/<colgroup>(.*?)<\/colgroup>/)[1]
   assert.equal([...colgroup.matchAll(/<col /g)].length, 10, 'one col per column')
   assert.ok(!/Travel date|>Documents</.test(table), 'no old heading')
@@ -196,7 +196,7 @@ test('the full table, the page scrolls: no inner scroll box, a page change scrol
   assert.match(css, /\.tv-table-wrap \{ position: relative; overflow: clip; scroll-margin-top:/, 'clip is not a scroll container, so the sticky header follows the page')
   assert.match(source, /wrap\.current\?\.scrollIntoView\(\{ block: 'start' \}\)/)
   assert.doesNotMatch(source, /wrap\.current\?\.scrollTo/)
-  assert.match(css, /@media \(max-width: 899px\) \{[\s\S]*\.tv-table td\.tv-who \.tv-traveller \{ margin-left: 0; \}/, 'on a phone card the chip sits left like the rest of the card')
+  assert.doesNotMatch(css, /\.tv-table td\.tv-who \.tv-traveller \{ margin-left: 0;/, 'the number stays centred in the candidate column')
   const dateColumn = source.match(/<td data-label="Date of travel"[^\n]*/)[0]
   assert.match(dateColumn, /row\.travelDate \? formatTravelDay\(row\.travelDate\)/, 'the date comes from the air-ticket stage (row.travelDate), right after DOC')
 })

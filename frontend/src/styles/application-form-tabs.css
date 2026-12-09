@@ -299,23 +299,15 @@
 
 /* ------------------------------------------------------------ Education and experience: rows on one line */
 .af .aff .aff-rows { gap: 12px; }
-/* The list uses the same ruled lines as every table of the site (frame, hairlines between rows); each row stays a 12-column grid, never a table that cuts values. */
-.af .aff .aff-row-list { gap: 0; border: var(--table-frame-width) solid var(--table-line-strong); border-radius: 12px; overflow: hidden; }
-.af .aff .aff-row { padding: 16px; border: 0; border-top: var(--table-line-width) solid var(--table-line); border-radius: 0; background: var(--bg-card); }
-.af .aff .aff-row-head { min-height: 32px; margin-bottom: 8px; }
-.af .aff .aff-row-no { font-size: 13px; font-weight: 600; }
-.af .aff .aff-table-head { display: none; border-bottom: var(--table-frame-width) solid var(--table-line-strong); }
-.af .aff .aff-table-head + .aff-row { border-top: 0; }
+.af .aff .aff-row-scroll { min-width: 0; overflow-x: auto; border: var(--table-frame-width) solid var(--table-line-strong); border-radius: 12px; }
+.af .aff .aff-row-table { width: 100%; min-width: 760px; border-collapse: collapse; }
+.af .aff .aff-row-table thead { border-bottom: var(--table-frame-width) solid var(--table-line-strong); background: var(--af-label-bg); }
+.af .aff .aff-row-table tbody tr + tr { border-top: var(--table-line-width) solid var(--table-line); }
+.af .aff .aff-row-table :is(td, th) { padding: 8px; text-align: center; vertical-align: middle; }
+.af .aff .aff-row-table td:has(.aff-field) { min-width: 136px; }
 .af .aff .aff-add { height: 40px; gap: 8px; border-radius: 8px; font-size: 14px; }
 .af .aff .aff-add svg { width: 16px; height: 16px; }
 .af .aff .aff-rows-empty { padding: 24px 16px; gap: 8px; border-radius: 12px; }
-.af .aff .aff-rows[data-kind='education'] { --aff-mid: minmax(120px, 1.1fr) 88px minmax(0, 1.5fr) minmax(0, 1.5fr); }
-.af .aff .aff-rows[data-kind='experience'] { --aff-mid: minmax(0, 1.5fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.2fr); }
-.af .aff .aff-rows[data-editable='true'] { --aff-cols: 24px var(--aff-mid) 104px; }
-.af .aff .aff-rows[data-editable='false'] { --aff-cols: 24px var(--aff-mid); }
-
-/* Qualifications and employers are always mini-cards on the 12-column grid (never a table): every value has a box of at least 280px on a wide
- * card, so nothing is cut. A row's number and its move / remove buttons sit in the card's own header. */
 .af .aff .aff-rows-bar { justify-content: flex-start; }
 .af .aff .aff-rows-bar .aff-note { display: flex; align-items: center; gap: 8px; margin: 0; }
 .af .aff .aff-rows-bar .aff-note svg { flex: none; width: 14px; height: 14px; color: var(--primary); }

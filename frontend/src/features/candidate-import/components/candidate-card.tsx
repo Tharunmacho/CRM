@@ -4,6 +4,8 @@ import { AlertTriangle, ChevronDown, CircleAlert, ExternalLink, Info, LoaderCirc
 import { Badge, type Tone } from '@/shared/ui/display'
 import { Button, Field, Select } from '@/shared/ui/primitives'
 import { SerialCell, SerialHead } from '@/shared/ui/table-serial'
+import { ExcelButton } from '@/shared/ui/excel-button'
+import { excelFileName, excelLines, excelTable } from '@/shared/lib/excel-table'
 import { cn } from '@/shared/lib/cn'
 import { countOf, fileTooLarge, type DuplicateChoice, type IdentifyResult, type ImportedStatus, type ImportPlan, type ImportResult } from '../import-api'
 import {
@@ -114,6 +116,8 @@ function Issue({ level, message }: { level: 'error' | 'warning' | 'info'; messag
   return <li className={`ic-issue is-${level}`}><Icon aria-hidden="true" /><span>{message}</span></li>
 }
 
+const PENDING_FILE_NAME = 'Decided during the import'
+
 function FileTable({ plan, name, state, busy, open, actions }: { plan: ImportPlan; name: string | null; state?: RowProgress<ImportResult>; busy: boolean; open: OpenData; actions: CardActions }) {
   const parent = plan.parent ?? plan.folder
   const locked = busy || Boolean(state)
@@ -124,31 +128,48 @@ function FileTable({ plan, name, state, busy, open, actions }: { plan: ImportPla
     if (label) overrides[path] = [label]
   }
   const saved = plannedStoredNames(plan, name, overrides)
+  const oversized = new Set(open.pickedFiles.filter(({ file }) => fileTooLarge(file)).map(({ path }) => path))
+  const rows = plan.files.map(file => {
+    const excluded = file.skipped || oversized.has(file.path)
+    const defaultKind = file.guessed ? 'Not recognised by name: will be read' : file.label ?? 'Other documents'
+    const treatedAs = excluded ? file.problem ?? 'Over 25 MB, left out' : overrides[file.path]?.[0] ?? defaultKind
+    const pages = file.pages?.length ? `${file.pages.length === 1 ? 'page' : 'pages'} ${file.pages.join(', ')}` : ''
+    return { file, pages, excluded, defaultKind, treatedAs, planned: excluded ? undefined : saved.get(file.path) }
+  })
+  const filesExcel = () => excelTable(excelFileName('Candidate import files'), [
+    { header: 'File', value: row => excelLines(row.file.path, row.pages) },
+    { header: 'Treated as', value: row => row.treatedAs },
+    { header: 'Belongs to', value: () => open.label },
+    { header: 'Will be saved as', value: ({ planned }) => {
+      if (!planned) return 'Not saved'
+      if (planned.pending || !planned.name) return PENDING_FILE_NAME
+      return planned.pieces?.length ? planned.pieces.join('\n') : planned.name
+    } },
+  ], rows)
   return (
     <div className="ic-files-block">
-      <h4 className="ic-files-title">Files</h4>
-      <div className="ic-files-wrap">
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="ic-files-title">Files</h4>
+        <ExcelButton size="sm" label="Download file list" disabled={!rows.length} table={filesExcel} />
+      </div>
+      <div className="ic-files-wrap" role="region" aria-label="Import files" tabIndex={0}>
         <table className="ic-files">
           <thead><tr><SerialHead /><th>File</th><th>Treated as</th><th>Belongs to</th><th>Will be saved as</th></tr></thead>
           <tbody>
-            {plan.files.map((file, index) => {
-              const picked = open.pickedFiles.find((f) => f.path === file.path)?.file
-              const tooLarge = picked ? fileTooLarge(picked) : false
-              const planned = file.skipped || tooLarge ? undefined : saved.get(file.path)
-              return (
+            {rows.map(({ file, pages, excluded, treatedAs, defaultKind, planned }, index) => (
                 <tr key={file.path}>
                   <SerialCell n={index + 1} />
                   <td data-label="File" className="ic-file-name" title={file.path}>
                     <span>{file.path}</span>
-                    {file.pages?.length ? <em>{file.pages.length === 1 ? 'page' : 'pages'} {file.pages.join(', ')}</em> : null}
+                    {pages && <em>{pages}</em>}
                   </td>
                   <td data-label="Treated as">
-                    {file.skipped || tooLarge
-                      ? <span className="ic-muted">{file.problem ?? 'Over 25 MB, left out'}</span>
+                    {excluded
+                      ? <span className="ic-muted">{treatedAs}</span>
                       : (
                         <Select compact value={open.chosen[file.path] ?? ''} disabled={locked} aria-label={`Treated as: ${file.path}`}
                           onChange={(e) => actions.setKind(parent, file.path, e.target.value)}>
-                          <option value="">{file.guessed ? 'Not recognised by name: will be read' : file.label ?? 'Other documents'}</option>
+                          <option value="">{defaultKind}</option>
                           {open.kindChoices.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}
                         </Select>
                       )}
@@ -165,8 +186,7 @@ function FileTable({ plan, name, state, busy, open, actions }: { plan: ImportPla
                     {planned ? <SavedAs planned={planned} /> : <span className="ic-muted">Not saved</span>}
                   </td>
                 </tr>
-              )
-            })}
+            ))}
           </tbody>
         </table>
       </div>
@@ -175,7 +195,7 @@ function FileTable({ plan, name, state, busy, open, actions }: { plan: ImportPla
 }
 
 function SavedAs({ planned }: { planned: StoredName }) {
-  if (planned.pending || !planned.name) return <span className="ic-saved-pending" title="This file's name does not say what it is. It is read during the import and then named.">Decided during the import</span>
+  if (planned.pending || !planned.name) return <span className="ic-saved-pending" title="This file's name does not say what it is. It is read during the import and then named.">{PENDING_FILE_NAME}</span>
   const pieces = planned.pieces ?? []
   if (pieces.length > 1) {
     const more = pieces.length - 1

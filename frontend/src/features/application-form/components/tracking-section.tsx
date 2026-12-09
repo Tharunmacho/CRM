@@ -1,5 +1,6 @@
 import { CheckSquare, ChevronRight, Square, XSquare } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
+import { SerialCell, SerialHead } from '@/shared/ui/table-serial'
 import { TRACKING_STATUS_LABELS, formatFormDate, isOpenableRow } from '../form-model'
 import type { TrackingRow } from '../types'
 import { Section } from './sections'
@@ -38,42 +39,32 @@ export function TrackingSection({
           </div>
         </div>
       ) : (
-        <>
-          <div className="af-track af-track-compact" role="table" aria-label="Recruitment process tracking">
-            <div className="af-track-head" role="row">
-              <span role="columnheader">Stage</span>
-              <span role="columnheader">Result</span>
-              <span role="columnheader">Date</span>
-            </div>
-            {stages.map((row) => {
-              const openable = canOpen && isOpenableRow(row)
-              const title = row.stage === 1 && row.status === 'completed' ? 'Prescreened' : row.systemLabel || row.label
-              const outcome = row.outcome && !['completed manually', 'completed'].includes(row.outcome.toLowerCase()) ? row.outcome : ''
-              const result = outcome || (QUIET_STATUS.has(row.status) ? '' : TRACKING_STATUS_LABELS[row.status])
-              const content = (
-                <>
-                  <span className="af-track-name" role="cell">
-                    <StatusMark status={row.status} />
-                    <span className="af-track-label">
-                      <b>{title}</b>
-                    </span>
-                  </span>
-                  <span className="af-track-status" role="cell" data-label="Status">
-                    {result && <span className={cn('af-status', `is-${row.status}`)}>{result}</span>}
-                  </span>
-                  <span className="af-track-date" role="cell">{row.date ? formatFormDate(row.date) : ''}</span>
-                  {openable && <ChevronRight className="af-track-go" aria-hidden="true" />}
-                </>
-              )
-              const classes = cn('af-track-row', `is-${row.status}`, row.current && 'is-current', openable && 'is-openable')
-              return openable ? (
-                <button type="button" role="row" className={classes} key={row.key} onClick={() => onOpen(row)} aria-label={`Open stage ${row.stage}: ${row.label}`}>{content}</button>
-              ) : (
-                <div role="row" className={classes} key={row.key}>{content}</div>
-              )
-            })}
-          </div>
-        </>
+        <div className="af-table-scroll" role="region" aria-label="Recruitment process tracking" tabIndex={0}>
+          <table className="af-track" aria-label="Recruitment process tracking">
+            <thead className="af-track-head"><tr>
+              <SerialHead /><th scope="col" className="af-stage-heading">Stage</th><th scope="col">Result</th><th scope="col">Date</th>
+            </tr></thead>
+            <tbody>
+              {stages.map((row, index) => {
+                const openable = canOpen && isOpenableRow(row)
+                const title = row.stage === 1 && row.status === 'completed' ? 'Prescreened' : row.systemLabel || row.label
+                const outcome = row.outcome && !['completed manually', 'completed'].includes(row.outcome.toLowerCase()) ? row.outcome : ''
+                const result = outcome || (QUIET_STATUS.has(row.status) ? '' : TRACKING_STATUS_LABELS[row.status])
+                const name = <><StatusMark status={row.status} /><b>{title}</b></>
+                return <tr key={row.key} className={cn('af-track-row', `is-${row.status}`, row.current && 'is-current', openable && 'is-openable')}>
+                  <SerialCell n={index + 1} />
+                  <th scope="row">
+                    {openable
+                      ? <button type="button" className="af-track-name" onClick={() => onOpen(row)} aria-label={`Open stage ${row.stage}: ${row.label}`}>{name}</button>
+                      : <span className="af-track-name">{name}</span>}
+                  </th>
+                  <td>{result && <span className={cn('af-status', `is-${row.status}`)}>{result}</span>}</td>
+                  <td className="af-track-date">{row.date ? formatFormDate(row.date) : ''}{openable && <ChevronRight className="af-track-go" aria-hidden="true" />}</td>
+                </tr>
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </Section>
   )

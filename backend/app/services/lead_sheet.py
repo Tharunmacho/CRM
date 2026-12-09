@@ -1137,6 +1137,4 @@ def export_leads(db: Session, user: User, filters: dict, fmt: str, sort: str = "
         for row in rows:
             writer.writerow([safe_cell(iso(v)) if v is not None else "" for v in row])
         return ("﻿" + out.getvalue()).encode("utf-8"), "text/csv; charset=utf-8", "lead-sheet.csv"
-    body = [header] + [[(float(v) if isinstance(v, Decimal) else v) for v in row] for row in rows]
-    sheets = [{"name": "Lead sheet", "rows": body, "widths": lead_xlsx.fit_widths(body)}]
-    return lead_xlsx.build_workbook(sheets), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "lead-sheet.xlsx"
+    return lead_xlsx.lead_workbook(header, rows), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "lead-sheet.xlsx"

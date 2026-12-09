@@ -330,7 +330,7 @@ function TaskList() {
         {rows.length === 0 ? (
           <EmptyState title={term ? 'No matching tasks' : emptyTitle(tab)} description={term ? 'Try a different search.' : emptyBody(tab)} />
         ) : (
-          <div className="tk-table-wrap">
+          <div className="tk-table-wrap" role="region" aria-label="Tasks table" tabIndex={0}>
             <table className="tk-table" aria-label="Tasks">
               <colgroup><col className="tk-col-serial" />{COLUMNS.map((c) => <col key={c.key} style={{ width: `${c.width}%` }} />)}</colgroup>
               <thead>

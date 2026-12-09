@@ -52,23 +52,56 @@ def cell(report, key, row):
     return value
 
 
-def sheets(report, data):
+def sheets(report, data, *, numbered=False):
     title, definitions = REPORTS[report]
     metadata = [["Report", title], ["Generated at", data["generatedAt"]], ["Time zone", data["timezone"]]]
     metadata.extend([FILTER_LABELS.get(key, key), val or "All"] for key, val in data["filters"].items())
     metadata.extend(["Note", note] for note in data["notes"])
-    return [("About this report", metadata)] + [
-        (name, [[heading(key, report) for key in keys]] + [[cell(report, key, row) for key in keys] for row in data[field]])
-        for name, field, keys in definitions
-    ]
+    result = [("About this report", metadata)]
+    for name, field, keys in definitions:
+        header = [heading(key, report) for key in keys]
+        rows = [["S.No", *header] if numbered else header]
+        for number, row in enumerate(data[field], 1):
+            values = [cell(report, key, row) for key in keys]
+            rows.append([number, *values] if numbered else values)
+        result.append((name, rows))
+    return result
 
 
-def xlsx(report, data):
-    """Inline strings prevent formula injection and preserve names/leading zeroes."""
-    return xlsx_rows(sheets(report, data))
+# The stable keys used by the report's tables in report-views.tsx.
+ROW_KEYS = {
+    "pipeline": ("stage",), "staff": ("id",), "sources": ("source",), "accounts": ("account",),
+    "orders": ("id",), "rejections": ("stage", "reason"), "advances": ("id",),
+    "advanceMonths": ("month", "currency"),
+}
 
 
-def xlsx_rows(workbook_sheets):
+class ReportOrderChanged(ValueError):
+    """The displayed rows and the current authorized report no longer match."""
+
+
+class ReportWorkbookLimit(ValueError):
+    """A value or worksheet exceeds an Excel format limit."""
+
+
+def xlsx(report, data, order=None):
+    """Apply the displayed order independently per worksheet and number the resulting data rows."""
+    ordered = dict(data)
+    fields = {field for _, field, _ in REPORTS[report][1]}
+    if any(len(data[field]) > 1_048_575 for field in fields):
+        raise ReportWorkbookLimit("An Excel sheet holds up to 1,048,575 records and one header. Narrow the report filters.")
+    for field, keys in (order or {}).items():
+        if field not in fields or field not in ROW_KEYS:
+            raise ReportOrderChanged("The requested sheet does not belong to this report.")
+        rows = data[field]
+        by_key = {":".join(str(row[key]) for key in ROW_KEYS[field]): row for row in rows}
+        if len(rows) != len(keys) or len(by_key) != len(keys) or by_key.keys() != set(keys):
+            raise ReportOrderChanged("The report changed. Refresh the report and download it again.")
+        ordered[field] = [by_key[key] for key in keys]
+    return xlsx_rows(sheets(report, ordered, numbered=True), check_text_limit=True)
+
+
+def xlsx_rows(workbook_sheets, *, check_text_limit=False):
     """Reusable workbook writer for authorized exports of tabular CRM data."""
     out = BytesIO()
     ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -94,6 +127,8 @@ def xlsx_rows(workbook_sheets):
                     else:
                         # XML 1.0 excludes low control characters even within text.
                         text = ''.join(c for c in str(item if item is not None else "") if ord(c) >= 32 or c in '\t\n\r')
+                        if check_text_limit and len(text) > 16_383 and len(text.encode("utf-16-le")) > 65_534:
+                            raise ReportWorkbookLimit("A report cell exceeds Excel's 32,767 UTF-16 unit limit.")
                         cells.append(f'<c t="inlineStr"><is><t xml:space="preserve">{escape(text)}</t></is></c>')
                 xml_rows.append(f'<row r="{row_no}">' + ''.join(cells) + '</row>')
             archive.writestr(f"xl/worksheets/sheet{i}.xml", f'<worksheet xmlns="{ns}"><sheetData>' + ''.join(xml_rows) + '</sheetData></worksheet>')

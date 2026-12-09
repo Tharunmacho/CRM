@@ -43,10 +43,8 @@ test('the DataTable draws S.No itself: on by default, 56px after the selection b
   const css = await read('styles/data-table.css')
   assert.match(css, /\.ui-data-table :is\(th, td\)\.ui-serial-cell \{ box-sizing: border-box; width: 56px; min-width: 56px; max-width: 56px; padding-inline: 8px; text-align: center; \}/)
   assert.match(css, /tbody td\.ui-serial-cell \{[^}]*font-variant-numeric: tabular-nums/)
-  for (const size of [768, 1024, 1280]) {
-    assert.match(css, new RegExp(`\\.ui-table-stack-${size} tbody tr > td\\.ui-serial-cell::before \\{ display: block; \\}`), `S.No keeps its label in the ${size}px phone layout`)
-    assert.match(css, new RegExp(`\\.ui-table-stack-${size} \\.ui-skel-row td\\.ui-serial-cell \\{ display: none; \\}`))
-  }
+  assert.doesNotMatch(css, /\.ui-serial-cell[^{}]*\{[^}]*display: none/, 'S.No stays visible in the row and the loading skeleton')
+  assert.doesNotMatch(table, /ui-table-stack-/)
 })
 
 test('no screen keeps an S.No column of its own in a DataTable; only an import preview (numbered by its file row) turns it off', async () => {
@@ -130,7 +128,7 @@ test('rules that picked a column by its position follow it to its new place afte
   assert.match(await read('styles/report-management.css'), /\.dwm-table\.is-done col:nth-child\(4\) \{ width: 4\.5rem; \}/)
   assert.match(await read('styles/report-tables.css'), /\.dwr-status > table\.dw-table col:nth-child\(n \+ 3\) \{ width: 150px !important; \}/)
   const fees = await read('styles/ops-tables.css')
-  assert.match(fees, /\.ops-fees tr > :is\(:nth-child\(3\), :nth-child\(4\), :nth-child\(6\), :nth-child\(9\)\) \{ display: none; \}/) // Invoice, fee, total, balance fold on a phone
+  assert.doesNotMatch(fees, /\.ops-fees tr > [^{]*\{ display: none;/)
   const files = await read('styles/import-candidates.css')
   assert.match(files, /\.ic-files th:nth-child\(3\), \.ic-files td:nth-child\(3\) \{ width: 24%; \} \.ic-files th:nth-child\(4\), \.ic-files td:nth-child\(4\) \{ width: 21%; \} \.ic-files th:nth-child\(5\), \.ic-files td:nth-child\(5\) \{ width: 27%; \}/)
   assert.doesNotMatch(files, /\.ic-files th:nth-child\(2\)|:nth-child\(4\)\) \{ text-align: left/)
@@ -145,21 +143,23 @@ test('the weekly staff report gives its name column back the rules that used to 
   assert.match(css, /\.sw-staff td\[data-label='Recruiter'\] \.sw-chip \{ display: table; \}/)
   assert.match(css, /\.sw-candidates td\.tbl-serial \{ min-width: 0; \}/)
   assert.match(css, /\.sw-matrix thead th:nth-child\(2\) \{ position: sticky; left: 0; z-index: 2; text-align: left; \}/) // the name stays in view, S.No scrolls away
-  for (const table of ['sw-staff', 'sw-leads', 'sw-matrix']) assert.match(css, new RegExp(`\\.sw-table\\.${table} tbody td\\.tbl-serial \\{ grid-column: 1 / -1; order: -1;`), table)
+  assert.doesNotMatch(css, /\.sw-table[^{]*td\.tbl-serial \{[^}]*grid-column:/)
 })
 
-test('in a phone card S.No is one labelled line beside the others: the value column\'s side, no padding of its own', async () => {
-  assert.match(await read('styles/report-mgmt-tabs.css'), /\.rm-table\.is-cards > tbody > tr > td\.tbl-serial \{ --serial-align: left; --serial-pad: 0; \}/)
-  assert.match(await read('styles/monthly-statement.css'), /\.ms-table\.is-cards > tbody > tr > td\.tbl-serial \{ --serial-align: right; \}/) // its values sit right
-  assert.match(await read('styles/daily-report.css'), /\.dr-drill-table td\.tbl-serial \{ --serial-align: left; --serial-pad: 0; \}/)
+test('report tables keep S.No in its column on phones', async () => {
   const report = await read('styles/daily-report.css')
-  assert.match(report, /\.dw-staff-row > td\.tbl-serial \{ grid-column: 1 \/ -1; order: -1;/) // under the name, as in the shared table's phone layout
-  assert.match(report, /tfoot \.dwr-total > td\.tbl-serial \{ display: none; \}/)
+  assert.doesNotMatch(report, /td\.tbl-serial \{[^}]*(?:grid-column|display: none)/)
+  for (const file of ['report-mgmt-tabs', 'monthly-statement']) {
+    assert.doesNotMatch(await read('styles/' + file + '.css'), /td\.tbl-serial \{[^}]*--serial-align:/)
+  }
+})
+
+test('other lists retain their serial labels on phones', async () => {
   const todo = await read('styles/todo-sheet.css')
-  assert.match(todo, /\.td-table tbody td\.tbl-serial \{ --serial-align: left; --serial-pad: 0; \}/)
-  assert.match(todo, /\.td-team-table tbody td\.tbl-serial \{ --serial-align: left; --serial-pad: 0; \}/)
-  assert.match(await read('styles/import-candidates.css'), /\.ic-files td\.tbl-serial \{ display: flex; align-items: baseline; gap: 6px; --serial-align: left; --serial-pad: 0; \}/)
-  // the submitted-reports list and a report's figures label every cell of their phone cards, as the drill-down list does
+  assert.match(todo, /\.td-table-wrap \{[^}]*overflow-x: auto;/)
+  assert.doesNotMatch(todo, /\.td-(?:team-table|table) tbody td\.tbl-serial \{[^}]*--serial-align: left;/)
+  assert.doesNotMatch(await read('styles/import-candidates.css'), /\.ic-files td\.tbl-serial \{[^}]*display: flex;/)
+  // the submitted reports and figures retain their cell labels
   const panels = await read('features/daily-report/submission-panels.tsx')
   for (const label of ['Day', 'Name', 'Submitted', 'Note', 'Key figures', 'Now']) assert.ok(panels.includes(`data-label="${label}"`), label)
 })

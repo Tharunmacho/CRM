@@ -104,7 +104,7 @@ export function ConnectedIntakeAccounts({ users, intake }: { users: User[]; inta
         <Button size="sm" icon={<RefreshCw className="h-3.5 w-3.5" />} disabled={loading || busy} onClick={refresh}>Refresh status</Button>
       </>} />
     {error && <p role="alert" className="uv-error uv-banner">{error}</p>}
-    <DataTable compact plain stackBelow={1280} pageSize={50} rows={accounts} loading={loading} columns={columns.map(column => ({ align: 'center' as const, ...column }))}
+    <DataTable compact plain pageSize={50} rows={accounts} loading={loading} columns={columns.map(column => ({ align: 'center' as const, ...column }))}
       rowKey={account => account.kind + account.id}
       empty={<p className="uv-intake-empty">{error ? 'The connected accounts could not be loaded.' : 'No connected accounts yet.'}</p>} />
   </Panel>

@@ -79,7 +79,14 @@ export default function WhatsAppPage() {
       setRefreshing(true)
       try {
         const result = await api.get<Inbox>(inboxPath(query, status, page, PAGE_SIZE), { signal: controller.signal })
-        if (!controller.signal.aborted) { setSnapshot({ key, data: result }); setError('') }
+        if (controller.signal.aborted) return
+        const lastPage = Math.max(1, Math.ceil(result.total / result.pageSize))
+        if (page > lastPage) {
+          setPage(current => current === page ? lastPage : current)
+          return
+        }
+        setSnapshot({ key, data: result })
+        setError('')
       } catch (e) { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'We could not load the messages. Check your internet and try again.') }
       finally {
         pending = false; if (!controller.signal.aborted) setRefreshing(false)
@@ -159,8 +166,8 @@ export default function WhatsAppPage() {
       action={<ExcelButton size="sm" disabled={!data?.total} table={intakeExcel} />} />
       <div className="wa-toolbar"><SearchInput placeholder="Search sender or message" value={query} onChange={(value) => { setQuery(value); setPage(1) }} /><Select aria-label="Processing status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1) }}><option value="">All statuses</option>{STATUSES.map((value) => <option key={value} value={value}>{statusLabel(value)}</option>)}</Select></div>
       {!data ? <p className="wa-loading" role="status">Loading messages…</p> : <>
-        <DataTable compact stackBelow={1280} rows={data.messages} columns={columns} rowKey={(row) => row.id} pageSize={PAGE_SIZE}
-          server={data.total > 0 ? { page: page - 1, total: data.total, onPageChange: (next) => setPage(next + 1) } : undefined} empty={<EmptyState icon={<FileText size={22} />} title={query || status ? 'No messages match these filters' : 'No documents received yet'} description={query || status ? 'Clear the search or the status filter to see more.' : 'Documents candidates send to the business number appear here for review.'} />} />
+        <DataTable compact rows={data.messages} columns={columns} rowKey={(row) => row.id} pageSize={data.pageSize}
+          server={data.total > 0 ? { page: data.page - 1, total: data.total, onPageChange: (next) => setPage(next + 1) } : undefined} empty={<EmptyState icon={<FileText size={22} />} title={query || status ? 'No messages match these filters' : 'No documents received yet'} description={query || status ? 'Clear the search or the status filter to see more.' : 'Documents candidates send to the business number appear here for review.'} />} />
       </>}
     </Panel>}
     {bundleSource && <DocumentBundleReview sourceType="whatsapp" sourceId={bundleSource} onClose={() => setBundleSource(null)} onCommitted={() => { setRevision(v => v + 1); void store.refresh({ keepCurrent: true }) }} />}

@@ -27,7 +27,7 @@
 /* ---------- Tables: the reference look ----------
  * Centred columns split by hairlines, 76px rows, zebra stripes, slim banded group rows. Overdue rows get a red left edge and a
  * very soft tint. table-layout is fixed with explicit widths; the wrapper scrolls sideways (with an edge shadow) when they
- * do not fit, and below ~760px each row becomes a labelled card. */
+ * do not fit. */
 .dw-scroll { position: relative; min-width: 0; }
 .dw-scroll::before, .dw-scroll::after { content: ''; position: absolute; top: 0; bottom: 0; z-index: 3; width: 20px; opacity: 0; pointer-events: none; transition: opacity .15s; }
 .dw-scroll::before { left: 0; background: linear-gradient(to right, rgba(15, 23, 42, .16), transparent); }
@@ -64,16 +64,12 @@
 .dw-scroll:has(.dw-main).has-right::after { opacity: 0; }
 .dw-table .is-num { color: var(--text-muted); font-weight: 500; }
 .dw-table tbody > tr:last-child > td { border-bottom: var(--table-line-width) solid var(--table-line); }
-/* the outer frame of every .dw table (Tasks, Follow-up, the Reports people tables): a strong border around header and rows, the radius kept.
-   It sits on the scroll wrapper (.tk-table-wrap), so it stays whole when the table scrolls sideways; a table without a wrapper carries it itself.
-   Only where it is a table (the panel is over 760px wide); below that each row is a card with its own single var(--table-line) border. */
-@container dw (min-width: 1100px) {
+/* Each table scrolls inside its frame. Its column plan supplies the minimum screen width. */
+@media screen {
   .dw .tk-table-wrap { box-sizing: border-box; overflow-x: auto; border: var(--table-frame-width) solid var(--table-line-strong); border-radius: var(--table-frame-radius, 6px); }
+  .dw .tk-table-wrap .dw-main { min-width: var(--dw-table-width, 0px); }
   .dw .tk-table-wrap .dw-table thead th { border-top-width: 0; }
-  .dw .dw-table:where(:not(.tk-table-wrap .dw-table)) { box-sizing: border-box; border-collapse: separate; border-spacing: 0; border: var(--table-frame-width) solid var(--table-line-strong); border-radius: 16px; overflow: hidden; }
 }
-/* one frame, never two: from 1100px wide (a panel over 760px) the panel gives up its own border around the framed table; as a card list
-   (a phone) the panel's own single 1px border is the card border, the same var(--table-line) */
 .dw-panel:has(> .dw-scroll, > .tk-table-wrap) { border: var(--table-line-width) solid var(--table-line); border-radius: 6px; }
 /* ONE set of edges: from 1360px (the table is a table, the cards are in rows) the panels that hold the recruiter cards, My day or a table frame
    have no chrome of their own (no border, no fill, no padding around the content), so the heading row, the cards and the table frame all start
@@ -184,42 +180,13 @@
 .dw-staff-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .dw-staff-name { display: block; font-weight: 600; }
 
-/* ---------- Narrow panels: each candidate becomes a labelled card ---------- */
 @container dw (max-width: 1099px) {
-  .dw .tk-table-wrap { overflow-x: visible; }
-  .dw-table { min-width: 0 !important; }
-  .dw-table, .dw-table tbody { display: block; }
-  .dw-table thead, .dw-table colgroup { display: none; }
-  .dw-group, .dw-group th { display: block; }
-  .dw-group th { height: auto; padding: 8px 16px; white-space: normal; }
-  .dw-row, .dw-staff-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; padding: 14px 16px; border-bottom: var(--table-line-width) solid var(--table-line); }
-  .dw-table .dw-row > td, .dw-table .dw-staff-row > td { display: block; height: auto; padding: 0; border: 0; text-align: left; min-width: 0; }
-  /* a card is never a table row: the table skins (table-default.css gives cells with a label a 56px height, 14px padding and a line from 1280px) must not reach it */
-  :root:root .dw .dw-table :is(.dw-row, .dw-staff-row) > td[data-label] { height: auto; padding: 0; border: 0; }
-  .dw-row > td[data-label]::before, .dw-staff-row > td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 3px; font-size: 12px; font-weight: 500; color: var(--text-muted); }
-  .dw-row > td[data-label='S NO'], .dw-row > td.is-empty { display: none; }
-  .dw-table .dw-row > td.is-actions { position: static; background: none; box-shadow: none; padding: 0; }
-  .dw-table .dw-row > td.is-left[data-label]:not(.is-actions) { padding: 0; }
-  .dw-main .dw-row, .dw-follow .dw-row { height: auto; }
-  .dw .record-identity > .record-avatar, .dw .tk-owner-avatar { display: grid; }
-  .dw-stage { align-items: flex-start; margin-inline: 0; max-width: 180px; }
-  .dw-actions { justify-content: flex-start; }
-  .dw-row > td[data-label='CANDIDATE NAME'], .dw-row > td[data-label='REMARKS'], .dw-row > td[data-label='Actions'] { grid-column: 1 / -1; }
-  .dw-row > td[data-label='CANDIDATE NAME']::before, .dw-row > td[data-label='Actions']::before { display: none; }
-  .dw-table td:not(.is-left) > .dw-none { text-align: left; }
-  .dw-remark-last.is-lead { white-space: normal; }
-  .dw-row.is-done > td:first-child, .dw-staff-row.is-active > td:first-child { box-shadow: none; }
-  .dw-row.is-done { box-shadow: inset 3px 0 0 var(--success-ink); }
-  .dw-panel-head { padding-left: 16px; padding-right: 16px; }
+  .dw-panel-head { padding-inline: 16px; }
+  .dw-actions { flex-wrap: wrap; }
+  .dw .dw-main.tw-table .dw-actions .dw-act { min-width: 0; max-width: 100%; padding-inline: 8px; }
+  .dw-main :is(th, td).is-actions { position: static; }
 }
-/* tablets and a 1280-1440px window with the sidebar open (a panel of 640-1099px): the cards sit in a grid, each one a framed card, instead of one long list */
-@container dw (min-width: 640px) and (max-width: 1099px) {
-  .dw-table tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 16px; padding: 16px; }
-  .dw-group { grid-column: 1 / -1; }
-  .dw-table tbody > .dw-row, .dw-table tbody > .dw-staff-row { align-content: start; border: var(--table-line-width) solid var(--table-line); border-radius: 16px; }
-  /* from 1360px the panel has no chrome (see above): the card grid then starts on the same edges as the heading, with no inset */
-  @media (min-width: 1360px) { .dw-table tbody { padding: 0; } }
-}
+
 @media (prefers-reduced-motion: reduce) { .dw-scroll::before, .dw-scroll::after { transition: none; } }
 
 /* ---------- Phones and touch screens: 44px buttons, 16px remark box (no iOS zoom), menus kept inside the window ---------- */

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowRight, Check, CheckCircle2, ExternalLink, Globe, MoreHorizontal, PhoneCall, UserRound } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
@@ -49,8 +49,18 @@ export function columnLayout(columns: ReadonlyArray<{ width: number }>) {
   return { minWidth: total, share: (c: { width: number }) => `${((c.width / total) * 100).toFixed(3)}%` }
 }
 
-/** Wraps a wide table: a soft shadow shows on whichever side still has columns scrolled out of view. */
-export function ScrollEdges({ children, label = 'Daily candidates, scroll sideways for more columns', labelledBy, busy }: { children: ReactNode; label?: string; /** The id of the filter-bar tab this table answers: the table is then that tab's panel. */ labelledBy?: string; /** The next view is still loading: the rows on screen are the previous ones. */ busy?: boolean }) {
+interface ScrollEdgesProps {
+  children: ReactNode
+  label?: string
+  /** The filter tab that owns this panel. */
+  labelledBy?: string
+  busy?: boolean
+  /** Minimum width of the visible columns on screen, in pixels. */
+  tableWidth?: number
+}
+
+/** A shadow marks each edge with more columns to scroll into view. */
+export function ScrollEdges({ children, label = 'Daily candidates, scroll sideways for more columns', labelledBy, busy, tableWidth }: ScrollEdgesProps) {
   const box = useRef<HTMLDivElement>(null)
   const [edges, setEdges] = useState({ left: false, right: false })
   useEffect(() => {
@@ -69,7 +79,7 @@ export function ScrollEdges({ children, label = 'Daily candidates, scroll sidewa
   }, [])
   return (
     <div className={cn('dw-scroll', edges.left && 'has-left', edges.right && 'has-right', busy && 'is-busy')}>
-      <div ref={box} className="tk-table-wrap" tabIndex={0} aria-busy={busy || undefined}
+      <div ref={box} className="tk-table-wrap" style={tableWidth ? { '--dw-table-width': `${tableWidth}px` } as CSSProperties : undefined} tabIndex={0} aria-busy={busy || undefined}
         {...(labelledBy ? { role: 'tabpanel', 'aria-labelledby': labelledBy } : { role: 'region', 'aria-label': label })}>{children}</div>
     </div>
   )
@@ -94,7 +104,7 @@ export function DailyTable({ groups, zone, supervisor, staffName, canWork, onOpe
   // A single "To work" group needs no band of its own; the bands only tell the two groups apart.
   const bands = groups.length > 1 || groups[0]?.tone === 'done'
   return (
-    <ScrollEdges>
+    <ScrollEdges tableWidth={layout.minWidth}>
       <table className="dw-table dw-main" aria-label="Daily candidates">
         <colgroup>{columns.map((c) => <col key={c.key} style={{ width: layout.share(c) }} />)}</colgroup>
         <thead><tr>{columns.map((c) => <th key={c.key} scope="col" className={cn('left' in c && 'is-left', c.key === 'actions' && 'is-actions')}>{'quiet' in c ? <span className="sr-only">{c.title}</span> : c.title}</th>)}</tr></thead>

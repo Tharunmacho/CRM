@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
+import { createServer } from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
@@ -35,14 +37,120 @@ test('the shared DataTable rows: 56px, 14px padding, a 1px line under every row 
   assert.match(css, /:is\(th, td\):first-child \{ padding-left: 14px; \}/)
 })
 
-test('the stacked cards keep no band and no stray lines, and the buttons stay 40px', async () => {
+test('shared rows and headings use the native table inside a focusable horizontal scroll area', async () => {
+  const table = await read('shared/ui/table.tsx')
+  assert.match(table, /<div ref=\{scrollRef\} tabIndex=\{0\}[^>]*ui-table-scroll[^>]*>\s*<table/)
+  assert.match(table, /<thead>/)
+  assert.match(table, /scope="col"/)
+  assert.match(table, /data-label=\{col\.header\}/)
+  assert.doesNotMatch(table, /ui-table-stack-/)
   const css = await read('styles/data-table.css')
-  for (const n of [768, 1024, 1280]) {
-    assert.match(css, new RegExp(`ui-table-stack-${n} tbody td \{ height: auto; padding: 0; border: 0;`))
-    assert.match(css, new RegExp(`ui-table-stack-${n} tbody td \.ui-button \{ height: 40px;`))
+  assert.match(css, /\.ui-table-scroll \{[^}]*overflow-x: auto;[^}]*overscroll-behavior-x: contain;/)
+  assert.match(css, /@container data-table \(max-width: 1279px\)[^{]*\{[^}]*min-width: var\(--tbl-min, 0\); table-layout: auto;/)
+  assert.match(css, /@container data-table \(max-width: 1279px\)[\s\S]*?td \.ui-button \{ height: 40px; min-height: 40px;/)
+  assert.doesNotMatch(css + await read('styles/depth.css'), /ui-table-stack-|content: attr\(data-label\)/)
+})
+
+test('print can lay out the whole shared table across pages', async () => {
+  const css = await read('styles/data-table.css')
+  const print = css.slice(css.indexOf('@media print'), css.indexOf('/* ---------- loading skeleton'))
+  assert.match(print, /\.ui-table-scroll \{ max-height: none !important; overflow: visible; \}/)
+  assert.match(print, /\.ui-table-scroll > table \{ width: 100%; min-width: 0; table-layout: auto; \}/)
+  assert.match(print, /\.ui-table-scroll\.is-sticky thead th \{ position: static; \}/)
+})
+
+// Set CHROME_BIN to a Chromium executable for the layout check. The fixture serves only the shared styles.
+test('mobile grid and plain table columns scroll into view with their headings and actions', { skip: !process.env.CHROME_BIN }, async () => {
+  const styles = await Promise.all(['depth', 'table-default', 'data-table', 'table-theme', 'ops-tables', 'users-v2', 'reports-v2', 'clients', 'fee-collections'].map(name => read(`styles/${name}.css`)))
+  const layouts = {
+    'is-grid': ['rv-table ops-fit tb-blue', 'ui-data-table is-grid', 'ui-table-scroll', 'is-fixed'],
+    'is-plain': ['uv ops-users ops-fit tb-blue', 'ui-data-table is-plain', 'ui-table-scroll', 'is-fixed'],
+    clients: ['cd-order-list', 'ui-panel', 'cd-cands-scroll', 'cd-cands'],
+    fees: ['fee-collections', 'fee-collection-table ops-fees', 'fee-collection-scroll', ''],
   }
-  const depth = await read('styles/depth.css')
-  assert.match(depth, /ui-table-stack-768 thead \{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect\(0 0 0 0\); \}/)
+  function fixture(mode) {
+    const [main, panel, scroll, table] = layouts[mode]
+    const headings = mode === 'fees'
+      ? ['S.No', 'Candidate', 'Invoice', 'Service fee', 'GST', 'Agreed total', 'Invoiced', 'Received', 'Balance', 'Payment status', 'Manage']
+      : ['S.No', 'Name', 'Location', 'Actions']
+    const cellClass = i => ['ui-serial-cell is-pin-start', 'is-pin-start'][i] || (i === headings.length - 1 ? 'ui-actions-cell is-pin-end' : '')
+    const attr = i => `class="${cellClass(i)}" style="${i === 0 ? 'left:0' : i === 1 ? 'left:56px' : 'right:0'}"`
+    return `<!doctype html><meta charset="utf-8"><style>
+      * { box-sizing: border-box } body { margin: 0 } ${styles.join('\n')}
+      </style><main class="workspace ${main}"><div class="${panel}">
+      <div class="${scroll}" tabindex="0"><table class="${table}" style="--tbl-min: 1440px">
+        <thead><tr>${headings.map((label, i) => `<th ${attr(i)}>${label}</th>`).join('')}</tr></thead>
+        <tbody><tr>${headings.map((label, i) => `<td ${attr(i)} data-label="${label}">${i === headings.length - 1 ? '<button>Open</button>' : i + 1}</td>`).join('')}</tr></tbody>
+      </table></div></div></main>`
+  }
+  const widths = [320, 767, 1023, 1279]
+  const frames = widths.flatMap(width => Object.keys(layouts).map(mode =>
+    `<iframe title="${mode} ${width}" style="width:${width}px;height:200px;border:0" src="/${mode}"></iframe>`)).join('')
+  const runner = `<!doctype html><body>${frames}<script>
+    window.onload = () => {
+      const failures = []
+      for (const frame of document.querySelectorAll('iframe')) {
+        const doc = frame.contentDocument
+        const view = frame.contentWindow
+        const scroll = doc.querySelector('.ui-table-scroll, .cd-cands-scroll, .fee-collection-scroll')
+        const table = doc.querySelector('table')
+        const row = table.tBodies[0].rows[0]
+        const head = table.tHead.rows[0]
+        const check = (ok, label) => { if (!ok) failures.push(frame.title + ' ' + label) }
+        check(view.getComputedStyle(table).display === 'table', 'table layout')
+        check(view.getComputedStyle(head).display === 'table-row' && head.offsetHeight > 0, 'visible headings')
+        check(view.getComputedStyle(row).display === 'table-row', 'row layout')
+        check([...row.cells].every((cell, i) => view.getComputedStyle(cell).display === 'table-cell'
+          && cell.offsetWidth > 0 && cell.dataset.label === head.cells[i].textContent
+          && Math.abs(cell.getBoundingClientRect().left - head.cells[i].getBoundingClientRect().left) < 1), 'aligned columns')
+        check(doc.documentElement.scrollWidth === doc.documentElement.clientWidth, 'contained overflow')
+        const location = row.cells[2]
+        scroll.scrollLeft = location.offsetLeft + (location.offsetWidth - scroll.clientWidth) / 2
+        const middle = location.getBoundingClientRect()
+        check(doc.elementFromPoint(middle.x + middle.width / 2, middle.y + middle.height / 2) === location, 'reachable middle column')
+        scroll.scrollLeft = scroll.scrollWidth
+        if (view.innerWidth <= 767 || scroll.scrollWidth > scroll.clientWidth) check(scroll.scrollLeft > 0, 'horizontal scrolling')
+        const button = row.querySelector('button')
+        const rect = button.getBoundingClientRect()
+        check(doc.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === button, 'reachable row action')
+      }
+      const result = new XMLHttpRequest()
+      result.open('GET', '/result?failures=' + encodeURIComponent(failures.join(', ')), false)
+      result.send()
+    }
+    </script>`
+  let report
+  const result = new Promise(resolve => { report = resolve })
+  const server = createServer((request, response) => {
+    if (request.url.startsWith('/result?')) {
+      response.writeHead(204).end()
+      report(new URL(request.url, 'http://localhost').searchParams.get('failures'))
+      return
+    }
+    response.setHeader('Content-Type', 'text/html; charset=utf-8')
+    if (request.url === '/') return response.end(runner)
+    if (Object.hasOwn(layouts, request.url.slice(1))) return response.end(fixture(request.url.slice(1)))
+    response.writeHead(404).end()
+  })
+  await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve))
+  let timer
+  try {
+    const browser = spawn(process.env.CHROME_BIN, [
+      '--headless', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--no-proxy-server', '--dump-dom',
+      `http://127.0.0.1:${server.address().port}/`,
+    ], { cwd: root, windowsHide: true, stdio: 'ignore' })
+    const startup = new Promise((_, reject) => {
+      browser.once('error', reject)
+      browser.once('exit', code => reject(new Error(`Browser exited before reporting (code ${code})`)))
+      timer = setTimeout(() => reject(new Error('Browser did not report its layout within 60 seconds')), 60_000)
+    })
+    browser.unref()
+    assert.equal(await Promise.race([result, startup]), '')
+  } finally {
+    clearTimeout(timer)
+    server.closeAllConnections()
+    await new Promise(resolve => server.close(resolve))
+  }
 })
 
 test('the shared table has no explanatory captions: no "Showing" word in the pager, no help line under an empty filter, titles on cut headers', async () => {

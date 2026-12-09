@@ -49,7 +49,7 @@ test('the full 12-column plan (with TODAY) needs 1291px for a supervisor and 120
   assert.equal(m.taskColumnsFor(true).length, 12, 'the default plan is the full one')
 })
 
-test('where TODAY and the Recruiter are shown at each panel width: TODAY folds into STAGE first, then the Recruiter under the candidate, then cards', () => {
+test('where TODAY and the Recruiter are shown at each panel width: TODAY folds into STAGE first, then the Recruiter under the candidate, then separate columns in the scrolling table', () => {
   const today = (supervisor, width) => m.todayPlace(supervisor, width)
   const staff = (supervisor, width) => m.staffPlace(supervisor, width)
   assert.deepEqual([1100, 1111, 1207, 1290].map((w) => today(true, w)), ['stage', 'stage', 'stage', 'stage'])
@@ -59,24 +59,29 @@ test('where TODAY and the Recruiter are shown at each panel width: TODAY folds i
   assert.deepEqual([1100, 1111, 1186].map((w) => staff(true, w)), ['candidate', 'candidate', 'candidate'])
   assert.deepEqual([1187, 1207, 1591].map((w) => staff(true, w)), ['column', 'column', 'column'])
   assert.equal(staff(false, 1591), 'none', 'a recruiter has no Recruiter column')
-  assert.equal(today(true, 1099), 'row', 'under 1100px a card has a TODAY row')
-  assert.equal(staff(true, 1099), 'row', 'and a Recruiter row')
+  assert.equal(today(true, 1099), 'row', 'the narrow panel renders TODAY as its own cell')
+  assert.equal(staff(true, 1099), 'row', 'and a Recruiter cell')
   assert.equal(today(true, 390), 'row')
   assert.equal(today(true, 0), 'stage', 'not measured yet')
   assert.equal(staff(true, 0), 'column', 'not measured yet: the full plan')
   assert.equal(m.TASK_CARD_BREAKPOINT, 1100)
 })
 
-test('at every common window width the table fits its panel (or is a card list), no column is narrower than its measured width, REMARKS and NOTES take the spare room', () => {
+test('at every common window width the table fits or scrolls inside its panel, no column is narrower than its measured width, REMARKS and NOTES take the spare room', () => {
   const SIDEBAR = 329   // a 1440px window with the sidebar open gives a 1111px panel
-  for (const window of [1280, 1366, 1440, 1536, 1920]) {
-    const panel = window - SIDEBAR
+  for (const window of [390, 768, 1280, 1366, 1440, 1536, 1920]) {
+    const panel = window < 1024 ? window : window - SIDEBAR
     for (const supervisor of [true, false]) {
-      if (panel < m.TASK_CARD_BREAKPOINT) { assert.equal(m.todayPlace(supervisor, panel), 'row', `${window}px window: cards`); continue }
       const columns = m.taskColumnsFor(supervisor, m.todayPlace(supervisor, panel) !== 'stage', 'none', m.staffPlace(supervisor, panel) !== 'candidate')
       const widths = m.widthsWithSpare(columns, panel)
       const total = Object.values(widths).reduce((a, b) => a + b, 0)
-      assert.ok(total <= panel, `${window}px window, ${supervisor ? 'supervisor' : 'recruiter'}: ${total}px of ${panel}px, no sideways scroll`)
+      if (panel < m.TASK_CARD_BREAKPOINT) {
+        assert.ok(total > panel)
+        assert.ok(columns.some(column => column.key === 'today'))
+        assert.equal(columns.some(column => column.key === 'staff'), supervisor)
+      } else {
+        assert.ok(total <= panel)
+      }
       for (const column of columns) assert.ok(widths[column.key] >= column.width, `${window}px: ${column.key} keeps its measured width`)
       assert.ok(widths.remarks >= 140 && widths.notes >= 184, `${window}px: a remark and a note have their room`)
     }

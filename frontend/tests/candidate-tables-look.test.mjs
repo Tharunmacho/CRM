@@ -4,11 +4,12 @@ import test from 'node:test'
 
 const read = (relative) => readFile(new URL(`../src/${relative}`, import.meta.url), 'utf8')
 
-test('Travelled is a fit table with the Tasks look: no scroll, light column lines, 6px frame, cards under 900px', async () => {
+test('Travelled is a fit table with the Tasks look: light column lines, a framed horizontal scroller on narrow screens', async () => {
   const css = await read('styles/travelled.css')
-  assert.match(css, /\.tv-table-wrap \{ position: relative; overflow: clip;/, 'no sideways scroll and no inner scroll box (the page scrolls)')
+  assert.match(css, /\.tv-table-wrap \{ position: relative; overflow: clip;/, 'the page handles vertical scrolling on wide screens')
   assert.match(css, /\.tv-table \{ width: 100%; min-width: 0; table-layout: auto;/, 'the columns size to their content (longest word + padding), not to fixed shares')
-  assert.doesNotMatch(css, /min-width: 820px/)
+  assert.match(css, /\.tv-table-wrap \{ overflow-x: auto; \}/)
+  assert.doesNotMatch(css, /\.tv-table tr \{[^}]*display: (grid|block)/)
   // words wrap at spaces; only a run of letters longer than its column is broken (the one scoped rule below), so it stays inside its cell
   assert.equal([...css.matchAll(/overflow-wrap: anywhere/g)].length, 1)
   assert.match(css, /\.tv-table tbody td \{ overflow-wrap: anywhere; \}/)

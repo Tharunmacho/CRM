@@ -115,7 +115,6 @@
 .aff .ac-tag button { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 999px; color: var(--primary); }
 .aff .ac-tag button:hover { background: color-mix(in srgb, var(--primary) 18%, transparent); }
 
-
 /* ---------- Read only: plain text, no boxes ---------- */
 .aff .aff-value { display: flex; align-items: center; min-height: 24px; font-size: 14px; line-height: 24px; color: var(--text-main); overflow-wrap: anywhere; }
 .aff .aff-text.is-pre { white-space: pre-wrap; }
@@ -145,15 +144,12 @@
 @keyframes aff-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .aff .aff-photo-busy svg { animation: none; } }
 
-/* ---------- Repeating rows: tidy mini-cards on the same grid, controls in a fixed top-right column ---------- */
+/* ---------- Education and work-history row controls ---------- */
 .aff .aff-rows { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .aff .aff-rows-bar { display: flex; justify-content: flex-end; }
-.aff .aff-row-list { display: flex; flex-direction: column; gap: 16px; margin: 0; padding: 0; list-style: none; }
-.aff .aff-row { padding: 16px; border: 1px solid var(--border-main); border-radius: 12px; background: var(--tint-1); }
-.aff .aff-row-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; margin-bottom: 12px; }
-.aff .aff-row-no { font-size: 13px; font-weight: 600; line-height: 20px; color: var(--text-main); }
+
 .aff .aff-row-ctl { display: inline-flex; align-items: center; gap: 4px; }
-.aff .aff-row :is(.ui-input:not(textarea), .custom-select-trigger, .date-picker-trigger) { background: var(--bg-card); }
+
 .aff .aff-rows-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 24px 16px; border-radius: 12px; background: var(--tint-1); color: var(--text-muted); text-align: center; }
 .aff .aff-rows-empty svg { width: 22px; height: 22px; color: var(--text-light); }
 .aff .aff-rows-empty p { margin: 0; font-size: 13.5px; line-height: 20px; }
@@ -203,7 +199,7 @@
   .aff .aff-small-btn { height: auto; min-height: 40px; padding-block: 6px; }
   .aff .aff-photo-btn { height: 44px; }
   .aff .aff-add { height: 48px; }
-  .aff .aff-row-head { min-height: 40px; }
+
   .aff .aff-row-ctl { gap: 8px; }
   .aff .aff-row-ctl .ui-icon-button { width: 40px; height: 40px; }
   .aff .ac-tag { height: 32px; line-height: 32px; padding-right: 2px; }
@@ -221,8 +217,7 @@
 }
 @container aff (max-width: 479px) {
   .aff .aff-grid { gap: 16px; }
-  .aff .aff-row { padding: 12px; }
-  .aff .aff-row-head { margin-bottom: 8px; }
+
   .aff .aff-passport-upload > .aff-small-btn { flex: 1 1 100%; justify-content: center; margin-left: 0; }
   .aff .aff-grid > .aff-photo { gap: 12px; }
   .aff .aff-photo-btn { flex: 1 1 140px; min-width: 0; }

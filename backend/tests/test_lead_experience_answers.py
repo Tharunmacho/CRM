@@ -202,7 +202,11 @@ def test_export_exact_batch_preserves_21_yes_and_9_no_with_original_question(env
     exported = (list(csv.reader(io.StringIO(response.content.decode("utf-8-sig")))) if file_format == "csv"
                 else [[cell[0] for cell in row] for row in excel_rows(response.content)])
     header, body = exported[0], exported[1:]
-    assert header[:7] == ["Name / Age / Contact", "Job applied", "Education", "Experience (India)", "Experience (Abroad)", "Experience (total)", "Location"]
+    first_columns = ["Name / Age / Contact", "Job applied", "Education", "Experience (India)", "Experience (Abroad)", "Experience (total)", "Location"]
+    if file_format == "xlsx":
+        first_columns.insert(0, "S.No")
+        assert [row[0] for row in body] == [str(i) for i in range(1, 31)]
+    assert header[:len(first_columns)] == first_columns
     assert len(body) == 30
     answer_column = header.index("Experience (total)")
     question_column = header.index("Total experience question")
@@ -213,7 +217,8 @@ def test_export_exact_batch_preserves_21_yes_and_9_no_with_original_question(env
     assert not any("years)" in name.lower() for name in header if "Experience" in name)
     assert all(row[header.index("Experience (India)")] == "" and row[header.index("Experience (Abroad)")] == "" for row in body)
     assert "Synthetic Other Batch" not in {row[header.index("Name")] for row in body}
-    assert all("Age:" not in row[0] and row[header.index("Phone")] in row[0] for row in body)
+    identity = header.index("Name / Age / Contact")
+    assert all("Age:" not in row[identity] and row[header.index("Phone")] in row[identity] for row in body)
 
 
 def test_excel_experience_preserves_ranges_months_and_true_numeric_answers(env, monkeypatch):
@@ -228,15 +233,18 @@ def test_excel_experience_preserves_ranges_months_and_true_numeric_answers(env, 
     sheet = excel_rows(response.content)
     header = [cell[0] for cell in sheet[0]]
     cells = sheet[1]
-    assert "\nAge: 35\n" in cells[0][0] and cells[header.index("Phone")][0] in cells[0][0]
-    assert cells[0][1:] == ("inlineStr", 5), "the combined identity is wrapped inline text, never a formula"
+    assert header[0] == "S.No" and cells[0][:2] == ("1", "n")
+    identity_index = header.index("Name / Age / Contact")
+    identity = cells[identity_index]
+    assert "\nAge: 35\n" in identity[0] and cells[header.index("Phone")][0] in identity[0]
+    assert identity[1:] == ("inlineStr", 5), "the combined identity is wrapped inline text, never a formula"
     with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
         xml = ElementTree.fromstring(archive.read("xl/worksheets/sheet1.xml"))
     ns = {"s": lead_xlsx.NS}
     row = xml.find("s:sheetData/s:row[@r='2']", ns)
-    assert len(cells[0][0].splitlines()) == 4
+    assert len(identity[0].splitlines()) == 4
     assert row.attrib["customHeight"] == "1" and float(row.attrib["ht"]) >= 80
-    assert float(xml.find("s:cols/s:col[@min='1']", ns).attrib["width"]) == max(map(len, cells[0][0].splitlines())) + 3
+    assert float(xml.find(f"s:cols/s:col[@min='{identity_index + 1}']", ns).attrib["width"]) == max(map(len, identity[0].splitlines())) + 3
     assert cells[header.index("Age")][0] == "35" and cells[header.index("Age")][1] == "n"
     assert cells[header.index("Phone")][1] == "inlineStr"
     assert cells[header.index("Job applied")][0] == "Welder" and cells[header.index("Education")][0] == "Diploma"
@@ -283,6 +291,7 @@ def test_export_import_preview_preserves_identity_geography_answers_and_source_d
     mapping = {column["header"]: column["field"] for column in preview.json()["columns"]}
     assert mapping["Name"] == "name" and mapping["Phone"] == "phone"
     assert mapping["Name / Age / Contact"] is None and mapping["Age"] is None
+    assert "S.No" not in mapping
     assert mapping["Created"] == "createdTime" and mapping["Imported"] is None
     assert all(mapping[header] is None for header in ("India experience question", "Abroad experience question", "Total experience question", "Restaurant experience question"))
     assert all(row["createdTime"] is None for row in preview.json()["sample"])
@@ -293,6 +302,7 @@ def test_export_import_preview_preserves_identity_geography_answers_and_source_d
     for (_, cells), original in zip(table.rows, source_rows, strict=True):
         values = lead_parsing.normalise_row(table.headers, cells, columns)
         assert values["name"] == original[0] and values["phone"].endswith(original[1])
+        assert "S.No" not in values["extra"] and "S.No" not in values["raw"]
         assert values["created_time"] is None and values["raw"]["Imported"]
         assert values["experience_total_text"] == original[4]
         source = {"raw": values["raw"], "mapping": columns.as_map()}

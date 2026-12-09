@@ -216,7 +216,9 @@ test('the grid and the tables follow the report table rules: centred cells, name
   assert.match(css, /\.rm-table :is\(thead th\.is-left, tbody th\.is-left[^}]*text-align: left/)
   assert.match(css, /\.rm-table \{[^}]*table-layout: fixed/)
   assert.match(css, /overflow-wrap: anywhere/)
-  assert.match(css, /@media \(max-width: 899px\)[\s\S]*is-cards/) // a row becomes a card under the breakpoint
+  assert.match(css, /\.rm-scroll \{ min-width: 0; overflow-x: auto; \}/)
+  assert.match(css, /@media screen \{\s*:root:root:root \.am-board col\.am-col-who \{ width: 9rem;/)
+  assert.doesNotMatch(css, /\.rm-table[^{]*thead[^{]*\{ display: none;/)
   assert.match(css, /\.am-grid \.am-col-day \{ width: auto; \}/) // the day columns share what the name and totals leave
   for (const line of css.split('\n')) if (/\{.*#[0-9a-fA-F]{3,6}\b/.test(line)) assert.fail(`a hard-coded colour: ${line.trim().slice(0, 90)}`)
   const board = await text('../src/features/daily-report/report-attendance.tsx')
@@ -224,7 +226,7 @@ test('the grid and the tables follow the report table rules: centred cells, name
   assert.match(board, /scope="col"/); assert.match(board, /scope="row"/)
   assert.match(grid, /scope="col"/); assert.match(grid, /scope="row"/)
   assert.match(grid, /className="sr-only"/) // a cell's mark is spoken in words
-  assert.match(board, /data-label="Status"/) // the card mode names every value
+  assert.match(board, /data-label="Status"/) // the cell retains its status label
   // the grid at 1366 and 1500: S.No (56) + a name (156) + four totals (54 each) + 31 day columns of 20 fit a 1078px panel without scrolling
   assert.ok(56 + 156 + 4 * 54 + 31 * 20 <= 1078, 'the grid fits')
   assert.match(css, /\.am-grid \{ min-width: 1056px/)

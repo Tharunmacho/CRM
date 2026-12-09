@@ -3,6 +3,9 @@ import { canWorkCandidate } from '@/features/candidates/candidate-access'
 import { CircleCheck, Clock3, Eye, GitBranch, Pencil, Search, TimerOff, X } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { dateLabel, slaState } from '@/shared/lib/format'
+import { excelFileName, excelLines } from '@/shared/lib/excel-table'
+import { ExcelButton } from '@/shared/ui/excel-button'
+import { dataTableExcel } from '@/shared/ui/table-excel'
 import { taskClockStart } from '@/shared/lib/task-time'
 import { useStore } from '@/shared/state/crm-store'
 import { STAGES, closureLabels } from '@/shared/workflow/stages'
@@ -14,7 +17,7 @@ import { ownerLabel } from '@/features/candidates/data-bank-pools'
 import { arrivalTrend, weeklyArrivals } from '@/features/candidates/data-bank-trends'
 import { OwnerText, SOURCE_LABEL, SourceDot, SourceIcon, StageChip, shortDate } from '@/features/candidates/components/data-bank-columns'
 import { KpiCards, Pager, StatusDot, ViewToggle, Who, readView, saveView, type DbView } from '@/features/candidates/components/db-parts'
-import { DbTable, useElementWidth, type DbColumn } from '@/features/candidates/components/db-table'
+import { DbTable, serialColumn, useElementWidth, type DbColumn } from '@/features/candidates/components/db-table'
 import { fitColumns } from '@/features/candidates/components/column-fit'
 import { ColumnMenu, useColumnChoices } from '@/features/candidates/components/column-menu'
 import '@/styles/data-bank-v2.css'
@@ -168,28 +171,33 @@ export default function MappedCandidatesPage() {
    * every field. Everything is centred (heading and cells) with the same 8px padding as the Tasks table.
    */
   const allColumns: DbColumn<Application>[] = [
+    serialColumn(page * PAGE_SIZE),
     {
       key: 'candidate', header: 'Candidate', sortKey: 'candidate', width: 176, align: 'center', group: 'Person',
+      exportValue: a => { const c = store.candidate(a.candidateId)!; return excelLines(c.name, c.phone) },
       render: (a) => { const c = store.candidate(a.candidateId)!; return <Who compact name={c.name} sub={<span className="ident" title={c.phone}>{c.phone}</span>} /> },
     },
     {
       key: 'passport', header: 'Passport', sortKey: 'passport', width: 104, align: 'center', optional: 8, group: 'Person',
+      exportValue: sorters.passport,
       render: (a) => { const c = store.candidate(a.candidateId)!; return c.passportNo ? <span className="ident db-nowrap" title={`Passport ${c.passportNo}`}>{c.passportNo}</span> : <Dash /> },
     },
-    { key: 'order', header: 'Order', sortKey: 'order', width: 190, align: 'center', optional: 5, group: 'Order', render: (a) => <span className="db-wrap" title={store.orderLabel(a.orderId)}>{store.orderLabel(a.orderId)}</span> },
-    { key: 'designation', header: 'Job title', sortKey: 'designation', width: 120, align: 'center', group: 'Order', render: (a) => <span className="db-wrap" title={designationOf(a)}>{designationOf(a) || <Dash />}</span> },
+    { key: 'order', header: 'Order', sortKey: 'order', width: 190, align: 'center', optional: 5, group: 'Order', exportValue: sorters.order, render: (a) => <span className="db-wrap" title={store.orderLabel(a.orderId)}>{store.orderLabel(a.orderId)}</span> },
+    { key: 'designation', header: 'Job title', sortKey: 'designation', width: 120, align: 'center', group: 'Order', exportValue: designationOf, render: (a) => <span className="db-wrap" title={designationOf(a)}>{designationOf(a) || <Dash />}</span> },
     {
       key: 'company', header: 'Company', sortKey: 'company', width: 160, align: 'center', group: 'Order',
+      exportValue: companyOf,
       render: (a) => { const name = companyOf(a); return <span className="db-wrap" title={name}>{name || <Dash />}</span> },
     },
-    { key: 'source', header: 'Source', width: 84, align: 'center', optional: 10, group: 'Person', render: (a) => <SourceIcon source={sourceOf(a) || 'other'} /> },
-    { key: 'owner', header: 'Recruiter', sortKey: 'owner', width: 124, align: 'center', optional: 4, group: 'Workflow', render: (a) => <OwnerText candidate={store.candidate(a.candidateId)!} store={store} /> },
+    { key: 'source', header: 'Source', width: 84, align: 'center', optional: 10, group: 'Person', exportValue: a => SOURCE_LABEL[sourceOf(a) || 'other'] ?? sourceOf(a), render: (a) => <SourceIcon source={sourceOf(a) || 'other'} /> },
+    { key: 'owner', header: 'Recruiter', sortKey: 'owner', width: 124, align: 'center', optional: 4, group: 'Workflow', exportValue: sorters.owner, render: (a) => <OwnerText candidate={store.candidate(a.candidateId)!} store={store} /> },
     {
       key: 'stage', header: 'Stage', sortKey: 'stage', width: 150, align: 'center', group: 'Workflow',
+      exportValue: a => a.status === 'closed' && a.closureReason ? closureLabels[a.closureReason] : `${a.currentStage}. ${STAGES[a.currentStage - 1].title}`,
       render: (a) => (a.status === 'closed' && a.closureReason ? <span className="db-wrap">{closureLabels[a.closureReason]}</span> : <StageChip stage={a.currentStage} />),
     },
-    { key: 'status', header: 'Status', width: 100, align: 'center', group: 'Workflow', render: (a) => statusDot(a) },
-    { key: 'mapped', header: 'Matched', sortKey: 'mapped', width: 102, align: 'center', optional: 9, group: 'Workflow', render: (a) => <span className="db-nowrap" title={dateLabel(a.createdAt)}>{shortDate(a.createdAt)}</span> },
+    { key: 'status', header: 'Status', width: 100, align: 'center', group: 'Workflow', exportValue: a => excelLines(statusLabel(a), a.status === 'active' && isOverdue(a) && `${hoursLate(a)}h late`), render: (a) => statusDot(a) },
+    { key: 'mapped', header: 'Matched', sortKey: 'mapped', width: 102, align: 'center', optional: 9, group: 'Workflow', exportValue: a => dateLabel(a.createdAt), render: (a) => <span className="db-nowrap" title={dateLabel(a.createdAt)}>{shortDate(a.createdAt)}</span> },
     { key: 'action', header: 'Actions', width: 92, align: 'center', group: 'Workflow', render: (a) => openButton(a) },
   ]
   const fit = useMemo(() => fitColumns(allColumns, boxWidth, columnChoices), [allColumns, boxWidth, columnChoices]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -197,7 +205,7 @@ export default function MappedCandidatesPage() {
   // cards when even the required columns would not fit the box: the table never cuts a word or scrolls sideways
   const forceCards = boxWidth > 0 && (boxWidth < MAPPED_TABLE_MIN_WIDTH || !fit.fits)
   const showCards = forceCards || view === 'cards'
-  const menuColumns = useMemo(() => allColumns.filter((column) => column.key !== 'action').map((column) => ({ key: column.key, header: column.header, group: column.group })), [allColumns]) // eslint-disable-line react-hooks/exhaustive-deps
+  const menuColumns = useMemo(() => allColumns.filter((column) => column.key !== 'action' && column.key !== 'serial').map((column) => ({ key: column.key, header: column.header, group: column.group })), [allColumns]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const emptyState = (
     <EmptyState
@@ -253,6 +261,7 @@ export default function MappedCandidatesPage() {
             {rows.length !== onFile && <p className="db-panel-sub tnum">{rows.length} of {onFile} matches shown</p>}
           </div>
           <div className="db-panel-tools">
+            <ExcelButton size="sm" disabled={!rows.length} table={() => dataTableExcel(excelFileName(`Matched candidates ${TAB_TITLE[tab]}`), showCards ? allColumns.filter(column => column.key !== 'passport') : columns, rows)} />
             <label className="db-search">
               <Search size={15} aria-hidden="true" />
               <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search name, passport or order" aria-label="Search name, passport or order" />

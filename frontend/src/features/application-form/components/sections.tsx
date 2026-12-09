@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { Button, IconButton, Input } from '@/shared/ui/primitives'
+import { SERIAL_WIDTH, SerialCell, SerialCol, SerialHead } from '@/shared/ui/table-serial'
 import {
   EDUCATION_FORM_COLUMNS,
   EXPERIENCE_COLUMNS,
@@ -113,7 +114,7 @@ export function RowTable<T extends { rowId: string }>({
   columns,
   rows,
   editing,
-  cols,
+  widths,
   errors,
   errorPrefix,
   onChange,
@@ -128,7 +129,7 @@ export function RowTable<T extends { rowId: string }>({
   columns: readonly { key: string; label: string; placeholder: string }[]
   rows: T[]
   editing: boolean
-  cols: string
+  widths: readonly number[]
   errors?: Record<string, string>
   errorPrefix?: string
   onChange: (rowId: string, key: string, value: string) => void
@@ -140,45 +141,56 @@ export function RowTable<T extends { rowId: string }>({
   printBlankRows: number
 }) {
   const shown = editing ? rows : rows.filter((row) => !isBlankRow(row as unknown as Record<string, unknown>))
+  const totalWidth = widths.reduce((sum, width) => sum + width, 0)
   const blanks = editing ? 0 : Math.max(0, printBlankRows - shown.length)
   return (
-    <div className={cn('af-rowtable', editing && 'is-editing')} style={{ ['--af-cols' as string]: cols }}>
-      <div className="af-rowtable-head" role="row">
-        {columns.map((column) => <span key={column.key} role="columnheader">{column.label}</span>)}
-        {editing && <span className="af-rowtable-ctl" aria-hidden="true" />}
+    <div className={cn('af-rowtable', editing && 'is-editing')}>
+      <div className="af-table-scroll" role="region" aria-label={label} tabIndex={0}>
+        <table className="af-paper-table" aria-label={label}>
+          <colgroup>
+            <SerialCol />
+            {columns.map((column, index) => <col key={column.key} style={{ width: `calc((100% - var(--af-row-actions) - ${SERIAL_WIDTH}px) * ${widths[index] / totalWidth})` }} />)}
+            {editing && <col style={{ width: 'var(--af-row-actions)' }} />}
+          </colgroup>
+          <thead className="af-rowtable-head"><tr>
+            <SerialHead />
+            {columns.map(column => <th key={column.key} scope="col">{column.label}</th>)}
+            {editing && <th scope="col">Actions</th>}
+          </tr></thead>
+          <tbody>
+            {shown.length === 0 && !editing && <tr><td colSpan={columns.length + 1}>
+              <div className="af-rowtable-empty"><span className="af-empty" aria-hidden="true">–</span>{emptyText}</div>
+            </td></tr>}
+            {shown.map((row, index) => (
+              <tr className="af-rowtable-row" key={row.rowId}>
+                <SerialCell n={index + 1} />
+                {columns.map((column) => {
+                  const value = String((row as unknown as Record<string, unknown>)[column.key] ?? '')
+                  const error = errors?.[`${errorPrefix}.${index}.${column.key}`]
+                  return (
+                    <td className={cn('af-rowtable-cell', error && 'has-error')} data-label={column.label} key={column.key}>
+                      {editing ? (
+                        <>
+                          <Input value={value} placeholder={column.placeholder} aria-label={`${column.label}, row ${index + 1}`} inputMode={column.key === 'passedYear' ? 'numeric' : undefined} onChange={(event) => onChange(row.rowId, column.key, event.target.value)} />
+                          {error && <p className="af-note is-error" role="alert">{error}</p>}
+                        </>
+                      ) : isBlank(value) ? <span className="af-empty">–</span> : <span className="af-text">{value}</span>}
+                    </td>
+                  )
+                })}
+                {editing && (
+                  <td className="af-rowtable-ctl">
+                    <IconButton label={`Move row ${index + 1} up`} disabled={index === 0} onClick={() => onMove(row.rowId, -1)}><ArrowUp className="h-4 w-4" /></IconButton>
+                    <IconButton label={`Move row ${index + 1} down`} disabled={index === rows.length - 1} onClick={() => onMove(row.rowId, 1)}><ArrowDown className="h-4 w-4" /></IconButton>
+                    <IconButton label={`Remove row ${index + 1}`} tone="danger" onClick={() => onRemove(row.rowId)}><Trash2 className="h-4 w-4" /></IconButton>
+                  </td>
+                )}
+              </tr>
+            ))}
+            {Array.from({ length: blanks }, (_, index) => <tr className="af-rowtable-row is-print-blank" aria-hidden="true" key={`blank-${index}`}><SerialCell />{columns.map((column) => <td className="af-rowtable-cell" key={column.key} />)}</tr>)}
+          </tbody>
+        </table>
       </div>
-      {shown.length === 0 && !editing && (
-        <div className="af-rowtable-empty">
-          <span className="af-empty" aria-hidden="true">–</span>
-          <span>{emptyText}</span>
-        </div>
-      )}
-      {shown.map((row, index) => (
-        <div className="af-rowtable-row" role="row" key={row.rowId}>
-          {columns.map((column) => {
-            const value = String((row as unknown as Record<string, unknown>)[column.key] ?? '')
-            const error = errors?.[`${errorPrefix}.${index}.${column.key}`]
-            return (
-              <div className={cn('af-rowtable-cell', error && 'has-error')} role="cell" data-label={column.label} key={column.key}>
-                {editing ? (
-                  <>
-                    <Input value={value} placeholder={column.placeholder} aria-label={`${column.label}, row ${index + 1}`} inputMode={column.key === 'passedYear' ? 'numeric' : undefined} onChange={(event) => onChange(row.rowId, column.key, event.target.value)} />
-                    {error && <p className="af-note is-error" role="alert">{error}</p>}
-                  </>
-                ) : isBlank(value) ? <span className="af-empty">–</span> : <span className="af-text">{value}</span>}
-              </div>
-            )
-          })}
-          {editing && (
-            <div className="af-rowtable-ctl">
-              <IconButton label={`Move row ${index + 1} up`} disabled={index === 0} onClick={() => onMove(row.rowId, -1)}><ArrowUp className="h-4 w-4" /></IconButton>
-              <IconButton label={`Move row ${index + 1} down`} disabled={index === rows.length - 1} onClick={() => onMove(row.rowId, 1)}><ArrowDown className="h-4 w-4" /></IconButton>
-              <IconButton label={`Remove row ${index + 1}`} tone="danger" onClick={() => onRemove(row.rowId)}><Trash2 className="h-4 w-4" /></IconButton>
-            </div>
-          )}
-        </div>
-      ))}
-      {Array.from({ length: blanks }, (_, index) => <div className="af-rowtable-row is-print-blank" aria-hidden="true" key={`blank-${index}`}>{columns.map((column) => <div className="af-rowtable-cell" key={column.key} />)}</div>)}
       {editing && (
         <div className="af-rowtable-add">
           <Button size="sm" icon={<Plus />} onClick={onAdd}>{addLabel}</Button>
@@ -207,7 +219,7 @@ export function EducationSection({ ctx, missing }: { ctx: FormContext; missing: 
         columns={PAPER_EDUCATION_COLUMNS}
         rows={draft.education}
         editing={editing}
-        cols="minmax(0,1.3fr) minmax(0,.6fr) minmax(0,2.2fr)"
+        widths={[1.3, 0.6, 2.2]}
         errors={ctx.errors}
         errorPrefix="education"
         onChange={(rowId, key, value) => set((rows) => updateRow(rows, rowId, { [key]: value }))}
@@ -238,7 +250,7 @@ export function ExperienceSection({ ctx, missing }: { ctx: FormContext; missing:
         columns={EXPERIENCE_COLUMNS}
         rows={draft.experience.history}
         editing={editing}
-        cols="minmax(0,1.4fr) minmax(0,1.2fr) minmax(0,.9fr) minmax(0,1fr)"
+        widths={[1.4, 1.2, 0.9, 1]}
         onChange={(rowId, key, value) => set((rows) => updateRow(rows, rowId, { [key]: value }))}
         onMove={(rowId, direction) => set((rows) => moveRow(rows, rowId, direction))}
         onRemove={(rowId) => set((rows) => removeRow(rows, rowId))}

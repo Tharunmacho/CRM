@@ -10,7 +10,6 @@ same `lead_sheet.apply_filters` as the list, so "select all N matching" acts on 
 from __future__ import annotations
 
 import logging
-from decimal import Decimal
 
 from fastapi import HTTPException
 from sqlalchemy import ARRAY, String, any_, literal, select, text
@@ -341,5 +340,4 @@ def export_selected(db: Session, user: User, body: dict) -> tuple[bytes, int]:
     if not body.get("ids") and expected is not None and expected != len(found):
         raise fail(409, "selection_changed", f"The matching leads changed: {len(found):,} now match, not {expected:,}. Review the list and try again.", matching=len(found))
     header, rows = lead_sheet.export_table(found, lead_sheet.place_states(db))
-    sheet = [header] + [[(float(v) if isinstance(v, Decimal) else v) for v in row] for row in rows]
-    return lead_xlsx.build_workbook([{"name": "Lead sheet", "rows": sheet, "widths": lead_xlsx.fit_widths(sheet)}]), len(found)
+    return lead_xlsx.lead_workbook(header, rows), len(found)

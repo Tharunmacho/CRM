@@ -2,8 +2,12 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ApplicationFormButton } from '@/features/application-form/components/application-form-button'
 import { ArrowLeft, History, Pencil, Trash2, UserRound } from 'lucide-react'
-import { ago, dateLabel, money } from '@/shared/lib/format'
+import { excelFileName, excelLines, excelTable } from '@/shared/lib/excel-table'
+import { ExcelButton } from '@/shared/ui/excel-button'
+import { stageByNo } from '@/shared/workflow/stages'
+import { ago, dateLabel, dateTimeLabel, money } from '@/shared/lib/format'
 import { useStore } from '@/shared/state/crm-store'
+import { SerialCell, SerialCol, SerialHead } from '@/shared/ui/table-serial'
 import { EmptyState, Panel, StatusPill } from '@/shared/ui/display'
 import { Button, Select } from '@/shared/ui/primitives'
 import { SnapshotState } from '@/shared/ui/page-loading'
@@ -119,9 +123,20 @@ export default function ClientDetailPage() {
           <div className="cd-order-list">
             {shownOrders.map((order) => {
               const apps = appsByOrder.get(order.id) ?? []
+              const rows = apps.flatMap(application => {
+                const candidate = store.candidate(application.candidateId)
+                return candidate ? [{ application, candidate }] : []
+              })
               const { matched, selected, deployed: placed } = orderCounts(apps)
               const designation = store.designation(order.designationId)
               const where = store.company(order.companyId)
+              const candidateExcel = () => excelTable<(typeof rows)[number]>(excelFileName(`Candidates ${designation?.title ?? 'Job'}`), [
+                { header: 'Candidate', value: ({ candidate }) => excelLines(candidate.name, candidate.phone || candidate.email) },
+                { header: 'Stage', value: ({ application }) => excelLines(application.currentStage, stageByNo(application.currentStage)?.title) },
+                { header: 'Recruiter', value: ({ application, candidate }) => store.user(candidate.ownerId ?? application.ownerId)?.name },
+                { header: 'Updated', value: ({ application }) => dateTimeLabel(application.updatedAt) },
+                { header: 'Status', value: ({ application }) => application.status[0].toUpperCase() + application.status.slice(1) },
+              ], rows)
               return (
                 <Panel key={order.id} flush>
                   <header className="cd-order-head">
@@ -136,6 +151,7 @@ export default function ClientDetailPage() {
                     </div>
                     <div className="cd-order-side">
                       <StatusPill status={order.status} />
+                      {rows.length > 0 && <ExcelButton size="sm" table={candidateExcel} />}
                       <Button size="sm" onClick={() => navigate(`/orders/${order.id}`)}>Open job</Button>
                     </div>
                   </header>
@@ -146,41 +162,42 @@ export default function ClientDetailPage() {
                     <div><span>Deployed</span><strong className="tnum">{placed}</strong></div>
                     <Progress done={placed} total={order.openings} label={`${placed} of ${order.openings} openings deployed`} />
                   </div>
-                  {apps.length === 0 ? (
+                  {rows.length === 0 ? (
                     <div className="cd-no-candidates">
                       <p>No candidates matched to this job yet.</p>
                       <Button size="sm" onClick={() => navigate(`/orders/${order.id}`)}>Match candidates</Button>
                     </div>
                   ) : (
-                    <table className="cd-cands">
-                      <colgroup><col style={{ width: '25%' }} /><col style={{ width: '26%' }} /><col style={{ width: '13%' }} /><col style={{ width: '11%' }} /><col style={{ width: '10%' }} /><col style={{ width: '15%' }} /></colgroup>
-                      <thead>
-                        <tr><th><span>Candidate</span></th><th><span>Stage</span></th><th><span>Recruiter</span></th><th><span>Updated</span></th><th><span>Status</span></th><th>Actions</th></tr>
-                      </thead>
-                      <tbody>
-                        {apps.map((application) => {
-                          const candidate = store.candidate(application.candidateId)
-                          if (!candidate) return null
-                          const owner = store.user(candidate.ownerId ?? application.ownerId)
-                          const state = application.status === 'closed' ? 'closed' : application.status === 'deployed' ? 'deployed' : 'live'
-                          return (
-                            <tr key={application.id} className={application.status === 'closed' ? 'is-closed' : undefined} onClick={() => setOpenApp(application.id)}>
-                              <td className="c-name">
-                                <button type="button" className="cd-cand" onClick={(event) => { event.stopPropagation(); setOpenApp(application.id) }} aria-label={`Open stages for ${candidate.name}`}>
-                                  <Avatar name={candidate.name} size="sm" />
-                                  <span className="cd-cand-text"><b title={candidate.name}>{candidate.name}</b><small title={candidate.phone || candidate.email || undefined}>{candidate.phone || candidate.email}</small></span>
-                                </button>
-                              </td>
-                              <td className="c-stage"><StageMini no={application.currentStage} state={state} /></td>
-                              <td className="c-owner">{owner ? <span className="cd-owner"><Avatar name={owner.name} size="sm" /><span title={owner.name}>{owner.name.split(' ')[0]}</span></span> : <span className="cd-muted" aria-label="Not assigned">—</span>}</td>
-                              <td className="c-updated cd-muted">{ago(application.updatedAt)}</td>
-                              <td className="c-status"><StatusPill status={application.status} /></td>
-                              <td className="c-profile"><span className="cd-profile-actions"><ApplicationFormButton size="sm" iconOnly candidateId={candidate.id} orderId={application.orderId} /><Link to={`/candidates/${candidate.id}`} className="cd-profile" aria-label={`Open profile of ${candidate.name}`} onClick={(event) => event.stopPropagation()}>Profile</Link></span></td>
-                            </tr>
-                          )
-                        })}
-                      </tbody>
-                    </table>
+                    <div className="cd-cands-scroll" role="region" aria-label={`Candidates for ${designation?.title ?? 'job'}`} tabIndex={0}>
+                      <table className="cd-cands">
+                        <colgroup><SerialCol /><col style={{ width: '25%' }} /><col style={{ width: '26%' }} /><col style={{ width: '13%' }} /><col style={{ width: '11%' }} /><col style={{ width: '10%' }} /><col style={{ width: '15%' }} /></colgroup>
+                        <thead>
+                          <tr><SerialHead /><th scope="col"><span>Candidate</span></th><th scope="col"><span>Stage</span></th><th scope="col"><span>Recruiter</span></th><th scope="col"><span>Updated</span></th><th scope="col"><span>Status</span></th><th scope="col">Actions</th></tr>
+                        </thead>
+                        <tbody>
+                          {rows.map(({ application, candidate }, index) => {
+                            const owner = store.user(candidate.ownerId ?? application.ownerId)
+                            const state = application.status === 'closed' ? 'closed' : application.status === 'deployed' ? 'deployed' : 'live'
+                            return (
+                              <tr key={application.id} className={application.status === 'closed' ? 'is-closed' : undefined} onClick={() => setOpenApp(application.id)}>
+                                <SerialCell n={index + 1} />
+                                <td className="c-name">
+                                  <button type="button" className="cd-cand" onClick={(event) => { event.stopPropagation(); setOpenApp(application.id) }} aria-label={`Open stages for ${candidate.name}`}>
+                                    <Avatar name={candidate.name} size="sm" />
+                                    <span className="cd-cand-text"><b title={candidate.name}>{candidate.name}</b><small title={candidate.phone || candidate.email || undefined}>{candidate.phone || candidate.email}</small></span>
+                                  </button>
+                                </td>
+                                <td className="c-stage"><StageMini no={application.currentStage} state={state} /></td>
+                                <td className="c-owner">{owner ? <span className="cd-owner"><Avatar name={owner.name} size="sm" /><span title={owner.name}>{owner.name.split(' ')[0]}</span></span> : <span className="cd-muted" aria-label="Not assigned">—</span>}</td>
+                                <td className="c-updated cd-muted">{ago(application.updatedAt)}</td>
+                                <td className="c-status"><StatusPill status={application.status} /></td>
+                                <td className="c-profile"><span className="cd-profile-actions"><ApplicationFormButton size="sm" iconOnly candidateId={candidate.id} orderId={application.orderId} /><Link to={`/candidates/${candidate.id}`} className="cd-profile" aria-label={`Open profile of ${candidate.name}`} onClick={(event) => event.stopPropagation()}>Profile</Link></span></td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
                   )}
                 </Panel>
               )

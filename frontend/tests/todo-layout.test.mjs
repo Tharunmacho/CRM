@@ -58,13 +58,15 @@ test('a line has the toggle switch, an Edit and a Delete button named after the 
   assert.doesNotMatch(row, /line-through/)
 })
 
-test('the sheet is a real grid with a blue header, Excel row numbers and cells with 1px borders; narrow cards become labelled rows', async () => {
+test('the sheet is a real grid with a blue header, Excel row numbers and cells with 1px borders; narrow sheets scroll with their labelled columns', async () => {
   const css = await read('../src/styles/todo-sheet.css')
   assert.match(css, /tbody th\.td-no \{[^}]*background: var\(--tint-2\)/)
   assert.match(css, /border-right: 1px solid var\(--td-line\); border-bottom: 1px solid var\(--td-line\)/)
   assert.match(css, /\.td-cell-input:focus \{ outline: 2px solid var\(--primary\)/)
   assert.match(css, /@container td-card \(max-width: 939px\)/)
-  assert.match(css, /content: attr\(data-label\)/)
+  assert.match(css, /\.td-gridwrap \{[^}]*overflow-x: auto;/)
+  assert.match(css, /\.td-grid \{[^}]*min-width: var\(--td-min/)
+  assert.doesNotMatch(css, /\.td-(?:grid|table|team-table) (?:thead|tbody|tr|td)\s*\{[^}]*(?:display: (?:block|grid|none)|clip: rect)/)
   const row = await read('../src/screens/todos/todo-row.tsx')
   for (const label of ['S.No', 'Status', 'Actions']) assert.ok(row.includes(`data-label="${label}"`), label)
   assert.match(row, /data-label=\{column\.name\}/)

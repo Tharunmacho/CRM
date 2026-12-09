@@ -41,6 +41,7 @@ class TableExportIn(BaseModel):
 
     fileName: str = Field(min_length=1, max_length=150)
     sheet: str = Field(default="Sheet1", max_length=80)
+    boldLastRow: bool = False
     columns: list[str] = Field(min_length=1, max_length=MAX_COLUMNS)
     rows: list[list[Cell]] = Field(default_factory=list, max_length=MAX_ROWS)
 
@@ -54,7 +55,7 @@ def file_name(raw: str) -> str:
 
 
 def cell(value: Cell):
-    """Numbers stay numbers (Excel can add them up); yes/no reads as words; long text is cut at Excel's cell limit."""
+    """Numbers stay numbers (Excel can add them up); yes/no reads as words; oversize text stops the download."""
     if value is None:
         return ""
     if isinstance(value, bool):
@@ -64,16 +65,20 @@ def cell(value: Cell):
     if isinstance(value, (int, float)):
         return value
     text = str(value)
-    return text if len(text) <= CELL_LIMIT else text[:CELL_LIMIT - 1] + "…"
+    if len(text) > CELL_LIMIT // 2 and len(text.encode("utf-16-le", errors="surrogatepass")) > 2 * CELL_LIMIT:
+        raise HTTPException(422, "A cell exceeds Excel's 32,767 UTF-16 unit limit. Shorten the cell and try again.")
+    return text
 
 
 def table(body: TableExportIn) -> list[list]:
-    """Header plus rows, every row exactly as wide as the header (a short row is padded, a long one is cut)."""
+    """Header plus rows, every row exactly as wide as the header (short rows are padded)."""
     width = len(body.columns)
     if width * (len(body.rows) + 1) > MAX_CELLS:
         raise HTTPException(413, "This table is too large for one Excel file. Narrow the list with the filters and try again.")
     header = [str(cell(name)) for name in body.columns]
-    rows = [[cell(value) for value in row[:width]] + [""] * max(0, width - len(row)) for row in body.rows]
+    if any(len(row) > width for row in body.rows):
+        raise HTTPException(422, "A row has more values than column headings.")
+    rows = [[cell(value) for value in row] + [""] * (width - len(row)) for row in body.rows]
     return [header, *rows]
 
 
@@ -81,9 +86,13 @@ def table(body: TableExportIn) -> list[list]:
 def export_table(body: TableExportIn, user: User = Depends(current_user)) -> Response:
     sheet = table(body)
     name = file_name(body.fileName)
+    cell_styles = {}
+    if body.boldLastRow and body.rows:
+        cell_styles = {(len(sheet) - 1, col): lead_xlsx.BOLD for col in range(len(body.columns))}
     workbook = lead_xlsx.build_workbook([{
         "name": body.sheet.strip() or "Sheet1", "rows": sheet, "widths": lead_xlsx.fit_widths(sheet),
         "header": True, "freeze": True, "filter": len(sheet) > 1,
+        "cell_styles": cell_styles,
     }])
     ascii_name = name.encode("ascii", "ignore").decode() or "Export.xlsx"
     return Response(workbook, media_type=XLSX, headers={

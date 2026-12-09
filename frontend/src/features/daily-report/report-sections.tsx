@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { ListChecks, PieChart } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { ScrollEdges } from '@/screens/tasks/daily-table'
-import { SerialCell, SerialCol, SerialHead } from '@/shared/ui/table-serial'
+import { SERIAL_WIDTH, SerialCell, SerialCol, SerialHead } from '@/shared/ui/table-serial'
 import { leadStatusTable, numberText, stageProgress } from './daily-report-view'
 import type { DailyReport } from './daily-report-types'
 
@@ -28,10 +28,11 @@ function Share({ pct, empty }: { pct: number; empty: boolean }) {
 
 /**
  * A small table in the report tables' own style (the same classes as the figures table: dw-table dw-main dwr-table, the name heading left, the
- * figure columns centred, row stripes from report-tables.css, the Tasks scroll frame) and, below 1080px of panel, the same labelled cards.
+ * figure columns centred, row stripes from report-tables.css, the Tasks scroll frame).
  */
 function SectionTable({ caption, nameHeader, cols, rows, total, widths }: { caption: string; nameHeader: string; cols: SimpleCol[]; rows: SimpleRow[]; total: SimpleRow; widths: number[] }) {
-  return <ScrollEdges label={caption}>
+  const tableWidth = SERIAL_WIDTH + 140 + widths.reduce((sum, width) => sum + width, 0)
+  return <ScrollEdges label={caption} tableWidth={tableWidth}>
     <table className="dw-table dw-main dwr-table" aria-label={caption}>
       <colgroup><SerialCol /><col style={{ width: 'auto' }} />{widths.map((width, i) => <col key={i} style={{ width: `${width}px` }} />)}</colgroup>
       <thead><tr>

@@ -56,14 +56,14 @@ export function SubmissionPanel({ row, day, today, timeZone, onClose }: { row: S
       <section className="dr-block">
         <h3>Figures submitted</h3>
         {row.submittedFigures
-          ? <table className="dr-drill-table dr-mini">
+          ? <div className="dr-drill-scroll"><table className="dr-drill-table dr-mini">
             <thead><tr><SerialHead /><th scope="col">Figure</th><th scope="col" className="dr-num">Submitted</th><th scope="col" className="dr-num">Now</th></tr></thead>
             <tbody>{DAILY_ORDER.map((key, index) => {
               const sent = row.submittedFigures?.[key] ?? 0
               const now = key === 'interviewsOnline' ? row.interviewsOnline ?? 0 : row.metrics[key] ?? 0
               return <tr key={key}><SerialCell n={index + 1} /><th scope="row">{dailyLabel(key, false)}</th><td className="dr-num" data-label="Submitted">{numberText(sent)}</td><td className={now !== sent ? 'dr-num is-changed' : 'dr-num'} data-label="Now">{numberText(now)}</td></tr>
             })}</tbody>
-          </table>
+          </table></div>
           : <p className="dr-muted">The figures of this report were not kept.</p>}
         {changes && <p className="dr-muted" role="status">{changes}.</p>}
       </section>

@@ -2,7 +2,7 @@
  * Job requirements: the sheet the recruiters type into. The table look is the one of the report tables (report-tables.css, .dwm-table): a primary-blue
  * header band (44px, uppercase, faint dividers), a 1px line under every row and between every column in the brighter --rt-line, zebra stripes, a hover tint,
  * headings and values centred (the Client name is left, it is free text). The cells are inputs that look like plain text until hovered or focused.
- * From 900px the sheet is a table inside a box that scrolls sideways when the columns are wider than the panel; below 900px every row is a labelled card.
+ * The sheet scrolls inside its panel when the columns exceed the available width.
  */
 .jr { --rt-line: color-mix(in srgb, var(--text-muted) 42%, var(--bg-card)); --rt-stripe: color-mix(in srgb, var(--primary) 3.5%, var(--bg-card)); min-width: 0; max-width: 100%; }
 .jr-panel { min-width: 0; border: var(--table-frame-width, 1px) solid var(--table-line-strong); border-radius: var(--radius-xl, 10px); background: var(--bg-card); overflow: hidden; }
@@ -114,38 +114,14 @@
 .jr-confirm-error { margin: 10px 0 0; color: var(--error-ink); font-size: 13px; }
 @media (max-width: 640px) { .jr-form { grid-template-columns: minmax(0, 1fr); } }
 
-/* below 900px every row is a card with labelled lines */
 @media (max-width: 899px) {
-  .jr-scroll { overflow: visible; }
-  .jr-table, .jr-table tbody, .jr-table tr, .jr-table td { display: block; width: 100% !important; min-width: 0 !important; }
-  .jr-table colgroup, .jr-table thead { display: none; }
-  .jr-table tbody tr { margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--rt-line); background: var(--bg-card); }
-  .jr-table tbody .jr-row:nth-child(even) { background: var(--rt-stripe); }
-  .jr-table tbody tr:last-child { border-bottom: 0; }
-  .jr-table tbody td, .jr-table tbody .jr-row:nth-child(even) > td, .jr-table tbody .jr-row:hover > td { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: center; gap: 8px; height: auto; min-height: 44px; padding: 4px 0; border: 0; border-bottom: 1px dashed var(--rt-line); background: transparent; text-align: left; }
-  .jr-table tbody td:last-child { border-bottom: 0; }
-  .jr-table tbody td::before { content: attr(data-label); color: var(--text-muted); font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: none; }
-  .jr-table tbody td.jr-serial { font-size: 14px; }
-  .jr-table tbody td.jr-serial::before { content: 'S.No'; }
-  .jr-table tbody td > * { justify-self: start; }
-  .jr-table tbody td > .jr-cell-box, .jr-table tbody td > .jr-yesno { justify-self: stretch; }
-  .jr-input, .is-left .jr-input { text-align: left; border-color: var(--border-main); background: var(--bg-card); height: 40px; }
-  .jr-cell-box .ui-input { text-align: left; border-color: var(--border-main); background: var(--bg-card); height: 40px; }
-  .jr-cell-box { justify-content: flex-start; }
-  .jr-table tbody td.jr-actions-cell { display: flex; flex-wrap: wrap; justify-content: flex-end; }
-  .jr-table tbody td.jr-actions-cell::before { content: none; }
-  .jr-table .jr-none { padding: 0; }
-  .jr-table .jr-none td { display: block; height: auto; padding: 32px 14px; text-align: center; }
-  .jr-table .jr-none td::before { content: none; }
-  .jr-table .jr-skeleton td::before { content: none; }
-  .jr-table .jr-skeleton td { display: block; }
   .jr-toolbar { padding: 12px; }
   .jr-search { max-width: none; flex-basis: 100%; }
   .jr-tabs { width: 100%; }
   .jr-tab { flex: 1 1 0; justify-content: center; min-height: 40px; }
 }
 
-/* "Add field" lives in the header band; on a phone the header is hidden, so the toolbar carries a copy */
+/* Keep Add field within reach when the header action is off screen. */
 .jr-addfield-phone { display: none; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border: 1px solid var(--border-control); border-radius: 8px; background: var(--bg-card); color: var(--text-main); font-size: 13px; font-weight: 600; cursor: pointer; }
 @media (max-width: 899px) { .jr-addfield-phone { display: inline-flex; } }
 
@@ -248,13 +224,7 @@
 .jr .jr-colhead-name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; text-align: center; }
 .jr .jr-cell-box .jr-input { text-align: center; }
 
-@media (max-width: 899px) {
-  .jr .jr-table tbody tr { height: auto; }
-  .jr .jr-switch { flex-direction: row; gap: 10px; min-height: 44px; min-width: 44px; padding: 4px 6px; }
-  .jr .jr-status-box { align-items: flex-start; }
-  .jr .jr-details-box { align-items: stretch; }
-  .jr .jr-actions { flex-direction: row; }
-}
+@media (max-width: 899px) { .jr .jr-switch { min-height: 44px; min-width: 44px; } }
 .jr .jr-cell-box .jr-input.is-multiline { text-align: left; }
 .jr .jr-status-box { width: 100%; }
 .jr .jr-status-reason { overflow-wrap: break-word; word-break: normal; line-height: 1.2; }
@@ -328,10 +298,6 @@ html:root:root .jr .jr-table tbody td.is-left { padding-left: 10px; }
 .jr-edited-who { font-weight: 700; }
 .jr-edited-when { white-space: nowrap; }
 .jr-table td > .jr-edited { display: flex; margin-inline: auto; width: fit-content; }
-/* the card lines read left to right on every row (the centred table rule above no longer applies once a row is a card) */
-@media (max-width: 899px) { html:root:root .jr .jr-table tbody td { text-align: left; } html:root:root .jr .jr-table tbody td.jr-none, html:root:root .jr .jr-table .jr-none td { text-align: center; } }
-@media (max-width: 899px) { .jr-table tbody td > .jr-edited { grid-column: 2; justify-self: start; margin-inline: 0; padding-left: 0; } }
-
 /* History: what each edit changed, old text struck through, new text beside it */
 .jr-changes { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
 .jr-change { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; padding: 5px 8px; border-radius: 7px; background: var(--tint-2); font-size: 12.5px; line-height: 1.35; overflow-wrap: anywhere; }
@@ -340,12 +306,3 @@ html:root:root .jr .jr-table tbody td.is-left { padding-left: 10px; }
 .jr-change ins { color: var(--success-ink); text-decoration: none; font-weight: 600; }
 .jr-change-tag { padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--success-ink) 14%, transparent); color: var(--success-ink); font-size: 10.5px; font-weight: 700; text-transform: none; letter-spacing: .03em; }
 .jr-change-tag.is-removed { background: color-mix(in srgb, var(--error-ink) 12%, transparent); color: var(--error-ink); }
-
-@media (max-width: 480px) {
-  .jr .jr-table tbody .jr-row > td[data-label] {
-    grid-template-columns: minmax(0, 32%) minmax(0, 1fr);
-  }
-  .jr .jr-table tbody td[data-label]::before {
-    overflow-wrap: anywhere;
-  }
-}

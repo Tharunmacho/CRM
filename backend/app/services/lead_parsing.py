@@ -325,6 +325,10 @@ def read_table(data: bytes, filename: str = "") -> ParsedTable:
     if header_at is None:
         raise LeadFileError("unsupported_file", "The file has no header row.")
     header_cells = numbered[header_at][1]
+    # Our lead workbook starts with a display index. Keep ordinary source sheets' S.No columns available for mapping.
+    has_export_index = fmt == "xlsx" and header_cells[:3] == ["S.No", "Name / Age / Contact", "Job applied"]
+    if has_export_index:
+        header_cells = header_cells[1:]
     headers: list[str] = []
     seen: dict[str, int] = {}
     for index, cell in enumerate(header_cells):
@@ -337,6 +341,8 @@ def read_table(data: bytes, filename: str = "") -> ParsedTable:
         raise LeadFileError("unsupported_file", f"The sheet has more than {MAX_COLUMNS} columns.")
     rows = []
     for number, cells in numbered[header_at + 1:]:
+        if has_export_index:
+            cells = cells[1:]
         if any(cells):
             rows.append((number, (cells + [""] * len(headers))[:len(headers)] if len(cells) <= len(headers) else cells[:len(headers)]))
     return ParsedTable(fmt, encoding, delimiter, headers, rows)

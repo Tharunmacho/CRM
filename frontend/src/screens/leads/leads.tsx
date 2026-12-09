@@ -6,7 +6,7 @@ import { createFirstValueFilter } from '@/shared/lib/first-value'
 import { useStore } from '@/shared/state/crm-store'
 import { EmptyState, PageHeader, Panel } from '@/shared/ui/display'
 import { Button, Select } from '@/shared/ui/primitives'
-import { DbTable, useElementWidth } from '@/features/candidates/components/db-table'
+import { DbTable, serialColumn, useElementWidth } from '@/features/candidates/components/db-table'
 import { CHOICE_COMPACT, fitColumns } from '@/features/candidates/components/column-fit'
 import { ColumnMenu, useColumnChoices } from '@/features/candidates/components/column-menu'
 import { KpiCards, Pager, ViewToggle, readView, saveView, type DbView } from '@/features/candidates/components/db-parts'
@@ -205,12 +205,16 @@ export default function LeadsPage() {
     onConvert: setConverting,
     onUploadResume: (lead, file) => { void uploadResume(lead, file).catch(() => {}) },
   }
-  const allColumns = useMemo(() => leadColumns(context, extras), [me.id, me.role, gateMode, supervisor, canAssign, store.users, extras]) // eslint-disable-line react-hooks/exhaustive-deps
+  const rowOffset = (data.page?.page ?? page) * (data.page?.pageSize ?? pageSize)
+  const allColumns = useMemo(() => {
+    const [actions, ...fields] = leadColumns(context, extras)
+    return [actions, serialColumn<Lead>(rowOffset), ...fields]
+  }, [me.id, me.role, gateMode, supervisor, canAssign, store.users, extras, rowOffset]) // eslint-disable-line react-hooks/exhaustive-deps
   const fit = useMemo(() => fitColumns(allColumns, boxWidth, choices), [allColumns, boxWidth, choices])
   const shownKeys = fit.keys
   // Every heading is its own tooltip: a heading squeezed on a narrow table is cut with an ellipsis, and the hover still reads it whole.
   const columns = useMemo(() => allColumns.filter((column) => shownKeys.includes(column.key)).map((column) => (column.header ? { ...column, headerTitle: column.headerTitle ?? column.header } : column)), [allColumns, shownKeys])
-  const menuColumns = useMemo(() => allColumns.filter((column) => column.key !== 'actions').map((column) => ({
+  const menuColumns = useMemo(() => allColumns.filter((column) => column.key !== 'actions' && column.key !== 'serial').map((column) => ({
     key: column.key, header: column.headerTitle ?? column.header, group: column.group, hint: column.key.startsWith('x:') ? String(extras.find((item) => `x:${item.key}` === column.key)?.count ?? '') : undefined,
   })), [allColumns, extras])
   const toggleExpand = (id: string) => setExpanded((current) => (current.includes(id) ? current.filter((value) => value !== id) : [...current, id]))

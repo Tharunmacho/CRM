@@ -10,7 +10,7 @@ import { useAgencyToday } from '@/features/daily-report/use-agency-today'
 import { downloadReport, useReportData, type ReportResult } from '@/features/reports/report-api'
 import { REPORTS, STAFF_WEEKLY_COPY, type ReportKey } from '@/features/reports/report-config'
 import { ACCOUNT_TABS, paramsForTab, reportTabFromParams, SHOW_LEGACY_REPORTS } from '@/features/reports/report-tabs'
-import { AdvanceReport, FunnelReport, OrdersReport, RejectionsReport, SourceReport, StaffReport } from '@/features/reports/report-views'
+import { ReportOrderContext, type ReportTableOrders, AdvanceReport, FunnelReport, OrdersReport, RejectionsReport, SourceReport, StaffReport } from '@/features/reports/report-views'
 import { validDateFilter } from '@/features/staff/task-filters'
 import { rangeFromParams } from '@/features/staff-report/staff-report-model'
 import { StaffWeeklyBody, StaffWeeklyExport, StaffWeeklyPeriod, useStaffWeekly } from '@/features/staff-report/staff-weekly-report'
@@ -58,6 +58,7 @@ export default function OtherReports({ embedded = false }: { embedded?: boolean 
   const [exportError, setExportError] = useState('')
   const [exported, setExported] = useState('')
   const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => !!value)).toString()
+  const tableOrders = useMemo<ReportTableOrders>(() => new Map(), [report, query, store.me.id])
   const { data: fresh, error, refresh, refreshing } = useReportData<ReportResult>(weeklyMode || collectionsMode ? null : `/reports?${query}`, store.me.id)
   // Keep the previous result on screen (dimmed) while new filters load, so the page does not jump.
   const last = useRef<{ user: string; data: ReportResult } | null>(null)
@@ -95,9 +96,13 @@ export default function OtherReports({ embedded = false }: { embedded?: boolean 
   const presetFrom = (days: number | 'ytd') => days === 'ytd' ? `${today.slice(0, 4)}-01-01` : shiftDay(today, -(days - 1))
   const preset = (days: number | 'ytd') => { setExported(''); setFilters(previous => ({ ...previous, from_date: presetFrom(days), to_date: today })) }
   async function exportFile(format: 'xlsx' | 'pdf') {
+    if (!fresh || exporting) return
     setExporting(format); setLastFormat(format); setExportError(''); setExported('')
-    try { await downloadReport(report, format, query); setExported(`${active.title} downloaded as ${format === 'xlsx' ? 'Excel' : 'PDF'}.`) }
-    catch (failure) { setExportError(failure instanceof Error ? failure.message : 'We could not create the file. Please try again.') }
+    try {
+      const order = format === 'xlsx' ? Object.fromEntries([...tableOrders].map(([field, keys]) => [field, keys()])) : undefined
+      await downloadReport(report, format, query, order)
+      setExported(`${active.title} downloaded as ${format === 'xlsx' ? 'Excel' : 'PDF'}.`)
+    } catch (failure) { setExportError(failure instanceof Error ? failure.message : 'We could not create the file. Please try again.') }
     finally { setExporting('') }
   }
   const go = (path: string) => navigate(path)
@@ -113,8 +118,8 @@ export default function OtherReports({ embedded = false }: { embedded?: boolean 
         <div className="rv-report-title"><span className="rv-icon is-lg"><Icon size={20} strokeWidth={1.8} /></span><div><h2>{copy.title}</h2></div></div>
         {collectionsMode ? null : weeklyMode ? <StaffWeeklyExport weekly={weekly} /> : <div className="rv-export">
           <div role="group" aria-label="Export this report">
-            <Button size="sm" disabled={!data || !!exporting} icon={exporting === 'xlsx' ? <Loader2 size={14} className="animate-spin" /> : <FileSpreadsheet size={14} />} onClick={() => void exportFile('xlsx')}>{exporting === 'xlsx' ? 'Preparing Excel…' : 'Export Excel'}</Button>
-            <Button size="sm" disabled={!data || !!exporting} icon={exporting === 'pdf' ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} onClick={() => void exportFile('pdf')}>{exporting === 'pdf' ? 'Preparing PDF…' : 'Export PDF'}</Button>
+            <Button size="sm" disabled={!fresh || !!exporting} icon={exporting === 'xlsx' ? <Loader2 size={14} className="animate-spin" /> : <FileSpreadsheet size={14} />} onClick={() => void exportFile('xlsx')}>{exporting === 'xlsx' ? 'Preparing Excel…' : 'Export Excel'}</Button>
+            <Button size="sm" disabled={!fresh || !!exporting} icon={exporting === 'pdf' ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} onClick={() => void exportFile('pdf')}>{exporting === 'pdf' ? 'Preparing PDF…' : 'Export PDF'}</Button>
           </div>
           <p className={exporting ? 'rv-export-note is-busy' : exported && !exportError ? 'rv-export-note is-done' : 'rv-export-note'} role="status">
             {exporting ? <><span className="rv-progress" aria-hidden="true"><i /></span>Preparing your {exporting === 'xlsx' ? 'Excel' : 'PDF'} file. A long period can take up to a minute.</>
@@ -167,14 +172,16 @@ export default function OtherReports({ embedded = false }: { embedded?: boolean 
         {(error || exportError) && <div role="alert" className="reports-alert rv-alert"><span><AlertCircle size={15} aria-hidden="true" />{error || exportError}{error && data && ' Showing the last loaded result.'}</span>{error ? <button type="button" onClick={refresh}>Try again</button> : <button type="button" disabled={!!exporting} onClick={() => void exportFile(lastFormat)}>Try again</button>}</div>}
 
         {data && <div className={stale ? 'rv-body is-stale' : 'rv-body'} aria-busy={stale}>
-          <div className="rv-report-body" role="tabpanel" aria-label={active.title}>
-            {report === 'funnel' && <FunnelReport data={data} />}
-            {report === 'staff' && <StaffReport data={data} />}
-            {report === 'source' && <SourceReport data={data} />}
-            {report === 'orders' && <OrdersReport data={data} go={go} />}
-            {report === 'rejections' && <RejectionsReport data={data} />}
-            {report === 'advance' && <AdvanceReport data={data} go={go} />}
-          </div>
+          <ReportOrderContext.Provider value={tableOrders}>
+            <div className="rv-report-body" role="tabpanel" aria-label={active.title}>
+              {report === 'funnel' && <FunnelReport data={data} />}
+              {report === 'staff' && <StaffReport data={data} />}
+              {report === 'source' && <SourceReport data={data} />}
+              {report === 'orders' && <OrdersReport data={data} go={go} />}
+              {report === 'rejections' && <RejectionsReport data={data} />}
+              {report === 'advance' && <AdvanceReport data={data} go={go} />}
+            </div>
+          </ReportOrderContext.Provider>
           <details className="reports-notes"><summary>How these numbers are worked out</summary>
             <h3>{active.title}</h3><ul>{active.how.map(line => <li key={line}>{line}</li>)}</ul>
             <h3>All reports</h3><ul><li>Dates include the first and last day. Times are in {data.timezone}. Updated {new Date(data.generatedAt).toLocaleString()}.</li>{data.notes.map(note => <li key={note}>{note}</li>)}</ul></details>

@@ -3,7 +3,7 @@
  * primary blue (var(--primary) with var(--on-primary) text, 700 weight, uppercase 11.5px, .05em, one line, 44px); 56px rows with everything
  * vertically centred, 14px side padding (a header and its cells share one left edge) and a 1px line under EVERY row, the last one too;
  * zebra stripes and a hover tint; a horizontal scroll area whose pinned first and actions columns show a soft shadow when content has
- * scrolled under them; stacked cards below the table's stackBelow width (no band, no row lines, label/value pairs). Tokens only
+ * scrolled under them. Tokens only
  * (theme.css), so every palette and dark mode follow. `plain` opts a table out (styles/table-default.css gives it the same look).
  * Lines (tokens in theme.css, one source of truth; the approved Tasks table look): a THIN OUTER FRAME of var(--table-frame-width) (1px)
  * var(--table-line-strong) around the whole table (the .ui-data-table box: header, rows and pager) with a SMALL var(--table-frame-radius) (6px) curve
@@ -11,17 +11,13 @@
  * columns (fainter than the row line, never after the last column), a very faint divider between header cells and the strong line under the header.
  * Cell padding is 14px with the header on the same left edge as the cells; the narrow S NO column takes 8px so its header never touches the frame.
  * Text wraps at spaces only (overflow-wrap: break-word, never `anywhere`, no ellipsis for normal text).
- * Stacked cards (below stackBelow) have no frame and no column lines: each card keeps one var(--table-line) border.
  * Rules carry :root:root so they beat the older table skin in depth.css and skin.css; a screen can still re-theme with a longer selector.
  */
 .ui-data-table.is-grid { background: var(--bg-card); }
 /* the outer frame: one strong border around header, rows and pager; the radius is kept, overflow clips the corners */
 :root:root .ui-data-table:is(.is-grid, .is-plain) { box-sizing: border-box; overflow: hidden; border: var(--table-frame-width) solid var(--table-line-strong); border-radius: var(--table-frame-radius, 6px); }
-.ui-data-table.is-grid .ui-table-scroll { position: relative; overscroll-behavior-x: contain; }
+.ui-data-table .ui-table-scroll { position: relative; min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
 :root:root .ui-data-table.is-grid table { width: 100%; min-width: var(--tbl-min, 0); border-collapse: separate; border-spacing: 0; color: var(--text-main); }
-@media (max-width: 1279px) { :root:root .ui-data-table.is-grid table { min-width: var(--tbl-min-md, var(--tbl-min, 0)); } }
-@media (max-width: 1023px) { :root:root .ui-data-table.is-grid table { min-width: var(--tbl-min-sm, var(--tbl-min, 0)); } }
-
 /* ---------- header: the primary blue band (the Tasks table look) ----------
  * var(--primary) with var(--on-primary) on it (white in the light themes, near-black on the lighter dark-theme blue), 700 weight,
  * uppercase 11.5px with .05em tracking, one line, 44px high. Sort buttons, the sort arrow, the filter button and the select-all checkbox
@@ -61,7 +57,7 @@
   box-sizing: border-box; height: 56px; padding: 8px 14px; vertical-align: middle; font-size: 13.5px; line-height: 1.4; color: var(--text-main);
   border-bottom: var(--table-line-width) solid var(--table-line); overflow-wrap: break-word; word-break: normal;
 }
-/* the light line between body columns (not after the last one); a stacked card drops it with its `border: 0` below */
+/* the light line between body columns (except after the last one) */
 :root:root .ui-data-table.is-grid tbody td:not(:last-child) { border-right: var(--table-line-width) solid var(--table-column-line); }
 /* the default cell text wraps at spaces over as many lines as it needs (no clamp, no ellipsis); the row grows */
 :root:root .ui-data-table.is-grid tbody td > span.block.line-clamp-2 { display: block; overflow: visible; -webkit-line-clamp: unset; line-clamp: unset; }
@@ -80,7 +76,7 @@
 :root:root .ui-data-table.is-grid:is(.is-zebra, :not(.is-zebra)) tbody tr:hover { background: color-mix(in srgb, var(--primary) 5%, var(--bg-card)); }
 :root:root .ui-data-table.is-grid tbody tr:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .ui-data-table.is-grid td .text-micro { color: var(--text-muted); }
-/* chips 24-26px, row buttons and the row menu 36px (40-44px in the stacked cards below) */
+/* chips 24-26px, row buttons and the row menu 36px */
 :root:root .ui-data-table.is-grid td :is(.ui-badge-dot, .ui-badge-chip) { box-sizing: border-box; min-height: 24px; max-height: 26px; padding-top: 0; padding-bottom: 0; line-height: 22px; }
 :root:root .ui-data-table.is-grid td .ui-button { height: 36px; min-height: 36px; }
 :root:root .ui-data-table.is-grid td .ui-row-menu-trigger { width: 36px; height: 36px; }
@@ -117,6 +113,27 @@
 [data-theme='dark'] .ui-data-table.is-grid :is(th, td).is-pin-start::after { background: linear-gradient(90deg, rgba(0, 0, 0, .4), transparent); }
 [data-theme='dark'] .ui-data-table.is-grid :is(th, td).is-pin-end::after { background: linear-gradient(270deg, rgba(0, 0, 0, .4), transparent); }
 
+/* Size columns to their content inside narrow panels. Sticky headers may still scroll vertically. */
+@media screen {
+  .ui-data-table { container: data-table / inline-size; }
+  @container data-table (max-width: 1279px) {
+    :root:root .ui-data-table:is(.is-grid, .is-plain) .ui-table-scroll > table { min-width: var(--tbl-min, 0); table-layout: auto; }
+    /* Pinned identity and action cells can cover the middle columns inside a narrow panel. */
+    :root:root .ui-data-table.is-grid :is(th, td):is(.is-pin-start, .is-pin-end) { left: auto !important; right: auto !important; }
+    .ui-data-table.is-grid :is(th, td):is(.is-pin-start, .is-pin-end)::after { content: none; }
+    :root:root .ui-data-table:is(.is-grid, .is-plain) td .ui-button { height: 40px; min-height: 40px; }
+  }
+}
+
+/* Let a printed table span the page and continue across sheets, including lists with a bounded scroll height. */
+@media print {
+  :root:root .ui-data-table:is(.is-grid, .is-plain),
+  :root:root .ui-data-table .ui-table-scroll { max-height: none !important; overflow: visible; }
+  :root:root .ui-data-table .ui-table-scroll > table { width: 100%; min-width: 0; table-layout: auto; }
+  :root:root .ui-data-table.is-grid .ui-table-scroll :is(th, td):is(.is-pin-start, .is-pin-end),
+  :root:root .ui-data-table .ui-table-scroll.is-sticky thead th { position: static; }
+}
+
 /* ---------- loading skeleton ---------- */
 .ui-skel { display: inline-block; height: 12px; max-width: 100%; border-radius: 6px; background: linear-gradient(90deg, var(--tint-2) 25%, var(--tint-3) 45%, var(--tint-2) 65%); background-size: 200% 100%; animation: ui-skel-shimmer 1.4s linear infinite; }
 @keyframes ui-skel-shimmer { to { background-position: -200% 0; } }
@@ -143,103 +160,10 @@
 @media (pointer: coarse) { .ui-row-menu-trigger { width: 44px; height: 44px; } .ui-row-menu-item { height: 44px; } }
 @media (max-width: 480px) { .ui-row-menu-item { height: 44px; font-size: 14px; } }
 
-/* ---------- stacked cards below a table's stackBelow width ---------- */
-
-@media (max-width: 767px) {
-  :root:root .ui-data-table.ui-table-stack-768:is(.is-grid, .is-plain) { overflow: visible; border: 0; border-radius: 0; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-768 table { min-width: 0; border-spacing: 0; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-768 tbody tr { height: auto; background: var(--bg-card); border-bottom: var(--table-line-width) solid var(--table-line); }
-  :root:root .ui-data-table.is-grid.is-zebra.ui-table-stack-768 tbody tr:nth-child(even) { background: color-mix(in srgb, var(--text-main) 2.5%, var(--bg-card)); }
-  :root:root .ui-data-table.is-grid.ui-table-stack-768 tbody td { height: auto; padding: 0; border: 0; text-align: left; background: transparent; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-768 tbody td:is(.ui-c-center, .ui-c-right, .ui-c-left) { text-align: left; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-768 tbody td.ui-actions-cell:not(:has(> .ui-row-open)) { justify-content: flex-start; width: auto; min-width: 0; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-768 tbody :is(td.is-pin-start, td.is-pin-end):not([data-select], :has(> .ui-row-open)) { position: static; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-768 :is(th, td)::after { content: none; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-768 tbody td > :is(div, p, ul, .record-identity) { margin-inline: 0; width: auto; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-768 .ui-skel-row td:not(:first-child) { display: none; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-768 tbody td .ui-button { height: 40px; min-height: 40px; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-768 .ui-table-pagination { border-top: var(--table-line-width) solid var(--table-line); }
-  /* S.No is one label/value pair of the card (the first); the identity cell after it opens the card, full width with no label */
-  :root:root:root:root:root:root:root .ui-data-table.ui-table-stack-768 tbody td.ui-serial-cell { width: auto; min-width: 0; max-width: none; padding: 0; text-align: left; grid-column: auto; order: -1; font-size: 13px; color: var(--text-main); }
-  :root:root .ui-data-table.ui-table-stack-768 tbody tr > td.ui-serial-cell::before { display: block; }
-  :root:root .ui-data-table.ui-table-stack-768 tbody tr > td.ui-serial-cell + td { grid-column: 1 / -1; order: -2; }
-  :root:root .ui-data-table.ui-table-stack-768 tbody tr > td.ui-serial-cell + td::before { display: none; }
-  :root:root:root .ui-data-table.ui-table-stack-768 tbody tr:has(> td[data-select], > td > .ui-row-open) > td.ui-serial-cell + td { padding-right: 44px; }
-  :root:root:root:root .ui-data-table.ui-table-stack-768 .ui-skel-row td.ui-serial-cell { display: none; }
-  :root:root:root:root .ui-data-table.ui-table-stack-768 .ui-skel-row td.ui-serial-cell + td { display: block; }
-}
-
-@media (max-width: 1023px) {
-  :root:root .ui-data-table.ui-table-stack-1024:is(.is-grid, .is-plain) { overflow: visible; border: 0; border-radius: 0; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-1024 table { min-width: 0; border-spacing: 0; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-1024 tbody tr { height: auto; background: var(--bg-card); border-bottom: var(--table-line-width) solid var(--table-line); }
-  :root:root .ui-data-table.is-grid.is-zebra.ui-table-stack-1024 tbody tr:nth-child(even) { background: color-mix(in srgb, var(--text-main) 2.5%, var(--bg-card)); }
-  :root:root .ui-data-table.is-grid.ui-table-stack-1024 tbody td { height: auto; padding: 0; border: 0; text-align: left; background: transparent; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-1024 tbody td:is(.ui-c-center, .ui-c-right, .ui-c-left) { text-align: left; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-1024 tbody td.ui-actions-cell:not(:has(> .ui-row-open)) { justify-content: flex-start; width: auto; min-width: 0; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-1024 tbody :is(td.is-pin-start, td.is-pin-end):not([data-select], :has(> .ui-row-open)) { position: static; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-1024 :is(th, td)::after { content: none; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-1024 tbody td > :is(div, p, ul, .record-identity) { margin-inline: 0; width: auto; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-1024 .ui-skel-row td:not(:first-child) { display: none; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-1024 tbody td .ui-button { height: 40px; min-height: 40px; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-1024 .ui-table-pagination { border-top: var(--table-line-width) solid var(--table-line); }
-  /* S.No is one label/value pair of the card (the first); the identity cell after it opens the card, full width with no label */
-  :root:root:root:root:root:root:root .ui-data-table.ui-table-stack-1024 tbody td.ui-serial-cell { width: auto; min-width: 0; max-width: none; padding: 0; text-align: left; grid-column: auto; order: -1; font-size: 13px; color: var(--text-main); }
-  :root:root .ui-data-table.ui-table-stack-1024 tbody tr > td.ui-serial-cell::before { display: block; }
-  :root:root .ui-data-table.ui-table-stack-1024 tbody tr > td.ui-serial-cell + td { grid-column: 1 / -1; order: -2; }
-  :root:root .ui-data-table.ui-table-stack-1024 tbody tr > td.ui-serial-cell + td::before { display: none; }
-  :root:root:root .ui-data-table.ui-table-stack-1024 tbody tr:has(> td[data-select], > td > .ui-row-open) > td.ui-serial-cell + td { padding-right: 44px; }
-  :root:root:root:root .ui-data-table.ui-table-stack-1024 .ui-skel-row td.ui-serial-cell { display: none; }
-  :root:root:root:root .ui-data-table.ui-table-stack-1024 .ui-skel-row td.ui-serial-cell + td { display: block; }
-}
-
-@media (max-width: 1279px) {
-  :root:root .ui-data-table.ui-table-stack-1280:is(.is-grid, .is-plain) { overflow: visible; border: 0; border-radius: 0; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-1280 table { min-width: 0; border-spacing: 0; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-1280 tbody tr { height: auto; background: var(--bg-card); border-bottom: var(--table-line-width) solid var(--table-line); }
-  :root:root .ui-data-table.is-grid.is-zebra.ui-table-stack-1280 tbody tr:nth-child(even) { background: color-mix(in srgb, var(--text-main) 2.5%, var(--bg-card)); }
-  :root:root .ui-data-table.is-grid.ui-table-stack-1280 tbody td { height: auto; padding: 0; border: 0; text-align: left; background: transparent; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-1280 tbody td:is(.ui-c-center, .ui-c-right, .ui-c-left) { text-align: left; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-1280 tbody td.ui-actions-cell:not(:has(> .ui-row-open)) { justify-content: flex-start; width: auto; min-width: 0; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-1280 tbody :is(td.is-pin-start, td.is-pin-end):not([data-select], :has(> .ui-row-open)) { position: static; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-1280 :is(th, td)::after { content: none; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-1280 tbody td > :is(div, p, ul, .record-identity) { margin-inline: 0; width: auto; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-1280 .ui-skel-row td:not(:first-child) { display: none; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-1280 tbody td .ui-button { height: 40px; min-height: 40px; }
-  :root:root .ui-data-table.is-grid.ui-table-stack-1280 .ui-table-pagination { border-top: var(--table-line-width) solid var(--table-line); }
-  /* S.No is one label/value pair of the card (the first); the identity cell after it opens the card, full width with no label */
-  :root:root:root:root:root:root:root .ui-data-table.ui-table-stack-1280 tbody td.ui-serial-cell { width: auto; min-width: 0; max-width: none; padding: 0; text-align: left; grid-column: auto; order: -1; font-size: 13px; color: var(--text-main); }
-  :root:root .ui-data-table.ui-table-stack-1280 tbody tr > td.ui-serial-cell::before { display: block; }
-  :root:root .ui-data-table.ui-table-stack-1280 tbody tr > td.ui-serial-cell + td { grid-column: 1 / -1; order: -2; }
-  :root:root .ui-data-table.ui-table-stack-1280 tbody tr > td.ui-serial-cell + td::before { display: none; }
-  :root:root:root .ui-data-table.ui-table-stack-1280 tbody tr:has(> td[data-select], > td > .ui-row-open) > td.ui-serial-cell + td { padding-right: 44px; }
-  :root:root:root:root .ui-data-table.ui-table-stack-1280 .ui-skel-row td.ui-serial-cell { display: none; }
-  :root:root:root:root .ui-data-table.ui-table-stack-1280 .ui-skel-row td.ui-serial-cell + td { display: block; }
-}
-
-/* ---------- one frame, never two: a panel that holds the table edge to edge gives up its own border (the radius and size stay) while the
-   table is a table; as stacked cards (a phone) the panel's own single border is the card border, in the same var(--table-line) ---------- */
+/* Flush panels share the frame drawn by the table. */
 :root:root .ui-panel:not(.p-5):has(> .ui-data-table:is(.is-grid, .is-plain)),
-:root:root .v2-panel:has(> .v2-panel-body.is-flush > .ui-data-table:is(.is-grid, .is-plain)) { border-color: var(--table-line); }
-:root:root .ui-panel:not(.p-5):has(> .ui-data-table:is(.is-grid, .is-plain):not([class*='ui-table-stack-'])),
-:root:root .v2-panel:has(> .v2-panel-body.is-flush > .ui-data-table:is(.is-grid, .is-plain):not([class*='ui-table-stack-'])) { border-color: transparent; }
-@media (min-width: 768px) {
-  :root:root .ui-panel:not(.p-5):has(> .ui-data-table:is(.is-grid, .is-plain).ui-table-stack-768),
-  :root:root .v2-panel:has(> .v2-panel-body.is-flush > .ui-data-table:is(.is-grid, .is-plain).ui-table-stack-768) { border-color: transparent; }
-}
-@media (min-width: 1024px) {
-  :root:root .ui-panel:not(.p-5):has(> .ui-data-table:is(.is-grid, .is-plain).ui-table-stack-1024),
-  :root:root .v2-panel:has(> .v2-panel-body.is-flush > .ui-data-table:is(.is-grid, .is-plain).ui-table-stack-1024) { border-color: transparent; }
-}
-@media (min-width: 1280px) {
-  :root:root .ui-panel:not(.p-5):has(> .ui-data-table:is(.is-grid, .is-plain).ui-table-stack-1280),
-  :root:root .v2-panel:has(> .v2-panel-body.is-flush > .ui-data-table:is(.is-grid, .is-plain).ui-table-stack-1280) { border-color: transparent; }
-}
-/* the report cards that hold a table edge to edge (reports-v2.css .rv-card.rv-table) */
-@media (min-width: 1280px) { :root:root .rv-card.rv-table:has(> .ui-data-table.ui-table-stack-1280) { border-color: transparent; } }
-@media (min-width: 1024px) { :root:root .rv-card.rv-table:has(> .ui-data-table.ui-table-stack-1024) { border-color: transparent; } }
-@media (min-width: 768px) { :root:root .rv-card.rv-table:has(> .ui-data-table.ui-table-stack-768) { border-color: transparent; } }
-:root:root .rv-card.rv-table:has(> .ui-data-table:is(.is-grid, .is-plain):not([class*='ui-table-stack-'])) { border-color: transparent; }
+:root:root .v2-panel:has(> .v2-panel-body.is-flush > .ui-data-table:is(.is-grid, .is-plain)),
+:root:root .rv-card.rv-table:has(> .ui-data-table:is(.is-grid, .is-plain)) { border-color: transparent; }
 
 /* ---------- text never leaves its box, whatever its length ----------
  * A block, a grid item or a flex item inside a cell is at most as wide as the cell, so an unbroken run of letters (a long name, an

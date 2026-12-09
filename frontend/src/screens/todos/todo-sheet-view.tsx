@@ -140,7 +140,7 @@ export function TodoSheetView({ box, show, date, person, timeZone, onBox, onBack
         <Button size="sm" icon={<Pencil />} onClick={() => setDialog('edit')}>Edit columns</Button>
         <Button size="sm" icon={<Trash2 />} onClick={() => setDialog('delete')}>Delete column</Button>
       </div>}
-      <div ref={wrapRef} className={cn('td-gridwrap', sheet.loading && 'is-loading')}>
+      <div ref={wrapRef} className={cn('td-gridwrap', sheet.loading && 'is-loading')} role="region" aria-label={info.label} tabIndex={0}>
         <table className="td-grid" aria-label={`${info.label}, ${dayText(date)}`} style={{ '--td-min': `${minWidth}px` } as CSSProperties}>
           <colgroup>
             <col className="td-c-no" />

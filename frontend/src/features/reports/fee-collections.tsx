@@ -50,7 +50,12 @@ export function FeeCollectionsReport() {
   const [status, setStatus] = useState('all')
   const [offset, setOffset] = useState(0)
   useEffect(() => { const timer = window.setTimeout(() => { setQuery(search.trim()); setOffset(0) }, 250); return () => window.clearTimeout(timer) }, [search])
-  const { data, error, refreshing, refresh } = useReportData<FeeCollections>(feePath(query, status, 50, offset), store.me.id, '', TOPICS)
+  const { data: page, error, refreshing, refresh } = useReportData<FeeCollections>(feePath(query, status, 50, offset), store.me.id, '', TOPICS)
+  const lastOffset = page ? Math.max(0, Math.ceil(page.total / page.limit) - 1) * page.limit : offset
+  const data = offset <= lastOffset ? page : null
+  useEffect(() => {
+    if (offset > lastOffset) setOffset(current => current === offset ? lastOffset : current)
+  }, [offset, lastOffset])
   /** Every record of the search and status shown, all pages, as an Excel file. */
   const feeExcel = async () => excelTable(excelFileName('Fee collections'), FEE_COLUMNS, await collectPages(async (index) => {
     const page = await api.get<FeeCollections>(feePath(query, status, EXCEL_PAGE, index * EXCEL_PAGE))
@@ -68,7 +73,7 @@ export function FeeCollectionsReport() {
         ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{money(value)}</dd></div>)}
       </dl>
       {Number(data.totals.credit) > 0 && <p className="fee-collection-note">Recorded credit: {money(data.totals.credit)}.</p>}
-      <section className="rv-card fee-collection-table tb-blue ops-fit ops-fees" aria-label="Candidate fee collection records"><div className="fee-collection-scroll"><table><colgroup><SerialCol /><col className="fc-name" /><col className="fc-invoice" /><col className="fc-fee" /><col className="fc-gst" /><col className="fc-total" /><col className="fc-invoiced" /><col className="fc-received" /><col className="fc-balance" /><col className="fc-status" /><col className="fc-manage" /></colgroup><thead><tr><SerialHead /><th>Candidate</th><th>Invoice</th><th>Service fee</th><th className="fc-low">GST</th><th>Agreed total</th><th className="fc-low">Invoiced</th><th>Received</th><th>Balance</th><th>Payment status</th><th><span className="sr-only">Manage</span></th></tr></thead><tbody>
+      <section className="rv-card fee-collection-table tb-blue ops-fit ops-fees" aria-label="Candidate fee collection records"><div className="fee-collection-scroll" role="region" aria-label="Fee collection records" tabIndex={0}><table><colgroup><SerialCol /><col className="fc-name" /><col className="fc-invoice" /><col className="fc-fee" /><col className="fc-gst" /><col className="fc-total" /><col className="fc-invoiced" /><col className="fc-received" /><col className="fc-balance" /><col className="fc-status" /><col className="fc-manage" /></colgroup><thead><tr><SerialHead /><th>Candidate</th><th>Invoice</th><th>Service fee</th><th className="fc-low">GST</th><th>Agreed total</th><th className="fc-low">Invoiced</th><th>Received</th><th>Balance</th><th>Payment status</th><th><span className="sr-only">Manage</span></th></tr></thead><tbody>
         {data.rows.map((row, index) => <tr key={rowKey(row)}><SerialCell n={data.offset + index + 1} /><td><b>{row.name}</b></td><td>{row.invoiceNo || <span className="fee-pending">Pending invoice</span>}</td><td>{money(row.fee)}</td><td className="fc-low">{money(row.gst)}</td><td>{money(row.total)}</td><td className="fc-low">{money(row.totalInvoiced)}</td><td>{money(row.received)}</td><td>{money(row.balance)}</td><td><span className={`fee-payment-status is-${row.paymentStatus}`}>{paymentText(row)}</span></td><td><Link to={`${applicationFormHref(row.candidateId, null, row.applicationId)}#af-invoice`} className="fee-manage-link">Manage <ArrowRight aria-hidden="true" /></Link></td></tr>)}
         {!data.rows.length && <tr><td colSpan={11} className="fee-collection-empty">No candidates match these filters.</td></tr>}
       </tbody></table></div>

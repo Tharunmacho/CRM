@@ -100,9 +100,8 @@ test('the DataTable screens (Clients, Agencies, Jobs, Users, Currencies, WhatsAp
   }
   assert.match(await read('screens/users/users.tsx'), /align: 'center' as const/)
   const css = await read('styles/ops-tables.css')
-  for (const width of [768, 1024, 1280]) {
-    assert.match(css, new RegExp(`@media \\(min-width: ${width}px\\) \\{\\s*:root:root:root \\.ops-fit \\.ui-data-table\\.ui-table-stack-${width} :is\\(th, td\\) \\{ text-align: center; \\}`), `a table of stack ${width} is centred from ${width}px; below it the cards keep their left labels`)
-  }
+  assert.match(css, /^:root:root:root \.ops-fit \.ui-data-table :is\(th, td\) \{ text-align: center; \}/m)
+  assert.doesNotMatch(css, /ui-table-stack-/)
   assert.match(css, /td\[data-label='Message or document'\] \{ text-align: left; \}/, 'a file name and its caption are free text')
   assert.match(css, /ui-badge-chip, \.ui-badge-dot\) \{ white-space: nowrap; \}/, 'a role or status chip never breaks inside a word')
   assert.match(css, /\.cd-order-list \.cd-cands :is\(th, td\) \{ text-align: center; \}/)
@@ -123,9 +122,9 @@ test('free-text exceptions are left in the cell only, and the other form and lis
   assert.match(files, /\.ic-files th \{[^}]*text-align: center;/)
   assert.match(files, /\.ic-files td:is\(\.ic-file-name, \.ic-saved-as\) \{ text-align: left; \}/) // by class: S.No moved the cells one place on
   const form = await read('styles/application-form.css')
-  assert.match(form, /\.af-rowtable-head > span \{[^}]*justify-content: center;[^}]*text-align: center;/)
-  assert.match(form, /\.af-rowtable-cell \{[^}]*align-items: center;[^}]*text-align: center;/)
-  assert.match(form, /\.af-track-head > span, \.af-track-row > span \{[^}]*justify-content: center;/)
+  assert.match(form, /\.af-rowtable-head th \{[^}]*text-align: center;/)
+  assert.match(form, /\.af-rowtable-cell \{[^}]*text-align: center;[^}]*vertical-align: middle;/)
+  assert.match(form, /\.af-track :is\(th, td\) \{[^}]*text-align: left;[^}]*vertical-align: middle;/)
   const ocr = await read('features/candidates/components/ocr-sections.tsx')
   assert.match(ocr, /<table className="w-full min-w-\[30rem\] text-center/)
   assert.match(ocr, /<td className="break-words py-2 text-left text-ink-600">\{r\.reason\}<\/td>/, 'the note is free text')

@@ -14,7 +14,7 @@ from app.db.session import get_db
 from app.services.encoded_response import Encoded
 from app.services.response_cache import cached, scope_of
 from app.services.reporting import Filters, dashboard_data, read_dashboard_data, read_reporting_data, report_data
-from app.services.report_exports import REPORTS, pdf, xlsx
+from app.services.report_exports import REPORTS, ReportOrderChanged, ReportWorkbookLimit, pdf, xlsx
 from app.services import client_tracker, client_tracker_clients, lead_metrics, staff_weekly, staff_weekly_export
 from app.services.parallel_reads import parallel_reads
 
@@ -120,7 +120,29 @@ def export_report(report: str, format: Literal["xlsx", "pdf"], filters: Filters 
     if report not in REPORTS:
         raise HTTPException(404, "Report not found.")
     data = authorized_report(db, user, filters)
-    payload = xlsx(report, data) if format == "xlsx" else pdf(report, data)
+    payload = report_workbook(report, data) if format == "xlsx" else pdf(report, data)
+    return report_attachment(report, format, filters, payload)
+
+
+@router.post("/{report}/export.xlsx")
+def export_ordered_report(report: str, order: dict[str, list[str]], filters: Filters = Depends(report_filters),
+                          user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if report not in REPORTS:
+        raise HTTPException(404, "Report not found.")
+    data = authorized_report(db, user, filters)
+    return report_attachment(report, "xlsx", filters, report_workbook(report, data, order))
+
+
+def report_workbook(report, data, order=None):
+    try:
+        return xlsx(report, data, order)
+    except ReportOrderChanged as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ReportWorkbookLimit as exc:
+        raise HTTPException(413, str(exc)) from exc
+
+
+def report_attachment(report, format, filters, payload):
     mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" if format == "xlsx" else "application/pdf"
     return Response(payload, media_type=mime, headers={
         "Content-Disposition": f'attachment; filename="{report}-{filters.from_date}-{filters.to_date}.{format}"',

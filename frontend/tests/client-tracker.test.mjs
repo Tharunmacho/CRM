@@ -78,9 +78,8 @@ test('the sheet is the Tasks look: names wrap at spaces, only Remarks stops at t
   assert.match(css, /\.ct-cell \{ display: block; overflow-wrap: break-word; \}/) // no mid-word breaks, no ellipsis for names, clients, jobs
   assert.ok(!/overflow-wrap: anywhere/.test(css))
   assert.match(css, /td\.is-remarks \.ct-cell \{[^}]*-webkit-line-clamp: 3;/)
-  // Table rules: 44 px blue header kept in view, 56 px rows centred, 10px side padding on header and cells, S.No 8px and centred; a table from 1080px, cards below: never a sideways scroll.
-  assert.match(css, /@container ct \(min-width: 960px\)/) // auto layout: the sheet is a table from the width its content needs (960px), cards below
-  assert.match(css, /@container ct \(max-width: 959px\)/)
+  assert.match(css, /\.ct-table \.ct-scroll table \{[^}]*min-width: 960px; table-layout: auto;/)
+  assert.doesNotMatch(css, /\.ct-table \.ct-scroll tbody tr \{ display: grid;/)
   assert.match(css, /thead th \{[^}]*position: sticky;[^}]*height: 44px;[^}]*padding: 4px 8px;[^}]*background: var\(--primary\);[^}]*font-size: 11\.5px;[^}]*text-transform: none;[^}]*white-space: normal;/)
   assert.match(css, /tbody td \{[^}]*height: 56px;[^}]*padding: 8px;[^}]*vertical-align: middle;/)
   assert.match(css, /overflow: auto; border: var\(--table-frame-width\) solid var\(--table-line-strong\); border-radius: var\(--table-frame-radius, 6px\)/)

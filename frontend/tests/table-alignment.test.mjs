@@ -39,8 +39,7 @@ test('the shared DataTable centres every heading and cell; only a text column ke
   // vertical: header and body cells are middle
   assert.match(css, /thead th \{[^}]*vertical-align: middle;/)
   assert.match(css, /tbody td \{[^}]*vertical-align: middle;/)
-  // the stacked cards keep their own left layout
-  assert.match(css, /ui-table-stack-1280 tbody td:is\(\.ui-c-center, \.ui-c-right, \.ui-c-left\) \{ text-align: left; \}/)
+  assert.doesNotMatch(css, /ui-table-stack-/, 'the shared alignment applies at every width')
 })
 
 test('DataTable column.align: left, center and right all centre, only "text" keeps the cell left', async () => {
@@ -73,9 +72,9 @@ test('Reports people table, By client, Lead sheet and Candidate monitoring: cent
   assert.match(table, /split\(\/\\s\+\/\)/, 'a heading is measured by its words, not its whole text')
   assert.match(table, /<col style=\{\{ width: 'auto' \}\} \/>/, 'the name column is the remainder')
   assert.match(table, /nameWordWidth\(/, 'the name column is never narrower than its longest word')
-  assert.match(table, /const colWidths = wanted\(pad\)\.map\(width => width \+ 'px'\)/, 'figure columns are px from the measured words, not percentages of a fixed number')
+  assert.match(table, /colWidths\.map\(\(width, i\) => <col key=\{i\} style=\{\{ width \}\}/, 'figure columns are px from the measured words, not percentages of a fixed number')
   const css = await read('styles/daily-report.css')
-  const wide = css.slice(css.indexOf('@container dw (min-width: 1080px)'), css.indexOf('/* "Lead status now"'))
+  const wide = css.slice(css.indexOf('/* The report table'), css.indexOf('/* "Lead status now"'))
   assert.match(wide, /thead th \{[^}]*text-align: var\(--table-align, center\);[^}]*white-space: normal;/, 'centred headings that wrap at spaces')
   assert.match(wide, /:is\(tbody, tfoot\) :is\(td, th\) \{[^}]*text-align: var\(--table-align, center\);[^}]*vertical-align: middle;/)
   // names stay left (the owner's rule: numbers and headings centred, names left), under a left name heading; the figure columns stay centred
@@ -87,12 +86,8 @@ test('Reports people table, By client, Lead sheet and Candidate monitoring: cent
   assert.match(wide, /\.dwr-pct \{ justify-content: center;/, 'the Contacted % meter is centred')
   assert.match(wide, /\.dw-group > th \{[^}]*text-align: var\(--table-align-text, left\);/, 'the Active today / No activity bands stay left')
   assert.doesNotMatch(wide, /text-align: (right|left);(?![^}]*dw-group)/, 'no right- or left-aligned figure or name in the wide table')
-  // the stacked cards (under 1080px): the name leads the card on the left, each figure sits centred under its centred label
-  assert.match(css, /@container dw \(max-width: 1079px\)/)
-  const cards = css.slice(css.indexOf('@container dw (max-width: 1079px)'), css.indexOf('@container dw (min-width: 640px) and (max-width: 1079px)'))
-  assert.match(cards, /td\.is-num \{ font-size: 15px; font-weight: 600; text-align: var\(--table-align, center\); \}/, 'a figure in a card is centred')
-  assert.match(cards, /th\.dwr-name \{ grid-column: 1 \/ -1;/, 'the name leads the card across its full width')
-  assert.doesNotMatch(cards, /td\.is-num \{[^}]*text-align: left/, 'no left-aligned figure in a card')
+  assert.match(wide, /min-width: var\(--dw-table-width, 0px\)/, 'screen widths preserve the measured columns')
+  assert.doesNotMatch(css, /th\.dwr-name \{ grid-column:/, 'the recruiter stays in its column')
   // the drill-down tables: centred, the free-text detail cell left
   assert.match(css, /\.dr-drill-table td \{[^}]*text-align: var\(--table-align, center\); vertical-align: middle;/)
   assert.match(css, /\.dr-drill-table td\.dr-detail \{ text-align: var\(--table-align-text, left\); \}/)

@@ -364,7 +364,7 @@ test('whatever is written stays inside its cell on every tab: names and agencies
   const cells = await code('../src/screens/tasks/daily-table.tsx')
   for (const part of ['title={label}', 'title={item.clientContact ?', "title={`${cell.text}. ${cell.hint}`}", 'title={tip || undefined}']) assert.ok(cells.includes(part), `the full text of a clamped cell stays reachable: ${part}`)
   const table = await code('../src/screens/tasks/task-table.tsx')
-  assert.match(table, /<ScrollEdges /, 'the table fills the panel in percentages: no sideways scroll, cards below the breakpoint')
+  assert.match(table, /<ScrollEdges tableWidth=\{layout\.minWidth\}/, 'the scroll frame keeps the width of the active columns')
 })
 
 

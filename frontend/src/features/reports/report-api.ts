@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { downloadApiFile } from '@/shared/api/download'
 import { api, fileHref, takeEarlyRead } from '@/shared/api/client'
 import { peekReport, rememberReport } from '@/shared/state/snapshot-cache'
 import { createCoalescer } from '@/shared/lib/coalesce'
@@ -154,7 +155,11 @@ export function useReportData<T>(path: string | null, sessionId: string, revisio
   return { data: remembered, error: failure?.key === key ? failure.message : '', refreshing: reading === key, refresh: () => setReload(n => n + 1) }
 }
 
-export async function downloadReport(report: string, format: 'xlsx' | 'pdf', query: string) {
+export async function downloadReport(report: string, format: 'xlsx' | 'pdf', query: string, order?: Record<string, string[]>) {
+  if (format === 'xlsx' && order) {
+    const name = `${report}-${new URLSearchParams(query).get('from_date')}.xlsx`
+    return downloadApiFile(`/reports/${report}/export.xlsx?${query}`, name, 90_000, order)
+  }
   const controller = new AbortController()
   const deadline = window.setTimeout(() => controller.abort(), 90_000)
   try {

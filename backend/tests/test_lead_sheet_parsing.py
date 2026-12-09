@@ -23,6 +23,27 @@ def test_meta_utf16_tsv_is_read_with_all_27_columns():
     assert table.rows[0][0] == 2, "row numbers follow the spreadsheet: header is row 1"
 
 
+def test_numbered_lead_workbook_round_trip_preserves_the_source_serial_and_contact_columns():
+    from app.services.lead_xlsx import lead_workbook
+
+    source = lp.read_table(csv_bytes([["0028", "Demo One", "9000000028"]], headers=["S.No", "Name", "Phone"]), "leads.csv")
+    original = normalised(source.headers, source.rows[0][1])
+    assert original["extra"]["S.No"] == "0028"
+    header = ["Name / Age / Contact", "Job applied", "Name", "Phone", "S.No"]
+    rows = [["Demo One\n9000000028", "Cook", "Demo One", "9000000028", original["extra"]["S.No"]],
+            ["Demo Two\n9000000030", "Welder", "Demo Two", "9000000030", "0030"]]
+    book = lead_workbook(header, rows)
+    assert lp.read_xlsx(book) == [["S.No", *header[:-1], "Source S.No"], ["1", *rows[0]], ["2", *rows[1]]]
+
+    imported = lp.read_table(book, "lead-sheet.xlsx")
+    assert [number for number, _ in imported.rows] == [2, 3]
+    for (_, cells), expected in zip(imported.rows, rows, strict=True):
+        value = normalised(imported.headers, cells)
+        assert value["position_applied"] == expected[1] and value["name"] == expected[2] and value["phone"].endswith(expected[3])
+        assert value["extra"]["Source S.No"] == expected[4] and "S.No" not in value["raw"]
+    assert lp.read_table(lead_workbook(header, []), "empty.xlsx").rows == []
+
+
 @pytest.mark.parametrize("delimiter,encoding,bom,fmt,enc_name", [
     (",", "utf-8", False, "csv", "utf-8"), (",", "utf-8", True, "csv", "utf-8-sig"), (";", "utf-8", False, "csv", "utf-8"),
     ("\t", "utf-8", False, "tsv", "utf-8"), (",", "cp1252", False, "csv", "cp1252"),

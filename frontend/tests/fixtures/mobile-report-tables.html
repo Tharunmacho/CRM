@@ -1,0 +1,88 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Mobile task and report table layout</title>
+<body>
+<output id="result">Checking layout</output>
+<script>
+const styles = ['table-default', 'table-serial', 'tasks-page', 'daily-work', 'tasks-table', 'daily-report',
+  'report-tables', 'report-management', 'report-lead', 'staff-report', 'report-mgmt-tabs',
+  'report-attendance', 'monthly-statement', 'client-tracker']
+
+// Each case uses the screen's table classes, scroll wrapper and column sizing.
+const cases = [
+  { panel: 'tk tk-panel', box: 'tk-table-wrap', table: 'tk-table', row: 'tk-row' },
+  { panel: 'dw dw-panel', box: 'tk-table-wrap', table: 'dw-table dw-main tw-table', row: 'dw-row', plan: 1291 },
+  { panel: 'dw dw-panel', box: 'tk-table-wrap', table: 'dw-table dw-main dw-follow', row: 'dw-row', plan: 1106 },
+  { panel: 'dw dwr dw-panel', box: 'tk-table-wrap', table: 'dw-table dw-main dwr-table', row: 'dw-staff-row', plan: 920 },
+  { panel: 'dw dwr dw-panel dwm-panel', box: 'tk-table-wrap', table: 'dwr-table dwm-table is-matrix', minimum: 1100 },
+  { panel: 'dw dwr dw-panel dwm-panel dwl-panel', box: 'tk-table-wrap', table: 'dwr-table dwm-table dwl-table is-matrix' },
+  { panel: 'dr-drill', box: 'dr-drill-scroll', table: 'dr-drill-table' },
+  ...['sw-staff', 'sw-leads', 'sw-matrix'].map(name => ({ panel: 'sw-body', box: 'sw-scroll', table: 'sw-table ' + name })),
+  { panel: 'rm rm-panel', box: 'rm-scroll', table: 'rm-table am-board', nameColumn: 'am-col-who' },
+  { panel: 'rm rm-panel', box: 'rm-scroll am-gridbox', table: 'rm-table am-grid' },
+  { panel: 'rm rm-panel', box: 'rm-scroll', table: 'rm-table ms-table' },
+  { panel: 'rm rm-panel', box: 'rm-scroll', table: 'rm-table cm-table', nameColumn: 'cm-col-client' },
+  { panel: 'ct-table', box: 'ct-scroll', table: 'placement-sheet' },
+]
+
+function markup({ panel, box, table, row = '', plan, minimum, nameColumn }) {
+  const headings = ['S.No', 'Recruiter', 'Assigned', 'Interview', 'Offer', 'Stage', 'Remarks', 'Status', 'Actions']
+  const cols = nameColumn ? '<colgroup><col style="width:56px"><col class="' + nameColumn + '">' +
+    headings.slice(2).map(() => '<col style="width:104px">').join('') + '</colgroup>' : ''
+  const head = headings.map(name => '<th scope="col"><span class="dwl-h">' + name + '</span></th>').join('')
+  const cells = headings.map((name, i) => '<td data-label="' + name + '">' +
+    (i === headings.length - 1 ? '<button>Open</button>' : 'Value ' + i) + '</td>').join('')
+  return '<section class="' + panel + '"><div class="' + box + '" style="' + (plan ? '--dw-table-width:' + plan + 'px' : '') +
+    '"><table class="' + table + '" style="' + (minimum ? 'min-width:' + minimum + 'px' : '') + '">' + cols +
+    '<thead><tr>' + head + '</tr></thead><tbody><tr class="' + row + '">' + cells + '</tr></tbody></table></div></section>'
+}
+
+async function checkWidth(width) {
+  const frame = document.createElement('iframe')
+  frame.style.cssText = 'border:0;height:600px;width:' + width + 'px'
+  const loaded = new Promise(resolve => { frame.onload = resolve })
+  frame.srcdoc = '<!doctype html><meta charset="utf-8">' + styles.map(name =>
+    '<link rel="stylesheet" href="../../src/styles/' + name + '.css">').join('') +
+    '<body class="workspace">' + cases.map(markup).join('')
+  document.body.append(frame)
+  await loaded
+  const doc = frame.contentDocument
+  const view = frame.contentWindow
+  function expect(condition, message) {
+    if (!condition) throw new Error(width + 'px: ' + message)
+  }
+  for (const table of doc.querySelectorAll('table')) {
+    const box = table.parentElement
+    const row = table.tBodies[0].rows[0]
+    const display = element => view.getComputedStyle(element).display
+    expect(display(table) === 'table' && display(row) === 'table-row' && display(row.cells[0]) === 'table-cell', table.className + ' rows')
+    expect(display(table.tHead) === 'table-header-group' && table.tHead.offsetHeight > 1, table.className + ' headers')
+    const head = table.tHead.rows[0].cells
+    for (let i = 0; i < head.length; i++) {
+      expect(head[i].offsetWidth > 0 && Math.abs(head[i].getBoundingClientRect().left - row.cells[i].getBoundingClientRect().left) <= 1, table.className + ' column ' + i)
+    }
+    if (width === 360 || table.offsetWidth > box.clientWidth) {
+      expect(box.scrollWidth > box.clientWidth && ['auto', 'scroll'].includes(view.getComputedStyle(box).overflowX), table.className + ' scroll frame')
+      box.scrollLeft = box.scrollWidth
+      expect(box.scrollLeft > 0, table.className + ' horizontal movement')
+    }
+    const action = row.querySelector('button')
+    const bounds = action.getBoundingClientRect()
+    const parent = box.getBoundingClientRect()
+    expect(bounds.left >= parent.left - 1 && bounds.right <= parent.right + 1, table.className + ' last column reachable')
+  }
+  expect(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth, 'page overflow')
+  frame.remove()
+}
+
+(async () => {
+  try {
+    for (const width of [360, 768]) await checkWidth(width)
+    result.textContent = 'Passed at 360px and 768px'
+    document.body.dataset.layoutCheck = 'passed'
+  } catch (error) {
+    result.textContent = String(error)
+    document.body.dataset.layoutCheck = 'failed'
+  }
+})()
+</script>

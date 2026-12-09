@@ -174,9 +174,10 @@ test('the detail cards stay mounted when another section is chosen', async () =>
 
 test('education and experience carry column titles for the table layout and keep a label on every box', async () => {
   const rowsSource = await src('features/application-form/fill/fill-rows.tsx')
-  assert.match(rowsSource, /className="aff-table-head" aria-hidden="true"/)
-  assert.match(rowsSource, /<label htmlFor=\{id\}>\{column\.label\}<\/label>/, 'the label stays for the screen reader; the table hides it visually')
-  assert.match(rowsSource, /data-editable=/)
+  assert.match(rowsSource, /<table className="aff-row-table"/)
+  assert.match(rowsSource, /<th scope="col" key=\{column.key\}>\{column.label\}<\/th>/)
+  assert.match(rowsSource, /<label className="sr-only" htmlFor=\{id\}>\{column\.label\}<\/label>/, 'the label stays for the screen reader; the table hides it visually')
+  assert.match(rowsSource, /canWork && <th scope="col">Actions<\/th>/)
   assert.match(rowsSource, /Add \{|copy\.add/)
 })
 
@@ -193,7 +194,8 @@ test('the tab stylesheet is loaded last by the screen and sizes the cards by the
   const imports = [...screen.matchAll(/import '@\/styles\/([\w-]+)\.css'/g)].map((match) => match[1])
   assert.equal(imports.at(-1), 'application-form-tabs')
   assert.match(css, /@container affc \(min-width: 720px\)/)
-  assert.doesNotMatch(css, /aff-table-head { display: grid/, 'qualifications and employers are mini-cards, never a table that cuts values')
+  assert.match(css, /\.aff-row-scroll \{[^}]*overflow-x: auto;/)
+  assert.match(css, /\.aff-row-table \{[^}]*min-width: 760px;/)
   assert.match(css, /\.af-tabs \{ position: sticky; top: 0/)
   assert.match(css, /\.af-pane\[hidden\]/, 'the hidden attribute still hides a flex or grid panel')
   assert.doesNotMatch(css, /overflow-x: ?(scroll|auto)[^}]*\.af-scroll/, 'the page itself never scrolls sideways')

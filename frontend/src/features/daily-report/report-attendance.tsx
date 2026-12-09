@@ -30,8 +30,8 @@ export function AttendanceBoard({ rows, zone, staff, onOpen, empty, day }: { row
   const showPresence = rows.some((row) => row.tracked)
   if (!rows.length) return <div className="rm-state" role="status"><p className="rm-state-title">No attendance to show</p><p>{empty ?? 'Nobody matches this view for the day.'}</p></div>
   const widths = [118, 112, 84, 118, 96, 104, ...(showPresence ? [124] : []), 76]
-  return <div className="rm-scroll is-cards" role="region" aria-label="Login and logout for the day, scroll sideways for more columns" tabIndex={0}>
-    <table className="rm-table is-cards am-board" aria-label="Login and logout for the day">
+  return <div className="rm-scroll" role="region" aria-label="Login and logout for the day, scroll sideways for more columns" tabIndex={0}>
+    <table className="rm-table am-board" aria-label="Login and logout for the day">
       <colgroup><SerialCol /><col className="am-col-who" />{widths.map((width, i) => <col key={i} style={{ width: width + 'px' }} />)}</colgroup>
       <thead><tr>
         <SerialHead />

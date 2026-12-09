@@ -3,15 +3,13 @@
  * candidate lists): the approved Tasks look, FITTING. The look itself (blue header band, 1px frame with a 6px curve, a faint line under every row, a light
  * line between body columns, S NO 8px) comes from the shared tokens and sheets (theme.css, data-table.css, table-theme.css); this sheet only
  * adds what these screens need on top, under the class ops-fit on the panel around the table:
- *   - the table is fixed layout at 100% of its panel, its columns are percentages, so there is NO sideways scroll (a column marked low folds
- *     away below 1280px; below the table's stackBelow width the rows are labelled cards);
+ *   - larger tables use percentage column widths. In narrow panels the shared scroll area keeps every column accessible;
  *   - text wraps at spaces only (overflow-wrap: break-word, never anywhere); names, clients, jobs, places and specialisations are never cut by an
  *     ellipsis. Only unbounded text (an email address) keeps one, and carries the full text as its tooltip;
  *   - the header is one line (it is never cut: the widths leave room for the longest label).
  * Tokens only, so light and dark mode follow.
  */
 :root:root .ops-fit .ui-data-table table { width: 100%; min-width: 0; table-layout: fixed; }
-:root:root .ops-fit .ui-data-table .ui-table-scroll { overflow-x: clip; overflow-y: visible; max-height: none; }
 :root:root .ops-fit .ui-data-table :is(th, td) { min-width: 0; overflow-wrap: break-word; word-break: normal; }
 :root:root .ops-fit .ui-data-table thead th { overflow: hidden; text-overflow: clip; white-space: nowrap; overflow-wrap: normal; }
 :root:root .ops-fit .ui-data-table thead th :is(.ui-th-inner, button) { overflow: visible; text-overflow: clip; }
@@ -55,7 +53,7 @@
 .ops-import { min-width: 0; max-width: 100%; }
 
 /* ---------- Fee collections: a plain table inside its own frame, restyled to the same look ---------- */
-:root:root .ops-fees .fee-collection-scroll { overflow: hidden; border: var(--table-frame-width, 1px) solid var(--table-line-strong, var(--border-control)); border-radius: var(--table-frame-radius, 6px); }
+:root:root .ops-fees .fee-collection-scroll { overflow-x: auto; border: var(--table-frame-width, 1px) solid var(--table-line-strong, var(--border-control)); border-radius: var(--table-frame-radius, 6px); }
 .ops-fees table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; white-space: normal; font-size: 13px; }
 .ops-fees col.fc-name { width: 18%; }
 .ops-fees col.fc-invoice { width: 10%; }
@@ -75,15 +73,15 @@
 .ops-fees td b { font-weight: 600; }
 .ops-fees .fee-payment-status { white-space: normal; }
 .ops-fees td:is(:nth-child(4), :nth-child(5), :nth-child(6), :nth-child(7), :nth-child(8), :nth-child(9)) { font-variant-numeric: tabular-nums; }
-@media (max-width: 1279px) { .ops-fees :is(.fc-low, col.fc-gst, col.fc-invoiced) { display: none; } }
+@media screen and (max-width: 1279px) {
+  .ops-fees .fee-collection-scroll table { min-width: 62rem; }
+}
 @media (max-width: 700px) {
-  .ops-fees :is(col.fc-fee, col.fc-total, col.fc-invoice, col.fc-balance) { display: none; }
-  .ops-fees tr > :is(:nth-child(3), :nth-child(4), :nth-child(6), :nth-child(9)) { display: none; }
   .ops-fees thead th, .ops-fees tbody td { padding-inline: 8px; }
 }
 
 /* ---------- client detail: the candidates of a job, the same look inside the job card ---------- */
-.cd-order-list .cd-cands { box-sizing: border-box; width: calc(100% - 40px); margin: 0 20px 20px; border-collapse: separate; border-spacing: 0; border: var(--table-frame-width, 1px) solid var(--table-line-strong, var(--border-control)); border-radius: var(--table-frame-radius, 6px); overflow: hidden; }
+.cd-order-list .cd-cands { box-sizing: border-box; width: 100%; border-collapse: separate; border-spacing: 0; border: var(--table-frame-width, 1px) solid var(--table-line-strong, var(--border-control)); border-radius: var(--table-frame-radius, 6px); overflow: hidden; }
 :root:root .cd-order-list .cd-cands thead th { box-sizing: border-box; height: 44px; padding: 0 10px; background: var(--primary); color: var(--on-primary); font-size: 11.5px; font-weight: 700; letter-spacing: .04em; line-height: 1; text-align: center; text-transform: none; white-space: nowrap; overflow: hidden; border-top: 0; border-bottom: var(--table-frame-width, 1px) solid var(--table-line-strong, var(--border-control)); }
 :root:root .cd-order-list .cd-cands thead th:not(:last-child) { border-right: var(--table-line-width, 1px) solid var(--table-header-line); }
 :root:root .cd-order-list .cd-cands tbody td { height: 56px; padding: 8px 10px; vertical-align: middle; text-align: center; overflow-wrap: break-word; border-bottom: var(--table-line-width, 1px) solid var(--table-line); }
@@ -93,44 +91,23 @@
 .cd-order-list .cd-cands .cd-cand-text > :is(b, small), .cd-order-list .cd-cands .cd-owner > span:last-child { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: break-word; }
 .cd-order-list .cd-cands .cd-profile-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 @media (max-width: 760px) {
-  /* a phone: labelled rows (clients.css), one thin 6px-radius border around the list, no clipped text */
-  .cd-order-list .cd-cands { display: block; width: calc(100% - 32px); margin: 0 16px 16px; }
-  :root:root .cd-order-list .cd-cands tbody td { height: auto; border-right: 0; }
+  .cd-cands-scroll { margin: 0 16px 16px; }
 }
 
 /* ---------- order detail: matched candidates ---------- */
 :root:root .ops-matched .ui-data-table .jv-cell-title { white-space: normal; }
 :root:root .ops-matched .ui-data-table .truncate { overflow: visible; text-overflow: clip; white-space: normal; }
 
-/* ---------- centring: every heading and cell of the table is CENTRED (horizontally and vertically), numbers included; from the table's own width
- * (below it the rows are labelled cards that keep their left labels). The cell wrappers centre too, so a value sits under its heading. ---------- */
-@media (min-width: 768px) {
-  :root:root:root .ops-fit .ui-data-table.ui-table-stack-768 :is(th, td) { text-align: center; }
-  :root:root:root .ops-fit .ui-data-table.ui-table-stack-768 td :is(.record-identity, .cl-cell > .cl-line, .cs-tags, .jv-person, .cs-row-actions, .uv-actions, .wa-doc-actions, .jv-tracker-label, .jv-row-actions) { justify-content: center; }
-  :root:root:root .ops-fit .ui-data-table.ui-table-stack-768 td :is(.record-name, .record-detail, .cl-cell, .cl-place-text, .cl-progress, .js-client, .js-openings, .uv-work, .ai-cell, .wa-state, .cd-cand-text, .jv-stage-cell, .jv-tracker, .jv-cell, .jv-cell-title, .jv-cell-sub) { text-align: center; justify-items: center; }
-  :root:root:root .ops-fit .ui-data-table.ui-table-stack-768 td .uv-status { justify-items: center; }
-  :root:root:root .ops-fit .ui-data-table.ui-table-stack-768 td :is(.wa-state, .cl-place.is-stacked) { align-items: center; }
-  :root:root:root .ops-fit .ui-data-table.ui-table-stack-768 td :is(.js-openings, .uv-flags, .jv-tracker-bar) { margin-inline: auto; }
-}
-@media (min-width: 1024px) {
-  :root:root:root .ops-fit .ui-data-table.ui-table-stack-1024 :is(th, td) { text-align: center; }
-  :root:root:root .ops-fit .ui-data-table.ui-table-stack-1024 td :is(.record-identity, .cl-cell > .cl-line, .cs-tags, .jv-person, .cs-row-actions, .uv-actions, .wa-doc-actions, .jv-tracker-label, .jv-row-actions) { justify-content: center; }
-  :root:root:root .ops-fit .ui-data-table.ui-table-stack-1024 td :is(.record-name, .record-detail, .cl-cell, .cl-place-text, .cl-progress, .js-client, .js-openings, .uv-work, .ai-cell, .wa-state, .cd-cand-text, .jv-stage-cell, .jv-tracker, .jv-cell, .jv-cell-title, .jv-cell-sub) { text-align: center; justify-items: center; }
-  :root:root:root .ops-fit .ui-data-table.ui-table-stack-1024 td .uv-status { justify-items: center; }
-  :root:root:root .ops-fit .ui-data-table.ui-table-stack-1024 td :is(.wa-state, .cl-place.is-stacked) { align-items: center; }
-  :root:root:root .ops-fit .ui-data-table.ui-table-stack-1024 td :is(.js-openings, .uv-flags, .jv-tracker-bar) { margin-inline: auto; }
-}
-@media (min-width: 1280px) {
-  :root:root:root .ops-fit .ui-data-table.ui-table-stack-1280 :is(th, td) { text-align: center; }
-  :root:root:root .ops-fit .ui-data-table.ui-table-stack-1280 td :is(.record-identity, .cl-cell > .cl-line, .cs-tags, .jv-person, .cs-row-actions, .uv-actions, .wa-doc-actions, .jv-tracker-label, .jv-row-actions) { justify-content: center; }
-  :root:root:root .ops-fit .ui-data-table.ui-table-stack-1280 td :is(.record-name, .record-detail, .cl-cell, .cl-place-text, .cl-progress, .js-client, .js-openings, .uv-work, .ai-cell, .wa-state, .cd-cand-text, .jv-stage-cell, .jv-tracker, .jv-cell, .jv-cell-title, .jv-cell-sub) { text-align: center; justify-items: center; }
-  :root:root:root .ops-fit .ui-data-table.ui-table-stack-1280 td .uv-status { justify-items: center; }
-  :root:root:root .ops-fit .ui-data-table.ui-table-stack-1280 td :is(.wa-state, .cl-place.is-stacked) { align-items: center; }
-  :root:root:root .ops-fit .ui-data-table.ui-table-stack-1280 td :is(.js-openings, .uv-flags, .jv-tracker-bar) { margin-inline: auto; }
-  :root:root:root .ops-fit .ui-data-table.ui-table-stack-1280 td[data-label='Message or document'] { text-align: left; }   /* a file name and its caption are free text: they read from the left (the heading stays centred) */
-}
+/* Keep cell contents aligned with their headings at every width. */
+:root:root:root .ops-fit .ui-data-table :is(th, td) { text-align: center; }
+:root:root:root .ops-fit .ui-data-table td :is(.record-identity, .cl-cell > .cl-line, .cs-tags, .jv-person, .cs-row-actions, .uv-actions, .wa-doc-actions, .jv-tracker-label, .jv-row-actions) { justify-content: center; }
+:root:root:root .ops-fit .ui-data-table td :is(.record-name, .record-detail, .cl-cell, .cl-place-text, .cl-progress, .js-client, .js-openings, .uv-work, .ai-cell, .wa-state, .cd-cand-text, .jv-stage-cell, .jv-tracker, .jv-cell, .jv-cell-title, .jv-cell-sub) { text-align: center; justify-items: center; }
+:root:root:root .ops-fit .ui-data-table td .uv-status { justify-items: center; }
+:root:root:root .ops-fit .ui-data-table td :is(.wa-state, .cl-place.is-stacked) { align-items: center; }
+:root:root:root .ops-fit .ui-data-table td :is(.js-openings, .uv-flags, .jv-tracker-bar) { margin-inline: auto; }
+:root:root:root .ops-fit .ui-data-table td[data-label='Message or document'] { text-align: left; }   /* a file name and its caption are free text: they read from the left (the heading stays centred) */
 
-/* client detail: the candidates of a job (a plain table, 761px and up; below it the rows are cards that keep their left labels) */
+/* Alignment for the client-detail candidate list. */
 @media (min-width: 761px) {
   :root:root:root .cd-order-list .cd-cands :is(th, td) { text-align: center; }
   :root:root:root .cd-order-list .cd-cands :is(.cd-cand, .cd-owner, .cd-profile-actions) { justify-content: center; text-align: center; }

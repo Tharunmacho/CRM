@@ -5,6 +5,8 @@ import { useStore } from '@/shared/state/crm-store'
 import { Button, Checkbox } from '@/shared/ui/primitives'
 import { Dialog } from '@/shared/ui/overlay'
 import { SerialCell, SerialHead } from '@/shared/ui/table-serial'
+import { excelFileName, excelTable } from '@/shared/lib/excel-table'
+import { ExcelButton } from '@/shared/ui/excel-button'
 import { sheetApi, type ImportResult } from './sheet-api'
 import { dayText } from './sheet-model'
 
@@ -103,12 +105,20 @@ export function TodoImportDialog({ date, userId, personName, onClose, onImported
         {shown.notes.length > 0 && <ul className="td-import-notes">{shown.notes.map(note => <li key={note}>{note}</li>)}</ul>}
         {shown.unplacedRows.length > 0 && <div className="td-import-list">
           <h4>Rows that cannot be placed</h4>
+          <ExcelButton size="sm" disabled={busy !== null} label="Download unplaced rows" table={() => excelTable(excelFileName('Unplaced rows'), [
+            { header: 'Row', value: r => r.row }, { header: 'Sheet', value: r => r.sheet },
+            { header: 'Contents', value: r => r.summary }, { header: 'Why', value: r => r.reason },
+          ], shown.unplacedRows)} />
           <table><thead><tr><th>Row</th><th>Sheet</th><th>Contents</th><th>Why</th></tr></thead>
             <tbody>{shown.unplacedRows.slice(0, 50).map(row => <tr key={`${row.sheet}-${row.row}`}><td>{row.row}</td><td>{row.sheet}</td><td>{row.summary || '—'}</td><td>{row.reason}</td></tr>)}</tbody></table>
           {shown.unplacedRows.length > 50 && <small>And {shown.unplacedRows.length - 50} more.</small>}
         </div>}
         {!done && shown.rows.length > 0 && <div className="td-import-list">
           <h4>Lines to add</h4>
+          <ExcelButton size="sm" disabled={busy !== null} label="Download lines to add" table={() => excelTable(excelFileName('Lines to add'), [
+            { header: 'Box', value: r => r.module }, { header: 'Contents', value: r => r.summary },
+            { header: 'Status', value: r => r.status === 'completed' ? 'Completed' : 'Pending' },
+          ], shown.rows)} />
           <table><thead><tr><SerialHead /><th>Box</th><th>Contents</th><th>Status</th></tr></thead>
             <tbody>{shown.rows.slice(0, 50).map((row, index) => <tr key={`${row.section}-${row.row}`}><SerialCell n={index + 1} /><td>{row.module}</td><td>{row.summary || '—'}</td><td>{row.status === 'completed' ? 'Completed' : 'Pending'}</td></tr>)}</tbody></table>
           {shown.rows.length > 50 && <small>And {shown.rows.length - 50} more.</small>}

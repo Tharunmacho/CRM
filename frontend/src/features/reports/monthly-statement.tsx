@@ -97,8 +97,8 @@ export function MonthlyStatementReport() {
       {loading ? <div className="rm-state"><p role="status">Loading the statement…</p></div>
         : error && !data ? <div className="rm-state"><TriangleAlert size={22} aria-hidden="true" /><p role="alert" className="rm-state-title">{error}</p><p>It will try again by itself, or press Refresh.</p></div>
           : !people.length ? <div className="rm-state" role="status"><p className="rm-state-title">No employees to list</p></div>
-            : <div className="rm-scroll is-cards" role="region" aria-label="Monthly statement table" tabIndex={0}>
-              <table className={cn('rm-table is-cards ms-table', view === 'work' && 'ms-work-table')} aria-label={`Monthly statement, ${title}, ${view === 'pay' ? 'attendance and pay' : 'work done'}`}>
+            : <div className="rm-scroll" role="region" aria-label="Monthly statement table" tabIndex={0}>
+              <table className={cn('rm-table ms-table', view === 'work' && 'ms-work-table')} aria-label={`Monthly statement, ${title}, ${view === 'pay' ? 'attendance and pay' : 'work done'}`}>
                 <colgroup><SerialCol /><col className="ms-col-name" />{columns.map((column) => <col key={column.key} style={view === 'pay' ? { width: `${column.width}px` } : undefined} />)}</colgroup>
                 <thead><tr>
                   <SerialHead />

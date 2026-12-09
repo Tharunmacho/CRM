@@ -66,8 +66,8 @@ export function ClientsPanel({ clients, all, tab, onTab, query, onQuery, today, 
       : error && !all.length ? <div className="rm-state"><TriangleAlert size={22} aria-hidden="true" /><p role="alert" className="rm-state-title">{error}</p><p>It will try again by itself, or press Refresh.</p></div>
         : !all.length ? <div className="rm-state" role="status"><p className="rm-state-title">No clients yet</p><p>Clients appear here once an order is placed for them.</p></div>
           : !clients.length ? <div className="rm-state" role="status"><p className="rm-state-title">No clients match</p><p>{tab === 'stalled' ? `No active client has been quiet for ${stalledDays} days.` : 'Change the search or the tab.'}</p></div>
-            : <div className="rm-scroll is-cards" role="region" aria-label="Clients table, scroll sideways for more columns" tabIndex={0}>
-              <table className="rm-table is-cards cm-table" aria-label="Clients">
+            : <div className="rm-scroll" role="region" aria-label="Clients table, scroll sideways for more columns" tabIndex={0}>
+              <table className="rm-table cm-table" aria-label="Clients">
                 <colgroup><SerialCol /><col className="cm-col-client" />{widths.map((width, i) => <col key={i} style={{ width: width + 'px' }} />)}</colgroup>
                 <thead><tr>
                   <SerialHead />

@@ -4,6 +4,9 @@ import { useStore } from '@/shared/state/crm-store'
 import { Button, Field, Input, Select } from '@/shared/ui/primitives'
 import { Dialog } from '@/shared/ui/overlay'
 import { DataTable, type Column } from '@/shared/ui/table'
+import { excelFileName, excelLines } from '@/shared/lib/excel-table'
+import { ExcelButton } from '@/shared/ui/excel-button'
+import { dataTableExcel } from '@/shared/ui/table-excel'
 import { agencyImportApi } from '../agency-import-api'
 import {
   AGENCY_IMPORT_FIELDS, AGENCY_IMPORT_STATUS, agencyImportFileError, agencyImportReadyCount, sameAgencyImportOptions,
@@ -14,23 +17,32 @@ import '@/styles/ops-tables.css'
 
 function ImportRows({ preview }: { preview: AgencyImportPreview }) {
   const columns: Column<AgencyImportRow>[] = [
-    { key: 'row', header: 'Row', width: '8%', render: row => row.rowNumber },
-    { key: 'agency', header: 'Agency / contact', width: '25%', align: 'center', render: row => <div className="ai-cell">
+    { key: 'row', header: 'Row', width: '8%', value: row => row.rowNumber },
+    { key: 'agency', header: 'Agency / contact', width: '25%', align: 'center',
+      exportValue: ({ values: v }) => [v.agencyName, v.activeAgency === true && 'Active', v.name !== v.agencyName && v.name, v.phone, v.email].filter(Boolean).join('\n'),
+      render: row => <div className="ai-cell">
       <strong>{row.values.agencyName || '—'}{row.values.activeAgency === true && <span className="ai-active">Active</span>}</strong>
       {row.values.name && row.values.name !== row.values.agencyName && <span>{row.values.name}</span>}
       {row.values.phone && <span>{row.values.phone}</span>}{row.values.email && <span>{row.values.email}</span>}
     </div> },
-    { key: 'place', header: 'Location / notes', width: '34%', align: 'center', render: row => <div className="ai-cell">
+    { key: 'place', header: 'Location / notes', width: '34%', align: 'center',
+      exportValue: ({ values: v }) => [[v.place, v.state].filter(Boolean).join(', '), v.address, v.notes].filter(Boolean).join('\n'),
+      render: row => <div className="ai-cell">
       {[row.values.place, row.values.state].filter(Boolean).length > 0 && <strong>{[row.values.place, row.values.state].filter(Boolean).join(', ')}</strong>}
       {row.values.address && <span>{row.values.address}</span>}{row.values.notes && <span>{row.values.notes}</span>}
       {!row.values.place && !row.values.state && !row.values.address && !row.values.notes && <span className="ai-muted">—</span>}
     </div> },
-    { key: 'status', header: 'Import result', width: '35%', align: 'center', render: row => <div className="ai-cell">
+    { key: 'status', header: 'Import result', width: '35%', align: 'center',
+      exportValue: row => excelLines(AGENCY_IMPORT_STATUS[row.status], row.message),
+      render: row => <div className="ai-cell">
       <span className={`ai-status is-${row.status}`}>{AGENCY_IMPORT_STATUS[row.status]}</span><span>{row.message}</span>
     </div> },
   ]
   // An import preview names each line by its row in the file (the Row column): a second running number (S.No) would only confuse.
-  return <div className="tb-blue ops-fit ops-import"><DataTable compact serial={false} pageSize={10} rows={preview.rows} rowKey={row => String(row.rowNumber)} columns={columns} resetPageKey={preview.previewHash} /></div>
+  return <div className="tb-blue ops-fit ops-import">
+    <ExcelButton size="sm" disabled={!preview.rows.length} label="Download preview" table={() => dataTableExcel(excelFileName('Agency import preview'), columns, preview.rows)} />
+    <DataTable compact serial={false} pageSize={10} rows={preview.rows} rowKey={row => String(row.rowNumber)} columns={columns} resetPageKey={preview.previewHash} />
+  </div>
 }
 
 /** A read-only preview followed by an explicit, hash-bound import. Failed confirmations must be re-previewed. */

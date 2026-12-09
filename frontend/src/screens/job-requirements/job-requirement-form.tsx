@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { AlertCircle, Plus, Trash2 } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { Button, Field, IconButton, Input, Textarea } from '@/shared/ui/primitives'
@@ -23,6 +23,15 @@ function Band({ no, id, title }: { no: number; id: string; title: string }) {
       <h3 id={id}>{title}</h3>
     </header>
   )
+}
+
+function RequirementTable({ label, headings, children }: { label: string; headings: string[]; children: ReactNode }) {
+  return <div className="jrf-scroll" role="region" aria-label={label} tabIndex={0}>
+    <table className="jrf-table" aria-label={label}>
+      <thead><tr><th scope="col">S.No</th>{headings.map(heading => <th scope="col" key={heading}>{heading}</th>)}<th scope="col">Delete</th></tr></thead>
+      <tbody>{children}</tbody>
+    </table>
+  </div>
 }
 
 const RowError = ({ message }: { message?: string }) => (message ? <p className="jrf-error" role="alert"><AlertCircle size={13} aria-hidden="true" />{message}</p> : null)
@@ -150,32 +159,30 @@ export function JobRequirementForm({ item, options = [], gone = false, onClose, 
         <section className="jrf-section" aria-labelledby="jrf-h1">
           <Band no={1} id="jrf-h1" title="Job positions" />
           <div className="jrf-box">
-            <div className="jrf-head jrf-pos" aria-hidden="true"><span>S.No</span><span>Job title</span><span>No. of vacancies</span><span>Salary</span><span className="jrf-h-rm">Delete</span></div>
-            {form.positions.map((position, index) => {
-              const error = problemOf(position.id)
-              return (
-                <div key={position.id} className={cn('jrf-row jrf-pos', error && 'has-error')} role="group" aria-label={`Position ${index + 1}`}>
-                  <span className="jrf-no"><span className="jrf-no-word">Position </span>{index + 1}</span>
-                  <div className="jrf-cell" data-area="title">
-                    <span className="jrf-m" aria-hidden="true">Job title</span>
-                    <Input value={position.title} maxLength={LIMITS.title} placeholder="e.g. Captain" data-fk={`${position.id}-title`} aria-label={`Job title of position ${index + 1}`} aria-invalid={error ? true : undefined}
-                      onChange={(event) => editPosition(position.id, { title: event.target.value })} />
-                  </div>
-                  <div className="jrf-cell" data-area="vac">
-                    <span className="jrf-m" aria-hidden="true">No. of vacancies</span>
-                    <Input value={position.vacancies} maxLength={LIMITS.vacancies} placeholder="e.g. 5" autoComplete="off" aria-label={`No. of vacancies of position ${index + 1}`}
-                      onChange={(event) => editPosition(position.id, { vacancies: event.target.value })} />
-                  </div>
-                  <div className="jrf-cell" data-area="sal">
-                    <span className="jrf-m" aria-hidden="true">Salary</span>
-                    <Input value={position.salary} maxLength={LIMITS.salary} placeholder="e.g. AED 1,500" autoComplete="off" aria-label={`Salary of position ${index + 1}`}
-                      onChange={(event) => editPosition(position.id, { salary: event.target.value })} />
-                  </div>
-                  <IconButton label={`Remove position ${index + 1}`} className="jrf-rm" onClick={() => removePosition(position.id)}><Trash2 className="h-4 w-4" /></IconButton>
-                  <RowError message={error} />
-                </div>
-              )
-            })}
+            <RequirementTable label="Job positions" headings={['Job title', 'No. of vacancies', 'Salary']}>
+              {form.positions.map((position, index) => {
+                const error = problemOf(position.id)
+                return (
+                  <tr key={position.id} className={error ? 'has-error' : undefined} aria-label={`Position ${index + 1}`}>
+                    <th scope="row">{index + 1}</th>
+                    <td>
+                      <Input value={position.title} maxLength={LIMITS.title} placeholder="e.g. Captain" data-fk={`${position.id}-title`} aria-label={`Job title of position ${index + 1}`} aria-invalid={error ? true : undefined}
+                        onChange={(event) => editPosition(position.id, { title: event.target.value })} />
+                      <RowError message={error} />
+                    </td>
+                    <td>
+                      <Input value={position.vacancies} maxLength={LIMITS.vacancies} placeholder="e.g. 5" autoComplete="off" aria-label={`No. of vacancies of position ${index + 1}`}
+                        onChange={(event) => editPosition(position.id, { vacancies: event.target.value })} />
+                    </td>
+                    <td>
+                      <Input value={position.salary} maxLength={LIMITS.salary} placeholder="e.g. AED 1,500" autoComplete="off" aria-label={`Salary of position ${index + 1}`}
+                        onChange={(event) => editPosition(position.id, { salary: event.target.value })} />
+                    </td>
+                    <td><IconButton label={`Remove position ${index + 1}`} className="jrf-rm" onClick={() => removePosition(position.id)}><Trash2 className="h-4 w-4" /></IconButton></td>
+                  </tr>
+                )
+              })}
+            </RequirementTable>
             <div className="jrf-actions">
               <Button size="sm" className="jrf-add" icon={<Plus />} data-fk="add-position" onClick={addPosition} disabled={form.positions.length >= LIMITS.positions}>Add position</Button>
             </div>
@@ -195,27 +202,26 @@ export function JobRequirementForm({ item, options = [], gone = false, onClose, 
                     <span className="jrf-pcard-no" aria-hidden="true">{index + 1}</span>
                     <h4>{name}</h4>
                   </div>
-                  {position.requirements.length > 0 && <div className="jrf-head jrf-req" aria-hidden="true"><span>S.No</span><span>Requirement field</span><span>Details</span><span className="jrf-h-rm">Delete</span></div>}
-                  {position.requirements.map((row, at) => {
-                    const error = problemOf(row.id)
-                    return (
-                      <div key={row.id} className={cn('jrf-row jrf-req', error && 'has-error')} role="group" aria-label={`Requirement ${at + 1} of ${name}`}>
-                        <span className="jrf-no"><span className="jrf-no-word">Requirement </span>{at + 1}</span>
-                        <div className="jrf-cell" data-area="field">
-                          <span className="jrf-m" aria-hidden="true">Requirement field</span>
-                          <SuggestInput value={row.field} options={requirementNames} maxLength={LIMITS.field} onCreate={onCreateOption ? (typed) => void createField('requirement', row.id, typed) : undefined} createLabel={createLabel('requirement')} placeholder="e.g. Qualification" data-fk={`${row.id}-field`}
-                            aria-label={`Requirement field ${at + 1} of ${name}`} aria-invalid={error ? true : undefined} onChange={(value) => { clearCreateError(row.id); editRequirement(position.id, row.id, { field: value }) }} />
-                        </div>
-                        <div className="jrf-cell" data-area="details">
-                          <span className="jrf-m" aria-hidden="true">Details</span>
-                          <Textarea rows={1} minRows={1} maxRows={6} value={row.details} maxLength={LIMITS.details} placeholder="e.g. Hotel management qualification." data-fk={`${row.id}-details`}
-                            aria-label={`Details of requirement ${at + 1} of ${name}`} onChange={(event) => editRequirement(position.id, row.id, { details: event.target.value })} />
-                        </div>
-                        <IconButton label={`Remove requirement ${at + 1} of ${name}`} className="jrf-rm" onClick={() => removeRequirement(position.id, row.id)}><Trash2 className="h-4 w-4" /></IconButton>
-                        <RowError message={error} />
-                      </div>
-                    )
-                  })}
+                  {position.requirements.length > 0 && <RequirementTable label={`Requirements of ${name}`} headings={['Requirement field', 'Details']}>
+                    {position.requirements.map((row, at) => {
+                      const error = problemOf(row.id)
+                      return (
+                        <tr key={row.id} className={error ? 'has-error' : undefined} aria-label={`Requirement ${at + 1} of ${name}`}>
+                          <th scope="row">{at + 1}</th>
+                          <td>
+                            <SuggestInput value={row.field} options={requirementNames} maxLength={LIMITS.field} onCreate={onCreateOption ? (typed) => void createField('requirement', row.id, typed) : undefined} createLabel={createLabel('requirement')} placeholder="e.g. Qualification" data-fk={`${row.id}-field`}
+                              aria-label={`Requirement field ${at + 1} of ${name}`} aria-invalid={error ? true : undefined} onChange={(value) => { clearCreateError(row.id); editRequirement(position.id, row.id, { field: value }) }} />
+                            <RowError message={error} />
+                          </td>
+                          <td>
+                            <Textarea rows={1} minRows={1} maxRows={6} value={row.details} maxLength={LIMITS.details} placeholder="e.g. Hotel management qualification." data-fk={`${row.id}-details`}
+                              aria-label={`Details of requirement ${at + 1} of ${name}`} onChange={(event) => editRequirement(position.id, row.id, { details: event.target.value })} />
+                          </td>
+                          <td><IconButton label={`Remove requirement ${at + 1} of ${name}`} className="jrf-rm" onClick={() => removeRequirement(position.id, row.id)}><Trash2 className="h-4 w-4" /></IconButton></td>
+                        </tr>
+                      )
+                    })}
+                  </RequirementTable>}
                   <div className="jrf-actions">
                     <Button size="sm" className="jrf-add" icon={<Plus />} data-fk={`add-requirement-${position.id}`} disabled={full} onClick={() => addRequirement(position.id)}>Add requirement</Button>
                   </div>
@@ -229,32 +235,30 @@ export function JobRequirementForm({ item, options = [], gone = false, onClose, 
         <section className="jrf-section" aria-labelledby="jrf-h3">
           <Band no={3} id="jrf-h3" title="General employment details" />
           <div className="jrf-box">
-            <div className="jrf-head jrf-gen" aria-hidden="true"><span>S.No</span><span>Particulars</span><span>Details</span><span>Remarks</span><span className="jrf-h-rm">Delete</span></div>
-            {form.general.map((row, index) => {
-              const error = problemOf(row.id)
-              return (
-                <div key={row.id} className={cn('jrf-row jrf-gen', error && 'has-error')} role="group" aria-label={`Particular ${index + 1}`}>
-                  <span className="jrf-no"><span className="jrf-no-word">Particular </span>{index + 1}</span>
-                  <div className="jrf-cell" data-area="label">
-                    <span className="jrf-m" aria-hidden="true">Particulars</span>
-                    <SuggestInput value={row.label} options={particularNames} maxLength={LIMITS.label} onCreate={onCreateOption ? (typed) => void createField('particular', row.id, typed) : undefined} createLabel={createLabel('particular')} placeholder="e.g. Food" data-fk={`${row.id}-label`}
-                      aria-label={`Particular ${index + 1}`} aria-invalid={error ? true : undefined} onChange={(value) => { clearCreateError(row.id); editGeneral(row.id, { label: value }) }} />
-                  </div>
-                  <div className="jrf-cell" data-area="details">
-                    <span className="jrf-m" aria-hidden="true">Details</span>
-                    <Textarea rows={1} minRows={1} maxRows={6} value={row.details} maxLength={LIMITS.details} data-fk={`${row.id}-details`}
-                      aria-label={`Details of ${row.label.trim() || `particular ${index + 1}`}`} onChange={(event) => editGeneral(row.id, { details: event.target.value })} />
-                  </div>
-                  <div className="jrf-cell" data-area="remarks">
-                    <span className="jrf-m" aria-hidden="true">Remarks</span>
-                    <Textarea rows={1} minRows={1} maxRows={6} value={row.remarks} maxLength={LIMITS.remarks}
-                      aria-label={`Remarks of ${row.label.trim() || `particular ${index + 1}`}`} onChange={(event) => editGeneral(row.id, { remarks: event.target.value })} />
-                  </div>
-                  <IconButton label={`Remove ${row.label.trim() || `particular ${index + 1}`}`} className="jrf-rm" onClick={() => removeGeneral(row.id)}><Trash2 className="h-4 w-4" /></IconButton>
-                  <RowError message={error} />
-                </div>
-              )
-            })}
+            <RequirementTable label="General employment details" headings={['Particulars', 'Details', 'Remarks']}>
+              {form.general.map((row, index) => {
+                const error = problemOf(row.id)
+                return (
+                  <tr key={row.id} className={error ? 'has-error' : undefined} aria-label={`Particular ${index + 1}`}>
+                    <th scope="row">{index + 1}</th>
+                    <td>
+                      <SuggestInput value={row.label} options={particularNames} maxLength={LIMITS.label} onCreate={onCreateOption ? (typed) => void createField('particular', row.id, typed) : undefined} createLabel={createLabel('particular')} placeholder="e.g. Food" data-fk={`${row.id}-label`}
+                        aria-label={`Particular ${index + 1}`} aria-invalid={error ? true : undefined} onChange={(value) => { clearCreateError(row.id); editGeneral(row.id, { label: value }) }} />
+                      <RowError message={error} />
+                    </td>
+                    <td>
+                      <Textarea rows={1} minRows={1} maxRows={6} value={row.details} maxLength={LIMITS.details} data-fk={`${row.id}-details`}
+                        aria-label={`Details of ${row.label.trim() || `particular ${index + 1}`}`} onChange={(event) => editGeneral(row.id, { details: event.target.value })} />
+                    </td>
+                    <td>
+                      <Textarea rows={1} minRows={1} maxRows={6} value={row.remarks} maxLength={LIMITS.remarks}
+                        aria-label={`Remarks of ${row.label.trim() || `particular ${index + 1}`}`} onChange={(event) => editGeneral(row.id, { remarks: event.target.value })} />
+                    </td>
+                    <td><IconButton label={`Remove ${row.label.trim() || `particular ${index + 1}`}`} className="jrf-rm" onClick={() => removeGeneral(row.id)}><Trash2 className="h-4 w-4" /></IconButton></td>
+                  </tr>
+                )
+              })}
+            </RequirementTable>
             <div className="jrf-actions">
               <Button size="sm" className="jrf-add" icon={<Plus />} data-fk="add-general" disabled={form.general.length >= LIMITS.general} onClick={addGeneral}>Add particular</Button>
             </div>

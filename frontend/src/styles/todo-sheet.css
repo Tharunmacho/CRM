@@ -2,8 +2,7 @@
  * To Do: the client's Daily Management Organizer. ONE card on the page's grey background that holds, in turn, the landing (a title, a one-line
  * toolbar and the six boxes), a module's Excel-like sheet, or the management report. Token based, like the rest of the CRM (same card frame,
  * blue table header and toggle switch). The card is a size container: its layouts follow the card's own width (menu open or closed),
- * not the window's: six boxes 3 x 2 from 900px of card, 2 x 3 below; the sheet and the report tables are tables from 940px / 900px of
- * card and labelled cards below (sheet 940px, report 900px).
+ * not the window's: six boxes 3 x 2 from 900px of card, 2 x 3 below; the sheet and its reports scroll within their panels.
  */
 .td { --td-pad: 24px; --td-field: 40px; --td-row: 56px; --td-line: var(--table-line-strong, var(--border-main)); }
 .td-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -212,9 +211,11 @@
 :root:root .td .td-thtool { display: inline-grid; place-items: center; width: 30px; height: 30px; min-height: 0; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--on-primary); opacity: .78; transition: background-color .14s, opacity .14s; }
 :root:root .td .td-thtool:hover { background: color-mix(in srgb, var(--on-primary) 22%, transparent); opacity: 1; }
 :root:root .td .td-thtool:focus-visible { outline: 2px solid var(--on-primary); outline-offset: 1px; opacity: 1; }
-/* a wide grid scrolls inside its frame; S.No and Actions stay in view */
-.td-grid :is(thead th, tbody td, tbody th):first-child { position: sticky; left: 0; z-index: 2; }
-.td-grid :is(thead th, tbody td, tbody th):last-child { position: sticky; right: 0; z-index: 2; }
+/* Pin the outer columns when the panel has room for an editable column between them. */
+@container td-card (min-width: 600px) {
+  .td-grid :is(thead th, tbody td, tbody th):first-child { position: sticky; left: 0; z-index: 2; }
+  .td-grid :is(thead th, tbody td, tbody th):last-child { position: sticky; right: 0; z-index: 2; }
+}
 :root:root:root .td .td-grid tbody tr:not(.td-aux) > td.td-row-actions { background-color: var(--bg-card); }
 :root:root:root .td .td-grid tbody tr.is-done > td.td-row-actions { background-color: var(--tint-1); }
 :root:root:root .td .td-grid tbody tr.is-carried > td.td-row-actions { background-color: color-mix(in srgb, var(--warning-fill) 38%, var(--bg-card)); }
@@ -276,64 +277,20 @@
 .td-import-missing h4 { margin: 0; font-size: 13px; font-weight: 700; }
 .td-import-missing ul { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
 
-/* ---------- narrow cards (tablet and phone): the sheet and the report tables turn into labelled cards, one per line (on screen only) ---------- */
 @media screen {
-@container td-card (max-width: 939px) {
-  .td-gridwrap { border: 0; border-radius: 0; overflow: visible; background: none; }
-  .td-grid thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .td-grid, .td-grid :is(colgroup) { display: block; }
-  .td-grid colgroup { display: none; }
-  .td-grid :is(tbody, tr, td, th) { display: block; width: auto; }
-  .td-grid tbody tr[data-row] { margin: 0 0 12px; border: 1px solid var(--td-line); border-radius: 10px; overflow: hidden; background: var(--bg-card); }
-  .td-grid tbody tr.td-aux { margin: -6px 0 12px; }
-  :root:root:root .td .td-grid tbody :is(td, th) { display: grid; grid-template-columns: min(34%, 124px) minmax(0, 1fr); align-items: center; height: auto; border-right: 0; border-bottom: 1px solid var(--border-faint); }
-  :root:root:root .td .td-grid tbody tr:last-child > * { border-bottom: 1px solid var(--border-faint); }
-  :root:root:root .td .td-grid tbody td::before { content: attr(data-label); padding: 0 8px 0 14px; font-size: 12px; font-weight: 700; color: var(--text-muted); text-align: left; }
-  :root:root:root .td .td-grid tbody th.td-no { display: block; padding: 10px 14px; text-align: left; }
-  .td-no-word { display: inline; }
-  :root:root:root .td .td-grid tbody td.td-cell { align-items: start; }
-  :root:root:root .td .td-grid tbody td.td-cell::before { padding-top: 18px; min-width: 0; overflow-wrap: anywhere; }
-  :root:root:root .td .td-grid tbody td.td-cell:is(.is-dropdown, .is-date, .is-number) { align-items: center; }
-  :root:root:root .td .td-grid tbody td.td-cell:is(.is-dropdown, .is-date, .is-number)::before { padding-top: 0; }
-  .td-grid { min-width: 0; }
-  .td-grid :is(thead th, tbody td, tbody th):is(:first-child, :last-child) { position: static; }
-  .td-thtools { display: none; }
-  .td-cardtools { display: flex; }
-  .td-cardtools .ui-button { flex: 1 1 auto; min-height: 44px; }
-  .td-status-cell .td-carried { grid-column: 2; justify-self: start; }
-  :root:root:root .td .td-grid tbody td.td-status-cell { padding: 8px 12px 8px 0; }
-  :root:root:root .td .td-grid tbody td.td-status-cell .td-stamp { grid-column: 2; }
-  :root:root:root .td .td-grid tbody td.td-row-actions { display: flex; gap: 8px; padding: 10px 12px; text-align: left; border-bottom: 0; }
-  :root:root:root .td .td-grid tbody td.td-row-actions::before { display: none; }
-  .td-edit, .td-delete { flex: 1 1 0; width: auto; height: 44px; margin: 0; gap: 8px; grid-auto-flow: column; border-color: var(--border-control); font-size: 14px; font-weight: 500; }
-  .td-delete { color: var(--error-ink); }
-  .td-act-word { display: inline; }
-  .td-toggle { min-height: 44px; }
-  .td-add { min-height: 48px; }
-}
-@container td-card (max-width: 899px) {
-  .td-table { display: block; }
-  .td-table colgroup { display: none; }
-  .td-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .td-table :is(tbody, tr, td) { display: block; width: auto; }
-  .td-table tbody tr { margin: 10px; border: 1px solid var(--border-main); border-radius: 10px; overflow: hidden; background: var(--bg-card); }
-  :root:root:root .td .td-table tbody td { display: grid; grid-template-columns: min(34%, 124px) minmax(0, 1fr); align-items: start; height: auto; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--border-faint); }
-  :root:root:root .td .td-table tbody tr:last-child > * { border-bottom: 1px solid var(--border-faint); }
-  :root:root:root .td .td-table tbody td::before { content: attr(data-label); padding: 2px 0 0 14px; font-size: 12px; font-weight: 700; color: var(--text-muted); text-align: left; }
-  .td-table tbody td.tbl-serial { --serial-align: left; --serial-pad: 0; }
-  .td-pill { white-space: normal; }
-  .td-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-@container td-card (max-width: 759px) {
-  .td-team-table { display: block; }
-  .td-team-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .td-team-table :is(tbody, tr, td, th) { display: block; width: auto; }
-  .td-team-table tbody tr { margin: 10px; border: 1px solid var(--border-main); border-radius: 10px; overflow: hidden; background: var(--bg-card); }
-  :root:root:root .td .td-team-table tbody :is(td, th) { display: grid; grid-template-columns: min(34%, 124px) minmax(0, 1fr); align-items: center; height: auto; padding: 8px 12px 8px 0; text-align: left; border-bottom: 1px solid var(--border-faint); }
-  :root:root:root .td .td-team-table tbody tr:last-child > * { border-bottom: 1px solid var(--border-faint); }
-  :root:root:root .td .td-team-table tbody :is(td, th)::before { content: attr(data-label); padding: 0 0 0 14px; font-size: 12px; font-weight: 700; color: var(--text-muted); text-align: left; }
-  .td-team-table tbody td.tbl-serial { --serial-align: left; --serial-pad: 0; }
-}
+  .td-table-wrap { min-width: 0; overflow-x: auto; }
+  .td-team-table { min-width: 760px; }
+  .td-report-table { min-width: max(900px, var(--td-report-min, 0px)); }
+
+  @container td-card (max-width: 939px) {
+    .td-cardtools { display: flex; }
+    .td-cardtools .ui-button { flex: 1 1 auto; min-height: 44px; }
+    .td-toggle, .td-edit, .td-delete { min-height: 44px; }
+    .td-add { min-height: 48px; }
+  }
+  @container td-card (max-width: 899px) {
+    .td-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
 }
 
 /* ---------- laptops and phones ---------- */

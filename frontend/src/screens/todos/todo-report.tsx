@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { AlertCircle, ArrowLeft, FileSpreadsheet, Loader2, Printer, RefreshCw } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { downloadApiFile } from '@/shared/api/download'
@@ -169,12 +169,12 @@ export function TodoReport({ onBack, show, onShow }: { onBack: () => void; show:
         <div className="td-report-grid">
           <section className="td-report-card" aria-label="By employee">
             <h3>By employee</h3>
-            <div className="td-team-scroll"><table className="td-team-table td-fig"><FigureHead first="Employee" />
+            <div className="td-team-scroll" tabIndex={0}><table className="td-team-table td-fig"><FigureHead first="Employee" />
               <tbody>{[...data.summary.byEmployee].sort((a, b) => Number(b.total > 0) - Number(a.total > 0)).map((item, index) => <Figures key={item.id} row={item} name={item.name} first="Employee" n={index + 1} />)}</tbody></table></div>
           </section>
           <section className="td-report-card" aria-label="By section">
             <h3>By section</h3>
-            <div className="td-team-scroll"><table className="td-team-table td-fig"><FigureHead first="Section" />
+            <div className="td-team-scroll" tabIndex={0}><table className="td-team-table td-fig"><FigureHead first="Section" />
               <tbody>{data.summary.bySection.map((item, index) => <Figures key={item.key} row={item} name={item.label} first="Section" n={index + 1} />)}</tbody></table></div>
           </section>
         </div>
@@ -185,13 +185,14 @@ export function TodoReport({ onBack, show, onShow }: { onBack: () => void; show:
             const sums = data.summary.bySection.find(item => item.key === section.key)
             const mine = data.columns[section.key] ?? []
             const earlier = lines.some(line => !!line.legacy)
+            const reportColumns = mine.length + Number(earlier) + Number(showPerson) + Number(showDate) + 2
             return <section className="td-sec" key={section.key} aria-labelledby={`tr-sec-${section.key}`}>
               <div className="td-section-band">
                 <h3 id={`tr-sec-${section.key}`}><span className="td-section-number">{index + 1}</span>{section.label}</h3>
                 <span className="td-section-count">{sums ? `${sums.pending} pending · ${sums.completed} completed` : ''}</span>
               </div>
-              {lines.length === 0 ? <p className="td-none">{show === 'all' ? 'No entries in this period.' : `No ${show} entries in this period.`}</p> : <div className="td-table-wrap">
-                <table className="td-table td-report-table">
+              {lines.length === 0 ? <p className="td-none">{show === 'all' ? 'No entries in this period.' : `No ${show} entries in this period.`}</p> : <div className="td-table-wrap" tabIndex={0} role="region" aria-labelledby={`tr-sec-${section.key}`}>
+                <table className="td-table td-report-table" style={{ '--td-report-min': `${reportColumns * 140}px` } as CSSProperties}>
                   <colgroup>
                     <SerialCol />{showPerson && <col className="td-rc-person" />}{showDate && <col className="td-rc-date" />}
                     {mine.map(column => <col key={column.id} className="td-rc-data" />)}{earlier && <col className="td-rc-data" />}<col className="td-rc-status" />

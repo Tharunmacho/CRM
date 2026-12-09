@@ -21,21 +21,17 @@ test('every table follows one set of rules: 44 px header, single-line uppercase 
   assert.match(settings, /@media \(min-width: 1024px\) \{\s*:root:root \.as-currencies \.ui-data-table\.is-grid :is\(thead th, tbody td, :is\(th, td\)\.ui-actions-cell\) \{ text-align: center; \}/, 'heading and cells centred from the table width')
 })
 
-test('the card-style stacking of the shared table is left alone: the desktop table rules apply only above the stacking width', async () => {
-  const jobs = await css('jobs-simple.css')
-  assert.match(jobs, /@media \(min-width: 1280px\) \{\s*:root:root \.jobs-simple \.js-jobs-table \.ui-data-table\.is-grid thead th/)
-  const clients = await css('clients-simple.css')
-  assert.match(clients, /@media \(min-width: 1024px\) \{\s*:root:root \.clients-simple \.cs-agency-table \.ui-data-table\.is-grid thead th/)
-  const settings = await css('agency-settings.css')
-  assert.match(settings, /@media \(min-width: 768px\) \{\s*:root:root \.as-currencies \.ui-data-table\.is-grid thead th/)
+test('client tables keep the page vertically scrollable and contain horizontal overflow', async () => {
+  assert.match(await css('data-table.css'), /\.ui-data-table \.ui-table-scroll \{[^}]*overflow-x: auto;/)
+  assert.doesNotMatch(await src('shared/ui/table.tsx'), /ui-table-stack-/)
   const screen = await src('screens/clients/clients.tsx')
-  assert.match(screen, /<DataTable compact stackBelow=\{1024\}/)
-  assert.doesNotMatch(screen, /sticky maxHeight/, 'the page scrolls, never an inner scroll box')
+  assert.match(screen, /<DataTable compact\b/)
+  assert.doesNotMatch(screen, /sticky maxHeight/, 'the page handles vertical scrolling')
 })
 
-test('the currencies list is a table from 1024px with no inner scroll box and shows a dash, not the word None', async () => {
+test('the currencies list uses a paged table with page-level vertical scrolling and shows a dash, not the word None', async () => {
   const card = await src('screens/users/currency-card.tsx')
-  assert.match(card, /<DataTable compact stackBelow=\{1024\} pageSize=\{50\}/)
+  assert.match(card, /<DataTable\b[^>]*pageSize=\{50\}/)
   assert.doesNotMatch(card, /sticky/)
   assert.doesNotMatch(card, />None</)
   assert.match(card, /aria-label="None">—</)

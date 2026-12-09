@@ -122,21 +122,27 @@ test('the form is careful: unsaved changes are confirmed before closing, a namel
   assert.match(form, /className="jr-gone"/, 'the deleted-by-someone-else banner is kept')
 })
 
-test('the form is responsive and follows the palette: stacked labelled rows under 700px, tokens only', () => {
+test('the form is responsive and follows the palette: scrollable tables under 700px, tokens only', () => {
   assert.match(formStyles, /@media \(max-width: 699px\)/)
-  assert.match(formStyles, /\.jrf-m \{ display: block/)
+  assert.match(formStyles, /\.jrf-scroll \{[^}]*overflow-x: auto;/)
+  assert.match(formStyles, /@media screen \{ \.jrf-table \{ min-width: 640px;/)
+  assert.match(form, /className="jrf-scroll"[^>]*tabIndex=\{0\}>\s*<table/)
+  assert.match(styles, /\.jr-scroll \{[^}]*overflow-x: auto;/)
+  assert.doesNotMatch(styles, /\.jr-table [^{]*(?:thead|tbody|tr|td) \{[^}]*display: (?:none|block|grid)/)
   assert.match(formStyles, /\.jrf-band \{[^}]*background: var\(--primary\)/)
   assert.doesNotMatch(formStyles, /#[0-9a-fA-F]{3,6}\b/, 'no hard-coded colours: dark mode follows the tokens')
   assert.match(formStyles, /font-size: 16px/, 'inputs are 16px on a phone so it does not zoom')
 })
 
-test('the form is aligned like the rest of the CRM: one grid for every section, left-aligned boxes, a labelled Delete column', () => {
+test('the form is aligned like the rest of the CRM: numbered tables for each row editor, left-aligned boxes, a labelled Delete column', () => {
   assert.doesNotMatch(formStyles, /\.jrf :is\(input, textarea\)\.ui-input \{[^}]*text-align: center/, 'text inside a box is left-aligned')
   assert.doesNotMatch(formStyles, /\.date-picker-trigger \{[^}]*justify-content: center/, 'the date box is left-aligned too')
   assert.match(formStyles, /--jrf-no: 40px/, 'a narrow S.No column')
-  for (const grid of ['jrf-pos', 'jrf-req', 'jrf-gen']) assert.match(formStyles, new RegExp(String.raw`\.${grid} \{ grid-template-columns: var\(--jrf-no\)[^}]*var\(--jrf-rm\)`), `${grid} starts with S.No and ends with the Delete column`)
-  assert.equal((form.match(/<span className="jrf-h-rm">Delete<\/span>/g) ?? []).length, 3, 'every table labels its Delete column')
-  assert.match(form, /<span>S\.No<\/span><span>Requirement field<\/span>/, 'requirement rows are numbered like the positions')
+  assert.match(formStyles, /\.jrf-table th:first-child \{ width: calc\(var\(--jrf-no\)/)
+  assert.match(formStyles, /\.jrf-table th:last-child \{ width: calc\(var\(--jrf-rm\)/)
+  assert.match(form, /<th scope="col">S.No<\/th>.*<th scope="col">Delete<\/th>/)
+  assert.equal((form.match(/<RequirementTable label=/g) ?? []).length, 3)
+  assert.match(form, /headings=\{\['Requirement field', 'Details'\]\}/)
   assert.match(formStyles, /\.jrf-rm:focus-visible/, 'the Delete buttons show keyboard focus')
   assert.match(formStyles, /--jrf-control: 44px/, 'tap targets are 44px on a phone')
 })

@@ -71,16 +71,11 @@ test('the shared DataTable: a thin framed box with a 6px curve, a 1px line under
   assert.doesNotMatch(rule(css, ':root:root .ui-data-table.is-grid.is-compact tbody td, '), /border/)
 })
 
-test('the shared DataTable stacked cards: no frame, no column lines, one var(--table-line) card border', async () => {
+test('a narrow shared table keeps its frame inside a flush panel and its scroller inside the frame', async () => {
   const css = await read('styles/data-table.css')
-  for (const n of [768, 1024, 1280]) {
-    assert.match(css, new RegExp(`\\.ui-data-table\\.ui-table-stack-${n}:is\\(\\.is-grid, \\.is-plain\\) \\{ overflow: visible; border: 0; border-radius: 0; \\}`), `stack-${n} drops the frame`)
-    assert.match(css, new RegExp(`ui-table-stack-${n} tbody td \\{ height: auto; padding: 0; border: 0;`), `stack-${n} cells have no column lines`)
-    assert.match(css, new RegExp(`ui-table-stack-${n} tbody tr \\{ height: auto; background: var\\(--bg-card\\); border-bottom: var\\(--table-line-width\\) solid var\\(--table-line\\); \\}`))
-  }
-  // a panel around a table gives up its border only while the table is a table; as cards it keeps one border in the same colour
-  assert.match(css, /\.ui-panel:not\(\.p-5\):has\(> \.ui-data-table:is\(\.is-grid, \.is-plain\)\)[^{]*\{ border-color: var\(--table-line\); \}/)
-  assert.match(css, /\.ui-data-table:is\(\.is-grid, \.is-plain\):not\(\[class\*='ui-table-stack-'\]\)\)[^{]*\{ border-color: transparent; \}/)
+  assert.match(css, /\.ui-panel:not\(\.p-5\):has\(> \.ui-data-table:is\(\.is-grid, \.is-plain\)\),[^{]*\{ border-color: transparent; \}/)
+  assert.match(css, /\.ui-data-table \.ui-table-scroll \{[^}]*max-width: 100%; overflow-x: auto;/)
+  assert.doesNotMatch(css, /ui-table-stack-/)
 })
 
 test('table-default.css: the catch-all tables get the thin 6px frame, the row line and the light column line from the tokens', async () => {
@@ -89,7 +84,7 @@ test('table-default.css: the catch-all tables get the thin 6px frame, the row li
   const head = rule(css, 'table:where(:not(.ui-data-table.is-grid table)) thead th {')
   assert.match(head, /border-bottom: var\(--table-frame-width\) solid var\(--table-line-strong\)/)
   assert.match(css, /thead th:not\(:last-child\) \{ border-right: var\(--table-line-width\) solid var\(--table-header-line\); \}/)
-  assert.match(css, /tbody td:where\(:not\(\[data-label\]\)\),[\s\S]*?border-bottom: var\(--table-line-width\) solid var\(--table-line\);/)
+  assert.match(css, /tbody td:where\(:not\(\[data-label\]\), \.ui-data-table td, \.ui-data-table th\),[\s\S]*?border-bottom: var\(--table-line-width\) solid var\(--table-line\);/)
   const columnRules = tableRules(css, /tbody/).filter((line) => /border-right/.test(line))
   assert.ok(columnRules.length >= 2, 'a column line with and without a card label')
   for (const line of columnRules) assert.match(line, /:not\(:last-child\) \{ border-right: var\(--table-line-width\) solid var\(--table-column-line\); \}/, 'a light line, never after the last column')
@@ -106,7 +101,8 @@ test('table-theme.css (.tb-blue): the same lines as the shared DataTable (row li
   assert.match(css, /thead th:not\(:last-child\) \{ border-right: var\(--table-line-width\) solid var\(--table-header-line\); \}/)
   assert.match(css, /tbody td \{ height: 56px; padding: 8px 14px; vertical-align: middle; text-align: var\(--table-align, center\); border-bottom: var\(--table-line-width\) solid var\(--table-line\); overflow-wrap: break-word; \}/, 'a faint line under every row')
   const body = tableRules(css, /tbody td/).filter((line) => /border-right/.test(line))
-  assert.ok(body.length >= 4, 'every width variant has the column line')
+  assert.ok(body.length >= 1, 'the body has a column line at every width')
+  assert.doesNotMatch(css, /@media[^{}]*\{[^}]*tbody td:not\(:last-child\)/)
   for (const line of body) assert.match(line, /tbody td:not\(:last-child\) \{ border-right: var\(--table-line-width\) solid var\(--table-column-line\); \}/, 'a light line, never after the last column')
   assert.match(css, /padding-left: 8px; padding-right: 8px;/, 'the S NO column keeps 8px')
   assert.doesNotMatch(css, FAINT)
@@ -117,7 +113,7 @@ test('Tasks (the reference): the table is framed (on its scroll box, a thin 6px-
   const frame = rule(work, '  .dw .tk-table-wrap {')
   assert.match(frame, /border: var\(--table-frame-width\) solid var\(--table-line-strong\)/)
   assert.match(frame, /border-radius: var\(--table-frame-radius, 6px\)/, 'a small 6px curve')
-  assert.match(work, /@container dw \(min-width: 1100px\) \{\n\s+\.dw \.tk-table-wrap \{/, 'only where it is a table (a panel of 1100px or more), under that the rows are cards')
+  assert.match(work, /@media screen \{\s*\.dw \.tk-table-wrap \{[^}]*overflow-x: auto;/)
   assert.match(work, /\.dw-table thead th \{[^}]*border-bottom: var\(--table-frame-width\) solid var\(--table-line-strong\)/)
   const tasks = await read('styles/tasks-table.css')
   const P = ':root .dw .tw-table.dw-table.dw-main'
@@ -170,8 +166,8 @@ test('Agencies, Currencies, Jobs, Clients: the DataTable box carries the frame, 
 
 test('Travelled, Client tracker, Fee collections, Weekly report: the scroll box is framed, the old faint lines are the tokens', async () => {
   const tv = await read('styles/travelled.css')
-  assert.match(tv, /@media \(min-width: 900px\) \{\n\s+:root:root \.tv-table-wrap \{ box-sizing: border-box; border: var\(--table-frame-width\) solid var\(--table-line-strong\); border-radius: var\(--table-frame-radius, 6px\); \}/)
-  assert.match(tv, /@media \(max-width: 899px\) \{[\s\S]*:root:root:root \.tv-table \{ overflow: visible; border: 0; border-radius: 0; \}/, 'the phone cards have no frame')
+  assert.match(tv, /:root:root \.tv-table-wrap \{ box-sizing: border-box; border: var\(--table-frame-width\) solid var\(--table-line-strong\); border-radius: var\(--table-frame-radius, 6px\); \}/)
+  assert.match(tv, /\.tv-table-wrap \{ overflow-x: auto; \}/)
   assert.match(tv, /\.tv-table td:not\(:last-child\) \{ border-right: var\(--table-line-width\) solid var\(--table-column-line\); \}/, 'a light line between body columns')
   const ct = await read('styles/client-tracker.css')
   // the tracker's scroll box is the thin 1px frame with the small 6px curve (a table from 1100px of card width, framed cards below)
@@ -183,18 +179,34 @@ test('Travelled, Client tracker, Fee collections, Weekly report: the scroll box 
   for (const wrapper of ['.tk-table-wrap table', '.ct-scroll table', '.tv-table-wrap table', '.fee-collection-scroll table', '.sw-scroll table', '.db-scroll table']) assert.ok(catchAll.includes(wrapper), `${wrapper} is framed by its wrapper, not twice`)
 })
 
-test('the stacked-card tables drop the catch-all frame (a card list has no frame)', async () => {
-  for (const [file, selector] of [['clients.css', '.cd-cands'], ['import-candidates.css', '.ic-files'], ['tasks-page.css', '.tk-table'], ['travelled.css', '.tv-table']]) {
-    const css = await read(`styles/${file}`)
-    assert.ok(css.includes(`:root:root:root ${selector} { overflow: visible; border: 0; border-radius: 0; }`), `${file}: ${selector}`)
-  }
+test('the Tasks list scrolls inside its frame with column headers on phones', async () => {
+  const tasks = await read('styles/tasks-page.css')
+  assert.match(tasks, /\.tk \.tk-table-wrap \{ overflow-x: auto; \}/)
+  assert.match(tasks, /\.tk \.tk-table \{ min-width: 1010px; \}/)
+  assert.doesNotMatch(tasks, /\.tk-table thead \{ display: none;/)
+})
+
+test('the client-detail candidate list has native headings and scrolls inside its panel', async () => {
+  const css = await read('styles/clients.css')
+  assert.doesNotMatch(css, /\.cd-cands thead \{ display: none;/)
+  assert.match(css, /\.cd-cands-scroll \{ overflow-x: auto;/)
+  const screen = await read('screens/clients/client-detail.tsx')
+  assert.match(screen, /<SerialHead \/>/)
+  assert.match(screen, /<SerialCell n=\{index \+ 1\} \/>/)
+})
+
+test('the import files table scrolls within its border', async () => {
+  const css = await read('styles/import-candidates.css')
+  assert.match(css, /\.ic-files-wrap \{[^}]*overflow-x: auto;[^}]*border: var\(--table-line-width\) solid var\(--table-line\)/)
+  assert.match(css, /\.ic-files \{ min-width: 720px;/)
+  assert.doesNotMatch(css, /\.ic-files thead \{ display: none;/)
 })
 
 test('application form rows and the profile lists use the same lines', async () => {
   const form = await read('styles/application-form-tabs.css')
-  assert.match(form, /\.aff-row-list \{ gap: 0; border: var\(--table-frame-width\) solid var\(--table-line-strong\); border-radius: 12px; overflow: hidden; \}/)
-  assert.match(form, /\.aff-table-head \{[^}]*border-bottom: var\(--table-frame-width\) solid var\(--table-line-strong\)/)
-  assert.match(form, /\.aff-row \{[^}]*border-top: var\(--table-line-width\) solid var\(--table-line\)/)
+  assert.match(form, /\.aff-row-scroll \{[^}]*border: var\(--table-frame-width\) solid var\(--table-line-strong\); border-radius: 12px;/)
+  assert.match(form, /\.aff-row-table thead \{[^}]*border-bottom: var\(--table-frame-width\) solid var\(--table-line-strong\)/)
+  assert.match(form, /\.aff-row-table tbody tr \+ tr \{[^}]*border-top: var\(--table-line-width\) solid var\(--table-line\)/)
   const profile = await read('styles/candidate-v2.css')
   assert.match(profile, /:root:root \.cp-stack \{[^}]*border: var\(--table-frame-width\) solid var\(--table-line-strong\)/)
   assert.match(profile, /:root:root \.cp-stack > \.cp-item \{[^}]*border-bottom: var\(--table-line-width\) solid var\(--table-line\)/)
