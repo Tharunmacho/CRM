@@ -32,13 +32,13 @@ test('a card says what it used to write underneath only in its tooltip and spoke
   assert.equal(cardSpeech('Travelled', '–', '', undefined, false), 'Travelled: –')
 })
 
-test('the dashboard shows the nine cards through the same SummaryCards as the Travelled totals, with no note or detail text on the card', () => {
+test('the dashboard shows eight cards through the same SummaryCards as the Travelled totals, with no note or detail text on the card', () => {
   assert.match(dashboard, /<div className="ds-summary"><SummaryCards items=\{items\} \/><\/div>/)
   for (const gone of ['ds-card', 'ds-note', 'ds-detail', 'ds-label', 'ds-value', 'ds-grid', 'ArrowUpRight']) assert.ok(!dashboard.includes(gone), `${gone} is gone`)
   const keys = [...dashboard.matchAll(/\{ key: '([a-z]+)', label: '([^']+)'/g)].map((m) => m[1])
-  assert.deepEqual(keys, ['inbox', 'requirements', 'clients', 'jobs', 'candidates', 'leads', 'databank', 'tasks', 'travelled'])
+  assert.deepEqual(keys, ['inbox', 'requirements', 'clients', 'jobs', 'leads', 'databank', 'tasks', 'travelled'])
   // every card has a route, a tooltip and a spoken name, and none of them passes a `detail` line to SummaryCards
-  assert.equal([...dashboard.matchAll(/, to: (?:'\/[^']+'|bankPath|emailBankPath) \}/g)].length, 9)
+  assert.equal([...dashboard.matchAll(/, to: (?:'\/[^']+'|bankPath|emailBankPath) \}/g)].length, 8)
   assert.match(dashboard, /href: card\.to, onOpen: \(\) => navigate\(card\.to\), title: text, ariaLabel: text/)
   assert.doesNotMatch(dashboard, /detail: card\.detail|detail: text/)
   const task = dashboard.split('\n').find(line => line.includes("key: 'tasks'"))
@@ -46,7 +46,7 @@ test('the dashboard shows the nine cards through the same SummaryCards as the Tr
   assert.match(task, /value: currentProcess/)
   assert.match(dashboard, /key: 'inbox', label: 'Email in Data Bank', value: counts\.sources\.email.*to: emailBankPath/)
   assert.match(dashboard, /new URLSearchParams\(\{ source: 'email', added_to: range\.added_to \}\)/)
-  assert.match(dashboard, /key: 'candidates', label: 'Matched candidates', value: inProgress/)
+  assert.doesNotMatch(dashboard, /Matched candidates|mappedApplications/)
   assert.match(dashboard, /\/job-requirements\?view=active/)
   assert.match(dashboard, /\/clients\?all=1/)
   assert.match(dashboard, /\/jobs\?all=1/)
@@ -77,20 +77,12 @@ const luminance = (hex) => {
 }
 const contrast = (a, b) => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05) }
 
-test('the nine tiles fill two rows with no empty slot: the grid spans add up to whole rows, equal gaps, flush right edges', () => {
+test('the eight tiles fill four columns on wide screens and two on narrow screens', () => {
   const grid = rule('html:root:root:root .dashsimple .ds-summary .workspace-summary {')
-  const columns = Number(/grid-template-columns: repeat\((\d+), minmax\(0, 1fr\)\)/.exec(grid)?.[1])
-  assert.equal(columns, 20)
+  assert.match(grid, /repeat\(4, minmax\(0, 1fr\)\)/)
   assert.match(grid, /gap: 16px/)
-  const first = Number(/\.summary-card \{ grid-column: span (\d+); \}/.exec(css)?.[1])
-  const second = Number(/\.summary-card:nth-child\(n \+ 6\) \{ grid-column: span (\d+); \}/.exec(css)?.[1])
-  assert.equal(first * 5, columns, 'row one: five tiles use every column')
-  assert.equal(second * 4, columns, 'row two: four tiles use every column (no empty fifth slot)')
-  // narrower: three across divides nine exactly; two across leaves one tile, which takes the full row
-  assert.match(css, /@container dash \(max-width: 929px\) \{[\s\S]*?repeat\(3, minmax\(0, 1fr\)\)/)
-  assert.equal(9 % 3, 0)
-  assert.match(css, /@container dash \(max-width: 560px\) \{[\s\S]*?repeat\(2, minmax\(0, 1fr\)\)[\s\S]*?\.summary-card:last-child \{ grid-column: 1 \/ -1; \}/)
-  assert.match(css, /summary-card, html:root:root:root \.dashsimple \.ds-summary \.workspace-summary > \.summary-card:nth-child\(n \+ 6\) \{ grid-column: auto; \}/, 'the spans are reset where the columns change, so no tile is left stretched')
+  assert.match(css, /@container dash \(max-width: 929px\) \{[\s\S]*?repeat\(2, minmax\(0, 1fr\)\)/)
+  assert.doesNotMatch(css, /\.summary-card[^{}]*\{[^{}]*grid-column:/)
 })
 
 test('dashboard tiles keep the shared tinted surfaces and icon halos', async () => {

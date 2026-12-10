@@ -41,9 +41,9 @@ test('the currencies list uses a paged table with page-level vertical scrolling 
   assert.match(card, /aria-label="None">—</)
 })
 
-test('dashboard cards are the shared SummaryCards (the Travelled look) on the 8 / 12 / 16 / 20 / 24 spacing scale, two rows (5 + 4) on a 20-column grid', async () => {
+test('dashboard cards are the shared SummaryCards (the Travelled look) on the 8 / 12 / 16 / 20 / 24 spacing scale, two equal rows of four', async () => {
   const dash = await css('dashboard-simple.css')
-  assert.match(dash, /\.dashsimple \.ds-summary \.workspace-summary \{[^}]*grid-template-columns: repeat\(20, minmax\(0, 1fr\)\); gap: 16px;/)
+  assert.match(dash, /\.dashsimple \.ds-summary \.workspace-summary \{[^}]*grid-template-columns: repeat\(4, minmax\(0, 1fr\)\); gap: 16px;/)
   assert.match(dash, /\.dashsimple \{[^}]*gap: 24px;/)
   assert.doesNotMatch(dash, /\.ds-card/, 'the old compact card rules are gone')
   assert.match(dash, /\.sg-card \{[^}]*padding: 20px;[^}]*border-radius: 12px;/)

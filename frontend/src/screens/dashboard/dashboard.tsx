@@ -1,6 +1,6 @@
 import { useMemo, useState, type ComponentProps } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Building2, BriefcaseBusiness, ClipboardPenLine, Database, ListChecks, Mail, Plane, UserCheck, Users } from 'lucide-react'
+import { Building2, BriefcaseBusiness, ClipboardPenLine, Database, ListChecks, Mail, Plane, Users } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
 import { WorkspaceLoading } from '@/shared/ui/page-loading'
 import { SummaryCards } from '@/shared/ui/workspace'
@@ -10,7 +10,7 @@ import { useReportData } from '@/features/reports/report-api'
 import { useCurrentProcessCount } from '@/features/daily-work/use-daily-work'
 import type { LeadSummaryResponse } from '@/features/leads/lead-api'
 import { DashboardGraphs } from '@/features/dashboard/components/source-graph'
-import { inView, mappedApplications } from '@/features/dashboard/summary'
+import { inView } from '@/features/dashboard/summary'
 import { poolCountsPath, type PoolCounts } from '@/features/candidates/data-bank-pools'
 import { bankChartCounts, bankDateRange, bankOverviewRows, type Period } from '@/features/dashboard/metrics'
 import { useAgencyToday } from '@/features/daily-report/use-agency-today'
@@ -39,8 +39,6 @@ export default function DashboardPage() {
 
   // Admin and MD see the whole team; staff see their own candidates.
   const candidates = useMemo(() => inView(store.candidates, { id: store.me.id, isTeam }), [store.candidates, isTeam, store.me.id])
-  const inProgress = useMemo(() => mappedApplications(candidates.map(candidate => candidate.id), store.applications)
-    .filter(application => application.status === 'active').length, [candidates, store.applications])
   const bankStaff = isTeam ? undefined : store.me.id
   const bankPath = bankStaff ? `/data-bank?${new URLSearchParams({ staff: bankStaff })}` : '/data-bank'
   const bankCandidates = useMemo(() => bankOverviewRows(candidates, store.applicationsFor), [candidates, store.applicationsFor])
@@ -62,7 +60,6 @@ export default function DashboardPage() {
     { key: 'requirements', label: 'Job requirements', value: requirements.value, note: requirements.note, danger: requirements.danger, icon: ClipboardPenLine, tone: 'blue', to: '/job-requirements?view=active' },
     { key: 'clients', label: 'Clients', value: store.clients.length, note: `${noun(store.clients.length, 'client', 'clients')} created`, icon: Building2, tone: 'green', to: '/clients?all=1' },
     { key: 'jobs', label: 'Jobs', value: store.orders.length, note: `${noun(store.orders.length, 'job', 'jobs')} created`, icon: BriefcaseBusiness, tone: 'amber', to: '/jobs?all=1' },
-    { key: 'candidates', label: 'Matched candidates', value: inProgress, note: 'in progress', icon: UserCheck, tone: 'violet', to: '/mapped' },
     { key: 'leads', label: 'Lead sheet', value: leadTotal, note: `${noun(leadTotal, 'lead', 'leads')} on the sheet`, icon: Users, tone: 'blue', to: '/leads' },
     { key: 'databank', label: 'Data Bank', value: bankTotal, note: `${noun(bankTotal, 'resume', 'resumes')} stored`, icon: Database, tone: 'blue', to: bankPath },
     { key: 'tasks', label: 'Tasks', value: currentProcess, note: 'candidates in current process', icon: ListChecks, tone: 'blue', to: '/tasks' },

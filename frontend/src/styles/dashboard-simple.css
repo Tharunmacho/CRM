@@ -1,4 +1,4 @@
-/* Dashboard: a header, nine number cards (the shared SummaryCards) and one graph. Colour comes from the theme tokens; the hues are mixed with --primary
+/* Dashboard: a header, eight number cards (the shared SummaryCards) and one graph. Colour comes from the theme tokens; the hues are mixed with --primary
    so every palette stays coherent. `.dashref` also carries the chart tokens (--dc-*) used by the graph (dashboard-charts.css). */
 .dashref {
   --dr-amber: color-mix(in srgb, #e39a14 86%, var(--primary));
@@ -29,13 +29,9 @@
 .ds-error { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 11px 14px; border: 1px solid var(--error-edge); border-radius: 10px; background: var(--error-fill); color: var(--error-ink); font-size: 13px; }
 .ds-error button { margin-left: auto; border: 1px solid var(--error-edge); border-radius: 6px; background: var(--bg-card); padding: 4px 10px; color: var(--error-ink); font-size: 12px; cursor: pointer; }
 
-/* ---------- Number tiles use the shared SummaryCards tones, backgrounds and halos.
-   Grid: nine tiles in exactly two rows without an empty slot: a 20-column grid, row one = five tiles spanning 4, row two = four tiles spanning 5, so both rows end
-   flush at the right edge with the same 16 px gaps. Under 930 px of dashboard width: 3 across (3 x 3), under 560 px: 2 across with the ninth tile full width. ---------- */
+/* Number tiles use the shared SummaryCards styling and fill each row with equal-width cards. */
 .ds-summary { min-width: 0; }
-html:root:root:root .dashsimple .ds-summary .workspace-summary { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 16px; margin: 0; align-items: stretch; }
-html:root:root:root .dashsimple .ds-summary .workspace-summary > .summary-card { grid-column: span 4; }
-html:root:root:root .dashsimple .ds-summary .workspace-summary > .summary-card:nth-child(n + 6) { grid-column: span 5; }
+html:root:root:root .dashsimple .ds-summary .workspace-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 0; align-items: stretch; }
 html:root:root:root .dashsimple .ds-summary .summary-card {
   display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 12px;
   min-height: 112px; padding: 18px; text-align: left;
@@ -122,14 +118,12 @@ html:root:root:root .dashsimple .ds-summary .summary-card.is-link:focus-visible 
   html:root:root:root .dashsimple .ds-summary .summary-value { font-size: 28px; }
 }
 @container dash (max-width: 929px) {
-  html:root:root:root .dashsimple .ds-summary .workspace-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  html:root:root:root .dashsimple .ds-summary .workspace-summary > .summary-card, html:root:root:root .dashsimple .ds-summary .workspace-summary > .summary-card:nth-child(n + 6) { grid-column: auto; }
+  html:root:root:root .dashsimple .ds-summary .workspace-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   html:root:root:root .dashsimple .ds-summary .summary-card { min-height: 128px; padding: 16px 12px; }
   .sg-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @container dash (max-width: 560px) {
-  html:root:root:root .dashsimple .ds-summary .workspace-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  html:root:root:root .dashsimple .ds-summary .workspace-summary > .summary-card:last-child { grid-column: 1 / -1; }   /* nine tiles: the last one fills the row */
+  html:root:root:root .dashsimple .ds-summary .workspace-summary { gap: 12px; }
   html:root:root:root .dashsimple .ds-summary .summary-card { min-height: 112px; padding: 14px 10px; }
   html:root:root:root .dashsimple .ds-summary .summary-value { font-size: 26px; }
   .sg-card { padding: 16px; }
