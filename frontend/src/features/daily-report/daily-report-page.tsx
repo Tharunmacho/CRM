@@ -6,6 +6,7 @@ import { Button } from '@/shared/ui/primitives'
 import { downloadDailyExport } from './daily-report-api'
 import { DrilldownDrawer } from './drilldown-drawer'
 import { MyDayCard } from './my-day-card'
+import { OrganizerWorkPanel } from './report-organizer'
 import { ReportToolbar } from './daily-report-toolbar'
 import { ReportsHeader } from './reports-header'
 import { HistoryDrawer, SubmissionPanel } from './submission-panels'
@@ -25,7 +26,7 @@ import '@/styles/daily-report.css'
 import '@/styles/report-management.css'
 
 /** 'daily' is the Task report (the default tab), 'lead' the Lead sheet report. */
-export type ReportView = 'daily' | 'lead'
+export type ReportView = 'daily' | 'lead' | 'todo'
 const STORAGE_KEY = 'crm.daily-report.range'
 
 function readChoice(): RangeChoice {
@@ -68,7 +69,8 @@ export default function DailyReportPage({ view, tabs }: { view: ReportView; tabs
   // Both reports follow the period: the Task report counts what waits now, and what was completed and lost in the period; the Lead sheet report counts the period's leads.
   // Client filters apply to placement activity. The lead sheet counts leads across clients.
   const query = { from: range.from, to: range.to, staff: supervisor ? staff : 'all', client: view === 'daily' ? client : 'all', all: allTime }
-  const state = useDailyReport(query, store.me.id)
+  const isTodo = view === 'todo'
+  const state = useDailyReport(query, store.me.id, !isTodo)
   const { data, error } = state
   const scope: DailyReport['scope'] = data?.scope ?? (supervisor ? 'team' : 'self')
 
@@ -84,7 +86,7 @@ export default function DailyReportPage({ view, tabs }: { view: ReportView; tabs
   // while one person is picked. Opened straight on one person (a link), there is none yet, so everyone is read once, quietly, for the filter's list.
   const everyone = useRef<StaffRow[]>([])
   if (data && state.current && query.staff === 'all' && scope === 'team') everyone.current = data.staff
-  const rosterRead = useDailyReport({ ...query, staff: 'all', client: 'all' }, store.me.id, supervisor && query.staff !== 'all' && everyone.current.length === 0)
+  const rosterRead = useDailyReport({ ...query, staff: 'all', client: 'all' }, store.me.id, !isTodo && supervisor && query.staff !== 'all' && everyone.current.length === 0)
   if (rosterRead.data && rosterRead.current && rosterRead.data.scope === 'team' && everyone.current.length === 0) everyone.current = rosterRead.data.staff
   const roster = everyone.current.length ? everyone.current : data?.staff ?? []
   const people = reportPeople(roster).map(row => ({ id: row.id, name: row.name })).sort((a, b) => a.name.localeCompare(b.name))
@@ -116,6 +118,17 @@ export default function DailyReportPage({ view, tabs }: { view: ReportView; tabs
   const choices = useMemo(() => drill && data && answers
     ? stageDrillChoices(drill.metric, data, drillStaff === 'all' ? '' : drillStaff, drill.liveStage)
     : [], [drill, data, answers, drillStaff])
+
+  if (isTodo) return <div className="tk dw dwb dwr">
+    <ReportsHeader />
+    {tabs}
+    <ReportToolbar choice={choice} onChoice={setChoice} range={range} today={today}
+      people={store.users.filter(user => !user.deleted)} staff={staff} onPickStaff={id => setStaff(id || 'all')}
+      team={supervisor} employeeFilter live={null} />
+    <div className="dwr-body">
+      <OrganizerWorkPanel period={range} staff={staff} timeZone={timeZone} />
+    </div>
+  </div>
 
   return <div className="tk dw dwb dwr">
     <ReportsHeader actions={<>

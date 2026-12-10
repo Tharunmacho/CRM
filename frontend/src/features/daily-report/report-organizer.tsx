@@ -3,7 +3,7 @@ import { useReportData } from '@/features/reports/report-api'
 import { sheetApi, type Report } from '@/screens/todos/sheet-api'
 import { TodoReportLines } from '@/screens/todos/todo-report-lines'
 import { fileHref } from '@/shared/api/client'
-import { compareRecruiterOrder } from '@/shared/model/staff-order'
+import { compareStaffOrder } from '@/shared/model/staff-order'
 import { useStore } from '@/shared/state/crm-store'
 import { Button } from '@/shared/ui/primitives'
 import { SerialCell, SerialHead } from '@/shared/ui/table-serial'
@@ -12,8 +12,8 @@ import '@/styles/todo-sheet.css'
 
 const ORGANIZER_TOPICS = ['todos']
 
-export function OrganizerWorkPanel({ period, staff, timeZone, clientFilter }: {
-  period: { from: string; to: string }; staff: string; timeZone: string; clientFilter?: string
+export function OrganizerWorkPanel({ period, staff, timeZone }: {
+  period: { from: string; to: string }; staff: string; timeZone: string
 }) {
   const store = useStore()
   const who = store.can('all_reports') ? staff || 'all' : store.me.id
@@ -23,7 +23,7 @@ export function OrganizerWorkPanel({ period, staff, timeZone, clientFilter }: {
   const summaryPath = sheetApi.reportPath(from, to, who, false)
   const { data, error, refresh } = useReportData<Report>(summaryPath, session, '', ORGANIZER_TOPICS)
   const details = useReportData<Report>(expanded && data?.summary.totals.total ? sheetApi.reportPath(from, to, who) : null, session, '', ORGANIZER_TOPICS)
-  const people = (data?.summary.byEmployee ?? []).filter(person => person.total > 0).sort(compareRecruiterOrder)
+  const people = (data?.summary.byEmployee ?? []).filter(person => person.total > 0).sort(compareStaffOrder)
 
   return <section className="dw-panel dwm-panel rp-panel" aria-label="To Do work" aria-busy={!data && !error || undefined}>
     <div className="dw-panel-head">
@@ -33,7 +33,6 @@ export function OrganizerWorkPanel({ period, staff, timeZone, clientFilter }: {
         <a className="rp-link" href={fileHref(sheetApi.sheetsPath(from, to, who))}>Excel</a>
       </div>}
     </div>
-    {clientFilter && clientFilter !== 'all' && <p className="dwb-none">To Do entries use the date and recruiter filters. Their client names are entered as text.</p>}
     {error ? <p className="dwb-none" role="alert">{error} <button type="button" className="rp-link" onClick={refresh}>Try again</button></p>
       : !data ? <p className="dwb-none" role="status">Loading To Do work…</p>
         : people.length === 0 ? <p className="dwb-none">No To Do entries in this period.</p>

@@ -87,7 +87,7 @@ test('weekly buckets: the series carries bucket week and the screen draws no cha
   }
 })
 
-test('Reports is Task report | Lead sheet report | Attendance | Client tracker; Accounts and the legacy reports are behind constants', async () => {
+test('Reports is Task report | Lead sheet report | To Do report | Attendance | Client tracker; Accounts and the legacy reports are behind constants', async () => {
   const page = await read('screens/reports/reports.tsx')
   assert.ok(page.includes('pageTabs(accounts)'))
   assert.ok(page.includes('<DailyReportPage view={view} tabs={tabs} />'))
@@ -96,7 +96,7 @@ test('Reports is Task report | Lead sheet report | Attendance | Client tracker; 
   const tabs = await read('features/reports/report-tabs.ts')
   assert.match(tabs, /export const SHOW_LEGACY_REPORTS = false/)
   assert.match(tabs, /export const SHOW_ACCOUNTS_TAB = false/)
-  assert.ok(tabs.includes("label: 'Task report' }, { key: 'lead', label: 'Lead sheet report' }, { key: 'attendance', label: 'Attendance' }"))
+  assert.ok(tabs.includes("label: 'Task report' }, { key: 'lead', label: 'Lead sheet report' }, { key: 'todo', label: 'To Do report' }, { key: 'attendance', label: 'Attendance' }"))
   const other = await read('screens/reports/other-reports.tsx')
   assert.ok(other.includes('SHOW_LEGACY_REPORTS ? REPORTS.filter')) // the code is kept; only the tabs are gated
   assert.match(other, /: ACCOUNT_TABS/)

@@ -116,8 +116,8 @@ test('the cards add up the people', () => {
 
 test('the Monthly statement tab follows the Client tracker and only an Admin or MD is offered it', () => {
   const base = tabs.pageTabs(true)
-  assert.deepEqual(tabs.withStatementTab(base, false).map((tab) => tab.key), ['daily', 'lead', 'attendance', 'tracker'])
-  assert.deepEqual(tabs.withStatementTab(base, true).map((tab) => tab.key), ['daily', 'lead', 'attendance', 'tracker', 'statement'])
+  assert.deepEqual(tabs.withStatementTab(base, false).map((tab) => tab.key), ['daily', 'lead', 'todo', 'attendance', 'tracker'])
+  assert.deepEqual(tabs.withStatementTab(base, true).map((tab) => tab.key), ['daily', 'lead', 'todo', 'attendance', 'tracker', 'statement'])
   assert.equal(tabs.withStatementTab(base, true).at(-1).label, 'Monthly statement')
   assert.equal(tabs.pageTabFromParams(q('tab=statement'), false, false, true), 'statement')
   assert.equal(tabs.pageTabFromParams(q('tab=statement'), false, false, false), 'daily')   // a recruiter who types the address

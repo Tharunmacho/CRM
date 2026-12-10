@@ -1,4 +1,4 @@
-import { compareRecruiterOrder } from '@/shared/model/staff-order'
+import { compareRecruiterOrder, compareStaffOrder } from '@/shared/model/staff-order'
 import type { ReactNode } from 'react'
 import { cn } from '@/shared/lib/cn'
 import { Select } from '@/shared/ui/primitives'
@@ -16,8 +16,9 @@ interface Props {
   staff: string
   onPickStaff: (id: string) => void
   clients?: { id: string; name: string }[]
-  client: string
-  onPickClient: (id: string) => void
+  client?: string
+  onPickClient?: (id: string) => void
+  employeeFilter?: boolean
   team: boolean
   live: ReactNode
 }
@@ -29,6 +30,7 @@ interface Props {
  */
 export function ReportToolbar(props: Props) {
   const { choice, onChoice, range, today } = props
+  const personLabel = props.employeeFilter ? 'Employee' : 'Recruiter'
   return <section className="rp-toolbar" aria-label="Report period and filters">
     <div className="rp-toolbar-row">
       <div className="rp-toolbar-main">
@@ -46,14 +48,14 @@ export function ReportToolbar(props: Props) {
         </div>
       </div>
       <div className="rp-toolbar-end">
-        {props.team && props.people.length > 0 && <label className="rp-filter"><span>Recruiter</span>
-          <Select compact aria-label="Filter by recruiter" value={props.staff || 'all'} onChange={event => props.onPickStaff(event.target.value === 'all' ? '' : event.target.value)}>
-            <option value="all">All recruiters</option>
-            {[...props.people].sort(compareRecruiterOrder).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        {props.team && props.people.length > 0 && <label className="rp-filter"><span>{personLabel}</span>
+          <Select compact aria-label={`Filter by ${personLabel.toLowerCase()}`} value={props.staff || 'all'} onChange={event => props.onPickStaff(event.target.value === 'all' ? '' : event.target.value)}>
+            <option value="all">{props.employeeFilter ? 'All employees' : 'All recruiters'}</option>
+            {[...props.people].sort(props.employeeFilter ? compareStaffOrder : compareRecruiterOrder).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
           </Select>
         </label>}
         {props.clients && <label className="rp-filter"><span>Client</span>
-          <Select compact aria-label="Filter stage activity by client" value={props.client} onChange={event => props.onPickClient(event.target.value)}>
+          <Select compact aria-label="Filter stage activity by client" value={props.client} onChange={event => props.onPickClient?.(event.target.value)}>
             <option value="all">All clients</option>
             {props.clients.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
           </Select>

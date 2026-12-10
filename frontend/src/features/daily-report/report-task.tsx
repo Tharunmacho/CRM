@@ -6,7 +6,6 @@ import { SummaryCards } from '@/shared/ui/workspace'
 import { ScrollEdges } from '@/screens/tasks/daily-table'
 import { SERIAL_WIDTH, SerialCell, SerialCol, SerialHead } from '@/shared/ui/table-serial'
 import { hueOf } from './report-table'
-import { OrganizerWorkPanel } from './report-organizer'
 import { LongestWaitingPanel } from './report-lists'
 import { taskSummary } from './report-management'
 import { buildStageMatrix, buildWorkDoneMatrix, numberText, periodTitle, reportPeople, shownOverdue, type MatrixRow, type WorkDoneRow } from './daily-report-view'
@@ -172,8 +171,6 @@ export function TaskReportView({ report, roster, staff, today, timeZone, clientF
         </table>
       </ScrollEdges>
     </section>
-
-    <OrganizerWorkPanel period={report.period} staff={picked} timeZone={timeZone} clientFilter={clientFilter} />
 
     {insight && <LongestWaitingPanel rows={insight.longest} line={line} />}
   </>

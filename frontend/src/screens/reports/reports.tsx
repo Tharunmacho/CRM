@@ -36,8 +36,8 @@ function ReportsWorkspace() {
   const tab = pageTabFromParams(params, accounts, undefined, statement)
   const choose = (key: string) => setParams(paramsForPageTab(params, key as PageTab))
   const tabs = <Tabs className="dw-tabs" tabs={withStatementTab(pageTabs(accounts), statement)} active={tab} onChange={choose} />
-  // One DailyReportPage element for the two period views: its period, staff and client choices survive moving between them.
-  const view: ReportView | null = tab === 'daily' || tab === 'lead' ? tab : null
+  // One DailyReportPage element for the period views: its period, staff and client choices survive moving between them.
+  const view: ReportView | null = tab === 'daily' || tab === 'lead' || tab === 'todo' ? tab : null
   if (view) return <DailyReportPage view={view} tabs={tabs} />
   return <div className="tk dw">
     <ReportsHeader />
