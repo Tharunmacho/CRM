@@ -168,7 +168,7 @@ export function TaskReportView({ report, roster, staff, today, clientFilter, onD
           </tr></thead>
           <tbody>{stageRows.map(({ stage, figures }, index) => <tr key={stage.no} className="dwm-row">
             <SerialCell n={index + 1} />
-            <th scope="row" className="dwr-name"><span className="dwr-who">{stage.no} {'?'} {stage.name}</span></th>
+            <th scope="row" className="dwr-name"><span className="dwr-who">{stage.name}</span></th>
             {statuses.map((status, i) => {
               const metric = `taskStageStatus:${stage.no}${status === 'All' ? '' : `:${status}`}`
               return <td key={status} className="is-num"><Figure value={figures[i]} label={`${status} at ${stage.name}`}
