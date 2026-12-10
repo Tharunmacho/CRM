@@ -8,7 +8,7 @@ import { Field, Input, Select } from '@/shared/ui/primitives'
 import { PRD_COLUMNS, type DataBankPool } from '@/features/candidates/data-bank-pools'
 import { NEVER_MAPPED } from '@/features/candidates/data-bank-fields'
 import { OTHERS_LABEL, exactJobTitle } from '@/features/candidates/job-title-summary'
-import { isSupervisor, poolChoices, scopeValue, staffForScope, visibleFilters } from '@/features/candidates/data-bank-stats'
+import { poolChoices, scopeValue, staffForScope } from '@/features/candidates/data-bank-stats'
 import { SOURCE_LABEL } from '@/features/candidates/components/data-bank-columns'
 import type { SkillCoverage } from '@/features/candidates/use-skill-facets'
 import '@/styles/data-bank-top.css'
@@ -50,7 +50,7 @@ interface Props {
 }
 
 /**
- * Source, Status and recruiter scope when the role can view the team. "More filters" holds the rest: the pool
+ * Source, Status and recruiter scope. "More filters" holds the rest: the pool
  * list, the last stage, passport, name, phone, job title, experience, the last job, date added and skills. Every PRD column stays filterable.
  */
 export function DataBankFilters(props: Props) {
@@ -59,8 +59,6 @@ export function DataBankFilters(props: Props) {
   const moreActive = hasMoreFilters(filters, skills, skillStatus, pool)
   // A title picked in the Job title summary (an exact filter) shows as a chip, so the list's narrowing is seen without opening More filters.
   const exactTitle = exactJobTitle(filters.job_title)
-  const shown = visibleFilters(me.role)
-  const team = isSupervisor(me.role)
   const scope = scopeValue(staff, me.id)
   const today = new Date().toISOString().slice(0, 10)
   const years = (key: 'experience_min' | 'experience_max', label: string, placeholder: string) => (
@@ -88,21 +86,17 @@ export function DataBankFilters(props: Props) {
   return (
     <div className="dbt-filters" aria-label="Filters">
       <div className="dbt-bar">
-        {shown.includes('scope') && (
           <Select aria-label="Whose candidates" value={scope} onChange={(event) => onStaff(staffForScope(event.target.value, me.id))}>
             <option value="everyone">Everyone</option>
             <option value="mine">My candidates</option>
             {scope === 'other' && <option value="other" disabled>Chosen recruiter</option>}
           </Select>
-        )}
-        {shown.includes('source') && choice('source', 'Any source', Object.values(SOURCE_LABEL).map((label) => [label, label]))}
-        {shown.includes('status') && choice('status', 'Any status', Object.entries(STATUS_LABEL))}
-        {shown.includes('staff') && (
+        {choice('source', 'Any source', Object.values(SOURCE_LABEL).map((label) => [label, label]))}
+        {choice('status', 'Any status', Object.entries(STATUS_LABEL))}
           <Select aria-label="Filter by assigned recruiter" value={staff} onChange={(event) => onStaff(event.target.value)}>
             <option value="">All recruiters</option>
             {users.filter((user) => user.role !== 'admin' || user.id === staff).sort(compareRecruiterOrder).map((user) => <option key={user.id} value={user.id}>{user.name}{!user.active ? ' (inactive)' : ''}</option>)}
           </Select>
-        )}
         <div className="dbt-bar-end">
           {canClear && <button type="button" className="db-clear" onClick={onClear}><X size={13} aria-hidden="true" />Clear</button>}
           <button type="button" className={cn('db-more-toggle', moreOpen && 'is-open')} aria-expanded={moreOpen} aria-controls="db-more-filters" onClick={onMoreToggle}>
@@ -131,7 +125,7 @@ export function DataBankFilters(props: Props) {
         <div className="db-more-grid">
           {labelled('Show', (
             <Select aria-label="Show list" value={pool} onChange={(event) => onPool(event.target.value as DataBankPool)}>
-              {poolChoices.filter(([value]) => team || value !== 'unassigned').map(([value, label]) => <option key={value} value={value}>{!team && value === 'all' ? 'All my candidates' : label}</option>)}
+              {poolChoices.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </Select>
           ))}
           {labelled(labelOf('stage'), choice('stage', 'Any stage', [['0', NEVER_MAPPED], ...Array.from({ length: TOTAL_STAGES }, (_, index): [string, string] => [String(index + 1), `Stage ${index + 1} · ${stageByNo(index + 1).title}`])]))}

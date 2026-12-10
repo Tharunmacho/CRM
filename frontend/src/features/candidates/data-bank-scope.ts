@@ -1,12 +1,6 @@
-/**
- * The staff default view of the Data Bank: the candidates assigned to the signed-in person that are still New, newest
- * assignment first. The other view includes all candidates assigned to that recruiter.
- * Pure (no React), so the rules are unit-tested (tests/data-bank-scope.test.mjs).
- */
-
-/** Only staff open on their own new candidates. A link that names a recruiter or a pool is an explicit request for that list. */
-export function startsOnMyNew(role: string | undefined, staffParam: string | null | undefined, poolParam: string | null | undefined): boolean {
-  return role === 'staff' && !staffParam && !poolParam
+/** My new is an explicit link to the recruiter's own new candidates. Everyone is the default. */
+export function startsOnMyNew(role: string | undefined, ownId: string, staffParam: string, poolParam: string | null): boolean {
+  return role === 'staff' && staffParam === ownId && !poolParam
 }
 
 /** An explicit pool (including "all") replaces the default new-candidate view. */
@@ -43,8 +37,8 @@ export function withoutBankLinkFilters(params: URLSearchParams) {
 }
 
 export const MY_NEW_LABEL = 'My new candidates'
-export const ALL_CANDIDATES_LABEL = 'All my candidates'
-export const SHOW_ALL_LABEL = 'Show all my candidates'
+export const ALL_CANDIDATES_LABEL = 'All candidates'
+export const SHOW_ALL_LABEL = 'Show all candidates'
 
 export const countLine = (mineNew: boolean, total: number, onFile: number): string =>
   mineNew ? `Showing ${total} new ${total === 1 ? 'candidate' : 'candidates'} assigned to you` : `Showing ${total} of ${onFile} candidates`

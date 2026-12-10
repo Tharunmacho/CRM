@@ -74,12 +74,11 @@ function DataBankPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const recruiter = store.me.role === 'staff'
   const requestedStaff = searchParams.get('staff') || ''
-  const staffFilter = recruiter ? store.me.id : requestedStaff
-  const requestedPool = poolFromLink(searchParams.get('pool'))
-  const pool = recruiter && requestedPool === 'unassigned' ? 'all' : requestedPool
+  const staffFilter = requestedStaff
+  const pool = poolFromLink(searchParams.get('pool'))
   const changeScope = (staff: string, nextPool: DataBankPool | null) => setSearchParams(previous => bankScopeParams(previous, staff, nextPool))
   const changeStaff = (staff: string) => changeScope(staff, pool)
-  const setPool = (nextPool: DataBankPool) => changeScope(recruiter ? '' : staffFilter, nextPool)
+  const setPool = (nextPool: DataBankPool) => changeScope(staffFilter, nextPool)
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<string[]>([])
   const [reassigning, setReassigning] = useState<string[] | null>(null)
@@ -88,7 +87,7 @@ function DataBankPage() {
   const [skillMode, setSkillMode] = useState<'all' | 'any'>('all')
   const [skillStatus, setSkillStatus] = useState('all')
   const [page, setPage] = useState(0)
-  const mineNew = startsOnMyNew(store.me.role, requestedStaff, searchParams.get('pool'))
+  const mineNew = startsOnMyNew(store.me.role, store.me.id, staffFilter, searchParams.get('pool'))
   const [chosenSort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' } | null>(null)
   const sort = chosenSort ?? { key: mineNew ? 'assigned' : 'new_first', dir: 'desc' as const }
   const [columnFilters, setColumnFilters] = useState(() => bankFiltersFromLink(searchParams))
@@ -135,9 +134,9 @@ function DataBankPage() {
     () => store.candidates.filter(candidate => (!staffFilter || candidate.ownerId === staffFilter) && inDataBank(store.applicationsFor(candidate.id))),
     [store.candidates, store.applicationsFor, staffFilter],
   )
-  const showMyNew = () => { changeScope('', null); setSort(null) }
-  const showAll = () => { setPool('all'); if (sort.key === 'assigned') setSort(null) }
-  const filterCount = activeFilterCount(columnFilters, recruiter ? '' : staffFilter, skills, skillStatus)
+  const showMyNew = () => { changeScope(store.me.id, null); setSort(null) }
+  const showAll = () => { changeScope('', 'all'); if (sort.key === 'assigned') setSort(null) }
+  const filterCount = activeFilterCount(columnFilters, staffFilter, skills, skillStatus)
   const hasFilters = filterCount > 0 || Boolean(query.trim()) || pool !== 'all'
   const setColumnFilter = (key: string, value: string) => setColumnFilters(previous => ({ ...previous, [key]: value }))
   const resetFilters = () => {
@@ -219,7 +218,7 @@ function DataBankPage() {
   useEffect(() => {
     const controller = new AbortController()
     // Best effort: the pools fall back to the loaded directory when the counts are unavailable.
-    api.get<PoolCounts>(poolCountsPath(staffFilter || undefined), { signal: controller.signal })
+    api.get<PoolCounts>(poolCountsPath(staffFilter || undefined, true), { signal: controller.signal })
       .then(counts => { if (!controller.signal.aborted) setPoolCounts({ scope: countsScope, counts }) })
       .catch(() => { if (!controller.signal.aborted) setPoolCounts(null) })
     return () => controller.abort()
@@ -257,7 +256,7 @@ function DataBankPage() {
   const cards = statCards({
     all: onFile, declined: counts?.declined, rejected: counts?.rejected,
     unassigned: counts?.unassigned ?? bankCandidates.filter(candidate => !candidate.ownerId).length,
-  }, mineNew ? null : pool).filter(card => !recruiter || card.pool !== 'unassigned')
+  }, mineNew ? null : pool)
   const total = result?.total ?? 0
   const loaded = result
   const failure = loadError
@@ -305,9 +304,7 @@ function DataBankPage() {
             <Button variant="secondary" icon={<UserPlus className="h-4 w-4" />} onClick={() => navigate('/add-candidate')}>
               Add candidate
             </Button>
-            {/* Everyone downloads; the server puts only a recruiter's own candidates in their file (Admin and MD get the whole filtered list). */}
-            <Button variant="primary" disabled={loading || !!loadError || exporting} icon={<Download className="h-4 w-4" />} onClick={() => void exportExcel()}
-              title={isAdminLevel(store.me.role) ? undefined : 'The file holds the candidates assigned to you'}>
+            <Button variant="primary" disabled={loading || !!loadError || exporting} icon={<Download className="h-4 w-4" />} onClick={() => void exportExcel()}>
               {exporting ? 'Preparing Excel…' : 'Export Excel'}
             </Button>
           </>

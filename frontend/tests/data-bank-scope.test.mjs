@@ -10,14 +10,12 @@ async function load(path) {
 }
 const scope = await load('../src/features/candidates/data-bank-scope.ts')
 
-test('only staff open on their own new candidates, and only when the link names no recruiter or pool', () => {
-  assert.equal(scope.startsOnMyNew('staff', null, null), true)
-  assert.equal(scope.startsOnMyNew('staff', '', ''), true)
-  assert.equal(scope.startsOnMyNew('staff', 'u2', null), false)
-  assert.equal(scope.startsOnMyNew('staff', null, 'unassigned'), false)
-  assert.equal(scope.startsOnMyNew('admin', null, null), false)
-  assert.equal(scope.startsOnMyNew('manager', null, null), false)
-  assert.equal(scope.startsOnMyNew(undefined, null, null), false)
+test('Everyone is the default, and staff can explicitly choose their own new candidates', () => {
+  assert.equal(scope.startsOnMyNew('staff', 'asha', '', null), false)
+  assert.equal(scope.startsOnMyNew('staff', 'asha', 'asha', null), true)
+  assert.equal(scope.startsOnMyNew('staff', 'asha', 'bala', null), false)
+  assert.equal(scope.startsOnMyNew('staff', 'asha', 'asha', 'all'), false)
+  assert.equal(scope.startsOnMyNew('admin', 'admin', 'admin', null), false)
 })
 
 test('dashboard links and pool changes retain recruiter scope, and staff can return to My new', () => {
@@ -26,10 +24,10 @@ test('dashboard links and pool changes retain recruiter scope, and staff can ret
   assert.equal(selected.toString(), 'staff=a&pool=rejected&from=dashboard')
   assert.equal(before.get('pool'), 'declined')
   const all = scope.bankScopeParams(selected, '', 'all')
-  assert.equal(scope.startsOnMyNew('staff', all.get('staff'), all.get('pool')), false)
-  const mine = scope.bankScopeParams(all, '', null)
-  assert.equal(scope.startsOnMyNew('staff', mine.get('staff'), mine.get('pool')), true)
-  assert.equal(mine.toString(), 'from=dashboard')
+  assert.equal(scope.startsOnMyNew('staff', 'a', all.get('staff'), all.get('pool')), false)
+  const mine = scope.bankScopeParams(all, 'a', null)
+  assert.equal(scope.startsOnMyNew('staff', 'a', mine.get('staff'), mine.get('pool')), true)
+  assert.equal(mine.toString(), 'from=dashboard&staff=a')
 })
 
 test('an email tile link opens its Data Bank source and dates and clears only the link filters', () => {
@@ -43,6 +41,6 @@ test('the count line describes new candidates or the current bank scope', () => 
   assert.equal(scope.countLine(false, 20, 140), 'Showing 20 of 140 candidates')
   assert.equal(scope.countLine(true, 1, 140), 'Showing 1 new candidate assigned to you')
   assert.equal(scope.countLine(true, 3, 140), 'Showing 3 new candidates assigned to you')
-  assert.equal(scope.ALL_CANDIDATES_LABEL, 'All my candidates')
-  assert.equal(scope.SHOW_ALL_LABEL, 'Show all my candidates')
+  assert.equal(scope.ALL_CANDIDATES_LABEL, 'All candidates')
+  assert.equal(scope.SHOW_ALL_LABEL, 'Show all candidates')
 })

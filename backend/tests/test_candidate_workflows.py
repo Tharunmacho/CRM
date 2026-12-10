@@ -198,8 +198,8 @@ def test_explicit_merge_fills_empty_fields_and_preserves_workflow(db):
     assert candidate.name == 'Synthetic candidate' and candidate.skills == ['Human skill'] and candidate.total_experience == 0
     assert candidate.email == 'new@example.test' and candidate.owner_id == 'a'
     assert db.scalar(select(func.count()).select_from(m.Task)) == 1
-    # A staff member who is not the owner may neither combine into this candidate nor edit it directly.
-    assert make_client(db, 'b').patch(f'/api/candidates/{original.id}', json={'name': 'No', 'phone': '9000000001'}).status_code == 403
+    # Shared profile editing does not give another recruiter permission to merge candidates.
+    assert make_client(db, 'b').post(f'/api/candidates/{original.id}/merge', json={'name': 'No', 'phone': '9000000001'}).status_code == 403
 
 
 def test_only_the_owner_a_manager_or_an_admin_can_combine_a_duplicate(db):

@@ -19,7 +19,6 @@ import { DeleteCandidateDialog } from '@/features/candidates/components/delete-c
 import { RequestAllocationButton } from '@/features/candidates/components/request-allocation-button'
 import { UnassignCandidatesDialog } from '@/features/staff/unassign-candidates-dialog'
 import type { useStore } from '@/shared/state/crm-store'
-import { workRefusal } from '@/features/candidates/candidate-access'
 import { BANK_FIELD_DEFS, DEFAULT_COLUMN_FIELDS, FIELD_PREFIX, type BankCandidate, type BankContext, type BankFieldDef } from '@/features/candidates/data-bank-fields'
 import { bankFormApplication } from '@/features/candidates/data-bank-assignment'
 import { highlightParts } from '@/features/candidates/data-bank-search'
@@ -144,13 +143,12 @@ export function RowActions({ candidate, store, onOpen, onReassign, onEdit }: Han
   const navigate = useNavigate()
   const [deleting, setDeleting] = useState(false)
   const [unassigning, setUnassigning] = useState(false)
-  const refusal = workRefusal(store.me, candidate, store.user(candidate.ownerId)?.name)
   const items: RowMenuItem[] = [
     { label: 'Open profile', icon: FileSearch, onSelect: () => navigate(`/candidates/${candidate.id}`) },
   ]
   if (store.can('reassign')) items.push({ label: candidate.ownerId ? 'Reassign recruiter' : 'Assign recruiter', icon: UserCheck, onSelect: () => onReassign(candidate) })
   if (canUnassignCandidate(store.me.role, candidate.ownerId)) items.push({ label: 'Make unassigned', icon: UserMinus, onSelect: () => setUnassigning(true) })
-  items.push({ label: 'Edit profile', icon: Pencil, onSelect: () => onEdit(candidate), disabledReason: refusal ?? undefined })
+  items.push({ label: 'Edit profile', icon: Pencil, onSelect: () => onEdit(candidate) })
   return (
     <div className="db-acts is-grid" onClick={(event) => event.stopPropagation()}>
       <button type="button" className="db-act is-form-icon" title="Application form" aria-label={`Open application form for ${candidate.name}`} onClick={() => onOpen(candidate)}><ClipboardList size={15} aria-hidden="true" /></button>

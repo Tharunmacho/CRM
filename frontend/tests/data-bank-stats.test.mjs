@@ -37,7 +37,8 @@ const filterJs = ts.transpileModule(filterTree.statements.filter(statement => !t
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React },
 }).outputText
 const components = {}
-const bindings = { ...stats, ...labels, PRD_COLUMNS: pools.PRD_COLUMNS, NEVER_MAPPED: 'Never mapped to a job', ChevronDown: 'svg', X: 'svg',
+const staffOrder = await import(dataUrl(esm(await readFile(new URL('../src/shared/model/staff-order.ts', import.meta.url), 'utf8'))))
+const bindings = { ...staffOrder, ...stats, ...labels, PRD_COLUMNS: pools.PRD_COLUMNS, NEVER_MAPPED: 'Never mapped to a job', ChevronDown: 'svg', X: 'svg',
   exactJobTitle: summary.exactJobTitle, OTHERS_LABEL: summary.OTHERS_LABEL,
   Select: 'select', Field: 'label', Input: 'input', cn: (...values) => values.filter(Boolean).join(' '),
   stageByNo: number => ({ title: `Workflow ${number}` }), TOTAL_STAGES: 12 }
@@ -139,11 +140,12 @@ test('each pool toggles independently and a zero stays muted only while inactive
   assert.ok(stats.statCards({}, null).every(card => !card.active && card.value === undefined))
 })
 
-test('the visible filters follow the role and Staff is only for admin and manager', () => {
-  assert.deepEqual(stats.visibleFilters('admin'), ['scope', 'source', 'status', 'staff'])
-  assert.deepEqual(stats.visibleFilters('manager'), ['scope', 'source', 'status', 'staff'])
-  assert.deepEqual(stats.visibleFilters('staff'), ['source', 'status'])
-  assert.deepEqual([...stats.MORE_FILTER_SELECTS], ['pool', 'stage', 'passport'])
+test('every role can filter by recruiter and choose Everyone or My candidates', () => {
+  for (const role of ['admin', 'manager', 'staff']) {
+    const tree = components.DataBankFilters(filterProps({ me: { id: 'u1', role } }))
+    assert.ok(findLabel(tree, 'Whose candidates'))
+    assert.ok(findLabel(tree, 'Filter by assigned recruiter'))
+  }
 })
 
 test('Everyone / My candidates maps to the staff filter', () => {
@@ -161,7 +163,7 @@ test('the list selector exposes outcomes and assignment separately to each role'
     assert.equal(select.props.value, 'rejected')
     const options = descendants(select).filter(node => node.type === 'option')
     const expected = ['all', 'declined', 'rejected', 'unassigned', 'needs_review', 'not_interested']
-    assert.deepEqual(options.map(node => node.props.value), expected.filter(value => role !== 'staff' || value !== 'unassigned'))
-    assert.equal(options[0].props.children, role === 'staff' ? 'All my candidates' : 'Everyone')
+    assert.deepEqual(options.map(node => node.props.value), expected)
+    assert.equal(options[0].props.children, 'Everyone')
   }
 })

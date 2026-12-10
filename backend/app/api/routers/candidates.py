@@ -32,7 +32,7 @@ from app.services.candidate_identity import identity_matches, enrich_empty, norm
 from app.services.candidate_intake_binding import bind_intake, lock_intake_group, saved_candidate, saved_candidate_id
 from app.services.candidate_ref import new_candidate_ref
 from app.services.candidate_review import UNNAMED
-from app.services.candidate_search import (Pool, Search, search_candidates, export_candidates, candidate_skill_facets, job_title_summary, pool_counts,
+from app.services.candidate_search import (Pool, Search, search_candidates, export_candidates, candidate_skill_facets, in_data_bank, job_title_summary, pool_counts,
                                            position_groups, summary_search)
 from app.services.candidate_matching import match_candidates
 from app.services.invoice_access import can_see_invoices
@@ -96,7 +96,9 @@ def bank_staff(user: User, requested: str | None = None) -> str | None:
 
 
 def bank_filters(filters: Search = Depends(candidate_filters), bank_context: bool = False, user: User = Depends(current_user)):
-    return replace(filters, bank_context=bank_context, staff=bank_staff(user, filters.staff), title_owner=bank_staff(user))
+    shared_bank = filters.bank and bank_context
+    staff = filters.staff if shared_bank else bank_staff(user, filters.staff)
+    return replace(filters, bank_context=bank_context, staff=staff, title_owner=bank_staff(user))
 
 
 # Bank responses are cached by effective scope and invalidated when their records change.
@@ -153,12 +155,12 @@ def candidate_matching(response: Response, order_id: str = Query(min_length=1, m
 
 
 @router.get("/pool-counts")
-def candidate_pool_counts(response: Response, staff: str | None = Query(default=None, max_length=36),
+def candidate_pool_counts(response: Response, staff: str | None = Query(default=None, max_length=36), bank_context: bool = False,
                           db: Session = Depends(get_db), user: User = Depends(current_user)):
     """Size of every Data Bank pool, so a tab or summary card can show a count and a
     supervisor can see how many candidates are still waiting for a recruiter."""
     response.headers["Cache-Control"] = "private, no-store"
-    owner = bank_staff(user, staff)
+    owner = staff if bank_context else bank_staff(user, staff)
     return cached(("pool-counts", scope_of(db), owner), BANK_TOPICS, BANK_SECONDS, lambda: pool_counts(db, owner))
 
 
@@ -897,8 +899,12 @@ def check_duplicate(
     return {"duplicate": True, "matched_on": fields, "candidate": duplicate_match(db, existing, fields, user)}
 
 
-def ensure_candidate_edit(candidate, user):
-    ensure_can_work_candidate(candidate, user)
+def ensure_candidate_edit(candidate, user, db: Session, *, allow_shared: bool):
+    if allow_shared and not is_admin_level(user) and candidate.owner_id != user.id:
+        bank_id = db.scalar(select(Candidate.id).where(Candidate.id == candidate.id, in_data_bank(Candidate)))
+        if bank_id is not None:
+            return
+    ensure_can_work_candidate(candidate, user, db)
 
 
 ALLOCATION_REQUEST_ACTION = "Requested candidate allocation"
@@ -1004,7 +1010,7 @@ def correct_candidate(candidate_id: str, body: CandidateCorrection, db: Session 
     candidate = db.scalar(select(Candidate).where(Candidate.id == candidate_id).with_for_update())
     if not candidate:
         raise HTTPException(404, "Candidate not found.")
-    ensure_candidate_edit(candidate, user)
+    ensure_candidate_edit(candidate, user, db, allow_shared=not body.mark_reviewed)
     _check_form_choices(db, body, candidate)
     if identity_matches(db, body.model_dump(), exclude_id=candidate.id):
         raise HTTPException(409, "The corrected phone, email or passport already belongs to another candidate.")

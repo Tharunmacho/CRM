@@ -1,5 +1,4 @@
 import { togglePool, type DataBankPool, type PoolCounts } from './data-bank-pools'
-import { isAdminLevel } from '@/shared/model/role-labels'
 
 export type StatKey = 'all' | 'declined' | 'rejected' | 'unassigned'
 const poolLabels = { all: 'Resumes', declined: 'Declined', rejected: 'Rejected', unassigned: 'Unassigned' } as const
@@ -16,7 +15,6 @@ export interface StatCard {
   active: boolean
 }
 
-export const isSupervisor = (role: string | null | undefined): boolean => isAdminLevel(role)
 
 export function statCards(counts: Partial<Pick<PoolCounts, StatKey>>, selected: DataBankPool | null): StatCard[] {
   return primaryPools.map(pool => ({
@@ -28,15 +26,6 @@ export function statCards(counts: Partial<Pick<PoolCounts, StatKey>>, selected: 
 /** Resumes opens the full list for the current recruiter scope. Other cards toggle their pool. */
 export const poolAfterCardPress = (current: DataBankPool, card: Pick<StatCard, 'pool'>): DataBankPool =>
   card.pool === 'all' ? 'all' : togglePool(current, card.pool)
-
-export type VisibleFilter = 'scope' | 'source' | 'status' | 'staff'
-
-/**
- * The selects always on show beside the search; Staff is for the people who assign candidates. Everything else lives under More filters.
- * (There is no travel filter: a candidate who travelled is never in the Data Bank, the Travelled page lists them.)
- */
-export const visibleFilters = (role: string | null | undefined): VisibleFilter[] =>
-  isSupervisor(role) ? ['scope', 'source', 'status', 'staff'] : ['source', 'status']
 
 /** Behind "More filters": the pool list, the last stage and passport come first, then the text, years, date and skill filters. */
 export const MORE_FILTER_SELECTS = ['pool', 'stage', 'passport'] as const

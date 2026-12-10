@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.api.routers.data import MAX_STAFF_CONTACTS, MasterInput, StaffContactIn, _master_row, _master_save
 from app.api.schemas import ReferenceAgencyOut
-from app.core.deps import current_user
+from app.core.deps import current_user, require_admin_level
 from app.db.models import AuditEntry, ReferenceAgency, User
 from app.db.session import get_db
 
@@ -146,7 +146,7 @@ def update_reference_agency(agency_id: str, body: ReferenceAgencyIn, db: Session
 
 
 @router.delete("/{agency_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_reference_agency(agency_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
+def delete_reference_agency(agency_id: str, db: Session = Depends(get_db), user: User = Depends(require_admin_level())):
     row = _master_row(db, ReferenceAgency, agency_id)
     db.add(AuditEntry(actor_id=user.id, action="Deleted reference agency", target=row.agency_name,
                       entity_type="reference_agency", entity_id=row.id))

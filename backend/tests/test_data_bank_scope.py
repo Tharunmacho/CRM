@@ -235,12 +235,12 @@ def test_directory_reads_use_the_authenticated_owner_before_filters_and_aggregat
         assert private_title in supervisor.get(root + '/job-title-options').json()['titles']
         assert [row['id'] for row in supervisor.get(root, params={'staff': 'bala'}).json()['items']] == ['theirs']
 
-    for params in ({}, {'staff': 'bala'}, {'bank': 'true', 'bank_context': 'true', 'staff': 'bala'}):
+    for params in ({}, {'staff': 'bala'}, {'bank': 'true', 'staff': 'bala'}, {'bank_context': 'true', 'staff': 'bala'}):
         response = asha.get(root, params=params)
         assert response.headers["cache-control"] == "private, no-store"
         listing = response.json()
         assert listing['total'] == 1 and [row['id'] for row in listing['items']] == ['mine']
-        counts = asha.get(root + '/pool-counts', params=params).json()
+        counts = asha.get(root + '/pool-counts', params={key: value for key, value in params.items() if key != 'bank_context'}).json()
         assert (counts['all'], counts['unassigned']) == (1, 0)
         assert asha.get(root + '/position-groups', params=params).json()['resumes'] == 1
         assert asha.get(root + '/job-title-summary', params=params).json() == {
@@ -255,12 +255,36 @@ def test_directory_reads_use_the_authenticated_owner_before_filters_and_aggregat
         facets = asha.get(root + '/skill-facets', params={bank_flag: 'true', 'matchable': 'true', 'staff': 'bala'}).json()
         assert facets['total'] == 1 and facets['skills'][0]['label'] == 'Rigging'
 
-    # Another recruiter's custom title cannot change how Asha's own resume text is searched.
-    params = {'bank': 'true', 'bank_context': 'true', 'q': private_title}
-    assert [row['id'] for row in asha.get(root, params=params).json()['items']] == ['mine']
-    assert [row['id'] for row in bala.get(root, params=params).json()['items']] == ['theirs']
+    params = {'bank': 'true', 'bank_context': 'true'}
+    assert asha.get(root, params=params).json()['total'] == 3
+    assert asha.get(root + '/pool-counts', params={'bank_context': 'true'}).json()['all'] == 3
+    scoped = dict(params, staff='bala')
+    assert [row['id'] for row in asha.get(root, params=scoped).json()['items']] == ['theirs']
+    assert asha.get(root + '/job-title-summary', params=scoped).json()['total'] == 1
+    assert asha.get(root + '/position-groups', params=scoped).json()['resumes'] == 1
+    assert [skill['label'] for skill in asha.get(root + '/skill-facets', params=scoped).json()['skills']] == ['Inspection']
+    sheet = sheet_rows(asha.get(root + '/export', params=scoped).content)
+    assert [row[sheet[0].index('Name')] for row in sheet[1:]] == ['theirs']
+    assert all(row['id'] == 'mine' for row in asha.get(root, params=dict(params, mine_new='true')).json()['items'])
     assert private_title not in asha.get(root + '/job-title-options').json()['titles']
     assert private_title in bala.get(root + '/job-title-options').json()['titles']
+
+
+def test_recruiter_can_create_and_edit_shared_bank_profiles_but_cannot_delete_them(bank):
+    add(bank, 'shared', owner_id='bala')
+    add(bank, 'placed', owner_id='bala')
+    placement(bank, 'placed-app', 'placed', m.ApplicationStatus.active, 2)
+    bank.commit()
+    client = make_client(bank, 'asha')
+    root = '/api/candidates'
+    updated = client.patch(root + '/shared', json={'current_city': 'Chennai'})
+    assert updated.status_code == 200, updated.text
+    assert client.patch(root + '/placed', json={'current_city': 'Chennai'}).status_code == 403
+    assert client.delete(root + '/shared').status_code == 403
+    created = client.post(root, json={'name': 'Bank Profile Fixture', 'phone': '+919111882769', 'source': 'walk_in'})
+    assert created.status_code == 201, created.text
+    rows = client.get(root, params={'bank': 'true', 'bank_context': 'true', 'page_size': 100}).json()['items']
+    assert {row['id'] for row in rows} == {'shared', created.json()['id']}
 
 
 def test_real_closures_put_candidates_back_and_the_tasks_search_still_finds_mapped_ones(desk):

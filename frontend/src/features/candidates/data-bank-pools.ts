@@ -76,8 +76,12 @@ export const NOT_ASSIGNED_LABEL = 'Not assigned'
 export const ownerLabel = (name?: string | null): string => name?.trim() || NOT_ASSIGNED_LABEL
 
 /** Pool counts honour the same optional staff scope as the list. */
-export const poolCountsPath = (staff?: string): string =>
-  staff ? `/candidates/pool-counts?${new URLSearchParams({ staff })}` : '/candidates/pool-counts'
+export const poolCountsPath = (staff?: string, bankContext = false): string => {
+  const params = new URLSearchParams()
+  if (staff) params.set('staff', staff)
+  if (bankContext) params.set('bank_context', 'true')
+  return params.size ? `/candidates/pool-counts?${params}` : '/candidates/pool-counts'
+}
 
 /** Choosing the pool that is already active returns to everyone, so a summary card toggles its filter. */
 export const togglePool = (current: DataBankPool, target: DataBankPool): DataBankPool =>

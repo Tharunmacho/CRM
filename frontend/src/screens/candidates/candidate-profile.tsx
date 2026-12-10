@@ -1,3 +1,4 @@
+import { inDataBank } from '@/features/candidates/data-bank-assignment'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Download, FileText, Link2, Mail, MapPin, MessageCircle, Pencil, Phone, Trash2, UserPlus, ListChecks, Lock } from 'lucide-react'
@@ -238,6 +239,7 @@ export default function CandidateProfilePage() {
   const active = apps.find((a) => a.status === 'active')
   const deployed = apps.some((a) => a.status === 'deployed') || cand.status === 'deployed'
   const canWork = canWorkCandidate(store.me, cand)
+  const canEdit = canWork || inDataBank(apps)
   const readOnlyReason = workRefusal(store.me, cand, owner?.name)
   const canAssign = store.can('reassign')
   const ownerActive = !!cand.ownerId && !!store.user(cand.ownerId)?.active
@@ -282,7 +284,7 @@ export default function CandidateProfilePage() {
           </div>
           <div className="cp-actions">
             <ApplicationFormButton candidateId={cand.id} orderId={tracked?.orderId} />
-            <span title={readOnlyReason ?? undefined} className="inline-flex"><Button icon={<Pencil />} disabled={!canWork} onClick={() => setEditing(true)}>Edit profile</Button></span>
+            <span title={canEdit ? undefined : readOnlyReason ?? undefined} className="inline-flex"><Button icon={<Pencil />} disabled={!canEdit} onClick={() => setEditing(true)}>Edit profile</Button></span>
             {conversationId && <Button icon={<MessageCircle />} onClick={() => navigate(conversationHref(conversationId))}>Open WhatsApp chat</Button>}
             {resumeFile && (
               <FileLink url={resumeFile.url} download title={`Download ${resumeFile.name}`} className="cp-linkbtn">
