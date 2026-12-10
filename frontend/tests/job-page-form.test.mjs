@@ -78,9 +78,19 @@ test('the shared requirements say which jobs they belong to', () => {
 test('the Client shows and is picked on the Requirements tab as well as the Job tab, from one definition and one value', async () => {
   const panel = await readFile(new URL('../src/features/jobs/components/job-details-panel.tsx', import.meta.url), 'utf8')
   assert.equal((panel.match(/const clientField = \(/g) ?? []).length, 1, 'one definition of the client field')
-  const requirements = panel.slice(panel.indexOf('aria-label="Requirements"'))
-  assert.match(requirements.slice(0, requirements.indexOf('</FormSection>')), /\{clientField\}/, 'the Requirements tab shows the client')
-  const job = panel.slice(panel.indexOf('aria-label="Job"'), panel.indexOf('aria-label="Skills"'))
+  const requirements = panel.slice(panel.indexOf("pane('requirements', 'Requirements'"))
+  assert.match(requirements.slice(0, requirements.indexOf('</FormSection>')), /\{clientField\}/, 'the Requirements tab (and the New job popup\'s requirements card) shows the client first')
+  const job = panel.slice(panel.indexOf("pane('job', 'Job'"), panel.indexOf("pane('skills', 'Skills'"))
   assert.match(job, /\{clientField\}/, 'the Job tab still shows the client')
   assert.equal((panel.match(/onChange=\{\(option\) => set\('companyId', option\.companyId\)\}/g) ?? []).length, 1, 'both places edit the same form value')
+})
+
+test('create mode starts from the title chosen in New job: a saved title brings its requirements, a new one starts empty, no client yet', () => {
+  const saved = f.withTitle(f.emptyJobForm('', 'INR'), 'welder (6G)', designations, undefined, '')
+  assert.deepEqual([saved.shown, saved.form.companyId, saved.form.skills, saved.form.minExperience, saved.form.openings, saved.form.currency, saved.form.status],
+    ['d1', '', ['TIG', 'MIG'], '3', '1', 'INR', 'open'])
+  const added = f.withTitle(f.emptyJobForm('', 'INR'), 'Pipe fitter', designations, undefined, '')
+  assert.deepEqual([added.shown, added.form.title, added.form.skills, added.form.description], ['', 'Pipe fitter', [], ''])
+  assert.equal(f.validateJob(saved.form).companyId, 'Choose the client this job is for.', 'a job cannot exist without its client')
+  assert.deepEqual(f.validateJob({ ...saved.form, companyId: 'co1' }), {})
 })

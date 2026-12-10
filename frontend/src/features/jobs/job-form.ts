@@ -359,18 +359,34 @@ export function requirementValues(form: Requirements) {
   }
 }
 
-export function jobDetailsBody(form: JobForm, designations: DesignationLike[], expectedOrder: Order) {
-  const pick = decideTitle(form.title, designations, expectedOrder.designationId)
-  const designationId = pick.kind === 'existing' ? pick.id : undefined
-  const saved = designations.find((item) => item.id === designationId)
-  const baseline = requirementsOf(saved)
-  const body = { title: cleanTitle(form.title), order: buildJobPayload(form, designationId), expectedOrder }
-  if (sameRequirements(baseline, form)) return body
+/**
+ * The title's shared requirements, sent only when they differ from the saved title's (`saved`, as the form opened it), together with
+ * what they were then, so the server refuses rather than overwrites a title someone changed meanwhile.
+ */
+function requirementChange(form: JobForm, saved: DesignationLike | undefined) {
+  if (sameRequirements(requirementsOf(saved), form)) return {}
   return {
-    ...body,
     requirements: requirementValues(form),
     expectedRequirements: saved && {
       description: saved.description ?? '', requiredSkills: saved.requiredSkills ?? [], minExperience: saved.minExperience ?? 0,
     },
   }
+}
+
+export function jobDetailsBody(form: JobForm, designations: DesignationLike[], expectedOrder: Order) {
+  const pick = decideTitle(form.title, designations, expectedOrder.designationId)
+  const designationId = pick.kind === 'existing' ? pick.id : undefined
+  const saved = designations.find((item) => item.id === designationId)
+  return { title: cleanTitle(form.title), order: buildJobPayload(form, designationId), expectedOrder, ...requirementChange(form, saved) }
+}
+
+/**
+ * Body for POST /orders/new-job from the create form, before each client's own fields are filled in (see newJobPayload). The server adds
+ * a new title, or updates a saved title's requirements, in the same transaction as the job.
+ */
+export function newJobRequest(form: JobForm, designations: DesignationLike[]) {
+  const pick = decideTitle(form.title, designations)
+  const designationId = pick.kind === 'existing' ? pick.id : undefined
+  const saved = designations.find((item) => item.id === designationId)
+  return { title: cleanTitle(form.title), order: buildJobPayload(form, designationId), ...requirementChange(form, saved) }
 }

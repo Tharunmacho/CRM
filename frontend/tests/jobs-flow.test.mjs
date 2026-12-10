@@ -25,27 +25,57 @@ test('the Jobs list is a table only: no card view, no layout switch, the title o
   assert.doesNotMatch(css, /\.js-facts|\.js-chip\b|js-new-card/, 'no card rules left')
 })
 
-test('New job: step 1 is the job title only, step 2 the clients; no other field in the dialog', async () => {
+test('New job is two separate popups from one button: the title alone, then every detail; no page and no route', async () => {
   const dialogs = await read('features/jobs/components/job-dialogs.tsx')
   assert.doesNotMatch(dialogs, /OrderDialog/, 'the old all-fields dialog is gone')
   assert.match(dialogs, /export function NewJobDialog\(\{ companyId, onClose \}: \{ companyId\?: string; onClose: \(\) => void \}\)/)
-  assert.match(dialogs, /<form id="new-job-title"/)
-  assert.match(dialogs, /<form id="new-job-clients"/)
-  for (const field of ['Salary', 'Openings', 'Deadline', 'Currency', 'Benefits', 'Interview date', 'Responsibilities']) {
-    assert.doesNotMatch(dialogs, new RegExp(`label="${field}`), `${field} is filled in on the job's page`)
-  }
-  assert.doesNotMatch(dialogs, /api\.post<Designation>|'\/designations'/, 'the wizard never saves a title separately')
-  assert.match(dialogs, /settleLimited\(pending, AT_ONCE, \(id\) => api\.post<Order>\('\/orders\/new-job', newJobBody\(/, 'one atomic job request per ticked client')
-  assert.match(dialogs, /Already has this job/)
-  assert.match(dialogs, /if \(step === 'clients'\) pickBox\.current\?\.querySelector<HTMLInputElement>\('input\[type="text"\], input\[type="checkbox"\]:not\(:disabled\)'\)\?\.focus\(\)/,
-    'step 2 starts on the client search or the first client that can be ticked, not on the close button')
+  assert.match(dialogs, /return <JobDetailsPanel create=\{\{ companyId \}\} editing onDone=\{onClose\} \/>/, 'the job page\'s own fields, in create mode')
+  const title = await read('features/jobs/components/job-title-dialog.tsx')
+  assert.equal(title.match(/<Field label=/g).length, 1, 'the first popup has one field: the job title')
+  assert.doesNotMatch(title, /api\.(post|put)|Client/, 'it saves nothing and asks for no client')
+  const panel = await read('features/jobs/components/job-details-panel.tsx')
+  assert.match(panel, /<JobTitleDialog key="title" value=\{form\.title\}/)
+  assert.match(panel, /<Dialog key="details" open onClose=\{cancel\} width="xl" title="New job"/, 'the details are a second, separate dialog')
+  assert.match(panel, /onClick=\{\(\) => setStep\('title'\)\}>Change<\/button>/, 'Change closes the details popup and brings back the title one')
+  assert.doesNotMatch(panel, /'\/orders\/new\?|newJobDraft/)
+  assert.doesNotMatch(await read('app/routes.tsx'), /orders\/new/)
+})
+
+test('the details popup: four cards side by side, the Client checklist at the top of the requirements card; Create job waits for a client', async () => {
+  const panel = await read('features/jobs/components/job-details-panel.tsx')
+  assert.match(panel, /\? <div className=\{`jd-pane jd-card is-\$\{key\}`\}>\{content\}<\/div>/, 'a card per group in the popup, a tab on the job page')
+  assert.match(panel, /\{!creating && pane\('job', 'Job'/, 'the popup has no Job card: the title is the chip at its top')
+  const requirements = panel.slice(panel.indexOf("pane('requirements', 'Requirements'"))
+  assert.match(requirements.slice(0, requirements.indexOf('</FormSection>')), /title="Candidate requirements and salary" className="jd-sec">\s*\{clientField\}/)
+  assert.match(panel, /<ClientChecklist choices=\{choices\} selected=\{picked\}/)
+  assert.match(panel, /onClick=\{\(\) => setAddingClient\(true\)\}>New client<\/Button>/, 'New client adds a client and ticks it')
+  assert.match(panel, /useState<string\[\]>\(\(\) => create\?\.companyId \? \[create\.companyId\] : \[\]\)/, 'from a client\'s page that client starts ticked')
+  assert.match(panel, /const waiting = creating && pending\.length === 0 && madeIds\.length === 0/)
+  assert.match(panel, /disabled=\{saving \|\| waiting\} title=\{waiting \? 'Choose the client first' : undefined\}/)
+  assert.match(panel, /'Choose the client to create the job\.'/, 'the footer says why Create job is off')
+  assert.match(panel, /settleLimited\(pending, AT_ONCE, \(id\) => api\.post<Order>\('\/orders\/new-job', \{ \.\.\.request, order: newJobPayload\(request\.order, optionOf\.get\(id\)!, defaults\) \}\)\)/,
+    'one atomic job request per ticked client, a few at a time')
+  assert.match(panel, /const request = newJobRequest\(typed, available\)/, 'the title and its requirements go with each job, against what the form opened')
+  assert.match(panel, /clientChoices\(options, store\.orders, titleIds, new Set\(Object\.keys\(made\)\)\)/, 'a client already made, or with a live job of this title, cannot be ticked again')
+  assert.match(panel, /\{madeIds\.length === 0 && <button type="button" className="jd-title-change"/, 'once jobs exist the title stays, so a retry uses it')
+  assert.match(panel, /const to = afterCreate\(form\.title, ids\)/)
+  assert.doesNotMatch(panel, /'\/designations/, 'the title is never saved on its own')
+  const list = await read('features/jobs/components/client-checklist.tsx')
+  assert.match(list, /disabled=\{state !== 'free'\}/)
+  assert.match(list, /Already has this job/)
+  const css = await read('styles/job-details.css')
+  assert.match(css, /@container jd-create \(min-width: 1000px\) \{\s*\.jd-create \.jd-fields \{[^}]*grid-template-areas: "skills requirements location" "interview requirements location";/,
+    'side by side on a wide popup, so nothing scrolls at 1366 x 768')
+  assert.match(css, /\.jd-client-field \.js-client-list \{ flex: 1 1 0; min-height: 96px; max-height: none; \}/, 'only the client list scrolls')
+  assert.match(css, /\.workspace-dialog:has\(\.jd-create\.is-details\) \{ max-width: min\(1180px, 96vw\); \}/)
+  assert.doesNotMatch(await read('styles/jobs-simple.css'), /\.js-chosen|\.js-pick-head|\.js-new-job/, 'the old dialog steps\' rules are gone')
 })
 
 test('the desktop title step reserves its suggestions row when blur closes the list', async () => {
   const css = await read('styles/jobs-simple.css')
   assert.match(css, /@media screen and \(min-width: 761px\) \{\s*#new-job-title \.js-combo \{ grid-template-rows: auto min\(208px, 30dvh\); \}\s*#new-job-title \.js-combo-list \{[^}]*max-height: 100%; \}/)
   assert.match(css, /\.jobs-simple \.js-combo-list \{[^}]*overflow-y: auto;/)
-  const dialog = await read('features/jobs/components/job-dialogs.tsx')
+  const dialog = await read('features/jobs/components/job-title-dialog.tsx')
   assert.match(dialog, /type="submit" form="new-job-title">Continue<\/Button>/)
   const picker = await read('features/jobs/components/search-select.tsx')
   const combo = picker.slice(picker.indexOf('export function ComboInput('), picker.indexOf('const splitSkill'))
@@ -77,7 +107,8 @@ test('the job page form shows the job, then the four groups of requirements, and
   const sections = [...panel.matchAll(/<FormSection .*? title="([^"]+)"/g)].map((match) => match[1])
   assert.deepEqual(sections, ['Job', 'Responsibilities and skills', 'Candidate requirements and salary', 'Location and openings', 'Interview'])
   assert.match(panel, /<Tabs tabs=\{DETAIL_TABS\} active=\{section\}/)
-  assert.match(panel, /role="tabpanel" aria-label="Interview" hidden=\{section !== 'interview'\}/)
+  assert.match(panel, /<div className="jd-pane" role="tabpanel" aria-label=\{label\} hidden=\{section !== key\}>/)
+  assert.match(panel, /\{pane\('interview', 'Interview', /)
   assert.match(panel, /revealErrors\(found\)/)
   assert.doesNotMatch(await read('features/jobs/components/job-dialogs.tsx'), /Tick the clients who need this job/)
   for (const label of ['Responsibilities', 'Required / additional skills', 'Minimum experience (years)', 'Age requirement', 'Gender requirement', 'Education requirement',
@@ -94,7 +125,7 @@ test('the job page form shows the job, then the four groups of requirements, and
   assert.match(panel, /'Leave without saving\?'/)
 })
 
-test('client detail: New job opens the dialog with the client ticked; jobs and candidates are tables, not boxes', async () => {
+test('client detail: New job opens the dialog, and the create page has the client ticked; jobs and candidates are tables, not boxes', async () => {
   const page = await read('screens/clients/client-detail.tsx')
   assert.match(page, /\{addingJob && <NewJobDialog companyId=\{jobFor\} onClose=\{\(\) => setAddingJob\(false\)\} \/>\}/)
   assert.match(page, /const jobFor = \(activeCompanies\.find\(\(company\) => company\.id === employer\) \?\? activeCompanies\[0\]\)\?\.id/, 'only an active company is ticked')

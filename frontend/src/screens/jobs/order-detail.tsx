@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { canWorkCandidate } from '@/features/candidates/candidate-access'
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApplicationFormButton } from '@/features/application-form/components/application-form-button'
 import { AlertTriangle, ArrowLeft, ArrowRight, ClipboardCopy, History, Link2, Pause, Play, Target, Trash2, Unlink, UserCheck, Users } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
@@ -52,15 +52,14 @@ export default function OrderDetailPage() {
 }
 
 /**
- * The job: its progress, its details (shown, and edited in place: Edit, or ?edit=1 when the New job dialog has just made it) and the
- * candidates matched to it, as a table with an Excel download.
+ * The job: its progress, its details (shown, and edited in place: Edit, or ?edit=1 from the Jobs list's Edit) and the candidates
+ * matched to it, as a table with an Excel download.
  */
 function OrderDetail({ id }: { id?: string }) {
   const store = useStore()
   const today = useAgencyToday(store.agencyTimezone || browserTimeZone())
   const snapshot = useWorkspaceReady(id ? `order:${id}` : null)
   const navigate = useNavigate()
-  const location = useLocation()
   const [params, setParams] = useSearchParams()
   const actions = useOrderActions(today)
   const order = store.orders.find((o) => o.id === id)
@@ -73,8 +72,6 @@ function OrderDetail({ id }: { id?: string }) {
   const [deleting, setDeleting] = useState(false)
   const [editing, setEditing] = useState(() => params.get('edit') === '1' && store.can('manage_records'))
   const [detailsSection, setDetailsSection] = useState('job')
-  // Let a newly created job's default currency follow the country until a currency is picked.
-  const [fresh, setFresh] = useState(() => !!(location.state as { newJob?: unknown } | null)?.newJob)
   const [history, setHistory] = useState(false)
   const [filter, setFilter] = useState<AppFilter>('all')
   const [query, setQuery] = useState('')
@@ -133,7 +130,7 @@ function OrderDetail({ id }: { id?: string }) {
     startEdit()
     window.requestAnimationFrame(() => document.getElementById('job-details')?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
   }
-  const doneEditing = () => { setEditing(false); setFresh(false) }
+  const doneEditing = () => setEditing(false)
 
   const copyShortlist = async () => {
     const lines = apps.filter((a) => a.status !== 'closed').map((a, index) => {
@@ -312,7 +309,7 @@ function OrderDetail({ id }: { id?: string }) {
         </div>
       )}
 
-      <JobDetailsPanel order={order} stats={counts} today={today} editing={editing} fresh={fresh}
+      <JobDetailsPanel order={order} stats={counts} today={today} editing={editing}
         section={detailsSection} onSectionChange={setDetailsSection} onEdit={startEdit} onDone={doneEditing} />
 
       <SummaryCards

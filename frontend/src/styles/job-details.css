@@ -8,6 +8,9 @@
 .jd-fields { display: grid; gap: 28px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .jd-sec .ui-fs-grid { grid-template-columns: minmax(0, 1fr); }
 .jd-full { grid-column: 1 / -1; }
+/* Create mode: the Client label with New client at its right, on the label's line. */
+.jd-client-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
+.jd-client-head .ui-field-label { margin: 0; }
 @container (min-width: 560px) {
   .jd-sec .ui-fs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .jd-two, .jd-tall { grid-column: 1 / -1; }
@@ -47,4 +50,75 @@
   .jd-tabs .ui-tab { min-height: 44px; padding-inline: 8px; }
   .jd-foot-actions { width: 100%; }
   .jd-foot-actions > .ui-button { flex: 1 1 0; }
+}
+
+/* ---------- The New job popup (create mode, features/jobs/components/job-details-panel.tsx) ----------
+   Step 2 shows every group at once as cards, next to each other on a wide window so nothing needs scrolling at 1366 x 768:
+   Responsibilities and skills over Interview | Candidate requirements and salary (the Client checklist on its left half) | Location
+   and openings. Budget at 1366 x 768 (the popup may be 720px high): head 58 + body padding 28 + title chip 34 + gap 12 + cards ~512
+   + foot 61 + borders 2 = ~707px. Only the client list scrolls, inside its card. Under ~1000px of popup the cards stack and the popup
+   scrolls inside (phones). The page's fields are reused as they are, made compact here. */
+.jd-create { display: grid; gap: 12px; min-width: 0; }
+.jd-create.is-details { container: jd-create / inline-size; }
+.jd-create .jd-fields { gap: 12px; }
+.jd-card { min-width: 0; padding: 14px 16px; border: 1px solid var(--border-main); border-radius: 12px; background: var(--bg-card); container-type: inline-size; }
+.jd-card .ui-fs > header { gap: 10px; margin-bottom: 10px; padding-bottom: 8px; }
+.jd-card .ui-fs > header > span { width: 28px; height: 28px; border-radius: 8px; }
+.jd-card .ui-fs > header > span svg { width: 16px; height: 16px; }
+.jd-card .ui-fs > header h3 { font-size: 14.5px; }
+.jd-card .ui-fs-grid { gap: 10px 12px; }
+.jd-card .ui-field-label { margin-bottom: 4px; }
+.jobs-simple .jd-card :is(.ui-field-hint, .ui-field-error) { margin-top: 4px; }
+.jd-card .jd-note { padding: 6px 10px; font-size: 12.5px; line-height: 1.4; }
+.jd-create.is-details .jobs-simple .js-fields :is(.ui-input, .custom-select-trigger, .date-picker-trigger) { height: 38px; min-height: 38px; }
+.jd-create.is-details .jobs-simple .js-fields textarea.ui-input { height: 64px; min-height: 64px; }
+.jd-create.is-details .jobs-simple .js-control { height: 38px; }
+.jd-create.is-details .jobs-simple .js-control.is-tags { height: auto; min-height: 38px; padding-block: 4px; }
+/* The education box sits under the client checklist's row when the card has three columns (it would cover the checklist otherwise). */
+@container (min-width: 880px) { .jd-card.is-requirements .jd-tall { grid-row: 2 / span 2; } }
+
+.jd-title-chip { display: flex; align-items: center; gap: 12px; min-height: 34px; padding: 4px 6px 4px 14px; border: 1px solid var(--border-main); border-radius: 10px; background: var(--tint-1); }
+.jd-title-text { display: flex; flex: 1; align-items: baseline; gap: 8px; min-width: 0; line-height: 1.4; }
+.jd-title-text small { flex: none; font-size: 12.5px; color: var(--text-muted); }
+.jd-title-text b { overflow: hidden; font-size: 14.5px; font-weight: 600; color: var(--text-main); text-overflow: ellipsis; white-space: nowrap; }
+.jd-title-tag { flex: none; padding: 1px 10px; border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border-main)); border-radius: 999px; background: color-mix(in srgb, var(--primary) 8%, var(--bg-card)); font-size: 12px; font-weight: 600; color: var(--primary); white-space: nowrap; }
+.jd-title-change { flex: none; padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: var(--primary); font-size: 13.5px; font-weight: 500; cursor: pointer; }
+.jd-title-change:hover:not(:disabled) { text-decoration: underline; }
+.jd-title-change:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.jd-title-change:disabled { color: var(--text-light); cursor: default; }
+
+/* The popup's own footer holds the state line and the buttons, so the page's sticky bar look is dropped there. */
+.jd-foot.jd-dialog-foot, [data-theme='dark'] .jd-foot.jd-dialog-foot { position: static; flex: 1 1 100%; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+
+@container jd-create (min-width: 1000px) {
+  .jd-create .jd-fields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr) minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
+    grid-template-areas: "skills requirements location" "interview requirements location";
+    align-items: stretch;
+  }
+  .jd-card.is-skills { grid-area: skills; }
+  .jd-card.is-requirements { grid-area: requirements; }
+  .jd-card.is-location { grid-area: location; }
+  .jd-card.is-interview { grid-area: interview; }
+  /* Requirements: the client checklist on the left half, as tall as the five boxes on the right; only its list scrolls. */
+  .jd-card.is-requirements .ui-fs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .jd-card.is-requirements .ui-fs-grid > * { grid-column: 2; }
+  .jd-card.is-requirements .ui-fs-grid > .jd-client-field { display: flex; flex-direction: column; grid-column: 1; grid-row: 1 / span 5; min-height: 0; }
+  .jd-client-field .cs-picker { display: flex; flex: 1 1 0; flex-direction: column; gap: 8px; min-height: 0; }
+  .jd-client-field .js-client-list { flex: 1 1 0; min-height: 96px; max-height: none; }
+  .jd-client-field .cs-rec { flex-wrap: wrap; row-gap: 2px; }
+  .jd-client-field .js-opt-jobs { flex-basis: 100%; padding-left: 30px; }   /* under the name, past the 18px box and its 12px gap */
+}
+
+@media (min-width: 640px) {
+  .workspace-dialog:has(.jd-create.is-details) { max-width: min(1180px, 96vw); }
+  .workspace-dialog:has(.jd-create.is-details) > .dialog-head { padding-block: 12px; }
+  .workspace-dialog:has(.jd-create.is-details) > .dialog-body { padding-block: 14px; }
+  .workspace-dialog:has(.jd-create.is-details) > .dialog-foot { padding-block: 10px; }
+}
+@media (max-width: 640px) {
+  .jd-card { padding: 12px 14px 14px; }
+  .jd-title-chip { flex-wrap: wrap; }
+  .jd-title-change { min-height: 44px; }
 }
