@@ -1842,7 +1842,11 @@ def test_stage_two_completed_breakdown_includes_manual_and_stops_before_paging(e
         assert set(completed[0]) == {"at", "kind", "candidateId", "leadId", "staffName", "name", "client", "job", "detail", "group"}
         assert drill("stageStatus:2:Completed", page=99)["total"] == 62
         pending = drill("stageStatus:2:Pending")["rows"]
-        assert [{k: v for k, v in r.items() if k != "group"} for r in pending] == drill("pending:2")["rows"]
+        task_pending = drill("pending:2")["rows"]
+        assert all({"passportNo", "ref"} <= row.keys() for row in task_pending)
+        assert [{k: v for k, v in r.items() if k != "group"} for r in pending] == [
+            {k: v for k, v in r.items() if k not in ("passportNo", "ref")} for r in task_pending
+        ]
         for scope in ({"staff": "ravi"}, {"client": "company"}):
             assert drill("stageStatus:2", **scope)["outcomes"] == dict.fromkeys(expected, 0)
         yesterday = drill("stageStatus:2", **{"from": "2026-09-01", "to": "2026-09-01"})
