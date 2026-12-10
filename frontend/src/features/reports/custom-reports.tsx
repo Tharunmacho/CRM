@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Columns3, FileText, Pencil, Plus } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { collectPages, excelFileName, SERIAL_HEADER } from '@/shared/lib/excel-table'
+import { compareStaffOrder } from '@/shared/model/staff-order'
 import { useStore } from '@/shared/state/crm-store'
 import { DatePicker } from '@/shared/ui/date-picker'
 import { Badge, EmptyState, Panel } from '@/shared/ui/display'
@@ -180,9 +181,13 @@ export default function CustomReports() {
     return () => controller.abort()
   }, [revision])
 
-  const owners = new Map(store.users.map(person => [person.id, person.name]))
-  for (const page of pages ?? []) owners.set(page.ownerId, page.ownerName)
-  const ownerOptions = [...owners.entries()].sort((a, b) => a[1].localeCompare(b[1]) || a[0].localeCompare(b[0]))
+  const owners = new Map<string, { id: string; name: string; role?: string }>(
+    store.users.map(({ id, name, role }) => [id, { id, name, role }]),
+  )
+  for (const { ownerId, ownerName } of pages ?? []) {
+    if (!owners.has(ownerId)) owners.set(ownerId, { id: ownerId, name: ownerName })
+  }
+  const ownerOptions = [...owners.values()].sort(compareStaffOrder)
   const searchKey = search.trim().toLocaleLowerCase()
   const visible = (pages ?? []).filter(page => (!management || !owner || page.ownerId === owner) && page.title.toLocaleLowerCase().includes(searchKey))
   const selected = visible.find(page => page.id === selectedId) ?? visible[0]
@@ -202,7 +207,7 @@ export default function CustomReports() {
         {management && <Field label="Owner">
           <Select value={owner} onChange={event => { setOwner(event.target.value); setSelectedId('') }}>
             <option value="">All owners</option>
-            {ownerOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            {ownerOptions.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
           </Select>
         </Field>}
         <SearchInput placeholder="Search report pages" value={search} onChange={setSearch} />
