@@ -9,7 +9,7 @@ import '@/styles/todo-boxes.css'
  */
 export function TodoBoxes({ hrefFor, sections }: { hrefFor: (box: SectionKey) => string; sections: SectionInfo[] }) {
   return <nav className={sections.some(section => section.key === 'priority') ? 'tb-grid tb-grid-md' : 'tb-grid'} aria-label="Daily Management Organizer">
-    {sections.map(section => {
+    {sections.map((section, index) => {
       const style = boxStyleOf(section.key)
       const Icon = style.icon
       return <Link key={section.key} to={hrefFor(section.key)} className="tb-box" data-box={section.key} aria-label={`${style.titleMain} ${style.titleSub}`}>
@@ -18,7 +18,7 @@ export function TodoBoxes({ hrefFor, sections }: { hrefFor: (box: SectionKey) =>
           <span className="tb-main">{style.titleMain}</span>
           <span className="tb-sub">{style.titleSub}</span>
         </span>
-        <span className="tb-no" aria-hidden="true">{style.number}</span>
+        <span className="tb-no" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
       </Link>
     })}
   </nav>

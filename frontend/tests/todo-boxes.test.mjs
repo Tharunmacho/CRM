@@ -5,18 +5,17 @@ import { test } from 'node:test'
 const read = relative => readFile(new URL(relative, import.meta.url), 'utf8')
 const KEYS = ['recruitment', 'admin', 'meetings', 'interviews', 'receivables', 'payables', 'priority']
 
-test('the style module holds all seven keys in order with number, title, two title lines, icon and a distinct hue', async () => {
+test('the style module holds all seven keys in order with title, two title lines, icon and a distinct hue', async () => {
   const src = await read('../src/screens/todos/todo-box-style.ts')
   assert.match(src, /export const BOX_STYLE/)
   assert.match(src, /export const boxStyleOf/)
-  const found = [...src.matchAll(/^  (\w+): \{ number: '(\d\d)', title: '([^']+)', titleMain: '([^']+)', titleSub: '([^']+)', icon: (\w+), hue: (\d+) \}/gm)]
+  const found = [...src.matchAll(/^  (\w+): \{ title: '([^']+)', titleMain: '([^']+)', titleSub: '([^']+)', icon: (\w+), hue: (\d+) \}/gm)]
   assert.deepEqual(found.map(match => match[1]), KEYS)
-  assert.deepEqual(found.map(match => match[2]), ['01', '02', '03', '04', '05', '06', '07'])
-  assert.deepEqual(found.map(match => `${match[4]} | ${match[5]}`), [
+  assert.deepEqual(found.map(match => `${match[3]} | ${match[4]}`), [
     'Recruitment | Follow-up', 'Admin | Follow-up', 'Meetings | & Appointments', 'Interviews | Follow-up', 'Receivables | Collection', 'Payables | Payments', 'Priority | Private'])
-  assert.deepEqual(found.map(match => match[3]), ['Recruitment Follow-up', 'Admin Follow-up', 'Meetings & Appointments', 'Interviews', 'Receivables', 'Payables', 'Priority'])
-  assert.equal(new Set(found.map(match => match[7])).size, 7, 'seven different hues')
-  assert.equal(new Set(found.map(match => match[6])).size, 7, 'seven different icons')
+  assert.deepEqual(found.map(match => match[2]), ['Recruitment Follow-up', 'Admin Follow-up', 'Meetings & Appointments', 'Interviews', 'Receivables', 'Payables', 'Priority'])
+  assert.equal(new Set(found.map(match => match[6])).size, 7, 'seven different hues')
+  assert.equal(new Set(found.map(match => match[5])).size, 7, 'seven different icons')
 })
 
 test('the titles match the sheet model, so the sheet header and the tile never drift apart', async () => {
@@ -28,7 +27,8 @@ test('the titles match the sheet model, so the sheet header and the tile never d
 test('a tile is ONE link named by its two lines, with the icon, the two lines and the number chip, and nothing else', async () => {
   const tsx = await read('../src/screens/todos/todo-boxes.tsx')
   assert.match(tsx, /import '@\/styles\/todo-boxes\.css'/)
-  assert.match(tsx, /sections\.map/)
+  assert.match(tsx, /sections\.map\(\(section, index\)/)
+  assert.match(tsx, /String\(index \+ 1\)\.padStart\(2, '0'\)/)
   assert.match(tsx, /<Link [^>]*className="tb-box" data-box=\{section\.key\}/)
   assert.match(tsx, /aria-label=\{`\$\{style\.titleMain\} \$\{style\.titleSub\}`\}/)
   for (const part of ['tb-icon', 'tb-main', 'tb-sub', 'tb-no']) assert.ok(tsx.includes(part), part)
