@@ -600,7 +600,7 @@ def test_priority_columns_and_rows_are_private_to_each_md(sheet_client, workspac
 
     api.sign_in("manager")
     initial = api.get(URL).json()
-    assert [s["key"] for s in initial["sections"]] == [*todo_sheet.SECTION_KEYS, "priority"]
+    assert [s["key"] for s in initial["sections"]] == ["recruitment", "admin", "priority", "meetings", "interviews", "receivables", "payables"]
     mine = initial["columns"]["priority"]
     assert [c["name"] for c in mine] == PRIORITY_COLUMNS
     custom = api.post(f"{URL}/columns", json={"section": "priority", "name": "Private reference"}).json()

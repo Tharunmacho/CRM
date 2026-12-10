@@ -200,7 +200,7 @@ def read_sheet(date_: str | None = Query(None, alias="date", pattern=DAY), userI
     day = _day(date_, "date") or sheet.agency_today()
     person = _target(db, user, userId)
     priority_owner = _priority_owner(db, user, "priority") if _can_use_priority(user, person.id) else None
-    sections = (*sheet.SECTIONS, sheet.PRIORITY) if priority_owner else sheet.SECTIONS
+    sections = (*sheet.SECTIONS[:2], sheet.PRIORITY, *sheet.SECTIONS[2:]) if priority_owner else sheet.SECTIONS
     keys = tuple(s["key"] for s in sections)
     columns = sheet.live_columns(db, keys, priority_owner)
     rows = sheet.load_rows(db, [person.id], day, day, columns)

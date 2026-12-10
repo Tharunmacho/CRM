@@ -30,7 +30,7 @@ test('the six boxes follow the client template, in order, and carry no preset ac
   assert.ok(SECTIONS.every(s => Object.keys(s).sort().join() === 'key,label'))
   assert.deepEqual(Object.values(emptyColumns()), [[], [], [], [], [], [], []])
   assert.deepEqual(sectionsFor(false), SECTIONS)
-  assert.deepEqual(sectionsFor(true).map(section => section.key), [...SECTIONS.map(section => section.key), 'priority'])
+  assert.deepEqual(sectionsFor(true).map(section => section.key), ['recruitment', 'admin', 'priority', 'meetings', 'interviews', 'receivables', 'payables'])
   assert.deepEqual(KINDS.map(k => k.key), ['text', 'longtext', 'dropdown', 'date', 'number'])
 })
 

@@ -22,7 +22,7 @@ export const SECTIONS: SectionInfo[] = [
 
 export const PRIORITY: SectionInfo = { key: 'priority', label: 'Priority' }
 
-export const sectionsFor = (isMD: boolean) => isMD ? [...SECTIONS, PRIORITY] : SECTIONS
+export const sectionsFor = (isMD: boolean) => isMD ? SECTIONS.flatMap(section => section.key === 'admin' ? [section, PRIORITY] : [section]) : SECTIONS
 
 /** A column of one box, defined by the Admin/MD. */
 export interface SheetColumn { id: string; section: SectionKey; name: string; kind: ColumnKind; options: string[]; position: number }
