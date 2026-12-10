@@ -11,6 +11,8 @@ import zipfile
 import pytest
 from sqlalchemy import event, text
 
+from app.db.models import Remark, Task, TaskKind
+
 from test_daily_work import (  # noqa: F401  (desk is a fixture)
     TUESDAY, advance, as_user, desk, ids, listing, mapped_candidates, owned_candidates, record_stage, set_application, to_stage,
 )
@@ -470,6 +472,51 @@ def test_the_date_of_commencement_is_saved_on_an_ended_placement_without_moving_
         db.execute(text("UPDATE crm_candidates SET call_recorded_at = :at, call_called = true, call_interested = 'yes' WHERE id = 'c1'"), {"at": closed_at + timedelta(seconds=-5)})
         db.commit()
     assert "c1" not in current_ids(desk)
+
+
+def test_task_details_and_clear_follow_task_ownership(desk):
+    app_id = mapped_candidates(desk, 1)["c0"]
+    with desk.sessions() as db:
+        foreign_task = db.execute(text("SELECT id FROM workflow_tasks WHERE application_id = :app"),
+                                  {"app": app_id}).scalar_one()
+        db.get(Task, foreign_task).owner_id = "ravi"
+        db.add(Task(id="asha-old-task", kind=TaskKind.stage, title="Earlier task", candidate_id="c0",
+                    application_id=app_id, stage=1, owner_id="asha", completed_at=TUESDAY))
+        db.flush()
+        db.add_all([
+            Remark(id="foreign-remark", task_id=foreign_task, author_id="ravi", body="Ravi's remark"),
+            Remark(id="foreign-note", task_id=foreign_task, author_id="ravi", body="Ravi's note", kind="note"),
+            Remark(id="own-remark", task_id="asha-old-task", author_id="asha", body="Asha's old remark"),
+        ])
+        db.commit()
+
+    row = view(desk, "asha", "current")["items"][0]
+    assert row["candidateId"] == "c0"
+    assert row["taskId"] is None and row["remark"] is None and row["notes"] == []
+    as_user(desk, "asha")
+    assert desk.client.post(f"/api/tasks/{foreign_task}/remarks/clear").status_code == 403
+    assert desk.client.post("/api/tasks/asha-old-task/remarks/clear").json() == {"cleared": 1}
+    with desk.sessions() as db:
+        assert db.get(Remark, "foreign-remark").cleared_at is None
+
+    set_application(desk, app_id, stage=2)
+    for query in ("", "?q=Candidate"):
+        row = listing(desk, "asha", f"/api/follow-up{query}")["items"][0]
+        assert row["taskId"] is None and row["remark"] is None and row["notes"] == []
+    row = listing(desk, "manager", "/api/follow-up")["items"][0]
+    assert row["taskId"] == foreign_task and row["remark"]["body"] == "Ravi's remark"
+
+    set_application(desk, app_id, stage=13, status="deployed", candidate_status="deployed")
+    as_user(desk, "asha")
+    url = f"/api/applications/{app_id}/ended-remarks"
+    written = desk.client.post(url, json={"body": "Asha's update"})
+    assert written.status_code == 201
+    assert written.json()["taskId"] != foreign_task
+    row = view(desk, "asha", "travelled")["items"][0]
+    assert row["remark"]["body"] == "Asha's update" and row["notes"] == []
+    assert desk.client.post(url + "/clear").json() == {"cleared": 1}
+    with desk.sessions() as db:
+        assert db.get(Remark, "foreign-remark").cleared_at is None
 
 
 def test_who_may_write_on_an_ended_placement(desk):

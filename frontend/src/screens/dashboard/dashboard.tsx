@@ -51,7 +51,7 @@ export default function DashboardPage() {
   const bankTotal = useReportData<PoolCounts>(poolCountsPath(bankStaff), store.me.id, '', ['candidates', 'applications', 'users']).data?.all ?? null
   const leadTotal = leads.data ? leads.data.total : null
   // Travelled: everyone who has been deployed. Same number as its screen (Follow-up has no card: it is part of Tasks).
-  const travelled = useTravelled(EMPTY_FILTERS, store.me.id)
+  const travelled = useTravelled(EMPTY_FILTERS, `${store.me.id}:${store.me.role}`)
   const travelledTotal = travelled.data ? travelled.data.total : null
 
   const currentProcess = useCurrentProcessCount({ staff: store.can('all_reports') ? 'all' : undefined }).data?.total ?? null

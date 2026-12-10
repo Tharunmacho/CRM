@@ -34,7 +34,7 @@ export function ClientTrackerReport() {
   const [tab, setTab] = useState<StatusTab>('all')
   const [query, setQuery] = useState('')
   const [exporting, setExporting] = useState(false)
-  const { data, error, refresh, refreshing } = useReportData<ClientsResult>('/reports/client-tracker/clients', store.me.id, '', CLIENT_TOPICS)
+  const { data, error, refresh, refreshing } = useReportData<ClientsResult>('/reports/client-tracker/clients', `${store.me.id}:${store.me.role}`, '', CLIENT_TOPICS)
 
   const all = data?.clients ?? NO_CLIENTS
   const shown = useMemo(() => filterClients(all, tab, query), [all, tab, query])

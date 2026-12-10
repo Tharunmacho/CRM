@@ -33,7 +33,7 @@ export function PlacementSheet({ switcher }: { switcher: ReactNode }) {
     const stage = stageFromAddress(params)
     return stage ? { ...EMPTY_TRACKER_FILTERS, stage } : EMPTY_TRACKER_FILTERS
   })
-  const { data: fresh, error, refresh, refreshing } = useClientTracker(filters, store.me.id)
+  const { data: fresh, error, refresh, refreshing } = useClientTracker(filters, `${store.me.id}:${store.me.role}`)
   // Keep the previous sheet on screen (dimmed) while a new choice loads, so the page does not jump.
   const [last, setLast] = useState<{ user: string; data: TrackerResult } | null>(null)
   if (fresh && last?.data !== fresh) setLast({ user: store.me.id, data: fresh })

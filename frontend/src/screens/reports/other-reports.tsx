@@ -59,7 +59,7 @@ export default function OtherReports({ embedded = false }: { embedded?: boolean 
   const [exported, setExported] = useState('')
   const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => !!value)).toString()
   const tableOrders = useMemo<ReportTableOrders>(() => new Map(), [report, query, store.me.id])
-  const { data: fresh, error, refresh, refreshing } = useReportData<ReportResult>(weeklyMode || collectionsMode ? null : `/reports?${query}`, store.me.id)
+  const { data: fresh, error, refresh, refreshing } = useReportData<ReportResult>(weeklyMode || collectionsMode ? null : `/reports?${query}`, `${store.me.id}:${store.me.role}`)
   // Keep the previous result on screen (dimmed) while new filters load, so the page does not jump.
   const last = useRef<{ user: string; data: ReportResult } | null>(null)
   if (fresh) last.current = { user: store.me.id, data: fresh }

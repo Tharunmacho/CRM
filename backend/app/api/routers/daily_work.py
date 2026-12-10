@@ -97,6 +97,7 @@ def daily_work_today(staff: str | None = None, view: Literal["current", "decline
 def _daily_work(db: Session, user: User, staff: str | None, view: str = "current", q: str = "") -> dict:
     now = datetime.now(timezone.utc)
     supervisor, selector, _everyone = _who(user, staff)
+    task_owner_id = None if supervisor else user.id
     kinds = daily_work.outcome_kinds(view)
     current = view in ("current", "all")
     predicates = _search_predicates(q)
@@ -109,7 +110,8 @@ def _daily_work(db: Session, user: User, staff: str | None, view: str = "current
         if not current:
             named["counts"] = lambda s: daily_work.owner_counts(s, selector, *predicates, now=now)
         elif wide:
-            named.update(zip(("rows", "placed", "tasks", "facts", "remarks"), daily_work.wide_reads(selector, now=now)))
+            reads = daily_work.wide_reads(selector, now=now, task_owner_id=task_owner_id)
+            named.update(zip(("rows", "placed", "tasks", "facts", "remarks"), reads))
         else:
             named["rows"] = lambda s: daily_work.fetch_rows(s, selector, *predicates, now=now)
         if supervisor:
@@ -134,9 +136,13 @@ def _daily_work(db: Session, user: User, staff: str | None, view: str = "current
         # What needs the rows' ids (everything the recruiter's own page already read in the first round): one more round, side by side.
         later: dict = {}
         if rows and not wide:
-            later.update(zip(("placed", "tasks", "facts", "remarks"), daily_work.placement_reads([row[0].id for row in rows], now=now)))
+            reads = daily_work.placement_reads([row[0].id for row in rows], now=now, task_owner_id=task_owner_id)
+            later.update(zip(("placed", "tasks", "facts", "remarks"), reads))
         if outcome_rows:
-            later.update(zip(("outcome_remarks", "outcome_facts", "outcome_by"), daily_work.outcome_reads([row[1].id for row in outcome_rows if row[1] is not None], [row[0].id for row in outcome_rows])))
+            app_ids = [app.id for _, app, *_ in outcome_rows if app is not None]
+            candidate_ids = [candidate.id for candidate, *_ in outcome_rows]
+            reads = daily_work.outcome_reads(app_ids, candidate_ids, task_owner_id=task_owner_id)
+            later.update(zip(("outcome_remarks", "outcome_facts", "outcome_by"), reads))
         got.update(_run(db, later))
         if rows:
             items = daily_work.assemble_rows(rows, got["placed"], got["tasks"], got["facts"], got["remarks"], now=now)
@@ -171,15 +177,17 @@ def follow_up(staff: str | None = None, db: Session = Depends(get_db), user: Use
 def _follow_up(db: Session, user: User, staff: str | None, q: str = "") -> dict:
     now = datetime.now(timezone.utc)
     supervisor, selector, _everyone = _who(user, staff)
+    task_owner_id = None if supervisor else user.id
     predicates = _search_predicates(q)
     wide = isinstance(selector, list) and not predicates
     shown, roster, counts, items = [], [], {}, []
     if supervisor or selector:
         named: dict = {}
         if wide:
-            named.update(zip(("rows", "remarks", "tasks", "facts"), daily_work.follow_up_wide_reads(selector, now=now)))
+            reads = daily_work.follow_up_wide_reads(selector, now=now, task_owner_id=task_owner_id)
+            named.update(zip(("rows", "remarks", "tasks", "facts"), reads))
         else:
-            named["rows"] = lambda s: daily_work.fetch_follow_up(s, selector, *predicates)
+            named["rows"] = lambda s: daily_work.fetch_follow_up(s, selector, *predicates, task_owner_id=task_owner_id)
         if supervisor:
             named["roster"] = _roster
         got = _run(db, named)
@@ -188,7 +196,10 @@ def _follow_up(db: Session, user: User, staff: str | None, q: str = "") -> dict:
         rows = got["rows"]
         counts = daily_work.follow_up_counts_from_rows(rows) if len(rows) < daily_work.MAX_ROWS else daily_work.follow_up_counts(db, selector, *predicates)
         if rows and not wide:
-            got.update(zip(("remarks", "tasks", "facts"), daily_work.read_together(db, *daily_work.follow_up_reads([app.id for app, *_ in rows], sorted({cand.id for _, cand, *_ in rows}), now=now))))
+            app_ids = [app.id for app, *_ in rows]
+            candidate_ids = sorted({cand.id for _, cand, *_ in rows})
+            reads = daily_work.follow_up_reads(app_ids, candidate_ids, now=now, task_owner_id=task_owner_id)
+            got.update(zip(("remarks", "tasks", "facts"), daily_work.read_together(db, *reads)))
         if rows:
             items = daily_work.assemble_follow_up(rows, got["remarks"], got["tasks"], got["facts"], now=now)
     total = sum(counts.get(uid, 0) for uid in shown)

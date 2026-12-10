@@ -532,7 +532,7 @@ def payment_fields(app, facts: dict[str, dict]) -> dict:
 OPEN_WORK_KINDS = [TaskKind.stage, TaskKind.remedical, TaskKind.initial_call]
 
 
-def placement_reads(candidate_ids, *, now: datetime, tz=None) -> tuple:
+def placement_reads(candidate_ids, *, now: datetime, tz=None, task_owner_id: str | None = None) -> tuple:
     """The four lookups behind the rows of today's list, for these candidates (their ids, or a select of ids): active placements,
     open tasks, advance / review facts and the remarks written on those open tasks or on this agency day (the row's notes).
     None depends on another."""
@@ -544,13 +544,14 @@ def placement_reads(candidate_ids, *, now: datetime, tz=None) -> tuple:
                  .order_by(Application.created_at.desc(), Application.id))
     # Remarks live on tasks: the open stage task of the placement, else the candidate's open initial-call task.
     open_tasks = (Task.candidate_id.in_(candidate_ids), Task.kind.in_(OPEN_WORK_KINDS), Task.completed_at.is_(None), Task.cancelled_at.is_(None))
-    task_query = select(Task.candidate_id, Task.application_id, Task.id, Task.kind).where(*open_tasks).order_by(Task.created_at, Task.id)
+    task_scope = () if task_owner_id is None else (Task.owner_id == task_owner_id,)
+    task_query = select(Task.candidate_id, Task.application_id, Task.id, Task.kind).where(*open_tasks, *task_scope).order_by(Task.created_at, Task.id)
     # Advance and Google review of the candidates' active placements.
     fact_query = stage_facts_query(Application.id == ApplicationStage.application_id, Application.candidate_id.in_(candidate_ids),
                                    Application.status == ApplicationStatus.active)
     # The remarks of every open task of these candidates (each row then picks its own task's) plus every note of theirs, finished
     # tasks included: no wait for the task ids.
-    remark_query = _remark_query(Task.candidate_id.in_(candidate_ids), or_(and_(*open_tasks[1:]), Remark.kind == NOTE))
+    remark_query = _remark_query(Task.candidate_id.in_(candidate_ids), or_(and_(*open_tasks[1:]), Remark.kind == NOTE), *task_scope)
     return (lambda s: s.execute(app_query).all(), lambda s: s.execute(task_query).all(), lambda s: s.execute(fact_query).all(),
             lambda s: s.execute(remark_query).all())
 
@@ -628,12 +629,12 @@ def load_rows(db, owner_ids, *, now: datetime | None = None, tz=None, parallel: 
     return assemble_rows(rows, *results, now=now, tz=tz)
 
 
-def wide_reads(owner_ids: list[str], *, now: datetime, tz=None) -> tuple:
+def wide_reads(owner_ids: list[str], *, now: datetime, tz=None, task_owner_id: str | None = None) -> tuple:
     """Everything today's list needs for these recruiters (a short list of ids) as ONE set of independent reads: the rows, then the four
     lookups of `placement_reads` taken for all of the recruiters' workable candidates instead of only the listed ones. Nothing waits for
     the rows, so the whole list is one round trip. Results: (rows, placed, task rows, fact rows, remark rows)."""
     candidates = select(Candidate.id).where(Candidate.owner_id.in_(owner_ids), _workable())
-    return (lambda s: fetch_rows(s, owner_ids, now=now, tz=tz), *placement_reads(candidates, now=now, tz=tz))
+    return (lambda s: fetch_rows(s, owner_ids, now=now, tz=tz), *placement_reads(candidates, now=now, tz=tz, task_owner_id=task_owner_id))
 
 
 # ------------------------------------------------------------------------------------------------ outcomes (the other views)
@@ -756,12 +757,13 @@ def fetch_outcome_rows(db, owner_ids, kinds, *predicates, limit: int | None = No
                        else_=func.coalesce(Application.closed_at, Application.updated_at, Candidate.call_recorded_at, Candidate.updated_at)).desc().nulls_last(), Application.id, Candidate.id).limit(limit or MAX_OUTCOME_ROWS)).all()
 
 
-def outcome_reads(app_ids, candidate_ids) -> tuple:   # `app_ids` holds only real placements (a candidate who was never placed has none)
+def outcome_reads(app_ids, candidate_ids, *, task_owner_id: str | None = None) -> tuple:   # `app_ids` holds only real placements (a candidate who was never placed has none)
     """The lookups behind outcome rows, for these placements and their candidates: the remarks written on the placements' tasks or on the
     candidate's initial-call tasks (no placement) plus every note of the candidates (`_remark_query` rows, like the current rows), the
     advance / review facts and who made the last change to each placement (the closure), all in the same round."""
+    task_scope = () if task_owner_id is None else (Task.owner_id == task_owner_id,)
     remark_query = _remark_query(Task.candidate_id.in_(candidate_ids),
-                                 or_(Remark.kind == NOTE, Task.application_id.in_(app_ids), Task.application_id.is_(None)))
+                                 or_(Remark.kind == NOTE, Task.application_id.in_(app_ids), Task.application_id.is_(None)), *task_scope)
     closed_by = (select(AuditEntry.entity_id, User.name).select_from(AuditEntry).outerjoin(User, User.id == AuditEntry.actor_id)
                  .where(AuditEntry.entity_type == "application", AuditEntry.entity_id.in_(app_ids))
                  .distinct(AuditEntry.entity_id).order_by(AuditEntry.entity_id, AuditEntry.at.desc()))
@@ -877,17 +879,18 @@ def follow_up_counts(db, owner_ids, *predicates) -> dict[str, int]:
     return {owner: int(n) for owner, n in rows}
 
 
-def _follow_up_last_update():
+def _follow_up_last_update(task_owner_id: str | None = None):
     stage_at = (select(func.max(ApplicationStage.completed_at)).where(ApplicationStage.application_id == Application.id)
                 .correlate(Application).scalar_subquery())
+    task_scope = () if task_owner_id is None else (Task.owner_id == task_owner_id,)
     remark_at = (select(func.max(Remark.created_at)).select_from(Remark).join(Task, Task.id == Remark.task_id)
-                 .where(Task.application_id == Application.id, Remark.deleted_at.is_(None)).correlate(Application).scalar_subquery())
+                 .where(Task.application_id == Application.id, Remark.deleted_at.is_(None), *task_scope).correlate(Application).scalar_subquery())
     return func.greatest(stage_at, remark_at, Application.draft_saved_at, Application.created_at).label("last_update")
 
 
-def fetch_follow_up(db, owner_ids, *predicates) -> list:
+def fetch_follow_up(db, owner_ids, *predicates, task_owner_id: str | None = None) -> list:
     """(application, candidate, order, company, client, designation, last update, last stage finished, agency) for these recruiters, stalest first. One statement."""
-    last = _follow_up_last_update()
+    last = _follow_up_last_update(task_owner_id)
     # When a stage was last finished (never a reopened one): the Tasks screen shows "Stage moved" for a placement moved today.
     moved_at = (select(func.max(ApplicationStage.completed_at)).where(ApplicationStage.application_id == Application.id,
                                                                       ApplicationStage.reopened_reason.is_(None),
@@ -901,14 +904,15 @@ def fetch_follow_up(db, owner_ids, *predicates) -> list:
         .where(*predicates, *_follow_up_filter(owner_ids)).order_by(last.asc(), Application.id).limit(MAX_ROWS)).all()
 
 
-def follow_up_reads(app_ids, candidate_ids, *, now: datetime, tz=None) -> tuple:
+def follow_up_reads(app_ids, candidate_ids, *, now: datetime, tz=None, task_owner_id: str | None = None) -> tuple:
     """The three lookups behind the rows of Follow-up, for these placements and their candidates (ids, or selects of ids): the remarks
     written on any of the placement's tasks (the newest shows, and every note written on this agency day, whatever the candidate's task),
     the open stage task a new remark goes on, and the advance / review facts."""
-    remark_query = _remark_query(or_(Task.application_id.in_(app_ids), and_(Task.candidate_id.in_(candidate_ids), Remark.kind == NOTE)))
+    task_scope = () if task_owner_id is None else (Task.owner_id == task_owner_id,)
+    remark_query = _remark_query(or_(Task.application_id.in_(app_ids), and_(Task.candidate_id.in_(candidate_ids), Remark.kind == NOTE)), *task_scope)
     task_query = (select(Task.application_id, Task.id).where(
         Task.application_id.in_(app_ids), Task.kind.in_([TaskKind.stage, TaskKind.remedical]),
-        Task.completed_at.is_(None), Task.cancelled_at.is_(None)).order_by(Task.created_at, Task.id))
+        Task.completed_at.is_(None), Task.cancelled_at.is_(None), *task_scope).order_by(Task.created_at, Task.id))
     return (lambda s: s.execute(remark_query).all(), lambda s: s.execute(task_query).all(),
             lambda s: s.execute(stage_facts_query(ApplicationStage.application_id.in_(app_ids))).all())
 
@@ -957,12 +961,13 @@ def load_follow_up(db, owner_ids, *, now: datetime | None = None, tz=None, fetch
     return assemble_follow_up(rows, *results, now=now, tz=tz)
 
 
-def follow_up_wide_reads(owner_ids: list[str], *, now: datetime, tz=None) -> tuple:
+def follow_up_wide_reads(owner_ids: list[str], *, now: datetime, tz=None, task_owner_id: str | None = None) -> tuple:
     """Everything Follow-up needs for these recruiters (a short list of ids) as one set of independent reads: the rows, then the three
     lookups of `follow_up_reads` taken for every placement that qualifies (not only the listed ones). One round trip in all.
     Results: (rows, remark rows, task rows, fact rows)."""
     placed = select(Application.id, Application.candidate_id).join(Candidate, Candidate.id == Application.candidate_id).where(*_follow_up_filter(owner_ids)).subquery("placed")
-    return (lambda s: fetch_follow_up(s, owner_ids), *follow_up_reads(select(placed.c.id), select(placed.c.candidate_id), now=now, tz=tz))
+    return (lambda s: fetch_follow_up(s, owner_ids, task_owner_id=task_owner_id),
+            *follow_up_reads(select(placed.c.id), select(placed.c.candidate_id), now=now, tz=tz, task_owner_id=task_owner_id))
 
 
 # ------------------------------------------------------------------------------------------------ worker

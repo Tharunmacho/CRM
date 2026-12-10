@@ -24,6 +24,11 @@ const OtherReports = lazy(() => import('./other-reports'))
  * (/staff-report, "View staff report") opens the Task report filtered to that person.
  */
 export default function ReportsPage() {
+  const { me } = useStore()
+  return <ReportsWorkspace key={`${me.id}:${me.role}`} />
+}
+
+function ReportsWorkspace() {
   const store = useStore()
   const [params, setParams] = useSearchParams()
   const accounts = store.can('view_invoices')

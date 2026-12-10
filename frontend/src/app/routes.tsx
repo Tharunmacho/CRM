@@ -147,7 +147,7 @@ export default function AppRoutes() {
             <Route path="add-candidate" element={<AddCandidatePage />} />
             <Route path="import-candidates" element={<ImportCandidatesPage />} />
             <Route path="leads" element={<LeadsPage />} />
-            <Route path="leads/import" element={<LeadsPage />} />
+            <Route path="leads/import" element={<Require capability="import_leads"><LeadsPage /></Require>} />
             <Route path="data-bank" element={<DataBankPage />} />
             <Route path="mapped" element={<MappedCandidatesPage />} />
             <Route path="candidates/:id" element={<CandidateProfilePage />} />

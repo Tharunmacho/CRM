@@ -37,7 +37,7 @@ export function DashboardTrackerCard() {
 
 function TrackerBody() {
   const store = useStore()
-  const { data, error, refresh } = useClientTracker(EMPTY_TRACKER_FILTERS, store.me.id)
+  const { data, error, refresh } = useClientTracker(EMPTY_TRACKER_FILTERS, `${store.me.id}:${store.me.role}`)
   const summary = useMemo(() => data ? summarizeTracker(data.rows) : null, [data])
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState('')

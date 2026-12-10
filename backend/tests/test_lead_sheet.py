@@ -489,6 +489,7 @@ def test_summary_counts_by_scope(env):
     act_as(env, "a")
     mine = env.client.get("/api/leads/summary").json()
     assert (mine["scope"], mine["total"], mine["unassigned"]) == ("mine", 10, 0), "unassigned leads are the admin's to hand out"
+    assert mine["lastImportAt"] is None
     widened = env.client.get("/api/leads/summary", params={"scope": "all"}).json()
     assert (widened["scope"], widened["total"], widened["unassigned"]) == ("mine", 10, 0), "staff cannot widen the summary"
     act_as(env, "b")
@@ -497,6 +498,18 @@ def test_summary_counts_by_scope(env):
     managed = env.client.get("/api/leads/summary", params={"scope": "all"}).json()
     assert (managed["scope"], managed["total"], managed["unassigned"]) == ("all", 14, 4)
     assert env.client.get("/api/leads/summary", params={"scope": "bogus"}).status_code == 422
+    assert managed["lastImportAt"] == everything["lastImportAt"]
+
+    # A legacy label remains filterable by the owner and supervisors.
+    env.db.execute(text("UPDATE crm_leads SET status_label = 'Legacy private label' WHERE id = :id"), {"id": lead_id})
+    env.db.commit()
+    params = {"status": "Legacy private label"}
+    for owner in ("a", "manager"):
+        act_as(env, owner)
+        result = env.client.get("/api/leads", params=params)
+        assert result.status_code == 200 and result.json()["total"] == 1
+    act_as(env, "b")
+    assert env.client.get("/api/leads", params=params).status_code == 422
 
 
 # ------------------------------------------------------------------ resume, convert, link

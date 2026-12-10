@@ -47,11 +47,12 @@ export default function TravelledPage() {
   const apply = (next: TravelledFilters, replace = false) => setParams(new URLSearchParams(queryFor(next)), { replace })
   const phone = useMediaQuery(PHONE)
 
-  const { data: fresh, error, refresh, refreshing } = useTravelled(filters, store.me.id)
+  const accessScope = `${store.me.id}:${store.me.role}`
+  const { data: fresh, error, refresh, refreshing } = useTravelled(filters, accessScope)
   // Keep the previous list on screen (dimmed) while a new choice loads, so the page does not jump.
   const last = useRef<{ user: string; data: TravelledResult } | null>(null)
-  if (fresh) last.current = { user: store.me.id, data: fresh }
-  const data = fresh ?? (last.current?.user === store.me.id ? last.current.data : null)
+  if (fresh) last.current = { user: accessScope, data: fresh }
+  const data = fresh ?? (last.current?.user === accessScope ? last.current.data : null)
   const stale = !fresh && !!data
 
   // Options describe every visible placement, independently of the filters. An empty answer clears old options too.

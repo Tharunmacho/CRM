@@ -88,6 +88,7 @@ const EMPTY: Data = {
 
 export type Capability =
   | 'connect_sources'
+  | 'import_leads'
   | 'manage_records'
   | 'delete_records'
   | 'map_candidates'
@@ -104,6 +105,7 @@ export type Capability =
 /** Straight from the client specification's capability table. */
 const MATRIX: Record<Capability, readonly Role[]> = {
   connect_sources: ADMIN_LEVEL_ROLES,
+  import_leads: ADMIN_LEVEL_ROLES,
   manage_records: ['admin', 'manager', 'staff'],
   // Deleting cascades down client → company → order, so staff do not get it.
   delete_records: ADMIN_LEVEL_ROLES,

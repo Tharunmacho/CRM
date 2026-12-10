@@ -33,6 +33,7 @@ from fastapi import HTTPException
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app.core.roles import is_admin_level
 from app.db.models import (
     Application, ApplicationStage, ApplicationStatus, Candidate, CandidateStatus, Company, Designation, Order, Remark, Task, User,
 )
@@ -161,6 +162,8 @@ def _read_rows(db: Session, user: User) -> list[dict]:
                .where(Task.candidate_id.in_(candidate_ids), or_(Task.application_id.is_(None), Task.application_id.in_(app_ids)), Remark.deleted_at.is_(None), Remark.cleared_at.is_(None), Remark.kind == "remark")
                .distinct(Task.application_id, Task.candidate_id)
                .order_by(Task.application_id, Task.candidate_id, Remark.created_at.desc(), Remark.id))
+    if not is_admin_level(user):
+        remarks = remarks.where(Task.owner_id == user.id)
     reads = [lambda s: s.execute(placements).all(), lambda s: s.execute(stages).all(), lambda s: s.execute(remarks).all(),
              lambda s: agency_settings.default_advance_currency(s)]
     found, stage_rows, remark_rows, default_currency = parallel_reads(db, *reads)

@@ -1283,12 +1283,12 @@ def add_remark(task_id: str, body: RemarkIn, db: Session = Depends(get_db), user
         "a AS (INSERT INTO system_audit_log (id, actor_id, action, target, entity_type, entity_id) "
         "SELECT :audit_id, :me, :action, title, 'task', id FROM ok) "
         "SELECT t.owner_id, t.completed_at, t.cancelled_at, r.id, r.task_id, r.body, r.author_id, r.created_at, r.kind FROM t LEFT JOIN r ON true"),
-        {"task": task_id, "anyone": user.role != Role.staff, "me": user.id, "remark_id": str(uuid4()), "audit_id": str(uuid4()),
+        {"task": task_id, "anyone": is_admin_level(user), "me": user.id, "remark_id": str(uuid4()), "audit_id": str(uuid4()),
          "body": body.body.strip(), "kind": body.kind, "action": "Added task note" if body.kind == "note" else "Added task remark"}).one_or_none()
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Task not found")
     if row.id is None:
-        if user.role == Role.staff and row.owner_id != user.id:
+        if not is_admin_level(user) and row.owner_id != user.id:
             raise HTTPException(403, "Only the assigned recruiter or a supervisor can update this task")
         raise HTTPException(409, "This task is closed, so its notes can no longer be changed")
     db.commit()
@@ -1329,13 +1329,14 @@ def clear_task_remark(task_id: str, db: Session = Depends(get_db), user: User = 
     """"Select remark" in the Remarks dropdown: the candidate's Remarks cell reads empty again (and so does the Excel's Remarks column).
 
     Only remarks (kind 'remark') are cleared; typed notes (kind 'note') stay. Nothing is deleted: every not-yet-cleared remark on the candidate's tasks gets `cleared_at`, so they stay in the history, the day's
-    notes and the profile, and a remark written afterwards shows as before. An audit entry "Cleared task remark" records who and how many.
-    Same permission as adding a remark: the task's recruiter, an MD or an admin. ONE statement."""
+    notes and the profile, and a remark written afterwards shows as before. Recruiters clear remarks on their own tasks for this candidate.
+    An MD or admin can clear across owners. The audit entry "Cleared task remark" records who and how many."""
     row = db.execute(text(
-        "WITH t AS (SELECT id, owner_id, title, candidate_id FROM workflow_tasks WHERE id = :task), "
+        "WITH t AS (SELECT id, owner_id, title, candidate_id FROM workflow_tasks WHERE id = :task FOR UPDATE), "
         "ok AS (SELECT id, title, candidate_id FROM t WHERE CAST(:anyone AS boolean) OR owner_id = :me), "
         "u AS (UPDATE workflow_task_remarks SET cleared_at = now() WHERE deleted_at IS NULL AND cleared_at IS NULL AND kind = 'remark' AND task_id IN "
-        "(SELECT x.id FROM workflow_tasks x JOIN ok ON x.id = ok.id OR (ok.candidate_id IS NOT NULL AND x.candidate_id = ok.candidate_id)) RETURNING id), "
+        "(SELECT x.id FROM workflow_tasks x JOIN ok ON x.id = ok.id OR x.candidate_id = ok.candidate_id "
+        "WHERE CAST(:anyone AS boolean) OR x.owner_id = :me) RETURNING id), "
         "a AS (INSERT INTO system_audit_log (id, actor_id, action, target, entity_type, entity_id, meta) "
         "SELECT :audit_id, :me, 'Cleared task remark', ok.title, 'task', ok.id, jsonb_build_object('remarks', (SELECT count(*) FROM u)) "
         "FROM ok WHERE EXISTS (SELECT 1 FROM u)) "
@@ -1354,17 +1355,22 @@ def clear_task_remark(task_id: str, db: Session = Depends(get_db), user: User = 
 # the candidate or any open task, so a rejected or declined candidate stays off today's list.
 
 def _ended_placement_task(db: Session, user: User, application_id: str) -> tuple[Application, Candidate, str]:
-    """(placement, candidate, id of the task that holds its remarks): the placement's newest task, else a cancelled "holder" task made for the
-    purpose (cancelled, so it is nobody's open work and in no count). Only a recruiter who may work the candidate, an MD or an admin."""
+    """Use the candidate's current recruiter's newest task on the ended placement, or create a cancelled task to hold the remarks."""
     from app.core.deps import ensure_can_work_candidate
-    application = db.scalar(select(Application).where(Application.id == application_id))
-    if application is None:
+    found = db.execute(select(Candidate, Application).select_from(Application)
+                       .join(Candidate, Candidate.id == Application.candidate_id)
+                       .where(Application.id == application_id)
+                       .with_for_update(of=[Candidate, Application])).one_or_none()
+    if found is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Placement not found")
-    candidate = db.get(Candidate, application.candidate_id)
+    candidate, application = found
     ensure_can_work_candidate(candidate, user, db)
     if application.status == ApplicationStatus.active:
         raise HTTPException(409, "This placement is still active: write on its task")
-    task_id = db.scalar(select(Task.id).where(Task.application_id == application.id).order_by(Task.created_at.desc(), Task.id.desc()).limit(1))
+    tasks = select(Task.id).where(Task.application_id == application.id)
+    if candidate.owner_id is not None:
+        tasks = tasks.where(Task.owner_id == candidate.owner_id)
+    task_id = db.scalar(tasks.order_by(Task.created_at.desc(), Task.id.desc()).limit(1))
     if task_id is None:
         holder = Task(kind=TaskKind.stage, title="Notes on an ended placement", candidate_id=candidate.id, application_id=application.id,
                       stage=application.current_stage, owner_id=candidate.owner_id or user.id, cancelled_at=datetime.now(timezone.utc))
@@ -1394,8 +1400,11 @@ def add_ended_remark(application_id: str, body: RemarkIn, db: Session = Depends(
 def clear_ended_remark(application_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict:
     """"Select remark" on an ended placement: its Remarks cell reads empty again (notes stay), as `clear_task_remark` does for a current row."""
     application, candidate, task_id = _ended_placement_task(db, user, application_id)
-    cleared = db.execute(update(Remark).where(Remark.deleted_at.is_(None), Remark.cleared_at.is_(None), Remark.kind == "remark", Remark.task_id.in_(
-        select(Task.id).where(or_(Task.application_id == application.id, and_(Task.candidate_id == candidate.id, Task.application_id.is_(None))))))
+    tasks = select(Task.id).where(or_(Task.application_id == application.id,
+                                     and_(Task.candidate_id == candidate.id, Task.application_id.is_(None))))
+    if not is_admin_level(user):
+        tasks = tasks.where(Task.owner_id == user.id)
+    cleared = db.execute(update(Remark).where(Remark.deleted_at.is_(None), Remark.cleared_at.is_(None), Remark.kind == "remark", Remark.task_id.in_(tasks))
         .values(cleared_at=func.now())).rowcount
     if cleared:
         db.add(AuditEntry(actor_id=user.id, action="Cleared task remark", target=candidate.name, entity_type="task", entity_id=task_id,

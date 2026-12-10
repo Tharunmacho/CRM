@@ -330,7 +330,7 @@ def apply_filters(query, owner, has_resume, user: User, f: dict, db: Session | N
         if names:
             if db is None:
                 raise fail(422, "invalid_request", f"Unknown status: {', '.join(names)}.")
-            status_templates.check_filter_names(db, names)
+            status_templates.check_filter_names(db, names, visible_leads(user))
         query = query.where(or_(*([Lead.status.in_(codes)] if codes else []),
                                 *([func.lower(Lead.status_label).in_([n.lower() for n in names])] if names else [])))
     for key, column in (("campaign", Lead.campaign_name), ("form", Lead.form_name), ("position", Lead.position_applied),
@@ -541,10 +541,11 @@ def summary(db: Session, user: User, scope: str | None = None) -> dict:
         "count(*) FILTER (WHERE status = 'new' AND call_count = 0) AS uncontacted, NULL::timestamptz AS last_import "
         "FROM crm_leads WHERE (:everyone OR owner_id = :me) GROUP BY status, campaign_name "
         "UNION ALL SELECT '__meta__', NULL, "
-        f"(SELECT count(*) FROM crm_leads WHERE owner_id IS NULL AND status NOT IN {closed}), 0, "
+        f"(SELECT count(*) FROM crm_leads WHERE :can_manage AND owner_id IS NULL AND status NOT IN {closed}), 0, "
         f"(SELECT count(*) FROM crm_leads WHERE owner_id = :me AND next_follow_up_at < :horizon AND status NOT IN {closed}), 0, 0, 0, "
-        "(SELECT max(created_at) FROM crm_lead_batches WHERE status = 'completed')"),
-        {"since": today_start, "everyone": scope == "all", "me": user.id, "horizon": today_start + timedelta(days=1)}).all()
+        "(SELECT max(created_at) FROM crm_lead_batches WHERE :can_manage AND status = 'completed')"),
+        {"since": today_start, "everyone": scope == "all", "can_manage": sees_all_leads(user), "me": user.id,
+         "horizon": today_start + timedelta(days=1)}).all()
     out = {"scope": scope, "total": 0, "newToday": 0, "unassigned": 0, "uncontacted": 0, "interested": 0, "resumeRequested": 0,
            "resumeReceived": 0, "converted": 0, "followUpsDue": 0, "followUpsDueMine": 0, "matchedCandidates": 0, "withResume": 0,
            "byStatus": {}, "byCampaign": [], "lastImportAt": None}
@@ -552,8 +553,6 @@ def summary(db: Session, user: User, scope: str | None = None) -> dict:
     for status, campaign, n, new_today, due, matched, with_resume, uncontacted, last_import in rows:
         if status == "__meta__":
             out["unassigned"], out["lastImportAt"], out["followUpsDueMine"] = int(n), iso(last_import), int(due)  # due: the viewer's own follow-ups due today or overdue
-            if not sees_all_leads(user):
-                out["unassigned"] = 0  # unassigned leads are the admin's to hand out; nobody else sees them
             continue
         out["total"] += n
         out["newToday"] += new_today

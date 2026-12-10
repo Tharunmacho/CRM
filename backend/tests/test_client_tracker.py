@@ -190,6 +190,19 @@ def test_a_recruiter_sees_only_the_placements_they_own(env):
     assert "Benny Test" not in by_name(get(env))
 
 
+def test_report_and_export_leave_out_remarks_from_someone_elses_task(env):
+    with env.sessions() as db:
+        db.get(Task, "t-call").owner_id = "other"
+        db.commit()
+
+    env.actor = SimpleNamespace(id="staff", role=Role.staff)
+    assert by_name(get(env))["Call Stage Person"]["remarks"] == ""
+    export = env.client.get("/api/reports/client-tracker", params={"format": "csv"})
+    assert export.status_code == 200 and "Call back after Diwali" not in export.text
+    env.actor = SimpleNamespace(id="manager", role=Role.manager)
+    assert by_name(get(env))["Call Stage Person"]["remarks"] == "=Call back after Diwali"
+
+
 def test_filters_narrow_the_sheet_and_the_numbers_start_again_at_one(env):
     assert [r["name"] for r in get(env, client="finesco test")["rows"]] == ["Mahmood Sample", "Dollar Person"]
     kuwait = get(env, country="Kuwait")

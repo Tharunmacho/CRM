@@ -59,6 +59,11 @@ const readDateField = (): DateField => { try { return window.sessionStorage.getI
 const saveDateField = (value: DateField) => { try { window.sessionStorage.setItem(DATE_FIELD_KEY, value) } catch { /* the choice just is not remembered */ } }
 
 export default function LeadsPage() {
+  const { me } = useStore()
+  return <LeadSheet key={`${me.id}:${me.role}`} />
+}
+
+function LeadSheet() {
   const store = useStore()
   const navigate = useNavigate()
   const location = useLocation()
@@ -67,6 +72,7 @@ export default function LeadsPage() {
   const supervisor = isSupervisor(me)
   /** Only an admin or MD hands out leads (staff see just the leads assigned to them). */
   const canAssign = isAdminLevel(me.role)
+  const canImport = store.can('import_leads')
 
   const [filters, setFilters] = useState<LeadFilters>(() => ({ ...EMPTY_FILTERS, dateField: readDateField(), batchId: params.get('batch') ?? '' }))
   const [sort, setSort] = useState({ key: 'created', dir: 'desc' as 'asc' | 'desc' })
@@ -240,7 +246,7 @@ export default function LeadsPage() {
     : hasFilters
       ? <EmptyState title={data.loading ? 'Searching leads…' : 'No matching leads'} description="Try another search or filter, or clear the filters to see every lead." action={<Button onClick={clearFilters}>Clear filters</Button>} />
       : neverUploaded
-        ? <EmptyState title="No leads yet" description={canAssign ? 'Upload the sheet your ad platform gave you (CSV or Excel). Every person is stored once, so you can keep uploading new sheets.' : 'Leads appear here when the admin assigns them to you.'} action={supervisor ? <Button variant="primary" icon={<Upload className="h-4 w-4" />} onClick={() => setUploading(true)}>Upload leads</Button> : undefined} />
+        ? <EmptyState title="No leads yet" description={canAssign ? 'Upload the sheet your ad platform gave you (CSV or Excel). Every person is stored once, so you can keep uploading new sheets.' : 'Leads appear here when the admin assigns them to you.'} action={canImport ? <Button variant="primary" icon={<Upload className="h-4 w-4" />} onClick={() => setUploading(true)}>Upload leads</Button> : undefined} />
         : <EmptyState title={data.loading ? 'Loading leads…' : 'No leads to show'} description="Nothing matches yet." />
 
   return (
@@ -253,7 +259,7 @@ export default function LeadsPage() {
             {canAssign && <Button variant="secondary" icon={<ListChecks className="h-4 w-4" />} onClick={() => setManagingStatuses(true)}>Manage statuses</Button>}
             {/* Every signed-in person may export the leads they can see: a recruiter gets only the leads allocated to them (the server narrows the file), an admin or MD gets the whole filtered sheet. */}
             <Button variant="secondary" icon={<Download className="h-4 w-4" />} disabled={exporting || total === 0} onClick={() => void exportExcel()}>{exporting ? 'Preparing…' : 'Export'}</Button>
-            {supervisor && <Button variant="primary" icon={<Upload className="h-4 w-4" />} onClick={() => setUploading(true)}>Upload leads</Button>}
+            {canImport && <Button variant="primary" icon={<Upload className="h-4 w-4" />} onClick={() => setUploading(true)}>Upload leads</Button>}
           </>
         )}
       />
@@ -316,7 +322,7 @@ export default function LeadsPage() {
       </Panel>
 
       {canAssign && <StatusManageDialog open={managingStatuses} onClose={() => setManagingStatuses(false)} onChanged={() => data.refresh({ facets: true })} />}
-      <UploadLeadsDialog open={uploading} users={store.users} canAssign={canAssign} canReport={canAssign} onClose={() => { setUploading(false); if (location.pathname.endsWith('/import')) navigate('/leads', { replace: true }) }}
+      <UploadLeadsDialog open={canImport && uploading} users={store.users} canAssign={canAssign} canReport={canAssign} onClose={() => { setUploading(false); if (location.pathname.endsWith('/import')) navigate('/leads', { replace: true }) }}
         onImported={(result) => { if (result.batchId) highlight(result.batchId); refreshAll() }} onViewBatch={viewBatch} />
 
       <SafeBoundary what="this lead" resetKey={openLive?.id} onRetry={() => setOpen(null)}>

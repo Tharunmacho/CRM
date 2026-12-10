@@ -24,6 +24,19 @@ test('Job requirements is in the Recruitment group directly above Clients, with 
   assert.match(navLines[at + 1], /group: 'Recruitment'/)
 })
 
+test('staff can open the visible Recruitment pages, while Lead Sheet import requires its own permission', () => {
+  for (const path of ['/job-requirements', '/clients', '/jobs', '/add-candidate', '/leads', '/data-bank']) {
+    const entry = navLines.find(line => line.includes(`to: '${path}'`))
+    assert.ok(entry, path)
+    assert.match(entry, /group: 'Recruitment'/)
+    assert.doesNotMatch(entry, /capability|supervisorsOnly|extension/)
+  }
+  for (const path of ['/import-candidates', '/mapped']) {
+    assert.match(navLines.find(line => line.includes(`to: '${path}'`)), /extension: true/)
+  }
+  assert.match(routes, /path="leads\/import" element=\{<Require capability="import_leads">/)
+})
+
 test('the route is lazy loaded and listed in the first-screen and prefetch tables', () => {
   assert.match(routes, /'job-requirements\/job-requirements': \(\) => import\('@\/screens\/job-requirements\/job-requirements'\)/)
   assert.match(routes, /const JobRequirementsPage = lazy\(loaders\['job-requirements\/job-requirements'\]\)/)

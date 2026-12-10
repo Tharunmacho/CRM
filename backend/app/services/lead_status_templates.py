@@ -137,15 +137,15 @@ def label_is_attempt(db: Session, label: str | None) -> bool:
     return db.scalar(select(LeadStatusTemplate.tone).where(func.lower(LeadStatusTemplate.name) == label.lower())) == ATTEMPT_TONE
 
 
-def check_filter_names(db: Session, names: list[str]) -> None:
-    """A status filter value that is not a built-in code must be a template or a label some lead holds (else 422, like any unknown status)."""
+def check_filter_names(db: Session, names: list[str], visible_leads) -> None:
+    """A status filter value that is not a built-in code must be a template or a label on a visible lead (else 422, like any unknown status)."""
     wanted = {name.lower() for name in names}
     if not wanted:
         return
     known = {n.lower() for n in db.scalars(select(LeadStatusTemplate.name).where(func.lower(LeadStatusTemplate.name).in_(wanted)))}
     missing = wanted - known
     if missing:
-        known |= {n.lower() for n in db.scalars(select(func.lower(Lead.status_label)).where(func.lower(Lead.status_label).in_(missing)).distinct())}
+        known |= {n.lower() for n in db.scalars(select(func.lower(Lead.status_label)).where(visible_leads, func.lower(Lead.status_label).in_(missing)).distinct())}
     unknown = [name for name in names if name.lower() not in known]
     if unknown:
         raise fail(422, "invalid_request", f"Unknown status: {', '.join(unknown)}.")
