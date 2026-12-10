@@ -125,3 +125,29 @@ def test_details_detect_stale_order_and_shared_requirements_independently(desk):
     assert order_only.status_code == 200 and order_only.json()["salary"] == 1800
     with desk.sessions() as db:
         assert db.get(Designation, title["id"]).description == "First duties"
+
+
+def test_created_jobs_carry_the_typed_requirements_once_and_refuse_a_title_changed_meanwhile(desk):
+    first = post(desk, "clients", {"name": "First", "company": {"name": "First Co"}})["company"]
+    second = post(desk, "clients", {"name": "Second", "company": {"name": "Second Co"}})["company"]
+    third = post(desk, "clients", {"name": "Third", "company": {"name": "Third Co"}})["company"]
+    wanted = {"description": "Pipe work", "requiredSkills": ["Threading"], "minExperience": 2}
+    new = {**client_job(first, "Pipe fitter", openings=4, salary=1500), "requirements": wanted}
+    saved = post(desk, "orders/new-job", new)
+    assert (saved["openings"], saved["salary"]) == (4, 1500)
+    # The second client's job (a retry, or the next client of the same form) finds the title as typed and adds no copy.
+    again = post(desk, "orders/new-job", {**new, "order": {**new["order"], "companyId": second["id"]}})
+    assert again["designationId"] == saved["designationId"]
+    with desk.sessions() as db:
+        title = db.get(Designation, saved["designationId"])
+        assert (title.description, title.required_skills, title.min_experience) == ("Pipe work", ["Threading"], 2)
+        assert db.scalar(select(func.count()).select_from(Designation)) == 1
+    stale = {**client_job(third, "Pipe fitter", designationId=saved["designationId"]),
+             "requirements": {**wanted, "minExperience": 5}, "expectedRequirements": {"description": "Old duties"}}
+    response = desk.client.post("/api/orders/new-job", json=stale)
+    assert response.status_code == 409 and "requirements changed" in response.json()["detail"]
+    current = {**stale, "expectedRequirements": wanted}
+    assert post(desk, "orders/new-job", current)["designationId"] == saved["designationId"]
+    with desk.sessions() as db:
+        assert db.get(Designation, saved["designationId"]).min_experience == 5
+        assert db.scalar(select(func.count()).select_from(Order)) == 3
