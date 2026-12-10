@@ -28,10 +28,11 @@ import { PanelHead, RolePill, UserAvatar, failureText, roleLabels } from './user
 import '@/styles/users-v2.css'
 import '@/styles/ops-tables.css'
 import '@/styles/table-theme.css'
+import { compareStaffOrder } from '@/shared/model/staff-order'
 import { ROLE_ORDER, roleLabel } from '@/shared/model/role-labels'
 
 const PAGE_SIZE = 10
-type SortKey = 'name' | 'role' | 'work'
+type SortKey = 'team' | 'name' | 'role' | 'work'
 type StatusFilter = 'all' | 'active' | 'inactive' | 'in_rotation' | 'on_leave'
 const isLeave = (availability?: StaffAvailability) => !!availability && ['approved_leave', 'manual_leave'].includes(availability.status)
 const roleRank: Record<Role, number> = { admin: 0, manager: 1, staff: 2 }
@@ -59,7 +60,7 @@ function TeamPage() {
   const [query, setQuery] = useState('')
   const [roleFilter, setRoleFilter] = useState<'all' | Role>('all')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
-  const [sort, setSort] = useState<SortKey>('name')
+  const [sort, setSort] = useState<SortKey>('team')
   const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState('')
   const availability = useStaffAvailability({ revision: people.map(user => `${user.id}:${user.role}:${user.active}:${user.receivesAutoAssign}:${user.onLeave}`).join('|') })
@@ -89,6 +90,7 @@ function TeamPage() {
       if (statusFilter === 'on_leave') return u.active && (u.onLeave || isLeave(current))
       return true
     }).sort((a, b) => {
+      if (sort === 'team') return compareStaffOrder(a, b)
       if (sort === 'role') return roleRank[a.role] - roleRank[b.role] || a.name.localeCompare(b.name)
       if (sort === 'work') { const x = work(a.id), y = work(b.id); return (y.candidates + y.tasks) - (x.candidates + x.tasks) || a.name.localeCompare(b.name) }
       return a.name.localeCompare(b.name)
@@ -252,7 +254,7 @@ function TeamPage() {
       <div className={cn('uv-toolbar', filtered && 'has-clear')}>
         <SearchInput value={query} onChange={setQuery} placeholder="Search name, email or phone" />
         <Select aria-label="Filter by role" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as 'all' | Role)}><option value="all">All roles</option>{ROLE_ORDER.map((value) => <option key={value} value={value}>{roleLabel(value)}</option>)}</Select>
-        <div className="uv-sort-narrow"><Select aria-label="Sort team members" value={sort} onChange={(e) => setSort(e.target.value as SortKey)}><option value="name">Sort: Name</option><option value="role">Sort: Role</option><option value="work">Sort: Open work</option></Select></div>
+        <div className="uv-sort-narrow"><Select aria-label="Sort team members" value={sort} onChange={(e) => setSort(e.target.value as SortKey)}><option value="team">Sort: Team order</option><option value="name">Sort: Name</option><option value="role">Sort: Role</option><option value="work">Sort: Open work</option></Select></div>
         {filtered && <Button variant="ghost" onClick={clearFilters}>Clear filters</Button>}
       </div>
       <DataTable compact plain pageSize={PAGE_SIZE} rows={rows} columns={columns.map(column => ({ align: 'center' as const, ...column }))} rowKey={(u) => u.id} onView={shown.onView}

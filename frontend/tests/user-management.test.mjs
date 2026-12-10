@@ -69,3 +69,16 @@ test('the Team member column is wide enough for its own heading and sort arrow',
   const width = Number(/key: 'name', header: 'Team member', width: '(\d+)%'/.exec(source)?.[1])
   assert.ok(width >= 12, `Team member column is ${width}%: the heading is cut off below 12%`)
 })
+
+test('Team order puts MD and Administrator first, followed by the requested recruiter order', async () => {
+  const { compareStaffOrder } = await load('../src/shared/model/staff-order.ts')
+  const expected = [
+    { name: 'MD', role: 'manager' },
+    { name: 'Administrator', role: 'admin' },
+    ...['Sudhagar', 'Gayathri', 'Yuvaraj', 'Srivathsala', 'Sangeetha', 'Asha'].map(name => ({ name, role: 'staff' })),
+  ]
+  assert.deepEqual([...expected].reverse().sort(compareStaffOrder), expected)
+  const page = await read('screens/users/users.tsx')
+  assert.match(page, /useState<SortKey>\('team'\)/)
+  assert.match(page, /sort === 'team'\) return compareStaffOrder\(a, b\)/)
+})

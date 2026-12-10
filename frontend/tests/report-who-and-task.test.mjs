@@ -68,6 +68,8 @@ test('Attendance opens on own records for staff and offers the employee roster t
   })
   const users = [
     { id: 'asha', role: 'staff', name: 'Asha', active: true },
+    ...['Sangeetha', 'Srivathsala', 'Yuvaraj', 'Gayathri', 'Sudhagar'].map(name =>
+      ({ id: name.toLowerCase(), role: 'staff', name, active: true })),
     { id: 'md', role: 'manager', name: 'Director', active: true },
     { id: 'former', role: 'staff', name: 'Former recruiter', active: false },
     { id: 'deleted', role: 'staff', name: 'Deleted recruiter', deleted: true },
@@ -78,7 +80,14 @@ test('Attendance opens on own records for staff and offers the employee roster t
   for (const me of users.filter(user => user.active)) {
     const scopes = {}
     const hooks = {
-      useDayAttendance: (_date, staff) => { scopes.day = staff; return { loading: true } },
+      useDayAttendance: (_date, staff) => {
+        scopes.day = staff
+        const roster = users.filter(user => user.active && (!staff || user.id === staff))
+        return { attendance: { staff: roster.map(user => ({
+          userId: user.id, role: user.role, name: user.name, active: true,
+          attendance: { sessions: [] },
+        })) } }
+      },
       useMonthAttendance: (_month, staff) => { scopes.month = staff; return { loading: true } },
     }
     const resolve = id => id.endsWith('/crm-store') ? { useStore: () => ({ me, users }) }
@@ -90,7 +99,10 @@ test('Attendance opens on own records for staff and offers the employee roster t
     const self = me.role === 'staff'
     assert.equal(html.includes('aria-label="Recruiter"'), !self, me.role)
     assert.deepEqual(scopes, self ? { day: me.id, month: me.id } : { day: '', month: '' }, me.role)
-    assert.deepEqual(options, self ? [] : ['', 'asha', 'md', 'former'], me.role)
+    assert.deepEqual(options, self ? [] : ['', 'asha', 'md', 'former', 'gayathri', 'sangeetha', 'srivathsala', 'sudhagar', 'yuvaraj'], me.role)
+    const board = html.match(/<table[^>]+aria-label="Login and logout for the day">([\s\S]*?)<\/table>/)?.[1] ?? ''
+    const order = [...board.matchAll(/>(Sudhagar|Gayathri|Yuvaraj|Srivathsala|Sangeetha|Asha|Director|Administrator)</g)].map(match => match[1])
+    assert.deepEqual(order, self ? [me.name] : ['Sudhagar', 'Gayathri', 'Yuvaraj', 'Srivathsala', 'Sangeetha', 'Asha'], me.role)
   }
 })
 

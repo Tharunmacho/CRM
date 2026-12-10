@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarCheck, ChevronLeft, ChevronRight, Clock3, FileSpreadsheet, LogOut, RefreshCw, Timer, TriangleAlert, UserX, X, Loader2 } from 'lucide-react'
+import { compareStaffOrder } from '@/shared/model/staff-order'
+import { isAdminLevel } from '@/shared/model/role-labels'
 import { useStore } from '@/shared/state/crm-store'
 import { cn } from '@/shared/lib/cn'
 import { downloadApiFile } from '@/shared/api/download'
@@ -23,7 +25,7 @@ const FILTER_NAMES: Partial<Record<BoardFilter, string>> = { in: 'Logged in', ou
 /**
  * Reports > Attendance, read from the management side: summary cards (who is in, who is absent, on leave, late, hours, missed check-outs), the
  * live login / logout board for one day, then the month as a recruiter x day grid with each person's totals. A recruiter's name opens their
- * day-by-day login and logout times for the month; "Export Excel" downloads the month. Administrator accounts are never listed.
+ * day-by-day login and logout times for the month. The daily board shows recruiters only.
  * Self-contained: it reads the attendance screen's own endpoints and draws below the shell's page title and tab strip.
  */
 export function AttendanceReportTab() {
@@ -59,7 +61,8 @@ export function AttendanceReportTab() {
   const title = monthTitle(month)
 
   const nowMs = useNowMs()
-  const allRows = useMemo(() => buildAttendanceRows({ day: date, today, staff, attendance: dayState.attendance, month: dayState.month, zone, nowMs }), [date, today, staff, dayState.attendance, dayState.month, zone, nowMs])
+  const allRows = useMemo(() => buildAttendanceRows({ day: date, today, staff, attendance: dayState.attendance, month: dayState.month, zone, nowMs })
+    .filter((person) => !isAdminLevel(person.role)).sort(compareStaffOrder), [date, today, staff, dayState.attendance, dayState.month, zone, nowMs])
   const figures = useMemo(() => boardFigures(allRows), [allRows])
   const rows = useMemo(() => boardFilter(allRows, filter), [allRows, filter])
   const grid = useMemo(() => buildMonthGrid(monthState.data, today, zone, staff), [monthState.data, today, zone, staff])
