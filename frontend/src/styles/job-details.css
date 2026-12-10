@@ -8,6 +8,9 @@
 .jd-fields { display: grid; gap: 28px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .jd-sec .ui-fs-grid { grid-template-columns: minmax(0, 1fr); }
 .jd-full { grid-column: 1 / -1; }
+/* Create mode: the Client label with New client at its right, on the label's line. */
+.jd-client-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
+.jd-client-head .ui-field-label { margin: 0; }
 @container (min-width: 560px) {
   .jd-sec .ui-fs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .jd-two, .jd-tall { grid-column: 1 / -1; }

@@ -63,6 +63,21 @@ test('a new title and its requirements travel with the order', () => {
   assert.deepEqual(payload.requirements.requiredSkills, ['Crane'])
 })
 
+test('creating a job: the title goes with the job, and its requirements only when they differ from the saved title', () => {
+  const create = { ...form, companyId: '' }
+  const same = f.newJobRequest({ ...create, salary: '1500' }, designations)
+  assert.deepEqual([same.title, same.order.designationId, same.order.salary], ['welder (6g)', 'd1', 1500])
+  assert.equal(Object.hasOwn(same, 'requirements'), false, 'an unchanged saved title is used as it is')
+  assert.equal(Object.hasOwn(same, 'expectedOrder'), false, 'there is no saved job to compare with')
+  const changed = f.newJobRequest({ ...create, minExperience: '5' }, designations)
+  assert.deepEqual(changed.requirements, { description: 'Pipe welding', requiredSkills: ['TIG', 'MIG'], minExperience: 5 })
+  assert.deepEqual(changed.expectedRequirements, { description: 'Pipe welding', requiredSkills: ['TIG', 'MIG'], minExperience: 3 })
+  const added = f.newJobRequest({ ...f.emptyJobForm('', 'AED'), title: '  Tower   Crane Operator ', skills: ['Crane'] }, designations)
+  assert.deepEqual([added.title, added.order.designationId, added.expectedRequirements], ['Tower Crane Operator', undefined, undefined])
+  assert.deepEqual(added.requirements.requiredSkills, ['Crane'])
+  assert.equal(Object.hasOwn(f.newJobRequest({ ...f.emptyJobForm('', 'AED'), title: 'Pipe fitter' }, designations), 'requirements'), false, 'a new title with nothing typed starts empty on the server')
+})
+
 test('minimum experience and skills are validated', () => {
   const ok = { ...f.emptyJobForm('co1', 'AED'), title: 'Cook' }
   assert.deepEqual(f.validateJob(ok), {})
