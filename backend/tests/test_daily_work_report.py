@@ -2244,3 +2244,32 @@ def test_task_prescreen_requires_a_dated_off_order_decision_and_deduplicates_ret
             db.query(AuditEntry).filter(AuditEntry.entity_id.like("task-call-%")).delete(synchronize_session=False)
             db.execute(text("DELETE FROM crm_candidates WHERE id LIKE 'task-call-%'"))
             db.commit()
+
+
+def test_lead_matrix_drilldowns_match_current_status_counts(env):
+    from app.db.models import Lead
+
+    day = {"from": "2026-11-05", "to": "2026-11-05"}
+    with env.world.sessions() as db:
+        lead = db.query(Lead).filter_by(owner_id="ravi", status="new").first()
+        lead.status_label = "Ringing"
+        db.commit()
+
+    body = report(env, **day)
+    sheet = body["leadSheet"]
+    by_staff = {row["id"]: row["counts"] for row in sheet["byStatusPerStaff"]}
+
+    def drill(metric, user="admin", **filters):
+        return get(env, user, "/drilldown", metric=metric, **day, **filters).json()
+
+    for status in ("new", "contacted", "t:ringing"):
+        assert drill(f"leadStatus:{status}")["total"] == sum(counts[status] for counts in by_staff.values())
+        assert drill(f"leadStatus:{status}", staff="ravi")["total"] == by_staff["ravi"][status]
+        assert drill(f"leadStatus:{status}", user="ravi")["total"] == by_staff["ravi"][status]
+        assert drill(f"leadStatusUnassigned:{status}")["total"] == by_staff["unassigned"][status]
+    assert drill("leadStatus:t:ringing")["rows"][0]["detail"] == "Status: Ringing"
+    assert drill("leadMatrixAssigned")["total"] == sum(
+        row["leads"]["assigned"] for row in body["staff"] if row["role"] == "staff"
+    )
+    get(env, "ravi", "/drilldown", expect=403, metric="leadStatusUnassigned:new", **day)
+    get(env, "ravi", "/drilldown", expect=403, metric="leadStatus:new", staff="asha", **day)

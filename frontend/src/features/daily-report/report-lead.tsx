@@ -64,11 +64,13 @@ export function LeadReportView({ report, roster, staff, onDrill }: ViewProps) {
     const person = row.id === 'total' ? picked || null : row.id
     return () => onDrill(person ? 'leadsContacted' : 'recruiterLeadsContacted', person)
   }
-  const drillStale = (row: MatrixRow) => ((row.stale ?? 0) > 0 && !row.unassigned ? () => onDrill('leadsStale', row.id === 'total' ? picked || null : row.id) : undefined)
+  const rowStaff = (row: MatrixRow) => row.unassigned || row.id === 'total' ? picked || null : row.id
+  const drillStale = (row: MatrixRow) => () => onDrill(row.unassigned ? 'leadsStaleUnassigned' : 'leadsStale', rowStaff(row))
 
   const cells = (row: MatrixRow): ReactNode => <>
-    <td className="is-num" data-label="Assigned"><Figure value={row.assigned} label="assigned" /></td>
-    {matrix.columns.map(c => <td key={c.key} className="is-num" data-label={c.label}><Figure value={row.counts[c.key]} label={c.label} /></td>)}
+    <td className="is-num" data-label="Assigned"><Figure value={row.assigned} label="assigned" onOpen={() => onDrill('leadMatrixAssigned', rowStaff(row))} /></td>
+    {matrix.columns.map(c => <td key={c.key} className="is-num" data-label={c.label}><Figure value={row.counts[c.key]} label={c.label}
+      onOpen={() => onDrill(`${row.unassigned ? 'leadStatusUnassigned' : 'leadStatus'}:${c.key}`, rowStaff(row))} /></td>)}
     <td className="is-num" data-label="Contacted in period"><Figure value={row.contacted} label="contacted in the period" onOpen={drillContacted(row)} /></td>
     <td className="is-num" data-label="Conversion %">{row.conversion == null ? <span className="dw-none" aria-label="nobody contacted">{'–'}</span> : <span className="dwr-plain rp-conv" title={`${numberText(row.interested)} interested of ${numberText(row.contacted)} contacted`}>{row.conversion}%</span>}</td>
     <td className="is-num" data-label={`Aging ${line}+ days`}><Figure value={row.stale} tone="stuck" label={`not contacted for ${line} days`} onOpen={drillStale(row)} /></td>

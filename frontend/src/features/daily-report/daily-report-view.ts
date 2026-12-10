@@ -572,7 +572,7 @@ export function attendanceDay(period: Pick<DailyPeriod, 'from' | 'to'>, allTime:
  * began waiting.
  */
 export function isSnapshotMetric(metric: string): boolean {
-  return /^(stage:\d{1,2}|stuck(:\d{1,2})?)$/.test(metric) || ['tasksPending', 'tasksOverdue', 'leadsAssigned', 'leadsStale', 'leadsFollowUp', 'leadsBacklog'].includes(metric)
+  return /^leadStatus(?:Unassigned)?:/.test(metric) || /^(stage:\d{1,2}|stuck(:\d{1,2})?)$/.test(metric) || ['tasksPending', 'tasksOverdue', 'leadsAssigned', 'leadMatrixAssigned', 'leadsStale', 'leadsStaleUnassigned', 'leadsFollowUp', 'leadsBacklog'].includes(metric)
 }
 export function drillPeriod(metric: string | null, query: DailyQuery, today: string) {
   if (metric?.startsWith('pending:')) {
@@ -587,6 +587,7 @@ export function drillWhenHeading(metric: string): string {
   if (isStageStatus(metric) && metric.endsWith(':Pending')) return 'Pending since'
   if (metric.startsWith('pending:')) return 'Pending since'
   if (/^(stage:\d{1,2}|stuck(:\d{1,2})?)$/.test(metric)) return 'Waiting since'
+  if (/^leadStatus(?:Unassigned)?:/.test(metric)) return 'Last update'
   if (isSnapshotMetric(metric)) return 'Since'
   return isTaskCandidateDrill(metric) ? 'Last update' : 'When'
 }
@@ -621,6 +622,13 @@ export function groupDrillChoices(metric: string, counts: Record<string, number>
 }
 
 export function drillTitle(metric: string, report?: DailyReport | null): string {
+  const lead = /^(leadStatus|leadStatusUnassigned):(.+)$/.exec(metric)
+  if (lead) {
+    const label = report?.leadSheet?.statusColumns?.find(column => column.key === lead[2])?.label ?? 'Leads by status'
+    return lead[1] === 'leadStatusUnassigned' ? `Unassigned - ${label}` : label
+  }
+  if (metric === 'leadMatrixAssigned') return 'Leads assigned'
+  if (metric === 'leadsStaleUnassigned') return 'Unassigned leads not contacted'
   if (hasStatusGroups(metric)) {
     const source = Number(metric.split(':')[1])
     const stage = (no: number) => `Stage ${no} · ${report?.stages?.totals.find(item => item.no === no)?.label ?? STAGE_NAMES[no - 1]}`

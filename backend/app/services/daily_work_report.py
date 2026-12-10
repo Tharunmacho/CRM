@@ -1338,11 +1338,25 @@ EXTRA_LABELS = {"recruiterLeadsContacted": "Leads contacted by recruiters", "lea
                 "tasksOverdue": "Tasks overdue"}
 
 
+def _matrix_lead_status(metric):
+    prefix, _, key = metric.partition(":")
+    if prefix not in ("leadStatus", "leadStatusUnassigned"):
+        return None
+    if key in LEAD_STATUS_LABELS or (key.startswith("t:") and 2 < len(key) <= 122):
+        return prefix == "leadStatusUnassigned", key
+    return None
+
+
 def metric_label(metric: str) -> str | None:
     """Label of a drill-down metric: the eight figures, the lead / task totals and `stage:<0-13>` (candidates now at that stage)."""
     scoped = re.fullmatch(r"task(Done|Lost|StageStatus|Group):(.+)", metric)
     if scoped:
         return metric_label(scoped[1][0].lower() + scoped[1][1:] + ":" + scoped[2])
+    status = _matrix_lead_status(metric)
+    if status:
+        unassigned, key = status
+        label = LEAD_STATUS_LABELS.get(key, key[2:])
+        return f"Unassigned: {label}" if unassigned else label
     if metric == "assignedNow":
         return "Assigned now (Tasks All)"
     if metric in LABELS:
@@ -1376,6 +1390,8 @@ def metric_label(metric: str) -> str | None:
 
 
 LEAD_LIST_METRICS = {
+    "leadMatrixAssigned": ("Leads assigned", "Status"),
+    "leadsStaleUnassigned": ("Unassigned leads not contacted", "Waiting"),
     "leadsAssignedInPeriod": ("Leads assigned in the period", "Assigned"),
     "leadsNewInPeriod": ("New leads in the period", "Uploaded"),
     "leadsNotContactedInPeriod": ("Assigned in the period, not contacted yet", "Not contacted since assigned"),
@@ -1387,6 +1403,8 @@ LEAD_LIST_METRICS = {
     "leadsFollowUp": ("Leads that need a follow-up now", "Follow-up due"),
 }
 _LEAD_LIST_WHERE = {
+    "leadMatrixAssigned": (AT, f"l.owner_id IS NOT NULL AND {_VISIBLE_AGING_OWNER}"),
+    "leadsStaleUnassigned": (AT, f"l.owner_id IS NULL AND l.status = 'new' AND l.call_count = 0 AND {AT} < :stale_before"),
     "leadsAssignedInPeriod": (AT, f"l.owner_id IS NOT NULL AND {AT} >= :cur_start AND {AT} < :end"),
     "leadsNotContactedInPeriod": (AT, f"l.owner_id IS NOT NULL AND {AT} >= :cur_start AND {AT} < :end AND NOT EXISTS "
                                       f"(SELECT 1 FROM crm_lead_activities x WHERE x.lead_id = l.id AND x.user_id = l.owner_id "
@@ -1403,12 +1421,30 @@ _LEAD_LIST_WHERE = {
 def _lead_list_rows(session, metric, p, staff_id, offset, limit, now):
     """The leads behind the period-aware lead numbers (same conditions as the report's SQL), newest first."""
     at, where = _LEAD_LIST_WHERE[metric]
+    return _lead_detail_rows(session, at, where, LEAD_LIST_METRICS[metric][1], staff_id, offset, limit,
+                             cur_start=p.start, end=p.end, now=now, stale_before=now - timedelta(days=STALE_LEAD_DAYS))
+
+
+def _lead_status_rows(session, status, staff_id, offset, limit):
+    unassigned, key = status
+    params = {}
+    if key.startswith("t:"):
+        labels = session.scalars(select(m.Lead.status_label).where(m.Lead.status_label.is_not(None)).distinct())
+        params["labels"] = [label for label in labels if label.casefold() == key[2:]]
+        where = "l.status_label = ANY(:labels)"
+    else:
+        params["status"] = key
+        where = "l.status = :status AND COALESCE(l.status_label, '') = ''"
+    if unassigned:
+        where += f" AND NOT ({_VISIBLE_AGING_OWNER} AND l.owner_id IS NOT NULL)"
+    return _lead_detail_rows(session, "l.updated_at", where, "Status", staff_id, offset, limit, **params)
+
+
+def _lead_detail_rows(session, at, where, verb, staff_id, offset, limit, **conditions):
     sql = text(f"SELECT {at} AS at, u.name AS owner_name, l.id, l.name, l.position_applied, l.status, l.status_label, count(*) OVER () AS total "
                f"FROM crm_leads l LEFT JOIN auth_users u ON u.id = l.owner_id WHERE {where} "
                f"AND (CAST(:staff AS varchar) IS NULL OR l.owner_id = CAST(:staff AS varchar)) ORDER BY 1 DESC, l.id LIMIT :limit OFFSET :offset")
-    rows = session.execute(sql, {"staff": staff_id, "cur_start": p.start, "end": p.end, "offset": offset, "limit": limit, "now": now,
-                                 "stale_before": now - timedelta(days=STALE_LEAD_DAYS)}).all()
-    verb = LEAD_LIST_METRICS[metric][1]
+    rows = session.execute(sql, {"staff": staff_id, "offset": offset, "limit": limit, **conditions}).all()
     return [{"at": r.at.isoformat(), "staffName": r.owner_name or "Unassigned", "kind": "lead", "candidateId": None, "leadId": r.id,
              "name": r.name or "No name", "client": None, "job": r.position_applied,
              "detail": f"{verb}: {r.status_label or LEAD_STATUS_LABELS.get(r.status, r.status)}"} for r in rows], (int(rows[0].total) if rows else 0)
@@ -1883,7 +1919,13 @@ def drilldown(db, viewer, metric: str, from_date, to_date, staff, client, page: 
         reader = _stage_status_page if metric.startswith("stageStatus:") else _cohort_page
         return reader(db, metric, int(stage), selected[0] if selected else None, p, staff, client, cutoff, page, page_size)
 
+    lead_status = _matrix_lead_status(metric)
+    if (metric == "leadsStaleUnassigned" or (lead_status and lead_status[0])) and staff:
+        raise HTTPException(403, "Unassigned leads are only available in the team report.")
+
     def fetch(offset, limit):
+        if lead_status:
+            return _lead_status_rows(db, lead_status, staff, offset, limit)
         if metric in ("leadsContacted", "recruiterLeadsContacted"):
             return _lead_rows(db, p, staff, offset, limit, recruiters_only=metric == "recruiterLeadsContacted")
         if metric == "leadsAssigned":
