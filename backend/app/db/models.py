@@ -903,6 +903,30 @@ class TodoItem(Base, PkMixin):
     )
 
 
+class CustomReport(Base, PkMixin, TimestampMixin):
+    __tablename__ = "custom_reports"
+
+    owner_id: Mapped[str] = mapped_column(ForeignKey("auth_users.id", ondelete="RESTRICT"), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(120), nullable=False)
+    columns: Mapped[list[dict]] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+
+    __table_args__ = ({"comment": "Employee-owned custom report pages with ordered column definitions."},)
+
+
+class CustomReportRow(Base, PkMixin, TimestampMixin):
+    __tablename__ = "custom_report_rows"
+
+    report_id: Mapped[str] = mapped_column(ForeignKey("custom_reports.id", ondelete="CASCADE"), nullable=False)
+    cells: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    status: Mapped[str] = mapped_column(String(12), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("status IN ('pending', 'completed')", name="ck_custom_report_rows_status"),
+        Index("ix_custom_report_rows_report_updated", "report_id", "updated_at", "id"),
+        {"comment": "Work entries in custom report pages, with values keyed by stable column IDs."},
+    )
+
+
 class TodoSheetRow(Base, PkMixin):
     """One line of the Daily Management Organizer: a person's work for one day, filed under an organizer section."""
 

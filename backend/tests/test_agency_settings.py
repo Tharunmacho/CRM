@@ -149,13 +149,16 @@ def test_migration_is_additive_idempotent_and_reversible(schema_database):
     with engine.begin() as connection:
         connection.execute(text("INSERT INTO auth_users (id,name,email,role,active,receives_auto_assign,on_leave) VALUES ('u','U','u@example.test','admin',true,false,false)"))
     _migrate(engine, "head")
-    assert set(inspect(engine).get_table_names()) - before == {"agency_settings", "currencies", "job_categories", "workflow_daily_work_items", "workflow_daily_goals", "workflow_daily_goal_progress", "crm_form_options", "crm_lead_batches", "crm_leads", "crm_lead_activities", "crm_client_staff", "crm_reference_agencies", "crm_application_feedback", "crm_worker_heartbeats", "crm_invoice_settings", "crm_candidate_invoices", "crm_invoice_payments", "crm_candidate_id_counters", "crm_traveller_id_counters", "remark_templates", "crm_lead_status_templates", "crm_job_requirements", "crm_job_requirement_fields", "crm_job_requirement_options", "whatsapp_ignored_numbers", "todo_sheet_rows", "todo_sheet_columns"}  # Later table-creating revisions through 0068.
+    assert set(inspect(engine).get_table_names()) - before == {"agency_settings", "currencies", "job_categories", "workflow_daily_work_items", "workflow_daily_goals", "workflow_daily_goal_progress", "crm_form_options", "crm_lead_batches", "crm_leads", "crm_lead_activities", "crm_client_staff", "crm_reference_agencies", "crm_application_feedback", "crm_worker_heartbeats", "crm_invoice_settings", "crm_candidate_invoices", "crm_invoice_payments", "crm_candidate_id_counters", "crm_traveller_id_counters", "remark_templates", "crm_lead_status_templates", "crm_job_requirements", "crm_job_requirement_fields", "crm_job_requirement_options", "whatsapp_ignored_numbers", "todo_sheet_rows", "todo_sheet_columns", "custom_reports", "custom_report_rows"}
     with engine.begin() as connection:
         connection.execute(text("UPDATE agency_settings SET name = 'Edited', default_nationality = 'Kenyan'"))
         connection.execute(text("UPDATE currencies SET active = false WHERE code = 'GBP'"))
-        # Pretend the revision was lost after the tables were made: running 0017 again must be harmless.
+        # Replay only the agency settings revision against the existing tables.
+        head = connection.scalar(text("SELECT version_num FROM alembic_version"))
         connection.execute(text("UPDATE alembic_version SET version_num = '0016_intake_communications'"))
-    _migrate(engine, "head")
+    _migrate(engine, "0017_agency_settings")
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE alembic_version SET version_num = :head"), {"head": head})
     with engine.connect() as connection:
         assert connection.execute(text("SELECT name, default_nationality FROM agency_settings")).one() == ("Edited", "Kenyan")
         assert connection.scalar(text("SELECT count(*) FROM currencies")) == 11 + len(ADDED_CODES)

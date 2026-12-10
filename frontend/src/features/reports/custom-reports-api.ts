@@ -1,0 +1,75 @@
+import { api } from '@/shared/api/client'
+
+export interface CustomColumn {
+  id: string
+  name: string
+}
+
+export interface CustomPage {
+  id: string
+  title: string
+  ownerId: string
+  ownerName: string
+  columns: CustomColumn[]
+  createdAt: string
+  updatedAt: string
+  editable: boolean
+}
+
+export type EntryStatus = 'pending' | 'completed'
+
+export interface EntryDraft {
+  cells: Record<string, string>
+  status: EntryStatus
+}
+
+export interface CustomEntry extends EntryDraft {
+  id: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface EntryPage {
+  items: CustomEntry[]
+  total: number
+  page: number
+  pageSize: number
+}
+
+export interface EntryFilters {
+  q: string
+  status: EntryStatus | ''
+  from: string
+  to: string
+}
+
+export function entryPatch(entry: CustomEntry, draft: EntryDraft): Partial<EntryDraft> {
+  const cells = Object.fromEntries(Object.entries(draft.cells).filter(([id, value]) => value !== (entry.cells[id] ?? '')))
+  return {
+    ...(Object.keys(cells).length > 0 && { cells }),
+    ...(draft.status !== entry.status && { status: draft.status }),
+  }
+}
+
+const BASE = '/custom-reports'
+const pagePath = (id: string) => BASE + '/' + encodeURIComponent(id)
+const rowsPath = (id: string) => pagePath(id) + '/rows'
+
+export const customReportsApi = {
+  list: (owner?: string, signal?: AbortSignal) => api.get<CustomPage[]>(
+    owner ? BASE + '?' + new URLSearchParams({ owner }) : BASE, { fresh: true, signal },
+  ),
+  create: (title: string) => api.post<CustomPage>(BASE, { title }),
+  update: (id: string, patch: { title?: string; columns?: CustomColumn[] }) => api.patch<CustomPage>(pagePath(id), patch),
+  rows: (id: string, filters: EntryFilters, page: number, pageSize: number, signal?: AbortSignal) => {
+    const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
+    if (filters.q.trim()) params.set('q', filters.q.trim())
+    if (filters.status) params.set('status', filters.status)
+    if (filters.from) params.set('from', filters.from)
+    if (filters.to) params.set('to', filters.to)
+    return api.get<EntryPage>(rowsPath(id) + '?' + params, { fresh: true, signal })
+  },
+  addEntry: (id: string, draft: EntryDraft) => api.post<CustomEntry>(rowsPath(id), draft),
+  editEntry: (id: string, rowId: string, draft: Partial<EntryDraft>) =>
+    api.patch<CustomEntry>(rowsPath(id) + '/' + encodeURIComponent(rowId), draft),
+}

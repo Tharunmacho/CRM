@@ -13,6 +13,7 @@ import '@/styles/tasks-page.css'
 import '@/styles/daily-work.css'
 import '@/styles/daily-report.css'
 
+const CustomReports = lazy(() => import('@/features/reports/custom-reports'))
 const OtherReports = lazy(() => import('./other-reports'))
 
 /**
@@ -42,6 +43,6 @@ function ReportsWorkspace() {
   return <div className="tk dw">
     <ReportsHeader />
     {tabs}
-    {tab === 'attendance' ? <AttendanceReportTab /> : tab === 'tracker' ? <ClientTrackerReport /> : tab === 'statement' ? <MonthlyStatementReport /> : <OtherReports embedded />}
+    {tab === 'custom' ? <CustomReports /> : tab === 'attendance' ? <AttendanceReportTab /> : tab === 'tracker' ? <ClientTrackerReport /> : tab === 'statement' ? <MonthlyStatementReport /> : <OtherReports embedded />}
   </div>
 }
