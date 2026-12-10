@@ -46,11 +46,13 @@ def test_custom_pages_fields_entries_filters_and_permissions(reports_client, wor
     malaysia = request("POST", "", 201, json={"title": "Malaysia"})
     singapore = request("POST", "", 201, json={"title": "Singapore"})
     assert malaysia["editable"] and malaysia["ownerId"] == "owner"
+    assert malaysia["displayFields"] == []
     assert {page["title"] for page in request("GET", "")} == {"Malaysia", "Singapore"}
     country_col, work_col = str(uuid4()), str(uuid4())
     path = "/" + malaysia["id"]
     columns = [{"id": country_col, "name": "Country"}, {"id": work_col, "name": "Work"}]
     request("PATCH", path, json={"columns": columns})
+    assert request("PATCH", path, json={"displayFields": ["updatedAt"]})["displayFields"] == ["updatedAt"]
     rows_path = path + "/rows"
     row = request("POST", rows_path, 201, json={"cells": {country_col: "Malaysia", work_col: "Called 10% of applicants"}})
     newer = request("POST", rows_path, 201, json={"cells": {work_col: "Sent shortlist"}, "status": "completed"})

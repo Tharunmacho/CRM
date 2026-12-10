@@ -910,6 +910,8 @@ class CustomReport(Base, PkMixin, TimestampMixin):
     title: Mapped[str] = mapped_column(String(120), nullable=False)
     columns: Mapped[list[dict]] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
 
+    display_fields: Mapped[list[str]] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+
     __table_args__ = ({"comment": "Employee-owned custom report pages with ordered column definitions."},)
 
 

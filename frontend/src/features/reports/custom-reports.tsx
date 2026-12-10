@@ -108,6 +108,8 @@ function ReportEntries({ report, timeZone, editable, onPageSaved, onPageDeleted,
       value: row => shownValue(asSheetColumn(column, index), row.cells[column.id] ?? ''),
       exportValue: row => column.kind === 'number' && row.cells[column.id] ? Number(row.cells[column.id]) : row.cells[column.id] ?? '',
     })),
+  ]
+  const extraColumns: Column<CustomEntry>[] = [
     { key: 'status', header: 'Status', minWidth: '7rem', value: row => statusName(row.status),
       render: row => <div className="flex justify-center"><StatusToggle status={row.status}
         subject={row.cells[report.columns[0]?.id] || 'Entry'} disabled={!editable || statusBusy}
@@ -115,6 +117,7 @@ function ReportEntries({ report, timeZone, editable, onPageSaved, onPageDeleted,
     { key: 'createdAt', header: 'Created', minWidth: '10rem', value: row => stamp(row.createdAt) },
     { key: 'updatedAt', header: 'Updated', minWidth: '10rem', value: row => stamp(row.updatedAt) },
   ]
+  columns.push(...extraColumns.filter(column => report.displayFields?.some(field => field === column.key)))
   if (editable) columns.push({
     key: 'actions', header: 'Actions', actions: true,
     minWidth: '7rem',
@@ -126,7 +129,7 @@ function ReportEntries({ report, timeZone, editable, onPageSaved, onPageDeleted,
   })
 
   async function excel() {
-    const width = 1 + report.columns.length + 3
+    const width = 1 + report.columns.length + (report.displayFields?.length ?? 0)
     const rows = await collectPages(async page => {
       const result = await customReportsApi.rows(reportId, filters, page, EXPORT_PAGE_SIZE)
       return { rows: result.items, total: result.total }
@@ -171,6 +174,7 @@ function ReportEntries({ report, timeZone, editable, onPageSaved, onPageDeleted,
       <Button onClick={() => filter(EMPTY_FILTERS)} disabled={!Object.values(filters).some(Boolean)}>Clear filters</Button>
     </div>
     {statusError && <p className="ui-field-error px-4 py-2" role="alert">{statusError}</p>}
+    <div className="min-w-0 px-4 pt-4">
     {current?.error ? <ReadError message={current.error} onRetry={reload} /> : <DataTable
       rows={data?.items ?? []}
       columns={columns}
@@ -178,8 +182,9 @@ function ReportEntries({ report, timeZone, editable, onPageSaved, onPageDeleted,
       loading={!current}
       pageSize={data?.pageSize ?? PAGE_SIZE}
       server={{ page: data?.page ?? index, total: data?.total ?? 0, onPageChange: setIndex }}
-      empty={<p className="py-3 text-sm text-ink-500">{!report.columns.length && editable ? 'Add columns to start recording entries' : Object.values(filters).some(Boolean) ? 'No entries match your filters' : 'No entries yet'}</p>}
+      empty={<p className="px-4 py-4 text-center text-sm text-ink-500">{!report.columns.length && editable ? 'Add columns to start recording entries' : Object.values(filters).some(Boolean) ? 'No entries match your filters' : 'No entries yet'}</p>}
     />}
+    </div>
     {editable && <div className="p-4">
       <Button className="td-add" icon={<Plus />} disabled={!report.columns.length} onClick={() => setEntryEditor('new')}>Add entry</Button>
     </div>}

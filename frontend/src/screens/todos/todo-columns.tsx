@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { AlertCircle, ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Dialog } from '@/shared/ui/overlay'
 import { Button, IconButton, Input, Select } from '@/shared/ui/primitives'
@@ -38,7 +38,7 @@ export function columnPlan(original: SheetColumn[], items: ColumnItem[]) {
  * a red trash that asks first), a dropdown column's options as small rows with "+ Add option", a dashed "+ Add column" under the list and a preview of
  * the sheet's heading row. Changes are applied together when Save is pressed; Cancel drops them. Nothing is preset: the list starts as the box has it.
  */
-export function ColumnsManager({ info, columns, mode, catalog, deleted, onSave, onClose }: {
+export function ColumnsManager({ info, columns, mode, catalog, deleted, onSave, onClose, optionsPanel, previewTail = ['Status', 'Actions'], extraChanged = false }: {
   info: SectionInfo
   columns: SheetColumn[]
   /** add: only the new columns are listed (an empty one to start); edit: every column, to rename, re-type options and reorder. */
@@ -47,6 +47,9 @@ export function ColumnsManager({ info, columns, mode, catalog, deleted, onSave, 
   /** Deleted columns of every box: a new column with the same name and type in this box may bring the old values back, when the person says so. */
   deleted: DeletedColumn[]
   onSave: (items: ColumnItem[], removed: SheetColumn[]) => Promise<void>
+  optionsPanel?: ReactNode
+  previewTail?: readonly string[]
+  extraChanged?: boolean
   onClose: () => void
 }) {
   const adding = mode === 'add'
@@ -84,7 +87,7 @@ export function ColumnsManager({ info, columns, mode, catalog, deleted, onSave, 
   /** `restore`: uids of the new columns that bring their old values back. */
   async function commit(restore: Record<string, string>) {
     const { removed, changed } = columnPlan(adding ? [] : columns, items)
-    if (!changed) { onClose(); return }
+    if (!changed && !extraChanged) { onClose(); return }
     setBusy(true)
     setError('')
     setRestoring(null)
@@ -153,8 +156,9 @@ export function ColumnsManager({ info, columns, mode, catalog, deleted, onSave, 
           <div className="jrf-actions"><Button size="sm" className="jrf-add" icon={<Plus />} onClick={add}>{adding ? 'Add another column' : 'Add column'}</Button></div>
         </div>
       </section>
+      {optionsPanel}
       {!adding && <div className="td-colpreview" aria-label="The heading row of the sheet" role="img">
-        <b>S.No</b>{items.map(item => <b key={item.uid}>{item.name.trim() || '…'}</b>)}<b>Status</b><b>Actions</b>
+        <b>S.No</b>{items.map(item => <b key={item.uid}>{item.name.trim() || '…'}</b>)}{previewTail.map(label => <b key={label}>{label}</b>)}
       </div>}
       {restoring && <div className="td-confirm td-colconfirm" role="alertdialog" aria-label="Restore previous values?">
         <span>{restoring.map(item => `“${item.name}`).join(', ')}” was deleted earlier. Restore its previous values?</span>

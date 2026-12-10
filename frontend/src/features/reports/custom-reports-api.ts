@@ -8,12 +8,20 @@ export interface CustomColumn {
   options?: string[]
 }
 
+export const REPORT_DISPLAY_FIELDS = [
+  { id: 'status', label: 'Status' },
+  { id: 'createdAt', label: 'Created' },
+  { id: 'updatedAt', label: 'Updated' },
+] as const
+export type ReportDisplayField = typeof REPORT_DISPLAY_FIELDS[number]['id']
+
 export interface CustomPage {
   id: string
   title: string
   ownerId: string
   ownerName: string
   columns: CustomColumn[]
+  displayFields?: ReportDisplayField[]
   deletedColumns?: CustomColumn[]
   createdAt: string
   updatedAt: string
@@ -64,7 +72,7 @@ export const customReportsApi = {
     owner ? BASE + '?' + new URLSearchParams({ owner }) : BASE, { fresh: true, signal },
   ),
   create: (title: string) => api.post<CustomPage>(BASE, { title }),
-  update: (id: string, patch: { title?: string; columns?: CustomColumn[]; removedColumnIds?: string[] }) => api.patch<CustomPage>(pagePath(id), patch),
+  update: (id: string, patch: { title?: string; columns?: CustomColumn[]; removedColumnIds?: string[]; displayFields?: ReportDisplayField[] }) => api.patch<CustomPage>(pagePath(id), patch),
   deletePage: (id: string) => api.del<void>(pagePath(id)),
   deleteColumn: (id: string, columnId: string) =>
     api.del<CustomPage>(pagePath(id) + '/columns/' + encodeURIComponent(columnId)),

@@ -24,6 +24,7 @@ Viewer = Annotated[User, Depends(current_user)]
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 Cell = Annotated[str, StringConstraints(max_length=4000)]
 Status = Literal["pending", "completed"]
+DisplayField = Literal["status", "createdAt", "updatedAt"]
 Kind = Literal["text", "longtext", "dropdown", "date", "number"]
 
 
@@ -45,6 +46,7 @@ class ReportPatch(BaseModel):
     title: Title | None = None
     columns: list[Column] | None = Field(default=None, max_length=30)
     removedColumnIds: set[UUID] = Field(default_factory=set, max_length=30)
+    displayFields: list[DisplayField] | None = Field(default=None, max_length=3)
 
 
 class RowInput(BaseModel):
@@ -66,7 +68,7 @@ def _columns(report: CustomReport):
 def _report_json(report: CustomReport, name: str, viewer: User):
     return {
         "id": report.id, "title": report.title, "ownerId": report.owner_id, "ownerName": name,
-        "columns": _columns(report),
+        "columns": _columns(report), "displayFields": report.display_fields,
         "deletedColumns": [column for column in report.columns if column.get("deleted")] if report.owner_id == viewer.id else [],
         "createdAt": report.created_at, "updatedAt": report.updated_at,
         "editable": report.owner_id == viewer.id,
@@ -120,6 +122,8 @@ def update_report(report_id: str, body: ReportPatch, db: Db, viewer: Viewer):
     report = _report(db, viewer, report_id, edit=True)
     if body.title is not None:
         report.title = body.title
+    if body.displayFields is not None:
+        report.display_fields = list(dict.fromkeys(body.displayFields))
     if body.columns is not None:
         old = {column["id"]: column for column in report.columns}
         live_ids = {column["id"] for column in _columns(report)}

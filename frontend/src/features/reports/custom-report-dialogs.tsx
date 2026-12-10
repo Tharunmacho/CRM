@@ -1,10 +1,10 @@
 import { useId, useState, type ReactNode } from 'react'
 import { Dialog } from '@/shared/ui/overlay'
-import { Button, Field, Input, Select } from '@/shared/ui/primitives'
+import { Button, Checkbox, Field, Input, Select } from '@/shared/ui/primitives'
 import { CellEditor } from '@/screens/todos/todo-cell'
 import { ColumnsManager, DeleteColumnsDialog } from '@/screens/todos/todo-columns'
 import type { SectionInfo, SheetColumn } from '@/screens/todos/sheet-model'
-import { customReportsApi, entryPatch, type CustomColumn, type CustomEntry, type CustomPage, type EntryDraft, type EntryStatus } from './custom-reports-api'
+import { customReportsApi, entryPatch, REPORT_DISPLAY_FIELDS, type ReportDisplayField, type CustomColumn, type CustomEntry, type CustomPage, type EntryDraft, type EntryStatus } from './custom-reports-api'
 
 function SaveDialog({ title, onClose, onSave, children }: {
   title: string
@@ -100,6 +100,10 @@ export function ReportColumnsDialog({ page, mode, onSaved, onClose }: {
   onSaved: (page: CustomPage) => void
   onClose: () => void
 }) {
+  const savedFields = page.displayFields ?? []
+  const [displayFields, setDisplayFields] = useState<ReportDisplayField[]>(savedFields)
+  const pickedFields = REPORT_DISPLAY_FIELDS.filter(field => displayFields.includes(field.id))
+  const displayChanged = REPORT_DISPLAY_FIELDS.some(field => displayFields.includes(field.id) !== savedFields.includes(field.id))
   const info: SectionInfo = { key: 'recruitment', label: page.title }
   const columns = page.columns.map(asSheetColumn)
   if (mode === 'delete') {
@@ -108,6 +112,14 @@ export function ReportColumnsDialog({ page, mode, onSaved, onClose }: {
   }
   return <ColumnsManager info={info} columns={columns} mode={mode} catalog={columns.map(column => column.name)}
     deleted={(page.deletedColumns ?? []).map(asSheetColumn)}
+    previewTail={[...pickedFields.map(field => field.label), 'Actions']}
+    extraChanged={displayChanged}
+    optionsPanel={mode === 'edit' && <fieldset className="flex flex-wrap items-center gap-4 rounded-control border border-rule-soft px-4 pb-3">
+      <legend className="px-1 text-sm font-semibold">Optional columns</legend>
+      {REPORT_DISPLAY_FIELDS.map(field => <Checkbox key={field.id} label={field.label}
+        checked={displayFields.includes(field.id)} onChange={checked => setDisplayFields(current =>
+          checked ? [...current, field.id] : current.filter(id => id !== field.id))} />)}
+    </fieldset>}
     onClose={onClose} onSave={async (items, removed) => {
       const drafts = items.map(item => ({
         id: item.column?.id ?? item.restoreId ?? crypto.randomUUID(),
@@ -116,6 +128,7 @@ export function ReportColumnsDialog({ page, mode, onSaved, onClose }: {
       const updated = await customReportsApi.update(page.id, {
         columns: mode === 'add' ? [...page.columns, ...drafts] : drafts,
         removedColumnIds: removed.map(column => column.id),
+        displayFields: pickedFields.map(field => field.id),
       })
       onSaved(updated)
     }} />
