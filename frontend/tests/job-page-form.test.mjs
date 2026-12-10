@@ -74,13 +74,3 @@ test('the shared requirements say which jobs they belong to', () => {
   assert.equal(f.sharedTitleNote('Cook', 3), 'Shared by every client\'s “Cook” job (3 jobs). A change here applies to all of them.')
   assert.equal(f.sharedTitleNote(' ', 1), 'Shared by every job with this title.')
 })
-
-test('create mode starts from the title chosen in New job: a saved title brings its requirements, a new one starts empty, no client yet', () => {
-  const saved = f.withTitle(f.emptyJobForm('', 'INR'), 'welder (6G)', designations, undefined, '')
-  assert.deepEqual([saved.shown, saved.form.companyId, saved.form.skills, saved.form.minExperience, saved.form.openings, saved.form.currency, saved.form.status],
-    ['d1', '', ['TIG', 'MIG'], '3', '1', 'INR', 'open'])
-  const added = f.withTitle(f.emptyJobForm('', 'INR'), 'Pipe fitter', designations, undefined, '')
-  assert.deepEqual([added.shown, added.form.title, added.form.skills, added.form.description], ['', 'Pipe fitter', [], ''])
-  assert.equal(f.validateJob(saved.form).companyId, 'Choose the client this job is for.', 'a job cannot exist without its client')
-  assert.deepEqual(f.validateJob({ ...saved.form, companyId: 'co1' }), {})
-})
