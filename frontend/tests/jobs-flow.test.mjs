@@ -52,7 +52,7 @@ test('the details popup: the New agency look, one tab per group with Requirement
   assert.match(panel, /icon=\{<span className="cs-dlg-chip"><Briefcase size=\{22\} strokeWidth=\{1\.9\} \/><\/span>\}/, 'the New agency popup\'s icon tile')
   assert.match(panel, /subtitle=\{<>\s*<b className="jd-title-name" title=\{cleanTitle\(form\.title\)\}>\{cleanTitle\(form\.title\)\}<\/b>\s*<span className=\{cn\('jd-title-tag', pick\.kind !== 'new' && 'is-saved'\)\}>\{pick\.kind === 'new' \? 'New title' : 'Saved title'\}<\/span>/,
     'the job title with its New title / Saved title tag and Change under "New job"')
-  assert.match(panel, /strip=\{<Tabs className="jd-tabs jd-create-tabs" active=\{tab\} onChange=\{setTab\}\s*tabs=\{CREATE_TABS\.map\(\(item\) => \(\{ key: item\.key, label: item\.label, alert: item\.fields\.some\(\(field\) => errors\[field\]\) \}\)\)\} \/>\}/,
+  assert.match(panel, /strip=\{<Tabs className="jd-tabs jd-create-tabs" active=\{tab\} onChange=\{setTab\}\s*tabs=\{CREATE_TABS\.map\(\(item\) => \(\{ key: item\.key, label: item\.label, alert: item\.fields\.some\(\(field\) => errors\[field\]\) \|\| \(item\.key === 'requirements' && Object\.keys\(failed\)\.length > 0\) \}\)\)\} \/>\}/,
     'the job page\'s tab strip, outside the scrolling body; a tab with a field to fix shows a dot')
   assert.match(panel, /if \(fields\.title\) \{ setStep\('title'\); return \}\s*const first = CREATE_TABS\.find\(\(item\) => item\.fields\.some\(\(field\) => fields\[field\]\)\)\s*if \(!first\) return\s*setTab\(first\.key\)/,
     'Create job opens the first tab with a field to fix')
@@ -170,4 +170,10 @@ test('client detail: New job opens the dialog, and the create page has the clien
   }
   const css = await read('styles/clients.css')
   assert.doesNotMatch(css, /\.cd-cands\b|\.cd-order-|\.cd-progress|\.cd-no-candidates/, 'the job box rules are gone')
+})
+
+test('when some clients\' jobs fail to save, the popup goes to the Requirements tab (where each reason is listed) and marks it', async () => {
+  const panel = await readFile(new URL('../src/features/jobs/components/job-details-panel.tsx', import.meta.url), 'utf8')
+  assert.match(panel, /setGeneral\(partialMessage[^\n]*\n\s*setTab\('requirements'\)/, 'a partial failure shows the requirements tab')
+  assert.match(panel, /item\.key === 'requirements' && Object\.keys\(failed\)\.length > 0/, 'the tab is marked while a client has a failure')
 })

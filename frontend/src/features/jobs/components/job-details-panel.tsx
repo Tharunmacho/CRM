@@ -271,6 +271,7 @@ export function JobDetailsPanel({ order, create, stats = NO_CANDIDATES, today = 
     const ids = [...picked.filter((id) => nextMade[id]), ...Object.keys(nextMade).filter((id) => !picked.includes(id))].map((id) => nextMade[id])
     if (Object.keys(nextFailed).length === 0) { await finish(ids); return }
     setGeneral(partialMessage(ids.length, Object.keys(nextFailed).map((id) => optionOf.get(id)?.company ?? 'a client')))
+    setTab('requirements') // the reason each client failed is listed under the clients, on this tab
     // A job saved before its answer was lost then shows as "Already has this job", so trying again never makes it twice.
     await store.refresh({ keepCurrent: true }).catch(() => undefined)
   }
@@ -489,7 +490,7 @@ export function JobDetailsPanel({ order, create, stats = NO_CANDIDATES, today = 
             {madeIds.length === 0 && <button type="button" className="jd-title-change" disabled={saving} onClick={() => setStep('title')}>Change</button>}
           </>}
           strip={<Tabs className="jd-tabs jd-create-tabs" active={tab} onChange={setTab}
-            tabs={CREATE_TABS.map((item) => ({ key: item.key, label: item.label, alert: item.fields.some((field) => errors[field]) }))} />}
+            tabs={CREATE_TABS.map((item) => ({ key: item.key, label: item.label, alert: item.fields.some((field) => errors[field]) || (item.key === 'requirements' && Object.keys(failed).length > 0) }))} />}
           footer={<div className="jd-foot jd-dialog-foot">
             {state}
             <div className="jd-foot-actions">
