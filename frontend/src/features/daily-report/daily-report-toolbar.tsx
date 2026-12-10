@@ -23,20 +23,18 @@ interface Props {
 }
 
 /**
- * The one toolbar row of the Reports page (Task report and Lead sheet report): the period (Today / Yesterday / This week / This month / Total / Custom range)
+ * The one toolbar row of the Reports page (Task report and Lead sheet report): the period (Today through Yearly)
  * on the left, the recruiter filter and the Live label on the right.
  * Built like the Job requirements toolbar: a bordered panel, a segmented control, labelled filters.
  */
 export function ReportToolbar(props: Props) {
   const { choice, onChoice, range, today } = props
-  const custom = choice.preset === 'range'
   return <section className="rp-toolbar" aria-label="Report period and filters">
     <div className="rp-toolbar-row">
       <div className="rp-toolbar-main">
         <div className="rp-seg" role="group" aria-label="Report period">
           {PRESETS.map(item => <button key={item.key} type="button" aria-pressed={choice.preset === item.key} className={cn(choice.preset === item.key && 'is-on')}
             onClick={() => onChoice({ preset: item.key, from: '', to: '' })}>{item.label}</button>)}
-          <button type="button" aria-pressed={custom} className={cn(custom && 'is-on')} onClick={() => onChoice({ preset: 'range', from: choice.preset === 'total' ? today : range.from, to: range.to })}>Custom range</button>
         </div>
         <div className="rp-dates" role="group" aria-label="Custom range">
           <label className="rp-filter"><span>From</span>

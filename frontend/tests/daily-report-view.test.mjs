@@ -42,9 +42,11 @@ test('a range is put right: swapped ends, bad dates and the future are repaired'
   assert.equal(v.isDay('2026-02-28'), true)
 })
 
-test('the period buttons: Today, Yesterday, This week, This month, Total; no Custom', () => {
-  assert.deepEqual(v.PRESETS.map(p => p.label), ['Today', 'Yesterday', 'This week', 'This month', 'Total'])
+test('the period buttons run from Today through Yearly', () => {
+  assert.deepEqual(v.PRESETS.map(p => p.label), ['Today', 'Yesterday', 'Weekly', 'Fortnightly', 'Monthly', 'Yearly'])
   assert.ok(!v.PRESETS.some(p => /custom|range/i.test(p.key + p.label)))
+  assert.deepEqual(v.presetRange('fortnight', '2026-12-10'), { from: '2026-11-27', to: '2026-12-10' })
+  assert.deepEqual(v.presetRange('year', '2026-12-10'), { from: '2026-01-01', to: '2026-12-10' })
 })
 
 test('a preset follows today; Total is everything, or the last 366 days if the server refuses period=all; the remembered choice survives bad storage and a saved Custom becomes Today', () => {
@@ -55,7 +57,7 @@ test('a preset follows today; Total is everything, or the last 366 days if the s
   assert.equal(v.asksAllTime({ preset: 'total', from: '', to: '' }, false), false) // refused: ask for dates instead
   assert.equal(v.asksAllTime({ preset: 'week', from: '', to: '' }), false)
   assert.deepEqual(v.resolveRange({ preset: 'range', from: '2026-11-01', to: '2026-11-05' }, '2026-11-18'), { from: '2026-11-01', to: '2026-11-05' })
-  assert.deepEqual(v.parseChoice(v.serialiseChoice({ preset: 'total', from: '', to: '' })), { preset: 'total', from: '', to: '' })
+  assert.deepEqual(v.parseChoice(v.serialiseChoice({ preset: 'total', from: '', to: '' })), { preset: 'year', from: '', to: '' })
   assert.deepEqual(v.parseChoice(v.serialiseChoice({ preset: 'week', from: '', to: '' })), { preset: 'week', from: '', to: '' })
   // a Custom range saved by the earlier version, and a range from a link, are not restored: Today
   assert.deepEqual(v.parseChoice(JSON.stringify({ preset: 'custom', from: '2026-11-01', to: '2026-11-05' })), v.DEFAULT_CHOICE)

@@ -50,9 +50,10 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const weekday = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay()
 
 /** The period buttons. `range` is not a button: it is a range named in an older link, shown as it is with no button pressed. */
-export type RangePreset = 'today' | 'yesterday' | 'week' | 'month' | 'total' | 'range'
-export const PRESETS: { key: Exclude<RangePreset, 'range'>; label: string }[] = [
-  { key: 'today', label: 'Today' }, { key: 'yesterday', label: 'Yesterday' }, { key: 'week', label: 'This week' }, { key: 'month', label: 'This month' }, { key: 'total', label: 'Total' },
+export type RangePreset = 'today' | 'yesterday' | 'week' | 'fortnight' | 'month' | 'year' | 'total' | 'range'
+export const PRESETS: { key: Exclude<RangePreset, 'range' | 'total'>; label: string }[] = [
+  { key: 'today', label: 'Today' }, { key: 'yesterday', label: 'Yesterday' }, { key: 'week', label: 'Weekly' },
+  { key: 'fortnight', label: 'Fortnightly' }, { key: 'month', label: 'Monthly' }, { key: 'year', label: 'Yearly' },
 ]
 export interface RangeChoice { preset: RangePreset; from: string; to: string }
 
@@ -64,6 +65,8 @@ export function presetRange(preset: Exclude<RangePreset, 'range' | 'total'>, tod
   if (preset === 'today') return { from: today, to: today }
   if (preset === 'yesterday') { const day = shiftDay(today, -1); return { from: day, to: day } }
   if (preset === 'week') return { from: shiftDay(today, -((weekday(today) + 6) % 7)), to: today }
+  if (preset === 'fortnight') return { from: shiftDay(today, -13), to: today }
+  if (preset === 'year') return { from: `${today.slice(0, 4)}-01-01`, to: today }
   return { from: `${today.slice(0, 8)}01`, to: today }
 }
 
@@ -96,7 +99,7 @@ export function parseChoice(raw: string | null | undefined): RangeChoice {
   if (!raw) return DEFAULT_CHOICE
   try {
     const value = JSON.parse(raw) as Partial<RangeChoice> | null
-    const preset = PRESETS.find(item => item.key === value?.preset)?.key
+    const preset = value?.preset === 'total' ? 'year' : PRESETS.find(item => item.key === value?.preset)?.key
     return preset ? { preset, from: '', to: '' } : DEFAULT_CHOICE
   } catch { return DEFAULT_CHOICE }
 }
