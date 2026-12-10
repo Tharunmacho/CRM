@@ -70,7 +70,7 @@ test('the period is named in words over the table, and the work-done lists are p
   assert.equal(view.periodTitle({ from: '2000-01-01', to: today, allTime: true }, today), 'All time')
   for (const metric of ['taskStageStatus:1', 'taskStageStatus:13', 'taskDone:all', 'taskLost:all']) {
     assert.equal(view.isSnapshotMetric(metric), false, `${metric} follows the chosen period`)
-    assert.equal(view.drillWhenHeading(metric), 'When')
+    assert.equal(view.drillWhenHeading(metric), 'Last update')
   }
   assert.equal(view.drillTitle('done:all'), 'Stages completed')
   assert.equal(view.drillTitle('lost:all'), 'Stopped or lost')

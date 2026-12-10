@@ -584,7 +584,8 @@ export function drillWhenHeading(metric: string): string {
   if (isStageStatus(metric) && metric.endsWith(':Pending')) return 'Pending since'
   if (metric.startsWith('pending:')) return 'Pending since'
   if (/^(stage:\d{1,2}|stuck(:\d{1,2})?)$/.test(metric)) return 'Waiting since'
-  return isSnapshotMetric(metric) ? 'Since' : 'When'
+  if (isSnapshotMetric(metric)) return 'Since'
+  return isTaskCandidateDrill(metric) ? 'Last update' : 'When'
 }
 
 const GROUP_STATUSES = ['Completed', 'Pending', 'Declined', 'Rejected', 'Other'] as const
@@ -593,8 +594,12 @@ function isStageStatus(metric?: string | null): boolean {
   return !!metric && (metric.startsWith('taskStageStatus:') || metric.startsWith('stageStatus:'))
 }
 
+function isWorkStage(metric?: string | null): boolean {
+  return /^taskDone:(?:[1-9]|1[0-3])(?::|$)/.test(metric ?? '')
+}
+
 export function hasStatusGroups(metric?: string | null): boolean {
-  return isStageStatus(metric) || !!metric?.startsWith('taskGroup:') || !!metric?.startsWith('group:')
+  return isWorkStage(metric) || isStageStatus(metric) || !!metric?.startsWith('taskGroup:') || !!metric?.startsWith('group:')
 }
 
 export function isTaskCandidateDrill(metric?: string | null): boolean {
@@ -616,7 +621,7 @@ export function drillTitle(metric: string, report?: DailyReport | null): string 
   if (hasStatusGroups(metric)) {
     const source = Number(metric.split(':')[1])
     const stage = (no: number) => `Stage ${no} · ${report?.stages?.totals.find(item => item.no === no)?.label ?? STAGE_NAMES[no - 1]}`
-    return isStageStatus(metric) || source === 13 ? stage(source) : `${stage(source)} → ${stage(source + 1)}`
+    return isWorkStage(metric) || isStageStatus(metric) || source === 13 ? stage(source) : `${stage(source)} → ${stage(source + 1)}`
   }
   if (metric.startsWith('pending:')) return metric === 'pending:all' ? 'Pending at period end' : `Pending at period end: stage ${metric.slice(8)}`
   if (metric.startsWith('stage:')) {
@@ -715,15 +720,9 @@ export function csvCell(value: unknown): string {
 export const CSV_HEAD = ['Date', 'Time', 'Recruiter', 'Name', 'Type', 'Client', 'Job', 'Detail'] as const
 /** The CSV heading row: for a snapshot figure (where candidates wait now) the date columns say "Waiting since", not a plain "Date" / "Time" that would read as the period. */
 export function csvHead(metric?: string): string[] {
-  if (hasStatusGroups(metric)) {
-    const head = isStageStatus(metric) && metric?.endsWith(':Pending')
-      ? ['Pending since (date)', 'Pending since (time)', ...CSV_HEAD.slice(2)] : CSV_HEAD
-    return [...head.slice(0, -1), 'Status', 'Detail']
-  }
-  if (metric?.startsWith('pending:')) return ['Pending since (date)', 'Pending since (time)', ...CSV_HEAD.slice(2)]
-  if (!metric || !isSnapshotMetric(metric)) return [...CSV_HEAD]
-  const when = drillWhenHeading(metric)
-  return [`${when} (date)`, `${when} (time)`, ...CSV_HEAD.slice(2)]
+  const when = metric ? drillWhenHeading(metric) : 'When'
+  const head = when === 'When' ? [...CSV_HEAD] : [`${when} (date)`, `${when} (time)`, ...CSV_HEAD.slice(2)]
+  return hasStatusGroups(metric) ? [...head.slice(0, -1), 'Status', 'Detail'] : head
 }
 export function buildCsv(rows: DrillRow[], timeZone: string = AGENCY_TIMEZONE, metric?: string): string {
   const lines = [csvHead(metric).map(csvCell).join(',')]

@@ -1738,7 +1738,12 @@ def _task_drill(db, metric, p, staff, client, now, zone, page, size):
     if which != "all":
         number = int(which)
         done = done.where(r.stage == number)
-    grouped = kind in ("taskGroup", "taskStageStatus")
+    selected = filters[0] if filters else None
+    work_stage = kind == "taskDone" and which != "all"
+    grouped = kind in ("taskGroup", "taskStageStatus") or work_stage
+    if work_stage and selected and selected not in COHORT_GROUPS:
+        done = done.where(r.outcome == selected)
+        selected = None
     if kind == "taskStageStatus":
         cohort = _task_stage_cohort(tasks, attempts, _task_start(p), cutoff)
         source = select(cohort).where(cohort.c.stage == number).subquery()
@@ -1762,7 +1767,13 @@ def _task_drill(db, metric, p, staff, client, now, zone, page, size):
             done = done.where(_task_stopped(r))
         result = (literal("Stage ") + cast(r.stage, String) + literal(": ") + r.outcome
                   if which == "all" else r.outcome)
-        source = done.add_columns(result.label("result")).subquery()
+        done = done.add_columns(result.label("result"))
+        if work_stage:
+            status = case((r.app.is_(None), _call_stop_group(r.outcome)),
+                          (_task_stopped(r), _record_group(number, r.outcome, r.reason)),
+                          else_="Completed")
+            done = done.add_columns(status.label("status"))
+        source = done.subquery()
     c = source.c
     records = (select(c.at, m.User.name.label("who"), c.cid, m.Candidate.name.label("cname"), m.Company.name.label("client"),
                       m.Designation.title.label("job"), c.rid, c.result)
@@ -1771,7 +1782,7 @@ def _task_drill(db, metric, p, staff, client, now, zone, page, size):
                .outerjoin(m.Designation, m.Designation.id == m.Order.designation_id))
     if grouped:
         records = records.add_columns(c.status)
-    return _outcome_page(db, records.cte(), metric, metric_label(metric), filters[0] if filters else None,
+    return _outcome_page(db, records.cte(), metric, metric_label(metric), selected,
                          page, size, grouped=grouped)
 
 

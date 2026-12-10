@@ -2157,6 +2157,9 @@ def test_task_stage_path_uses_one_current_placement_and_owner(env):
         rows = ours(read("taskDone:1"))
         assert {r["candidateId"] for r in rows} == {prefix + str(i) for i in (0, 1, 2, 5, 6)}
         assert len(rows) == 5 and all(r["staffName"] == "Asha" and r["client"] == "Desert Co" for r in rows)
+        assert {r["group"] for r in rows} == {"Completed", "Declined"}
+        assert {r["candidateId"] for r in ours(read("taskDone:1:Declined"))} == {prefix + "0"}
+        assert not ours(read("taskDone:1:Pending"))
         for key in ("taskDone:1", "taskLost:1", "taskStageStatus:1:Declined", "taskGroup:1:Declined", "assignedNow"):
             candidate = next(row for row in ours(read(key)) if row["candidateId"] == prefix + "0")
             assert (candidate["passportNo"], candidate["ref"]) == ("P1234567", "Task Agency")
