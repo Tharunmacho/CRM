@@ -281,6 +281,16 @@ test('which server answers mean "the new report is not there yet"', () => {
   for (const status of [200, 400, 401, 403, 409, 500, 503, undefined]) assert.equal(v.isOutdatedServer(status), false, String(status))
 })
 
+test('only Task candidate metrics use the passport and ref columns', () => {
+  for (const metric of ['taskDone:1:Passed', 'taskLost:all', 'taskStageStatus:13:Completed', 'taskGroup:2:Pending',
+    'stage:0', 'stage:13', 'stuck', 'stuck:2', 'pending:all', 'assignedNow']) {
+    assert.equal(v.isTaskCandidateDrill(metric), true, metric)
+  }
+  for (const metric of ['done:1:Passed', 'stageStatus:13:Completed', 'cohort:2', 'forwarded', 'leadsContacted', 'tasksOverdue', null]) {
+    assert.equal(v.isTaskCandidateDrill(metric), false, metric)
+  }
+})
+
 test('a drill-down row links to the candidate, or to the lead, or to nothing', () => {
   assert.equal(v.drillHref({ kind: 'candidate', candidateId: 'c 1', leadId: null }), '/candidates/c%201')
   assert.equal(v.drillHref({ kind: 'lead', candidateId: null, leadId: 'L9' }), '/leads?lead=L9')

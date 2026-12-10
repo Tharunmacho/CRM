@@ -249,12 +249,18 @@ test('the submitted-reports file has the list\'s columns with the whole note and
 test('the drill-down and fee files have the columns on screen (S.No is added by the download; the Manage link is not a column)', async () => {
   const drill = await read('features/daily-report/drilldown-drawer.tsx')
   const drillHeads = [...drill.slice(drill.indexOf('function drillColumns'), drill.indexOf('/** The shortest time')).matchAll(/header: ('[^']+'|drillWhenHeading\(metric\))/g)].map(m => m[1])
-  assert.deepEqual(drillHeads, ["drillWhenHeading(metric)", "'Name'", "'Recruiter'", "'Client'", "'Job'", "'Status'", "'Detail'"])
+  assert.deepEqual(drillHeads, ["drillWhenHeading(metric)", "'Name'", "'Passport No'", "'Ref'", "'Recruiter'", "'Client'", "'Job'", "'Status'", "'Detail'"])
+  const screenHeads = [...drill.slice(drill.indexOf('<thead>'), drill.indexOf('</thead>')).matchAll(/scope="col">([^<{]+)</g)].map(m => m[1])
+  assert.deepEqual(screenHeads, drillHeads.slice(1).map(head => head.slice(1, -1)))
   assert.match(drill, /\.\.\.\(grouped \? \[\{ header: 'Status'/) // Status only where the drawer shows it
+  assert.match(drill, /\.\.\.\(taskCandidate \? \[\s*\{ header: 'Passport No'.*row\.passportNo \},\s*\{ header: 'Ref'.*row\.ref \}/)
+  assert.match(drill, /taskCandidate && <><th scope="col">Passport No<\/th><th scope="col">Ref<\/th>/)
+  assert.match(drill, /\.\.\.\(!taskCandidate \? \[\{ header: 'Detail'/)
+  assert.match(drill, /!taskCandidate && <th scope="col">Detail<\/th>/)
   const fees = await read('features/reports/fee-collections.tsx')
   const feeHeads = [...fees.slice(fees.indexOf('const FEE_COLUMNS'), fees.indexOf('export function FeeCollectionsReport')).matchAll(/header: '([^']+)'/g)].map(m => m[1])
   assert.deepEqual(feeHeads, ['Candidate', 'Invoice', 'Service fee', 'GST', 'Agreed total', 'Invoiced', 'Received', 'Balance', 'Payment status'])
-  const screenHeads = [...fees.matchAll(/<th>([^<]+)<\/th>/g)].map(m => m[1])
-  assert.deepEqual(screenHeads, ['Candidate', 'Invoice', 'Service fee', 'Agreed total', 'Received', 'Balance', 'Payment status'])
+  const feeScreenHeads = [...fees.matchAll(/<th>([^<]+)<\/th>/g)].map(m => m[1])
+  assert.deepEqual(feeScreenHeads, ['Candidate', 'Invoice', 'Service fee', 'Agreed total', 'Received', 'Balance', 'Payment status'])
   for (const head of ['GST', 'Invoiced']) assert.match(fees, new RegExp(`<th className="fc-low">${head}</th>`)) // numeric headings appear both on screen and in the file
 })

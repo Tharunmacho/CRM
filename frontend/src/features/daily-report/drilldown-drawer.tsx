@@ -7,7 +7,7 @@ import { SerialCell, SerialHead, serialOf } from '@/shared/ui/table-serial'
 import { ExcelButton } from '@/shared/ui/excel-button'
 import { collectPages, excelTable, type ExcelColumn } from '@/shared/lib/excel-table'
 import { allDrillRows, dailyReportApi, saveCsv } from './daily-report-api'
-import { buildCsv, clockTime, cohortLinks, csvFileName, dayInZone, drillHref, drillPeriod, drillWhenHeading, groupDrillChoices, hasStatusGroups, numberText, pageCount, pageRange, shortDay } from './daily-report-view'
+import { buildCsv, clockTime, cohortLinks, csvFileName, dayInZone, drillHref, drillPeriod, drillWhenHeading, groupDrillChoices, hasStatusGroups, isTaskCandidateDrill, numberText, pageCount, pageRange, shortDay } from './daily-report-view'
 import type { DailyQuery, DrillPage, DrillRow } from './daily-report-types'
 
 const PAGE_SIZE = 25
@@ -16,14 +16,19 @@ const EXCEL_PAGE = 100
 
 /** The columns of the list as the drawer shows them, for its Excel download (S.No is added there). */
 function drillColumns(metric: string, grouped: boolean, timeZone: string): ExcelColumn<DrillRow>[] {
+  const taskCandidate = isTaskCandidateDrill(metric)
   return [
     { header: drillWhenHeading(metric), value: row => `${dayInZone(row.at, timeZone)} ${clockTime(row.at, timeZone)}` },
     { header: 'Name', value: row => `${row.name || 'Unnamed'}${row.kind === 'lead' ? ' (Lead)' : ''}` },
+    ...(taskCandidate ? [
+      { header: 'Passport No', value: (row: DrillRow) => row.passportNo },
+      { header: 'Ref', value: (row: DrillRow) => row.ref },
+    ] : []),
     { header: 'Recruiter', value: row => row.staffName },
     { header: 'Client', value: row => row.client },
     { header: 'Job', value: row => row.job },
     ...(grouped ? [{ header: 'Status', value: (row: DrillRow) => row.group }] : []),
-    { header: 'Detail', value: row => row.detail },
+    ...(!taskCandidate ? [{ header: 'Detail', value: (row: DrillRow) => row.detail }] : []),
   ]
 }
 
@@ -77,6 +82,7 @@ export function DrilldownDrawer({ metric, title, query, today, timeZone, version
   }, [metric, from, to, staff, client, all, page, retry, settled])
 
   const grouped = hasStatusGroups(metric)
+  const taskCandidate = isTaskCandidateDrill(metric)
   const drawerTitle = grouped ? title : data?.label || title
   const period = drillPeriod(metric, query, today)
   const description = grouped ? undefined : `${period.label}${data ? ` · ${numberText(data.total)} ${data.total === 1 ? 'entry' : 'entries'}` : ''}`
@@ -168,16 +174,26 @@ export function DrilldownDrawer({ metric, title, query, today, timeZone, version
       {data && rows.length > 0 && <div className={loading ? 'dr-drill-scroll is-stale' : 'dr-drill-scroll'}>
         <table className="dr-drill-table">
           <caption className="dr-sr">{drawerTitle}</caption>
-          <thead><tr><SerialHead /><th scope="col">{metric ? drillWhenHeading(metric) : 'When'}</th><th scope="col">Name</th><th scope="col">Recruiter</th><th scope="col">Client</th><th scope="col">Job</th>{grouped && <th scope="col">Status</th>}<th scope="col">Detail</th></tr></thead>
+          <thead><tr>
+            <SerialHead /><th scope="col">{metric ? drillWhenHeading(metric) : 'When'}</th><th scope="col">Name</th>
+            {taskCandidate && <><th scope="col">Passport No</th><th scope="col">Ref</th></>}
+            <th scope="col">Recruiter</th><th scope="col">Client</th><th scope="col">Job</th>
+            {grouped && <th scope="col">Status</th>}
+            {!taskCandidate && <th scope="col">Detail</th>}
+          </tr></thead>
           <tbody>{rows.map((row, index) => <tr key={`${row.at}-${row.candidateId ?? row.leadId ?? index}-${index}`}>
             <SerialCell n={serialOf(index, data.page ?? page, size)} />
             <td data-label={metric ? drillWhenHeading(metric) : "When"} className="dr-when"><b>{clockTime(row.at, timeZone)}</b><small>{shortDay(dayInZone(row.at, timeZone))}</small></td>
             <td data-label="Name" className="dr-who"><Who row={row} /></td>
+            {taskCandidate && <>
+              <td data-label="Passport No">{row.passportNo || '–'}</td>
+              <td data-label="Ref">{row.ref || '–'}</td>
+            </>}
             <td data-label="Recruiter">{row.staffName}</td>
             <td data-label="Client">{row.client || '–'}</td>
             <td data-label="Job">{row.job || '–'}</td>
             {grouped && <td data-label="Status">{row.group}</td>}
-            <td data-label="Detail" className="dr-detail">{row.detail || '–'}</td>
+            {!taskCandidate && <td data-label="Detail" className="dr-detail">{row.detail || '–'}</td>}
           </tr>)}</tbody>
         </table>
       </div>}

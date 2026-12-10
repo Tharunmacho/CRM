@@ -1811,9 +1811,27 @@ def _stuck_rows(session, number, staff_id, now, offset, limit, task_apps=None):
              "detail": f"Waiting {int(r[7])} days at stage {r[6]}: {STAGE_NOW_KEYS[r[6]][1]}"} for r in rows], (int(rows[0][8]) if rows else 0)
 
 
+def _with_task_candidate_refs(db, result):
+    """Read current identifiers for the candidate IDs already selected by the scoped drill page."""
+    rows = result["rows"]
+    if not rows:
+        return result
+    candidate = m.Candidate
+    identifiers = {
+        cid: (passport_no, ref)
+        for cid, passport_no, ref in db.execute(
+            select(candidate.id, candidate.passport_no, candidate.ref)
+            .where(candidate.id.in_({row["candidateId"] for row in rows}))
+        )
+    }
+    for row in rows:
+        row["passportNo"], row["ref"] = identifiers.get(row["candidateId"], (None, None))
+    return result
+
+
 def drilldown(db, viewer, metric: str, from_date, to_date, staff, client, page: int, page_size: int, zone: str, now: datetime,
               *, all_time: bool = False) -> dict:
-    """The rows behind one number, newest first, in the same scope as the report. One statement (plus one only for a page past the end)."""
+    """The rows behind one number, newest first, in the same scope as the report."""
     label = metric_label(metric)
     if label is None:
         raise HTTPException(422, "Unknown metric.")
@@ -1834,11 +1852,11 @@ def drilldown(db, viewer, metric: str, from_date, to_date, staff, client, page: 
     if metric == "assignedNow":
         if staff and not _is_staff(viewer) and not db.scalar(daily_work.recruiter_ids(staff)):
             raise HTTPException(404, "Recruiter not found.")
-        return paged(lambda offset, limit: _assigned_now_rows(db, staff, client, now, zone, offset, limit))
+        return _with_task_candidate_refs(db, paged(lambda offset, limit: _assigned_now_rows(db, staff, client, now, zone, offset, limit)))
 
     p = resolve_period(None, None, now, zone, all_time=True) if all_time else resolve_period(from_date, to_date, now, zone)
     if metric.startswith(("taskDone:", "taskLost:", "taskStageStatus:", "taskGroup:")):
-        return _task_drill(db, metric, p, staff, client, now, zone, page, page_size)
+        return _with_task_candidate_refs(db, _task_drill(db, metric, p, staff, client, now, zone, page, page_size))
     if metric.startswith("done:") and metric != "done:all":
         _, stage, *selected = metric.split(":", 2)
         source = _flow_source("done", stage, p, staff, client)
@@ -1877,7 +1895,10 @@ def drilldown(db, viewer, metric: str, from_date, to_date, staff, client, page: 
             return _stuck_rows(db, int(metric[6:] or 0) if metric != "stuck" else 0, staff, now, offset, limit, task_apps)
         return _stage_rows(db, metric, p, staff, client, offset, limit)
 
-    return paged(fetch)
+    result = paged(fetch)
+    if metric == "stuck" or metric.startswith(("stage:", "stuck:", "pending:")):
+        return _with_task_candidate_refs(db, result)
+    return result
 
 
 # ------------------------------------------------------------------ Excel export
@@ -2013,8 +2034,8 @@ def task_report_workbook(report: dict) -> bytes:
     stages = [["Stage", *buckets, "All"]]
     for stage in STAGES:
         counts = stage_counts.get(str(stage.no), {})
-        stages.append([f"{stage.no}. {stage.title}", *(counts.get(key, 0) for key in buckets), sum(counts.values())])
-    stages.append(["Total", *(sum(row[i] for row in stages[1:]) for i in range(1, len(stages[0])))])
+        label = "Departure" if stage.no == TOTAL_STAGES else stage.title
+        stages.append([label, *(counts.get(key, 0) for key in buckets), sum(counts.values())])
 
     reasons = [["Why candidates were lost", "Candidates", "Previous period"]]
     reasons += [[x["label"], x["count"], x["previous"]] for x in insight.get("exitReasons", [])]

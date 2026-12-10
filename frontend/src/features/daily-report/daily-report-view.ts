@@ -597,6 +597,12 @@ export function hasStatusGroups(metric?: string | null): boolean {
   return isStageStatus(metric) || !!metric?.startsWith('taskGroup:') || !!metric?.startsWith('group:')
 }
 
+export function isTaskCandidateDrill(metric?: string | null): boolean {
+  const kind = metric?.split(':', 1)[0]
+  return kind === 'assignedNow' || kind === 'stage' || kind === 'stuck' || kind === 'pending'
+    || kind === 'taskDone' || kind === 'taskLost' || kind === 'taskStageStatus' || kind === 'taskGroup'
+}
+
 export function groupDrillChoices(metric: string, counts: Record<string, number>) {
   const base = metric.split(':', 2).join(':')
   const statuses = GROUP_STATUSES.filter(status => status !== 'Other' || counts.Other > 0)

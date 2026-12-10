@@ -174,6 +174,8 @@ export interface DrillRow {
   candidateId: string | null
   leadId: string | null
   name: string
+  passportNo?: string | null
+  ref?: string | null
   client: string | null
   job: string | null
   detail: string

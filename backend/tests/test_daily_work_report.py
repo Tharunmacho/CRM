@@ -1439,7 +1439,12 @@ def test_the_task_and_lead_exports_are_the_tabs_as_shown_and_cannot_run_a_formul
     assert total[-1] == 1 and total[-2] == sum(row[-2] for row in matrix[1:-1])
     assert sheets["Longest waiting"][1][0] == "Candidate c18" and sheets["Longest waiting"][1][1] == "Ravi" and sheets["Longest waiting"][1][3] == 16
     assert sheets["Stage by stage"][0] == ["Stage", "Completed", "Pending", "Declined", "Rejected", "All"]
-    assert [row[0] for row in sheets["Stage by stage"][1:3]] == ["1. Prescreening", "2. Forwarded to client"]
+    stages = sheets["Stage by stage"][1:]
+    assert [row[0] for row in stages] == [stage_by_no(no).title for no in range(1, 13)] + ["Departure"]
+    counts = report(env, **{"from": "2026-11-02", "to": "2026-11-05"})["taskInsight"]["taskStageCounts"]
+    for no, row in enumerate(stages, 1):
+        stage = counts[str(no)]
+        assert row[1:] == [stage.get(key, 0) for key in ("Completed", "Pending", "Declined", "Rejected")] + [sum(stage.values())]
 
     lead = get(env, "ravi", "/export/lead", **{"from": "2026-11-05", "to": "2026-11-05"})
     sheets, _ = lead_sheets_of(lead.content)
@@ -1592,7 +1597,7 @@ def test_historical_pending_matrix_drilldown_and_filtered_export(env):
 
     start, end = ist(WED), ist(THU)
     with env.world.sessions() as db:
-        db.add(Candidate(id="cutoff-c", ref="CUT-1", name="Cutoff candidate", phone="9876500411",
+        db.add(Candidate(id="cutoff-c", ref="CUT-1", name="Cutoff candidate", phone="9876500411", passport_no="CUT00001",
                          source=Source.walk_in, owner_id="ravi", created_at=start))
         db.flush()
         db.add(Application(id="cutoff-a", candidate_id="cutoff-c", order_id="order2", owner_id="ravi",
@@ -1614,6 +1619,11 @@ def test_historical_pending_matrix_drilldown_and_filtered_export(env):
         for metric in ["pending:2", "pending:all", "stageStatus:2:Pending"]:
             detail = get(env, "asha", "/drilldown", metric=metric, **filters).json()
             assert detail["total"] == 1 and detail["rows"][0]["candidateId"] == "cutoff-c"
+            row = detail["rows"][0]
+            if metric.startswith("pending:"):
+                assert (row["passportNo"], row["ref"]) == ("CUT00001", "CUT-1")
+            else:
+                assert "passportNo" not in row and "ref" not in row
         assert get(env, "asha", "/drilldown", metric="pending:2", **dict(filters, client="company")).json()["total"] == 0
         get(env, "ravi", "/drilldown", expect=403, metric="pending:all", **filters)
         sheet = lead_sheets_of(get(env, "admin", "/export/task", **filters).content)[0]["Pending at end"]
@@ -2102,7 +2112,8 @@ def test_task_stage_path_uses_one_current_placement_and_owner(env):
     with env.world.sessions() as db:
         for i, owner in enumerate(("asha", "asha", "asha", "admin", "asha", "asha", "asha")):
             cid = prefix + str(i)
-            db.add(Candidate(id=cid, ref=cid, name=cid, phone=f"9099777330{i}", source=Source.walk_in, owner_id=owner))
+            db.add(Candidate(id=cid, ref=f"TASK-{i}", name=cid, phone=f"9099777330{i}",
+                             passport_no="P1234567" if i == 0 else None, source=Source.walk_in, owner_id=owner))
             db.flush()
             for suffix, order, at in [("old", "order", ist(WED, 6)), ("current", "order2", ist(WED, 8))]:
                 app = cid + suffix
@@ -2140,6 +2151,11 @@ def test_task_stage_path_uses_one_current_placement_and_owner(env):
         rows = ours(read("taskDone:1"))
         assert {r["candidateId"] for r in rows} == {prefix + str(i) for i in (0, 1, 2, 5, 6)}
         assert len(rows) == 5 and all(r["staffName"] == "Asha" and r["client"] == "Desert Co" for r in rows)
+        for key in ("taskDone:1", "taskLost:1", "taskStageStatus:1:Declined", "taskGroup:1:Declined", "assignedNow"):
+            candidate = next(row for row in ours(read(key)) if row["candidateId"] == prefix + "0")
+            assert (candidate["passportNo"], candidate["ref"]) == ("P1234567", "TASK-0")
+        current = next(row for row in ours(read("stage:2")) if row["candidateId"] == prefix + "1")
+        assert (current["passportNo"], current["ref"]) == (None, "TASK-1")
         assert ours(read("taskDone:1:Completed manually"))[0]["candidateId"] == prefix + "2"
         assert [r["candidateId"] for r in ours(read("taskDone:2"))] == [prefix + "6"]
         assert not ours(read("taskDone:1", client="company"))
