@@ -56,7 +56,7 @@ previousUntil are null, period.partial false, period.allTime true), series by we
     {"metric","label","total","page","pageSize","rows": [{"at": ISO, "staffName", "kind": "candidate"|"lead", "candidateId"|null,
       "leadId"|null, "name", "client"|null, "job"|null, "detail"}]}   newest first.
     Task candidate lists (taskDone, taskLost, taskStageStatus, taskGroup, assignedNow, stage, stuck and pending) also include
-    "passportNo" (nullable) and the candidate's CRM "ref" from the candidate row, within the same drill scope.
+    "passportNo" (nullable) and the candidate's referring agency as "ref" from the candidate row, within the same drill scope.
 
     done:<stage> includes outcomes {recorded outcome: count} across the whole selection, including stops and manual completions.
     done:<stage>:<outcome> selects the rows with that outcome. Both return the same full breakdown on every page.

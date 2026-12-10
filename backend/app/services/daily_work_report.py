@@ -88,6 +88,7 @@ from app.db import models as m
 from app.db.models import LEAD_STATUSES
 from app.domain.stages import MEDICAL_STAGE, STAGES, STOP_EXITS, STOP_OUTCOMES, TICKET_STAGE, TOTAL_STAGES, VISA_STAGE
 from app.services import change_feed, daily_work, report_pending, report_stage_pending
+from app.services.agency_display import agency_display_expression
 from app.services.daily_work import DECLINE_CLOSURES, WORKABLE, _parked, agency_today, day_bounds
 from app.services.parallel_reads import parallel_reads
 
@@ -1812,7 +1813,7 @@ def _stuck_rows(session, number, staff_id, now, offset, limit, task_apps=None):
 
 
 def _with_task_candidate_refs(db, result):
-    """Read current identifiers for the candidate IDs already selected by the scoped drill page."""
+    """Read passport and agency details for candidate IDs already selected by the scoped page."""
     rows = result["rows"]
     if not rows:
         return result
@@ -1820,7 +1821,7 @@ def _with_task_candidate_refs(db, result):
     identifiers = {
         cid: (passport_no, ref)
         for cid, passport_no, ref in db.execute(
-            select(candidate.id, candidate.passport_no, candidate.ref)
+            select(candidate.id, candidate.passport_no, agency_display_expression(candidate, require_assignment=True))
             .where(candidate.id.in_({row["candidateId"] for row in rows}))
         )
     }

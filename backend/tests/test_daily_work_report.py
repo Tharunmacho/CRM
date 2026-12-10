@@ -1598,7 +1598,7 @@ def test_historical_pending_matrix_drilldown_and_filtered_export(env):
     start, end = ist(WED), ist(THU)
     with env.world.sessions() as db:
         db.add(Candidate(id="cutoff-c", ref="CUT-1", name="Cutoff candidate", phone="9876500411", passport_no="CUT00001",
-                         source=Source.walk_in, owner_id="ravi", created_at=start))
+                         source=Source.referral, source_detail="Cutoff Agency", owner_id="ravi", created_at=start))
         db.flush()
         db.add(Application(id="cutoff-a", candidate_id="cutoff-c", order_id="order2", owner_id="ravi",
                            current_stage=3, created_at=start, updated_at=end))
@@ -1621,7 +1621,7 @@ def test_historical_pending_matrix_drilldown_and_filtered_export(env):
             assert detail["total"] == 1 and detail["rows"][0]["candidateId"] == "cutoff-c"
             row = detail["rows"][0]
             if metric.startswith("pending:"):
-                assert (row["passportNo"], row["ref"]) == ("CUT00001", "CUT-1")
+                assert (row["passportNo"], row["ref"]) == ("CUT00001", "Cutoff Agency")
             else:
                 assert "passportNo" not in row and "ref" not in row
         assert get(env, "asha", "/drilldown", metric="pending:2", **dict(filters, client="company")).json()["total"] == 0
@@ -2113,7 +2113,9 @@ def test_task_stage_path_uses_one_current_placement_and_owner(env):
         for i, owner in enumerate(("asha", "asha", "asha", "admin", "asha", "asha", "asha")):
             cid = prefix + str(i)
             db.add(Candidate(id=cid, ref=f"TASK-{i}", name=cid, phone=f"9099777330{i}",
-                             passport_no="P1234567" if i == 0 else None, source=Source.walk_in, owner_id=owner))
+                             passport_no="P1234567" if i == 0 else None,
+                             source=Source.referral if i == 0 else Source.email,
+                             source_detail="Task Agency" if i == 0 else "email_message:fixture", owner_id=owner))
             db.flush()
             for suffix, order, at in [("old", "order", ist(WED, 6)), ("current", "order2", ist(WED, 8))]:
                 app = cid + suffix
@@ -2153,9 +2155,9 @@ def test_task_stage_path_uses_one_current_placement_and_owner(env):
         assert len(rows) == 5 and all(r["staffName"] == "Asha" and r["client"] == "Desert Co" for r in rows)
         for key in ("taskDone:1", "taskLost:1", "taskStageStatus:1:Declined", "taskGroup:1:Declined", "assignedNow"):
             candidate = next(row for row in ours(read(key)) if row["candidateId"] == prefix + "0")
-            assert (candidate["passportNo"], candidate["ref"]) == ("P1234567", "TASK-0")
+            assert (candidate["passportNo"], candidate["ref"]) == ("P1234567", "Task Agency")
         current = next(row for row in ours(read("stage:2")) if row["candidateId"] == prefix + "1")
-        assert (current["passportNo"], current["ref"]) == (None, "TASK-1")
+        assert (current["passportNo"], current["ref"]) == (None, None)
         assert ours(read("taskDone:1:Completed manually"))[0]["candidateId"] == prefix + "2"
         assert [r["candidateId"] for r in ours(read("taskDone:2"))] == [prefix + "6"]
         assert not ours(read("taskDone:1", client="company"))
