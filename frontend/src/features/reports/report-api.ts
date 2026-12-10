@@ -4,7 +4,7 @@ import { api, fileHref, takeEarlyRead } from '@/shared/api/client'
 import { peekReport, rememberReport } from '@/shared/state/snapshot-cache'
 import { createCoalescer } from '@/shared/lib/coalesce'
 import { liveInterval } from '@/shared/state/live'
-import { isBusyOnly, isPresenceNoise } from '@/shared/state/live-events'
+import { isBusyOnly, isPresenceNoise, PRESENCE_NOISE_GAP_MS } from '@/shared/state/live-events'
 
 export interface Option { id: string; label: string }
 export interface OrderMetrics { id: string; company: string; client: string; designation: string; status: string; openings: number; matched: number; selected: number; deployed: number }
@@ -86,8 +86,6 @@ const REFRESH_MS = 30_000
 const FOCUS_REFRESH_MIN_MS = 15_000
 /** Reports are heavy: when the desk is busy a change burst re-reads them at most this often. */
 const LIVE_REPORT_WINDOW_MS = 1_500
-/** Staff heartbeats announce `attendance` + `reports` all day (see isPresenceNoise); a report re-reads for those at most this often. */
-const PRESENCE_NOISE_GAP_MS = 20_000
 
 /**
  * Clear prior scope immediately, abort on navigation, and refresh visible desks.

@@ -4,6 +4,8 @@ import { CheckCircle2, ChevronLeft, ChevronRight, Clock3, Plus, RefreshCw, Shiel
 import { api } from '@/shared/api/client'
 import { useStore } from '@/shared/state/crm-store'
 import { liveInterval } from '@/shared/state/live'
+import { isPresenceNoise, PRESENCE_NOISE_GAP_MS } from '@/shared/state/live-events'
+import { createCoalescer } from '@/shared/lib/coalesce'
 import { browserTimeZone } from '@/shared/lib/task-time'
 import { useAgencyToday } from '@/features/daily-report/use-agency-today'
 import { EmptyState, PageHeader, Panel } from '@/shared/ui/display'
@@ -26,6 +28,7 @@ import { isAdminLevel } from '@/shared/model/role-labels'
 type Tab = 'overview' | 'employee' | 'requests' | 'weekly' | 'schedule' | 'history' | 'presence'
 type Decision = { request: AttendanceRequest; action: DecisionAction }
 interface Bundle { month: MonthlyAttendance; requests: AttendanceRequest[]; settings: AttendanceSettings; adjustments: AttendanceAdjustment[] }
+const linkedMonthOf = (params: URLSearchParams) => { const value = params.get('month'); return value && /^(20\d{2}|2100)-(0[1-9]|1[0-2])$/.test(value) ? value : null }
 
 export function AttendanceWorkspace({ presence, recordRevision = 0 }: { presence: (staffId: string, date: string) => ReactNode; recordRevision?: number }) {
   const store = useStore()
@@ -33,10 +36,11 @@ export function AttendanceWorkspace({ presence, recordRevision = 0 }: { presence
   const { revision } = useAttendance()
   const canManage = store.me.role !== 'staff'
   const today = useAgencyToday(store.agencyTimezone || 'Asia/Kolkata')
-  const [month, setMonth] = useState(today.slice(0, 7))
+  // A link's month and person are the first state, not applied after mount: that would read the month twice.
+  const [month, setMonth] = useState(() => linkedMonthOf(searchParams) ?? today.slice(0, 7))
   const [scope, setScope] = useState(canManage ? 'team' : 'mine')
-  const [staffId, setStaffId] = useState('')
-  const [selected, setSelected] = useState('')
+  const [staffId, setStaffId] = useState(() => canManage ? searchParams.get('staff') || '' : '')
+  const [selected, setSelected] = useState(() => canManage ? searchParams.get('staff') || '' : '')
   const [tab, setTab] = useState<Tab>('overview')
   const [bundle, setBundle] = useState<Bundle | null>(null)
   const [loading, setLoading] = useState(true)
@@ -56,13 +60,13 @@ export function AttendanceWorkspace({ presence, recordRevision = 0 }: { presence
   const employeeId = own ? store.me.id : staffId
 
   useEffect(() => {
-    const linkedMonth = searchParams.get('month')
+    const linkedMonth = linkedMonthOf(searchParams)
     const linkedStaff = canManage ? searchParams.get('staff') || '' : ''
     const linkedView = searchParams.get('view')
     const linkedDate = searchParams.get('date')
     if (linkedDate && /^\d{4}-\d{2}-\d{2}$/.test(linkedDate) && linkedDate <= today && Number.isFinite(Date.parse(linkedDate)) && new Date(linkedDate).toISOString().slice(0, 10) === linkedDate) setActivityDate(linkedDate)
     if (linkedView === 'presence') setTab('presence')
-    if (linkedMonth && /^(20\d{2}|2100)-(0[1-9]|1[0-2])$/.test(linkedMonth)) setMonth(linkedMonth)
+    if (linkedMonth) setMonth(linkedMonth)
     if (linkedStaff) {
       setScope('team')
       setStaffId(linkedStaff)
@@ -98,10 +102,15 @@ export function AttendanceWorkspace({ presence, recordRevision = 0 }: { presence
       }
     }
     void load(true)
+    const fresh = () => { if (running) again = true; else void load() }
+    // Every staff tab's heartbeat announces `attendance` (about twice a minute per person): four reads each across a busy desk.
+    // An `attendance`-only change therefore re-reads at most once per gap, like the reports; anything announced with
+    // `users` re-reads at once, and this person's own clock and saves re-read through `revision` and `saved`.
+    const afterNoise = createCoalescer(fresh, { waitMs: PRESENCE_NOISE_GAP_MS, maxWaitMs: PRESENCE_NOISE_GAP_MS })
     const stopLive = liveInterval(() => { if (document.visibilityState === 'visible') void load() }, 30_000, ['attendance', 'users'], {
-      onChange: () => { if (running) again = true; else void load() },
+      onChange: (change) => { if (isPresenceNoise(change)) { afterNoise(); return } afterNoise.cancel(); fresh() },
     })
-    return () => { controller.abort(); stopLive() }
+    return () => { controller.abort(); stopLive(); afterNoise.cancel() }
   }, [month, employeeId, retry, revision, recordRevision, store.me.id])
 
   useEffect(() => { setRequestStaff('') }, [month, employeeId])

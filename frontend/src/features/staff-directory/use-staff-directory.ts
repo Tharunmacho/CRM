@@ -4,6 +4,8 @@ import { api } from '@/shared/api/client'
 import { agencyDay } from '@/shared/lib/task-time'
 import { useStore } from '@/shared/state/crm-store'
 import { liveInterval } from '@/shared/state/live'
+import { isPresenceNoise, PRESENCE_NOISE_GAP_MS } from '@/shared/state/live-events'
+import { createCoalescer } from '@/shared/lib/coalesce'
 import { validDate, type StaffDirectoryResponse } from './model'
 
 export function useStaffDirectory() {
@@ -43,14 +45,17 @@ export function useStaffDirectory() {
     reload.current = () => { void load() }
     const visibleRefresh = () => { if (document.visibilityState === 'visible') void load() }
     void load()
+    const fresh = () => { if (document.visibilityState !== 'visible') return; if (running) again = true; else void load() }
+    // Staff heartbeats announce `attendance` all day: those re-read at most once per gap, business changes at once.
+    const afterNoise = createCoalescer(fresh, { waitMs: PRESENCE_NOISE_GAP_MS, maxWaitMs: PRESENCE_NOISE_GAP_MS })
     const stopLive = liveInterval(visibleRefresh, 30_000, ['attendance', 'users', 'tasks', 'candidates', 'applications'], {
       debounceMs: 1_000,
-      onChange: () => { if (document.visibilityState !== 'visible') return; if (running) again = true; else void load() },
+      onChange: (change) => { if (isPresenceNoise(change)) { afterNoise(); return } afterNoise.cancel(); fresh() },
     })
     window.addEventListener('focus', visibleRefresh)
     document.addEventListener('visibilitychange', visibleRefresh)
     return () => {
-      controller.abort(); stopLive(); reload.current = () => {}
+      controller.abort(); stopLive(); afterNoise.cancel(); reload.current = () => {}
       window.removeEventListener('focus', visibleRefresh)
       document.removeEventListener('visibilitychange', visibleRefresh)
     }

@@ -200,6 +200,8 @@ export default function InboxScreen() {
     return () => { controller.abort(); window.clearInterval(timer); document.removeEventListener('visibilitychange', visible) }
   }, [accountId, remoteView, view, folder, search, unread, offset, revision, store.me.id])
   useEffect(() => {
+    // Only the "My saved drafts" view shows them: opening the inbox does not read them.
+    if (view !== 'drafts') return undefined
     const controller = new AbortController()
     const params = new URLSearchParams({ offset: String(draftOffset), limit: String(PAGE_SIZE), search })
     if (accountId) params.set('account_id', accountId)
@@ -209,7 +211,7 @@ export default function InboxScreen() {
     }).catch((cause) => { if (!controller.signal.aborted) setDraftError(errorText(cause)) })
       .finally(() => { if (!controller.signal.aborted) setDraftLoading(false) })
     return () => controller.abort()
-  }, [accountId, draftOffset, search, revision, store.me.id])
+  }, [view, accountId, draftOffset, search, revision, store.me.id])
   // Choosing a mailbox re-scopes everything: list, folders, search, filters, pager, the open email and the live reads.
   const resetContext = (id: string, nextFolder = 'INBOX') => { setAccountId(id); setFolder(nextFolder); setView('mail'); setHistoryMode(false); setAttachments(''); setUnread(''); setTab('all'); setFiltersOpen(false); setOpenId(null); setOffset(0); setDraftOffset(0); setDrafts([]); setFocusMessage(null); setQuery(''); setSearch(''); setFolders([]); setFolderError(''); setMailbox(null); setMailError(''); setSelectedJobs([]) }
   const selectAccount = (id: string) => { if (id === accountId && !focusMessage) return; resetContext(id) }

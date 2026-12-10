@@ -94,6 +94,8 @@ export function isBusyOnly(change: LiveChange, noisy: readonly string[] | undefi
 }
 
 export const DEFAULT_DEBOUNCE_MS = 350
+/** How often a screen re-reads for presence heartbeats alone (see isPresenceNoise). */
+export const PRESENCE_NOISE_GAP_MS = 20_000
 const BACKOFF_START_MS = 1_000
 const BACKOFF_MAX_MS = 60_000
 const DEFAULT_HEARTBEAT_MS = 20_000
