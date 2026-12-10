@@ -188,6 +188,20 @@ export function JobDetailsPanel({ order, stats, today, editing, fresh, section, 
   const titleHint = locked ? 'The job title cannot change once candidates are matched.'
     : pick.kind === 'new' ? `“${pick.title}” is new and will be added to your job titles.` : undefined
 
+  // The client is shown and picked on the Job tab and again on the Requirements tab: one value (form.companyId), two places.
+  const clientField = (
+    <>
+              {editing
+                ? <div className="ui-field">
+                  <span className="ui-field-label">Client<span className="ui-field-req" aria-hidden="true">*</span></span>
+                  <ClientPicker options={options} value={form.companyId} locked={locked} invalid={!!errors.companyId} emptyText="No active clients yet. Add a client first."
+                    onChange={(option) => set('companyId', option.companyId)} />
+                  {errors.companyId ? <span className="ui-field-error" role="alert">{errors.companyId}</span> : locked ? <span className="ui-field-hint">The client cannot change once candidates are matched.</span> : null}
+                </div>
+                : <Fact label="Client" empty="Not found">{company && <span className="jd-client"><Link to={`/clients/${company.clientId}`}>{company.name}</Link>{contact && <small>{contact.name}</small>}</span>}</Fact>}
+    </>
+  )
+
   return <Panel flush id="job-details" className="jd-panel">
     <PanelHeader title="Job details"
       action={!editing && store.can('manage_records') ? <Button icon={<Pencil className="h-4 w-4" />} onClick={onEdit}>Edit</Button> : undefined} />
@@ -203,14 +217,7 @@ export function JobDetailsPanel({ order, stats, today, editing, fresh, section, 
                     placeholder="Enter a job title" ariaLabel="Job title" noMatchNote={(typed) => `“${typed}” will be added as a new job title.`} />
                 </Field>
                 : <Fact label="Job title">{designation?.title}</Fact>}
-              {editing
-                ? <div className="ui-field">
-                  <span className="ui-field-label">Client<span className="ui-field-req" aria-hidden="true">*</span></span>
-                  <ClientPicker options={options} value={form.companyId} locked={locked} invalid={!!errors.companyId} emptyText="No active clients yet. Add a client first."
-                    onChange={(option) => set('companyId', option.companyId)} />
-                  {errors.companyId ? <span className="ui-field-error" role="alert">{errors.companyId}</span> : locked ? <span className="ui-field-hint">The client cannot change once candidates are matched.</span> : null}
-                </div>
-                : <Fact label="Client" empty="Not found">{company && <span className="jd-client"><Link to={`/clients/${company.clientId}`}>{company.name}</Link>{contact && <small>{contact.name}</small>}</span>}</Fact>}
+              {clientField}
               {editing
                 ? <Field label="Status" error={errors.status}>
                   <Select value={form.status} onChange={(event) => set('status', event.target.value)}>
@@ -249,6 +256,7 @@ export function JobDetailsPanel({ order, stats, today, editing, fresh, section, 
 
           <div role="tabpanel" aria-label="Requirements" hidden={section !== 'requirements'}>
             <FormSection icon={<UserCheck size={18} />} title="Candidate requirements and salary" className="jd-sec">
+              {clientField}
               {editing
                 ? <Field label="Age requirement" error={errors.ageRequirement}>
                   <Input maxLength={120} value={form.ageRequirement} onChange={(event) => set('ageRequirement', event.target.value)} placeholder="Enter the agreed age range" aria-invalid={!!errors.ageRequirement} />

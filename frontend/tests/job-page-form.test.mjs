@@ -74,3 +74,13 @@ test('the shared requirements say which jobs they belong to', () => {
   assert.equal(f.sharedTitleNote('Cook', 3), 'Shared by every client\'s “Cook” job (3 jobs). A change here applies to all of them.')
   assert.equal(f.sharedTitleNote(' ', 1), 'Shared by every job with this title.')
 })
+
+test('the Client shows and is picked on the Requirements tab as well as the Job tab, from one definition and one value', async () => {
+  const panel = await readFile(new URL('../src/features/jobs/components/job-details-panel.tsx', import.meta.url), 'utf8')
+  assert.equal((panel.match(/const clientField = \(/g) ?? []).length, 1, 'one definition of the client field')
+  const requirements = panel.slice(panel.indexOf('aria-label="Requirements"'))
+  assert.match(requirements.slice(0, requirements.indexOf('</FormSection>')), /\{clientField\}/, 'the Requirements tab shows the client')
+  const job = panel.slice(panel.indexOf('aria-label="Job"'), panel.indexOf('aria-label="Skills"'))
+  assert.match(job, /\{clientField\}/, 'the Job tab still shows the client')
+  assert.equal((panel.match(/onChange=\{\(option\) => set\('companyId', option\.companyId\)\}/g) ?? []).length, 1, 'both places edit the same form value')
+})
