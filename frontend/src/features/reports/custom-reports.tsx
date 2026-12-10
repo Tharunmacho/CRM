@@ -1,17 +1,23 @@
 import { useEffect, useState } from 'react'
-import { Columns3, FileText, Pencil, Plus } from 'lucide-react'
+import { FileText, Pencil, Plus, Trash2 } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { collectPages, excelFileName, SERIAL_HEADER } from '@/shared/lib/excel-table'
 import { compareStaffOrder } from '@/shared/model/staff-order'
 import { useStore } from '@/shared/state/crm-store'
 import { DatePicker } from '@/shared/ui/date-picker'
-import { Badge, EmptyState, Panel } from '@/shared/ui/display'
+import { EmptyState, Panel } from '@/shared/ui/display'
 import { ExcelButton } from '@/shared/ui/excel-button'
-import { Button, Field, Input, SearchInput, Select } from '@/shared/ui/primitives'
+import { Button, Field, IconButton, Input, SearchInput, Select } from '@/shared/ui/primitives'
 import { DataTable, type Column } from '@/shared/ui/table'
 import { dataTableExcel } from '@/shared/ui/table-excel'
-import { PageTitleDialog, ReportColumnsDialog, ReportEntryDialog } from './custom-report-dialogs'
-import { customReportsApi, type CustomEntry, type CustomPage, type EntryFilters, type EntryPage } from './custom-reports-api'
+import { ColumnActions } from '@/screens/todos/todo-columns'
+import { shownValue } from '@/screens/todos/sheet-model'
+import { StatusToggle } from '@/screens/todos/status-toggle'
+import { DeleteReportDialog, PageTitleDialog, ReportColumnsDialog, ReportEntryDialog, type ColumnEditorMode, asSheetColumn } from './custom-report-dialogs'
+import { customReportsApi, type CustomEntry, type CustomPage, type EntryFilters, type EntryPage, type EntryStatus } from './custom-reports-api'
+
+import '@/styles/job-requirement-form.css'
+import '@/styles/todo-sheet.css'
 
 const PAGE_SIZE = 25
 const EXPORT_PAGE_SIZE = 100
@@ -32,20 +38,38 @@ interface RowRead {
   error?: string
 }
 
-function ReportEntries({ report, timeZone, editable, onPageSaved, onEntrySaved }: {
+function ReportEntries({ report, timeZone, editable, onPageSaved, onPageDeleted, onEntrySaved }: {
   report: CustomPage
   timeZone: string
   editable: boolean
   onPageSaved: (page: CustomPage) => void
+  onPageDeleted: (id: string) => void
   onEntrySaved: () => void
 }) {
   const [filters, setFilters] = useState<EntryFilters>(EMPTY_FILTERS)
   const [index, setIndex] = useState(0)
   const [revision, setRevision] = useState(0)
   const [read, setRead] = useState<RowRead>()
-  const [pageEditor, setPageEditor] = useState<'rename' | 'columns' | null>(null)
+  const [pageEditor, setPageEditor] = useState<'rename' | ColumnEditorMode | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<CustomEntry | 'page' | null>(null)
   const [entryEditor, setEntryEditor] = useState<CustomEntry | 'new' | null>(null)
+  const [statusBusy, setStatusBusy] = useState(false)
+  const [statusError, setStatusError] = useState('')
   const reportId = report.id
+
+  async function changeStatus(row: CustomEntry, status: EntryStatus) {
+    setStatusBusy(true)
+    setStatusError('')
+    try {
+      await customReportsApi.editEntry(reportId, row.id, { status })
+      reload()
+      onEntrySaved()
+    } catch (failure) {
+      setStatusError(failure instanceof Error ? failure.message : 'Could not update the entry status.')
+    } finally {
+      setStatusBusy(false)
+    }
+  }
 
   const current = read?.filters === filters && read.index === index && read.revision === revision ? read : undefined
   const data = current?.data
@@ -79,17 +103,26 @@ function ReportEntries({ report, timeZone, editable, onPageSaved, onEntrySaved }
   const formatter = new Intl.DateTimeFormat('en-IN', { timeZone, dateStyle: 'medium', timeStyle: 'short' })
   const stamp = (iso: string) => formatter.format(new Date(iso))
   const columns: Column<CustomEntry>[] = [
-    ...report.columns.map(({ id, name }): Column<CustomEntry> => ({
-      key: id, header: name, minWidth: '9rem', align: 'text', value: row => row.cells[id] ?? '',
+    ...report.columns.map((column, index): Column<CustomEntry> => ({
+      key: column.id, header: column.name, minWidth: '9rem', align: 'text',
+      value: row => shownValue(asSheetColumn(column, index), row.cells[column.id] ?? ''),
+      exportValue: row => column.kind === 'number' && row.cells[column.id] ? Number(row.cells[column.id]) : row.cells[column.id] ?? '',
     })),
     { key: 'status', header: 'Status', minWidth: '7rem', value: row => statusName(row.status),
-      render: row => <Badge tone={row.status === 'completed' ? 'green' : 'amber'}>{statusName(row.status)}</Badge> },
+      render: row => <div className="flex justify-center"><StatusToggle status={row.status}
+        subject={row.cells[report.columns[0]?.id] || 'Entry'} disabled={!editable || statusBusy}
+        onChange={status => void changeStatus(row, status)} /></div> },
     { key: 'createdAt', header: 'Created', minWidth: '10rem', value: row => stamp(row.createdAt) },
     { key: 'updatedAt', header: 'Updated', minWidth: '10rem', value: row => stamp(row.updatedAt) },
   ]
   if (editable) columns.push({
     key: 'actions', header: 'Actions', actions: true,
-    render: row => <Button size="sm" icon={<Pencil />} onClick={() => setEntryEditor(row)}>Edit</Button>,
+    minWidth: '7rem',
+    headerContent: <ColumnActions onAdd={() => setPageEditor('add')} onEdit={() => setPageEditor('edit')} onDelete={() => setPageEditor('delete')} />,
+    render: row => <div className="flex items-center justify-center gap-1">
+      <IconButton label="Edit entry" className="td-edit" onClick={() => setEntryEditor(row)}><Pencil size={16} aria-hidden="true" /></IconButton>
+      <IconButton label="Delete entry" className="td-delete" onClick={() => setDeleteTarget(row)}><Trash2 size={16} aria-hidden="true" /></IconButton>
+    </div>,
   })
 
   async function excel() {
@@ -106,7 +139,7 @@ function ReportEntries({ report, timeZone, editable, onPageSaved, onEntrySaved }
     }
   }
 
-  return <Panel flush className="min-w-0 self-start">
+  return <Panel flush className="td min-w-0 self-start">
     <header className="flex flex-wrap items-start justify-between gap-3 border-b border-rule-soft p-4">
       <div className="min-w-0">
         <h2 className="break-words text-lg font-semibold text-ink">{report.title}</h2>
@@ -119,10 +152,9 @@ function ReportEntries({ report, timeZone, editable, onPageSaved, onEntrySaved }
       <div className="flex flex-wrap gap-2">
         {editable && <>
           <Button size="sm" icon={<Pencil />} onClick={() => setPageEditor('rename')}>Rename page</Button>
-          <Button size="sm" icon={<Columns3 />} onClick={() => setPageEditor('columns')}>Edit columns</Button>
-          <Button size="sm" variant="primary" icon={<Plus />} disabled={!report.columns.length} onClick={() => setEntryEditor('new')}>Add entry</Button>
         </>}
         <ExcelButton size="sm" label="Excel" disabled={!data?.total} table={excel} />
+        {editable && <Button size="sm" icon={<Trash2 />} onClick={() => setDeleteTarget('page')}>Delete page</Button>}
       </div>
     </header>
     <div className="flex flex-wrap items-end gap-3 border-b border-rule-soft p-4">
@@ -138,6 +170,7 @@ function ReportEntries({ report, timeZone, editable, onPageSaved, onEntrySaved }
       <Field label="Updated to"><DatePicker value={filters.to} min={filters.from} onChange={to => filter({ to })} /></Field>
       <Button onClick={() => filter(EMPTY_FILTERS)} disabled={!Object.values(filters).some(Boolean)}>Clear filters</Button>
     </div>
+    {statusError && <p className="ui-field-error px-4 py-2" role="alert">{statusError}</p>}
     {current?.error ? <ReadError message={current.error} onRetry={reload} /> : <DataTable
       rows={data?.items ?? []}
       columns={columns}
@@ -145,15 +178,35 @@ function ReportEntries({ report, timeZone, editable, onPageSaved, onEntrySaved }
       loading={!current}
       pageSize={data?.pageSize ?? PAGE_SIZE}
       server={{ page: data?.page ?? index, total: data?.total ?? 0, onPageChange: setIndex }}
-      empty={<EmptyState title={!report.columns.length && editable ? 'Add columns to start recording entries' : Object.values(filters).some(Boolean) ? 'No entries match your filters' : 'No entries yet'} />}
+      empty={<p className="py-3 text-sm text-ink-500">{!report.columns.length && editable ? 'Add columns to start recording entries' : Object.values(filters).some(Boolean) ? 'No entries match your filters' : 'No entries yet'}</p>}
     />}
-    {editable && pageEditor === 'rename' && <PageTitleDialog page={report} onSaved={onPageSaved} onClose={() => setPageEditor(null)} />}
-    {editable && pageEditor === 'columns' && <ReportColumnsDialog page={report} onSaved={onPageSaved} onClose={() => setPageEditor(null)} />}
+    {editable && <div className="p-4">
+      <Button className="td-add" icon={<Plus />} disabled={!report.columns.length} onClick={() => setEntryEditor('new')}>Add entry</Button>
+    </div>}
+    {editable && pageEditor === 'rename'  && <PageTitleDialog page={report} onSaved={onPageSaved} onClose={() => setPageEditor(null)} />}
+    {editable && pageEditor && pageEditor !== 'rename' && <ReportColumnsDialog key={pageEditor} page={report} mode={pageEditor} onSaved={saved => { onPageSaved(saved); reload() }} onClose={() => setPageEditor(null)} />}
     {editable && entryEditor && <ReportEntryDialog page={report} entry={entryEditor === 'new' ? undefined : entryEditor} onSaved={() => {
       setIndex(0)
       reload()
       onEntrySaved()
     }} onClose={() => setEntryEditor(null)} />}
+    {editable && deleteTarget && <DeleteReportDialog
+      title={deleteTarget === 'page' ? 'Delete report page' : 'Delete entry'}
+      description={deleteTarget === 'page'
+        ? `Delete ?${report.title}? and all its columns and entries?`
+        : `Delete this entry from ?${report.title}??`}
+      onClose={() => setDeleteTarget(null)}
+      onDelete={async () => {
+        if (deleteTarget === 'page') {
+          await customReportsApi.deletePage(report.id)
+          onPageDeleted(report.id)
+        } else {
+          await customReportsApi.deleteEntry(report.id, deleteTarget.id)
+          reload()
+          onEntrySaved()
+        }
+      }}
+    />}
   </Panel>
 }
 
@@ -228,7 +281,12 @@ export default function CustomReports() {
       </nav>}
     </Panel>
     {selected ? <ReportEntries key={selected.id} report={selected} timeZone={timeZone}
-      editable={selected.editable && selected.ownerId === store.me.id} onPageSaved={savePage} onEntrySaved={reload} />
+      editable={selected.editable && selected.ownerId === store.me.id} onPageSaved={savePage}
+      onPageDeleted={id => {
+        setPages(current => (current ?? []).filter(page => page.id !== id))
+        setSelectedId('')
+        reload()
+      }} onEntrySaved={reload} />
       : <Panel flush className="self-start">
         {error ? <ReadError message={error} onRetry={reload} /> : pages === null
           ? <p role="status" className="p-4 text-sm text-ink-500">Loading report pages…</p>

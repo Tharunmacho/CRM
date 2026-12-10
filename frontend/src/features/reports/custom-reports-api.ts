@@ -1,8 +1,11 @@
+import type { ColumnKind } from '@/screens/todos/sheet-model'
 import { api } from '@/shared/api/client'
 
 export interface CustomColumn {
   id: string
   name: string
+  kind?: ColumnKind
+  options?: string[]
 }
 
 export interface CustomPage {
@@ -11,6 +14,7 @@ export interface CustomPage {
   ownerId: string
   ownerName: string
   columns: CustomColumn[]
+  deletedColumns?: CustomColumn[]
   createdAt: string
   updatedAt: string
   editable: boolean
@@ -60,7 +64,11 @@ export const customReportsApi = {
     owner ? BASE + '?' + new URLSearchParams({ owner }) : BASE, { fresh: true, signal },
   ),
   create: (title: string) => api.post<CustomPage>(BASE, { title }),
-  update: (id: string, patch: { title?: string; columns?: CustomColumn[] }) => api.patch<CustomPage>(pagePath(id), patch),
+  update: (id: string, patch: { title?: string; columns?: CustomColumn[]; removedColumnIds?: string[] }) => api.patch<CustomPage>(pagePath(id), patch),
+  deletePage: (id: string) => api.del<void>(pagePath(id)),
+  deleteColumn: (id: string, columnId: string) =>
+    api.del<CustomPage>(pagePath(id) + '/columns/' + encodeURIComponent(columnId)),
+  deleteEntry: (id: string, rowId: string) => api.del<void>(rowsPath(id) + '/' + encodeURIComponent(rowId)),
   rows: (id: string, filters: EntryFilters, page: number, pageSize: number, signal?: AbortSignal) => {
     const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
     if (filters.q.trim()) params.set('q', filters.q.trim())

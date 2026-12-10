@@ -1,4 +1,4 @@
-﻿from datetime import datetime, timezone
+from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import FastAPI
@@ -61,7 +61,7 @@ def test_custom_pages_fields_entries_filters_and_permissions(reports_client, wor
     changed = request("PATCH", path, json={"title": "Malaysia recruitment", "columns": columns[::-1]})
     assert changed["title"] == "Malaysia recruitment"
     assert [column["id"] for column in changed["columns"]] == [work_col, country_col]
-    request("PATCH", path, 422, json={"columns": [columns[0]]})
+    request("PATCH", path, 409, json={"columns": [columns[0]]})
     request("PATCH", path, 422, json={"columns": [columns[0], {**columns[1], "name": "country"}]})
     request("POST", rows_path, 422, json={"cells": {str(uuid4()): "Invalid column"}})
     request("POST", rows_path, 422, json={"cells": {work_col: "  "}})
@@ -93,3 +93,32 @@ def test_custom_pages_fields_entries_filters_and_permissions(reports_client, wor
         assert request("GET", rows_path)["total"] == 2
         request("POST", rows_path, 403, json={"cells": {work_col: "No"}})
         request("PATCH", path, 403, json={"title": "No"})
+        request("DELETE", path, 403)
+        request("DELETE", rows_path + "/" + row["id"], 403)
+        request("DELETE", path + "/columns/" + work_col, 403)
+
+    identity[0] = "owner"
+    removed = request("DELETE", path + "/columns/" + work_col)
+    assert removed["columns"] == [columns[0]]
+    assert request("GET", rows_path, params={"q": "10%"})["total"] == 0
+    kept = {item["id"]: item for item in request("GET", rows_path)["items"]}
+    assert kept[row["id"]]["cells"] == {country_col: "Malaysia"}
+    assert kept[newer["id"]]["cells"] == {}
+    assert removed["deletedColumns"][0]["id"] == work_col
+    restored = request("PATCH", path, json={"columns": columns})
+    assert restored["deletedColumns"] == []
+    assert request("GET", rows_path, params={"q": "10%"})["total"] == 1
+    number_col = str(uuid4())
+    typed = [*columns, {"id": number_col, "name": "Calls", "kind": "number"}]
+    request("PATCH", path, json={"columns": typed})
+    request("PATCH", rows_path + "/" + row["id"], 422, json={"cells": {number_col: "ten"}})
+    assert request("PATCH", rows_path + "/" + row["id"], json={"cells": {number_col: "1,200"}})["cells"][number_col] == "1200"
+    marked = request("PATCH", path, json={"columns": columns, "removedColumnIds": [number_col]})
+    assert marked["deletedColumns"][0]["id"] == number_col
+    assert client.delete(URL + rows_path + "/" + row["id"]).status_code == 204
+    assert request("GET", rows_path)["total"] == 1
+    assert client.delete(URL + path).status_code == 204
+    request("GET", rows_path, 404)
+    assert request("GET", "/" + singapore["id"] + "/rows")["total"] == 0
+    with workspace() as db:
+        assert db.get(CustomReportRow, newer["id"]) is None

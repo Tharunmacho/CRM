@@ -10,6 +10,7 @@ import '@/styles/data-table.css'
 export interface Column<T> {
   key: string
   header: string
+  headerContent?: ReactNode
   /** Value used for sorting and for the per-column filter options. */
   value?: (row: T) => string | number | null | undefined
   /**
@@ -323,7 +324,7 @@ export function DataTable<T>({
                         : 'text-center',
                     )}
                   >
-                    <span className="ui-th-inner inline-flex items-center gap-1">
+                    {col.headerContent ?? <span className="ui-th-inner inline-flex items-center gap-1">
                       <button
                         type="button"
                         disabled={!col.sortable}
@@ -364,7 +365,7 @@ export function DataTable<T>({
                           <ListFilter className="h-3 w-3" />
                         </button>
                       )}
-                    </span>
+                    </span>}
 
                     {openFilter === col.key && (
                       <div className="absolute left-2 top-full z-30 mt-1 w-56 rounded-[10px] border border-rule bg-white p-1 shadow-pop">

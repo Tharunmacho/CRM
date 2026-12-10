@@ -1,4 +1,4 @@
-﻿"""Custom report pages and entries owned by each CRM employee."""
+"""Custom report pages and entries owned by each CRM employee."""
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -16,6 +16,7 @@ from app.core.deps import current_user
 from app.core.roles import is_admin_level
 from app.db.models import CustomReport, CustomReportRow, User
 from app.db.session import get_db
+from app.services.todo_sheet import clean_cell, clean_options
 
 router = APIRouter(prefix="/api/custom-reports", tags=["custom-reports"])
 Db = Annotated[Session, Depends(get_db)]
@@ -23,6 +24,7 @@ Viewer = Annotated[User, Depends(current_user)]
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 Cell = Annotated[str, StringConstraints(max_length=4000)]
 Status = Literal["pending", "completed"]
+Kind = Literal["text", "longtext", "dropdown", "date", "number"]
 
 
 class ReportInput(BaseModel):
@@ -34,12 +36,15 @@ class Column(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: UUID
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    kind: Kind | None = None
+    options: list[str] = Field(default_factory=list, max_length=60)
 
 
 class ReportPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     title: Title | None = None
     columns: list[Column] | None = Field(default=None, max_length=30)
+    removedColumnIds: set[UUID] = Field(default_factory=set, max_length=30)
 
 
 class RowInput(BaseModel):
@@ -54,17 +59,23 @@ class RowPatch(BaseModel):
     status: Status | None = None
 
 
+def _columns(report: CustomReport):
+    return [column for column in report.columns if not column.get("deleted")]
+
+
 def _report_json(report: CustomReport, name: str, viewer: User):
     return {
         "id": report.id, "title": report.title, "ownerId": report.owner_id, "ownerName": name,
-        "columns": report.columns, "createdAt": report.created_at, "updatedAt": report.updated_at,
+        "columns": _columns(report),
+        "deletedColumns": [column for column in report.columns if column.get("deleted")] if report.owner_id == viewer.id else [],
+        "createdAt": report.created_at, "updatedAt": report.updated_at,
         "editable": report.owner_id == viewer.id,
     }
 
 
-def _row_json(row: CustomReportRow):
+def _row_json(row: CustomReportRow, live_ids):
     return {
-        "id": row.id, "cells": row.cells, "status": row.status,
+        "id": row.id, "cells": {key: value for key, value in row.cells.items() if key in live_ids}, "status": row.status,
         "createdAt": row.created_at, "updatedAt": row.updated_at,
     }
 
@@ -110,14 +121,48 @@ def update_report(report_id: str, body: ReportPatch, db: Db, viewer: Viewer):
     if body.title is not None:
         report.title = body.title
     if body.columns is not None:
-        columns = [column.model_dump(mode="json") for column in body.columns]
-        ids = {column["id"] for column in columns}
-        names = {column["name"].casefold() for column in columns}
-        if len(ids) != len(columns) or len(names) != len(columns):
+        old = {column["id"]: column for column in report.columns}
+        live_ids = {column["id"] for column in _columns(report)}
+        ids = {str(column.id) for column in body.columns}
+        names = {column.name.casefold() for column in body.columns}
+        if len(ids) != len(body.columns) or len(names) != len(body.columns):
             raise HTTPException(422, "Use a different name and ID for each column.")
-        if any(column["id"] not in ids for column in report.columns):
-            raise HTTPException(422, "Existing columns must stay in the report.")
-        report.columns = columns
+        if live_ids - ids != {str(key) for key in body.removedColumnIds}:
+            raise HTTPException(409, "The columns changed. Refresh the page and try again.")
+        columns = []
+        for draft in body.columns:
+            key = str(draft.id)
+            existing = old.get(key)
+            kind = draft.kind or (existing or {}).get("kind", "longtext")
+            if existing and kind != existing.get("kind", "longtext"):
+                raise HTTPException(422, "A saved column's type cannot be changed.")
+            column = {"id": key, "name": draft.name}
+            if draft.kind or (existing and "kind" in existing):
+                try:
+                    options = clean_options(kind, draft.options)
+                except ValueError as failure:
+                    raise HTTPException(422, str(failure)) from failure
+                column.update(kind=kind, options=options or [])
+            columns.append(column)
+        report.columns = columns + [dict(column, deleted=True) for key, column in old.items() if key not in ids]
+    db.commit()
+    return _report_json(report, viewer.name, viewer)
+
+
+@router.delete("/{report_id}", status_code=204)
+def delete_report(report_id: str, db: Db, viewer: Viewer):
+    db.delete(_report(db, viewer, report_id, edit=True))
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.delete("/{report_id}/columns/{column_id}")
+def delete_column(report_id: str, column_id: UUID, db: Db, viewer: Viewer):
+    report = _report(db, viewer, report_id, edit=True)
+    key = str(column_id)
+    if key not in {column["id"] for column in _columns(report)}:
+        raise HTTPException(404, "Column not found.")
+    report.columns = [dict(column, deleted=True) if column["id"] == key else column for column in report.columns]
     db.commit()
     return _report_json(report, viewer.name, viewer)
 
@@ -129,14 +174,15 @@ def list_rows(
     to: date | None = None, page: int = Query(0, ge=0, le=100000),
     page_size: int = Query(20, alias="pageSize", ge=1, le=100),
 ):
-    _report(db, viewer, report_id)
+    report = _report(db, viewer, report_id)
+    live_ids = {column["id"] for column in _columns(report)}
     row = CustomReportRow
     rules = [row.report_id == report_id]
     if status:
         rules.append(row.status == status)
     if q.strip():
         cells = func.jsonb_each_text(row.cells).table_valued("key", "value")
-        rules.append(select(1).select_from(cells).where(cells.c.value.icontains(q.strip(), autoescape=True)).exists())
+        rules.append(select(1).select_from(cells).where(cells.c.key.in_(live_ids), cells.c.value.icontains(q.strip(), autoescape=True)).exists())
     if from_date and to and from_date > to:
         raise HTTPException(422, "From must be on or before To.")
     zone = ZoneInfo(get_settings().agency_timezone)
@@ -148,15 +194,25 @@ def list_rows(
     statement = select(row, func.count().over().label("total")).where(*rules)
     rows = db.execute(statement.order_by(row.updated_at.desc(), row.id.desc()).offset(page * page_size).limit(page_size)).all()
     total = rows[0].total if rows else (db.scalar(select(func.count()).select_from(row).where(*rules)) if page else 0)
-    return {"items": [_row_json(item) for item, _ in rows], "total": total, "page": page, "pageSize": page_size}
+    return {"items": [_row_json(item, live_ids) for item, _ in rows], "total": total, "page": page, "pageSize": page_size}
 
 
 def _merged_cells(report: CustomReport, cells: dict[str, str], old: dict[str, str]):
-    known = {column["id"] for column in report.columns}
-    if cells.keys() - known:
+    known = {column["id"]: column for column in _columns(report)}
+    if cells.keys() - known.keys():
         raise HTTPException(422, "Reload the report before editing these columns.")
-    merged = {key: value for key, value in {**old, **cells}.items() if value.strip()}
-    if not merged:
+    merged = dict(old)
+    for key, value in cells.items():
+        column = known[key]
+        try:
+            clean = clean_cell({"kind": "longtext", "options": [], **column}, value)
+        except ValueError as failure:
+            raise HTTPException(422, str(failure)) from failure
+        if clean:
+            merged[key] = clean
+        else:
+            merged.pop(key, None)
+    if not known.keys() & merged.keys():
         raise HTTPException(422, "Enter work details in at least one column.")
     return merged
 
@@ -168,7 +224,7 @@ def create_row(report_id: str, body: RowInput, db: Db, viewer: Viewer):
     report.updated_at = func.now()
     db.add(row)
     db.commit()
-    return _row_json(row)
+    return _row_json(row, {column["id"] for column in _columns(report)})
 
 
 @router.patch("/{report_id}/rows/{row_id}")
@@ -184,4 +240,16 @@ def update_row(report_id: str, row_id: str, body: RowPatch, db: Db, viewer: View
     if db.is_modified(row):
         report.updated_at = func.now()
     db.commit()
-    return _row_json(row)
+    return _row_json(row, {column["id"] for column in _columns(report)})
+
+
+@router.delete("/{report_id}/rows/{row_id}", status_code=204)
+def delete_row(report_id: str, row_id: str, db: Db, viewer: Viewer):
+    report = _report(db, viewer, report_id, edit=True)
+    row = db.scalar(select(CustomReportRow).where(CustomReportRow.id == row_id, CustomReportRow.report_id == report.id))
+    if row is None:
+        raise HTTPException(404, "Entry not found.")
+    db.delete(row)
+    report.updated_at = func.now()
+    db.commit()
+    return Response(status_code=204)

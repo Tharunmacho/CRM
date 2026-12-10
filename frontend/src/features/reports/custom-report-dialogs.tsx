@@ -1,7 +1,9 @@
 import { useId, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, Plus } from 'lucide-react'
 import { Dialog } from '@/shared/ui/overlay'
-import { Button, Field, IconButton, Input, Select, Textarea } from '@/shared/ui/primitives'
+import { Button, Field, Input, Select } from '@/shared/ui/primitives'
+import { CellEditor } from '@/screens/todos/todo-cell'
+import { ColumnsManager, DeleteColumnsDialog } from '@/screens/todos/todo-columns'
+import type { SectionInfo, SheetColumn } from '@/screens/todos/sheet-model'
 import { customReportsApi, entryPatch, type CustomColumn, type CustomEntry, type CustomPage, type EntryDraft, type EntryStatus } from './custom-reports-api'
 
 function SaveDialog({ title, onClose, onSave, children }: {
@@ -39,6 +41,37 @@ function SaveDialog({ title, onClose, onSave, children }: {
   </Dialog>
 }
 
+export function DeleteReportDialog({ title, description, onDelete, onClose }: {
+  title: string
+  description: string
+  onDelete: () => Promise<void>
+  onClose: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function remove() {
+    setBusy(true)
+    setError('')
+    try {
+      await onDelete()
+      onClose()
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Could not delete. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <Dialog open title={title} onClose={() => { if (!busy) onClose() }} footer={<>
+    <Button onClick={onClose} disabled={busy} autoFocus>Cancel</Button>
+    <Button variant="danger" onClick={() => void remove()} disabled={busy}>{busy ? 'Deleting?' : 'Delete'}</Button>
+  </>}>
+    <p className="text-sm text-ink">{description}</p>
+    {error && <p className="ui-field-error mt-3" role="alert">{error}</p>}
+  </Dialog>
+}
+
 export function PageTitleDialog({ page, onSaved, onClose }: {
   page?: CustomPage
   onSaved: (page: CustomPage) => void
@@ -54,40 +87,38 @@ export function PageTitleDialog({ page, onSaved, onClose }: {
   </SaveDialog>
 }
 
-export function ReportColumnsDialog({ page, onSaved, onClose }: {
+export type ColumnEditorMode = 'add' | 'edit' | 'delete'
+
+export function asSheetColumn(column: CustomColumn, position: number): SheetColumn {
+  return { id: column.id, name: column.name, kind: column.kind ?? 'longtext',
+    options: column.options ?? [], section: 'recruitment', position }
+}
+
+export function ReportColumnsDialog({ page, mode, onSaved, onClose }: {
   page: CustomPage
+  mode: ColumnEditorMode
   onSaved: (page: CustomPage) => void
   onClose: () => void
 }) {
-  const [columns, setColumns] = useState(page.columns)
-
-  function move(index: number, step: number) {
-    setColumns(current => {
-      const next = [...current]
-      const [column] = next.splice(index, 1)
-      next.splice(index + step, 0, column)
-      return next
-    })
+  const info: SectionInfo = { key: 'recruitment', label: page.title }
+  const columns = page.columns.map(asSheetColumn)
+  if (mode === 'delete') {
+    return <DeleteColumnsDialog info={info} columns={columns} onClose={onClose}
+      onDelete={async column => onSaved(await customReportsApi.deleteColumn(page.id, column.id))} />
   }
-
-  function rename(column: CustomColumn, name: string) {
-    setColumns(current => current.map(item => item.id === column.id ? { ...item, name } : item))
-  }
-
-  return <SaveDialog title="Edit columns" onClose={onClose} onSave={async () => {
-    const next = columns.map(column => ({ ...column, name: column.name.trim() }))
-    if (next.some(column => !column.name)) throw new Error('Enter a name for every column.')
-    onSaved(await customReportsApi.update(page.id, { columns: next }))
-  }}>
-    {columns.map((column, index) => <div key={column.id} className="flex items-end gap-2">
-      <Field label={`Column ${index + 1}`} className="min-w-0 flex-1" required>
-        <Input value={column.name} maxLength={80} onChange={event => rename(column, event.target.value)} required autoFocus={!column.name} />
-      </Field>
-      <IconButton label={`Move column ${index + 1} up`} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp size={16} /></IconButton>
-      <IconButton label={`Move column ${index + 1} down`} disabled={index === columns.length - 1} onClick={() => move(index, 1)}><ArrowDown size={16} /></IconButton>
-    </div>)}
-    <div><Button icon={<Plus />} disabled={columns.length >= 30} onClick={() => setColumns(current => [...current, { id: crypto.randomUUID(), name: '' }])}>Add column</Button></div>
-  </SaveDialog>
+  return <ColumnsManager info={info} columns={columns} mode={mode} catalog={columns.map(column => column.name)}
+    deleted={(page.deletedColumns ?? []).map(asSheetColumn)}
+    onClose={onClose} onSave={async (items, removed) => {
+      const drafts = items.map(item => ({
+        id: item.column?.id ?? item.restoreId ?? crypto.randomUUID(),
+        name: item.name, kind: item.kind, options: item.options,
+      }))
+      const updated = await customReportsApi.update(page.id, {
+        columns: mode === 'add' ? [...page.columns, ...drafts] : drafts,
+        removedColumnIds: removed.map(column => column.id),
+      })
+      onSaved(updated)
+    }} />
 }
 
 export function ReportEntryDialog({ page, entry, onSaved, onClose }: {
@@ -111,7 +142,8 @@ export function ReportEntryDialog({ page, entry, onSaved, onClose }: {
     onSaved()
   }}>
     {page.columns.map((column, index) => <Field key={column.id} label={column.name}>
-      <Textarea value={cells[column.id] ?? ''} maxLength={4000} onChange={event => setCells(current => ({ ...current, [column.id]: event.target.value }))} rows={2} autoFocus={index === 0} />
+      <CellEditor column={asSheetColumn(column, index)} label={column.name} at={`0:${index}`}
+        value={cells[column.id] ?? ''} onChange={value => setCells(current => ({ ...current, [column.id]: value }))} boxed />
     </Field>)}
     <Field label="Status">
       <Select value={status} onChange={event => setStatus(event.target.value as EntryStatus)}>
