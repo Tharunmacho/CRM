@@ -6,7 +6,7 @@ import { ScrollEdges } from '@/screens/tasks/daily-table'
 import { SERIAL_WIDTH, SerialCell, SerialCol, SerialHead } from '@/shared/ui/table-serial'
 import { hueOf } from './report-table'
 import { LongestWaitingPanel } from './report-lists'
-import { daysText, stuckOf, taskSummary, waitingByStage } from './report-management'
+import { stuckOf, taskSummary } from './report-management'
 import { buildStageMatrix, buildWorkDoneMatrix, numberText, periodTitle, reportPeople, shownOverdue, type MatrixRow, type WorkDoneRow } from './daily-report-view'
 import type { ViewProps } from './report-views'
 
@@ -53,7 +53,6 @@ export function TaskReportView({ report, roster, staff, today, clientFilter, onD
   const work = buildWorkDoneMatrix(report, picked, roster)
   const periodText = periodTitle(report.period, today)
   const insight = report.taskInsight
-  const waits = waitingByStage(report)
   const people = reportPeople(roster.length ? roster : report.staff)
   const overdue = shownOverdue(report)
   const line = insight?.stuckDays ?? 7
@@ -62,7 +61,6 @@ export function TaskReportView({ report, roster, staff, today, clientFilter, onD
   /** A figure of the Work done table: a list of exactly those stage records behind it (done: every record, lost: the ones that ended the placement). */
   const doneDrill = (kind: 'done' | 'lost', which: string, id: string | null, value: number | null | undefined) => {
     if (value == null) return undefined
-    if (kind === 'done' && which !== 'all') return () => onDrill(`taskStageStatus:${which}`, id)
     return value > 0 ? () => onDrill(`${kind === 'done' ? 'taskDone' : 'taskLost'}:${which}`, id) : undefined
   }
 
@@ -84,15 +82,15 @@ export function TaskReportView({ report, roster, staff, today, clientFilter, onD
   </tr>
 
   const flowTitle = one ? `${one}: stage by stage` : 'Stage by stage'
+  const statuses = ['Completed', 'Pending', 'Declined', 'Rejected', 'All'] as const
   const stageRows = matrix.stages.map(stage => {
-    const wait = waits.get(stage.no)
-    const waiting = insight ? wait?.count ?? 0 : matrix.total[String(stage.no)] ?? 0
-    return { stage, waiting, wait, done: work ? { completed: work.total.cells[stage.no] ?? 0, stopped: work.total.stopped[stage.no] ?? 0 } : undefined }
+    const counts = insight?.taskStageCounts?.[String(stage.no)]
+    return { stage, figures: statuses.map(status => counts ? status === 'All'
+      ? Object.values(counts).reduce((total, count) => total + count, 0)
+      : counts[status] ?? 0 : null) }
   })
-  const waitingTotal = stageRows.reduce((sum, item) => sum + item.waiting, 0)
-  const stuckTotal = stageRows.reduce((sum, item) => sum + (item.wait?.stuck ?? 0), 0)
-  const doneTotal = stageRows.reduce((sum, item) => sum + (item.done?.completed ?? 0), 0)
-  const lostTotal = stageRows.reduce((sum, item) => sum + (item.done?.stopped ?? 0), 0)
+  const totals = statuses.map((_, index) => insight?.taskStageCounts
+    ? stageRows.reduce((sum, row) => sum + (row.figures[index] ?? 0), 0) : null)
 
   return <>
 
@@ -159,36 +157,28 @@ export function TaskReportView({ report, roster, staff, today, clientFilter, onD
 
     <section className="dw-panel dwm-panel rp-panel" aria-label={flowTitle}>
       <div className="dw-panel-head"><div><h2>{flowTitle}</h2></div></div>
-      <ScrollEdges label="Stage by stage: waiting now, how long, completed and stopped in the period">
+      <ScrollEdges label="Stage by stage">
         <table className="dwr-table dwm-table is-flow is-stages" style={{ minWidth: 740 + SERIAL_WIDTH }}>
-          <caption className="rp-sr">Stage by stage: candidates waiting now, how long they have waited, and stage records completed and stopped in the period</caption>
-          <colgroup><SerialCol /><col style={{ width: 'auto' }} /><col style={{ width: 110 }} /><col style={{ width: 120 }} /><col style={{ width: 110 }} /><col style={{ width: 110 }} /><col style={{ width: 110 }} /></colgroup>
+          <caption className="rp-sr">Stage by stage</caption>
+          <colgroup><SerialCol /><col />{statuses.map(status => <col key={status} style={{ width: 110 }} />)}</colgroup>
           <thead><tr>
             <SerialHead />
             <th scope="col" className="dwr-name-head">Stage</th>
-            <th scope="col" className="is-num">Waiting now</th>
-            <th scope="col" className="is-num" title="The average number of days the candidates now at this stage have been waiting">Average wait</th>
-            <th scope="col" className="is-num" title={`Candidates who have waited more than ${line} days`}>Stuck &gt;{line}d</th>
-            <th scope="col" className="is-num" title="Stage records completed in the period, whatever the outcome">Completed</th>
-            <th scope="col" className="is-num" title="Of those, the ones that ended the placement">Stopped</th>
+            {statuses.map(status => <th key={status} scope="col" className="is-num">{status}</th>)}
           </tr></thead>
-          <tbody>{stageRows.map(({ stage, waiting, wait, done }, index) => <tr key={stage.no} className="dwm-row">
+          <tbody>{stageRows.map(({ stage, figures }, index) => <tr key={stage.no} className="dwm-row">
             <SerialCell n={index + 1} />
-            <th scope="row" className="dwr-name"><span className="dwr-who">{stage.no} {'·'} {stage.name}</span></th>
-            <td className="is-num"><Figure value={waiting} label={`waiting at ${stage.name}`} onOpen={waiting > 0 ? () => onDrill(`stage:${stage.no}`, picked || null) : undefined} /></td>
-            <td className="is-num">{wait?.avgDays != null ? <span className="dwr-plain">{daysText(wait.avgDays)}</span> : <span className="dw-none" aria-label="nobody waiting">{'–'}</span>}</td>
-            <td className="is-num"><Figure value={wait?.stuck} tone="stuck" label={`stuck at ${stage.name}`} onOpen={(wait?.stuck ?? 0) > 0 ? () => onDrill(`stuck:${stage.no}`, picked || null) : undefined} /></td>
-            <td className="is-num"><Figure value={done?.completed} label={`completed at ${stage.name}`} onOpen={doneDrill('done', String(stage.no), picked || null, done?.completed)} /></td>
-            <td className="is-num"><Figure value={done?.stopped} label={`stopped at ${stage.name}`} /></td>
+            <th scope="row" className="dwr-name"><span className="dwr-who">{stage.no} {'?'} {stage.name}</span></th>
+            {statuses.map((status, i) => {
+              const metric = `taskStageStatus:${stage.no}${status === 'All' ? '' : `:${status}`}`
+              return <td key={status} className="is-num"><Figure value={figures[i]} label={`${status} at ${stage.name}`}
+                onOpen={figures[i] == null ? undefined : () => onDrill(metric, picked || null)} /></td>
+            })}
           </tr>)}</tbody>
           <tfoot><tr className="dwr-total dwm-row">
             <SerialCell />
             <th scope="row" className="dwr-name">Total</th>
-            <td className="is-num"><Figure value={waitingTotal} label="waiting now" /></td>
-            <td className="is-num"><span className="dw-none" aria-hidden="true">{'–'}</span></td>
-            <td className="is-num"><Figure value={stuckTotal} tone="stuck" label="stuck" onOpen={stuckTotal > 0 ? () => onDrill('stuck', picked || null) : undefined} /></td>
-            <td className="is-num"><Figure value={work ? doneTotal : null} label="completed" /></td>
-            <td className="is-num"><Figure value={work ? lostTotal : null} label="stopped" /></td>
+            {statuses.map((status, i) => <td key={status} className="is-num"><Figure value={totals[i]} label={status} /></td>)}
           </tr></tfoot>
         </table>
       </ScrollEdges>

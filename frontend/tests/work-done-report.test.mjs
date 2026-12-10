@@ -125,11 +125,11 @@ test('either stage entry shows both counts for the selected recruiter', () => {
   assert.deepEqual(view.stageDrillChoices('stage:0', report(), ''), [])
 })
 
-test('every measured numbered work cell can open the same stage, including zero completed', async () => {
+test('every nonzero work cell opens the records counted by that cell', async () => {
   const source = await read('features/daily-report/report-task.tsx')
   const drill = source.slice(source.indexOf('const doneDrill'), source.indexOf('const workRow'))
   assert.match(drill, /value == null/)
-  assert.match(drill, /if \(kind === 'done' && which !== 'all'\) return \(\) => onDrill\(`taskStageStatus:\$\{which\}`, id\)/)
+  assert.match(drill, /value > 0 .*'taskDone' : 'taskLost'/)
   assert.doesNotMatch(drill, /!value|group:/)
   assert.match(source, /title=\{`Stage .*completed records, including declined and rejected/)
   assert.doesNotMatch(source, /<p>Numbered columns/)

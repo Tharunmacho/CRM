@@ -21,7 +21,10 @@ test('the Task report has no Completed view switch: two period cards, the matrix
   assert.ok(task.includes("'Work done'") && task.includes("'Waiting now'"), 'the main table is the work done, the second one where candidates are now')
   assert.deepEqual([...task.matchAll(/label: '([^']+)', value: numberText\(summary\./g)].map((x) => x[1]), ['Stages completed', 'Stopped or lost'])
   const heads = [...task.slice(task.indexOf('<caption className="rp-sr">Stage by stage')).matchAll(/<th scope="col"[^>]*>([^<]+)<\/th>/g)].map((x) => x[1])
-  assert.deepEqual(heads, ['Stage', 'Waiting now', 'Average wait', 'Stuck &gt;{line}d', 'Completed', 'Stopped'])
+  assert.deepEqual(heads, ['Stage'])
+  assert.ok(task.includes("['Completed', 'Pending', 'Declined', 'Rejected', 'All']"))
+  assert.match(task, /insight\?\.taskStageCounts/)
+  assert.match(task, /onDrill\(metric, picked \|\| null\)/)
 })
 
 test('both reports share one toolbar: the period (with a custom range), recruiter and client filters and the Live label', async () => {

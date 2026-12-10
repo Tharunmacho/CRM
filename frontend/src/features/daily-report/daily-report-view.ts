@@ -619,9 +619,9 @@ export function drillTitle(metric: string, report?: DailyReport | null): string 
     return no === 0 ? 'Not on an order yet' : found ? `Stage ${no}: ${found.label}` : `Stage ${no}`
   }
   if (/^stuck(:\d{1,2})?$/.test(metric)) return 'Stuck: waiting more than 7 days'
-  const flow = /^(done|lost):(all|\d{1,2})$/.exec(metric)
+  const flow = /^(done|lost|taskDone|taskLost):(all|\d{1,2})$/.exec(metric)
   if (flow) {
-    const what = flow[1] === 'done' ? 'Stages completed' : 'Stopped or lost'
+    const what = flow[1] === 'done' || flow[1] === 'taskDone' ? 'Stages completed' : 'Stopped or lost'
     if (flow[2] === 'all') return what
     const no = Number(flow[2])
     return `${what} at stage ${no}: ${report?.stages?.totals.find(item => item.no === no)?.label ?? STAGE_NAMES[no - 1] ?? ''}`.trim()

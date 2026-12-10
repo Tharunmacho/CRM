@@ -1438,6 +1438,7 @@ def test_the_task_and_lead_exports_are_the_tabs_as_shown_and_cannot_run_a_formul
     total = matrix[-1]
     assert total[-1] == 1 and total[-2] == sum(row[-2] for row in matrix[1:-1])
     assert sheets["Longest waiting"][1][0] == "Candidate c18" and sheets["Longest waiting"][1][1] == "Ravi" and sheets["Longest waiting"][1][3] == 16
+    assert sheets["Stage by stage"][0] == ["Stage", "Completed", "Pending", "Declined", "Rejected", "All"]
     assert [row[0] for row in sheets["Stage by stage"][1:3]] == ["1. Prescreening", "2. Forwarded to client"]
 
     lead = get(env, "ravi", "/export/lead", **{"from": "2026-11-05", "to": "2026-11-05"})
@@ -2149,6 +2150,19 @@ def test_task_stage_path_uses_one_current_placement_and_owner(env):
         assert waiting[0] == 0
         for n in range(1, 14):
             assert waiting[n] == read(f"stage:{n}")["total"]
+            counts = filtered["taskInsight"]["taskStageCounts"][str(n)]
+            group = read(f"taskStageStatus:{n}")
+            assert group["total"] == sum(counts.values())
+            assert group["outcomes"] == {key: counts.get(key, 0) for key in group["outcomes"]}
+        for key in ("Completed", "Pending", "Declined", "Rejected"):
+            assert read(f"taskStageStatus:1:{key}")["total"] == filtered["taskInsight"]["taskStageCounts"]["1"].get(key, 0)
+        for staff in ("asha", "ravi"):
+            selection = {"staff": staff, "client": "company2", "from": WED.isoformat(), "to": THU.isoformat()}
+            team_report = report(env, "admin", **selection)
+            stage_counts = team_report["taskInsight"]["taskStageCounts"]["1"]
+            for key in ("Completed", "Pending", "Declined", "Rejected"):
+                selected = get(env, "admin", "/drilldown", metric=f"taskStageStatus:1:{key}", **selection).json()
+                assert selected["total"] == stage_counts.get(key, 0)
         assert filtered["taskInsight"]["waiting"]["stuck"] == read("stuck")["total"]
         assert all(row["candidateId"] in {r["candidateId"] for r in read("stuck")["rows"]}
                    for row in filtered["taskInsight"]["longest"] if row["days"] > filtered["taskInsight"]["stuckDays"])

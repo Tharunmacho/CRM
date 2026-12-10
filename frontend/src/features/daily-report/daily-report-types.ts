@@ -151,6 +151,7 @@ export interface TaskInsight {
   }
   /** Latest valid stage completions for the current Tasks All owner and displayed placement. */
   taskWorkDone?: WorkDone
+  taskStageCounts?: Record<string, Record<string, number>>
   workDone?: WorkDone
   completed: Compared
   stopped: Compared
