@@ -141,7 +141,7 @@ function DataBankPage() {
   const setColumnFilter = (key: string, value: string) => setColumnFilters(previous => ({ ...previous, [key]: value }))
   const resetFilters = () => {
     setQuery(''); setSkills([]); setSkillStatus('all'); setSkillMode('all'); setColumnFilters({})
-    setSearchParams(previous => bankScopeParams(withoutBankLinkFilters(previous), '', mineNew ? null : 'all'))
+    setSearchParams(previous => bankScopeParams(withoutBankLinkFilters(previous), mineNew ? store.me.id : '', mineNew ? null : 'all'))
   }
 
   const { searched, facetParams, filterQuery } = bankQueries({
@@ -314,7 +314,7 @@ function DataBankPage() {
       {mutationError && failure && !loaded && <p role="alert" className="db-alert">{mutationError}</p>}
       {directoryError && <p role="alert" className="db-alert">{directoryError} Recruiter names and stages may be out of date. <Button size="sm" onClick={() => setRefreshToken(value => value + 1)}>Try again</Button></p>}
 
-      <DataBankStats cards={cards} onPress={card => setPool(poolAfterCardPress(pool, card))} />
+      {!mineNew && <DataBankStats cards={cards} onPress={card => setPool(poolAfterCardPress(pool, card))} />}
 
       <Panel flush className="db-panel">
       {recruiter && (
@@ -374,6 +374,7 @@ function DataBankPage() {
               variant="grid"
               fit={!fit.wide}
               overflow={!fit.fits}
+              scrollResetKey={result ? `${result.scope}|${result.page}|${result.size}` : undefined}
               serialStart={result ? result.page * result.size : 0}
               controlsColumn="actions"
               label="Candidates"

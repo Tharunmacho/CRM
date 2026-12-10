@@ -62,6 +62,7 @@ interface Props<T> {
    * there are no cards.
    */
   overflow?: boolean
+  scrollResetKey?: string
   /** Fit mode: an expandable row. `expandedIds` are the open rows, `onToggleExpand` flips one; `renderExpanded` is the panel under the row. */
   expandedIds?: string[]
   onToggleExpand?: (id: string) => void
@@ -209,7 +210,7 @@ export const DbRow = memo(DbRowView) as typeof DbRowView
  * One grid for header and body. Classic: fixed layout, equal cell padding, no inner horizontal scroll, long values truncate
  * in their own cell. Grid: see `variant`. Rows are keyboard-focusable and open on Enter or Space when `onRowClick` is set.
  */
-export function DbTable<T>({ rows, columns, rowKey, onRowClick, canOpenRow, sort, onSort, selectable, selected = [], onSelectedChange, rowClassName, label, variant = 'classic', fit = false, overflow = false, expandedIds, onToggleExpand, renderExpanded, controlsColumn, serialStart, unnumbered }: Props<T>) {
+export function DbTable<T>({ rows, columns, rowKey, onRowClick, canOpenRow, sort, onSort, selectable, selected = [], onSelectedChange, rowClassName, label, variant = 'classic', fit = false, overflow = false, scrollResetKey, expandedIds, onToggleExpand, renderExpanded, controlsColumn, serialStart, unnumbered }: Props<T>) {
   const grid = variant === 'grid'
   // A grid table whose columns keep their stated pixels: the scrolling (not fit) table, or a fit table wider than its box.
   const spill = grid && (!fit || overflow)
@@ -222,6 +223,9 @@ export function DbTable<T>({ rows, columns, rowKey, onRowClick, canOpenRow, sort
   const inlineExpand = !groupedColumn && expandable && !serial
   const controls = !groupedColumn && ((!!selectable && !merged) || (expandable && serial))
   const [scrollRef, edges] = useScrollEdges(grid)
+  useEffect(() => {
+    if (scrollResetKey !== undefined && scrollRef.current) scrollRef.current.scrollTop = 0
+  }, [scrollRef, scrollResetKey])
   const ids = useMemo(() => rows.map(rowKey), [rows, rowKey])
   const numbers = useMemo(() => {
     let next = serialStart ?? 0
