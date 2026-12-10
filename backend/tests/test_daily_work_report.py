@@ -2100,7 +2100,7 @@ def test_clicked_stage_outstanding_replies_at_cutoff(env):
 def test_task_stage_path_uses_one_current_placement_and_owner(env):
     prefix = "task-path-"
     with env.world.sessions() as db:
-        for i, owner in enumerate(("asha", "asha", "asha", "admin", "asha")):
+        for i, owner in enumerate(("asha", "asha", "asha", "admin", "asha", "asha", "asha")):
             cid = prefix + str(i)
             db.add(Candidate(id=cid, ref=cid, name=cid, phone=f"9099777330{i}", source=Source.walk_in, owner_id=owner))
             db.flush()
@@ -2108,18 +2108,25 @@ def test_task_stage_path_uses_one_current_placement_and_owner(env):
                 app = cid + suffix
                 old = suffix == "old"
                 db.add(Application(id=app, candidate_id=cid, order_id=order, owner_id="ravi",
-                                   current_stage=2 if i == 1 else 1, created_at=at,
+                                   current_stage=3 if i in (5, 6) else 2 if i == 1 else 1, created_at=at,
                                    status=ApplicationStatus.closed if old else ApplicationStatus.active))
                 db.flush()
                 def record(no, attempt, outcome, when):
                     db.add(ApplicationStage(application_id=app, stage=no, attempt=attempt, data={}, outcome=outcome,
                                             completed_at=when, completed_by="ravi"))
-                if old or i < 4:
+                if old or i < 4 or i in (5, 6):
                     record(1, 1, "Declined" if i == 0 else "Passed", ist(WED, 10))
                 if i == 0 or old:
                     record(2, 1, "Forwarded", ist(THU, 9))
                 elif i == 2:
                     record(1, 2, "Completed manually", ist(THU, 9))
+                elif i == 6:
+                    db.add(ApplicationStage(application_id=app, stage=2, attempt=1, outcome="Not forwarded",
+                                            data={"reason": "resume_not_received"}, completed_at=ist(THU, 9),
+                                            completed_by="ravi"))
+        missing_stage = db.get(Application, prefix + "5current")
+        missing_stage.draft = {"customReply": "Pending"}
+        missing_stage.draft_saved_at = ist(THU, 10)
         retry = db.get(Application, prefix + "2current")
         retry.draft = {"customReply": "Pending"}
         retry.draft_saved_at = ist(THU, 10)
@@ -2131,26 +2138,35 @@ def test_task_stage_path_uses_one_current_placement_and_owner(env):
         def ours(result):
             return [r for r in result["rows"] if r["candidateId"].startswith(prefix)]
         rows = ours(read("taskDone:1"))
-        assert {r["candidateId"] for r in rows} == {prefix + str(i) for i in (0, 1, 2)}
-        assert len(rows) == 3 and all(r["staffName"] == "Asha" and r["client"] == "Desert Co" for r in rows)
+        assert {r["candidateId"] for r in rows} == {prefix + str(i) for i in (0, 1, 2, 5, 6)}
+        assert len(rows) == 5 and all(r["staffName"] == "Asha" and r["client"] == "Desert Co" for r in rows)
         assert ours(read("taskDone:1:Completed manually"))[0]["candidateId"] == prefix + "2"
-        assert not ours(read("taskDone:2"))
+        assert [r["candidateId"] for r in ours(read("taskDone:2"))] == [prefix + "6"]
         assert not ours(read("taskDone:1", client="company"))
         assert not ours(read("taskDone:1", user="ravi"))
         assert ours(read("taskLost:1"))[0]["candidateId"] == prefix + "0"
         assert {r["candidateId"]: r["group"] for r in ours(read("taskGroup:1"))} == {
-            prefix + "0": "Declined", prefix + "1": "Pending", prefix + "2": "Other"}
+            prefix + "0": "Declined", prefix + "1": "Pending", prefix + "2": "Other",
+            prefix + "5": "Other", prefix + "6": "Rejected"}
         status = ours(read("taskStageStatus:1"))
         assert len(status) == len({r["candidateId"] for r in status})
         assert sorted(r["candidateId"] for r in status if r["group"] == "Pending") == [prefix + "2", prefix + "4"]
+        stage_two = {r["candidateId"]: r for r in ours(read("taskStageStatus:2"))}
+        assert {cid: row["group"] for cid, row in stage_two.items()} == {
+            prefix + "1": "Pending", prefix + "5": "Pending", prefix + "6": "Rejected"}
+        assert "Awaiting next-stage result" in stage_two[prefix + "5"]["detail"]
+        assert not ours(read("taskStageStatus:3"))
         for key in ("stage:1", "stage:2", "stuck"):
             assert not ours(read(key, client="company"))
         filtered = report(env, "asha", period="all", client="company2")
         waiting = {item["no"]: item["count"] for item in filtered["stages"]["totals"]}
         assert waiting[0] == 0
+        by_stage = filtered["taskInsight"]["taskStageCounts"]
         for n in range(1, 14):
             assert waiting[n] == read(f"stage:{n}")["total"]
-            counts = filtered["taskInsight"]["taskStageCounts"][str(n)]
+            counts = by_stage[str(n)]
+            if n > 1:
+                assert sum(counts.values()) == by_stage[str(n - 1)].get("Completed", 0)
             group = read(f"taskStageStatus:{n}")
             assert group["total"] == sum(counts.values())
             assert group["outcomes"] == {key: counts.get(key, 0) for key in group["outcomes"]}

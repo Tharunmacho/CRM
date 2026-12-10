@@ -159,7 +159,7 @@ export function TaskReportView({ report, roster, staff, today, clientFilter, onD
       <div className="dw-panel-head"><div><h2>{flowTitle}</h2></div></div>
       <ScrollEdges label="Stage by stage">
         <table className="dwr-table dwm-table is-flow is-stages" style={{ minWidth: 740 + SERIAL_WIDTH }}>
-          <caption className="rp-sr">Stage by stage</caption>
+          <caption className="rp-sr">Stage by stage. Each stage after Prescreening follows candidates who completed the previous stage.</caption>
           <colgroup><SerialCol /><col />{statuses.map(status => <col key={status} style={{ width: 110 }} />)}</colgroup>
           <thead><tr>
             <SerialHead />

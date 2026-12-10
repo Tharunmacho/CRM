@@ -687,7 +687,7 @@ def read_stage_now(session, staff_id, now, p, client, zone):
     done = _task_done(attempts, _task_start(p)).subquery().c
     work = select(literal("work"), done.owner, done.stage, func.count(), func.count().filter(_task_stopped(done)),
                   literal(0.0), cast(None, String), cast(None, String), cast(None, DateTime(timezone=True))).group_by(done.owner, done.stage)
-    status = _task_status(assigned, attempts, None, _task_start(p), cutoff).c
+    status = _task_stage_cohort(assigned, attempts, _task_start(p), cutoff).c
     stage_status = (select(literal("status:") + status.status, status.owner, status.stage, func.count(), literal(0),
                            literal(0.0), cast(None, String), cast(None, String), cast(None, DateTime(timezone=True)))
                     .group_by(status.owner, status.stage, status.status))
@@ -1705,6 +1705,28 @@ def _task_status(tasks, attempts, number, start, cutoff):
     return union_all(recorded, waiting).cte("task_status")
 
 
+def _task_stage_cohort(tasks, attempts, start, cutoff):
+    """Carry each completion forward once, using the same candidate and placement."""
+    statuses = _task_status(tasks, attempts, None, start, cutoff)
+    cohort = select(statuses).where(statuses.c.stage == 1).cte("task_stage_cohort", recursive=True)
+    current = cohort.c
+    next_status = statuses.alias("next_status")
+    following = next_status.c
+    next_stage = current.stage + 1
+    next_rows = (
+        select(current.cid, current.owner, current.app, current.order_id, next_stage.label("stage"),
+               func.coalesce(following.at, current.at).label("at"),
+               func.coalesce(following.rid, literal("awaiting:") + current.rid).label("rid"),
+               func.coalesce(following.result, "Awaiting next-stage result").label("result"),
+               func.coalesce(following.status, "Pending").label("status"))
+        .select_from(cohort.outerjoin(next_status, and_(following.cid == current.cid,
+                                                       following.app == current.app,
+                                                       following.stage == next_stage)))
+        .where(current.status == "Completed", current.stage < TOTAL_STAGES)
+    )
+    return cohort.union_all(next_rows)
+
+
 def _task_drill(db, metric, p, staff, client, now, zone, page, size):
     kind, which, *filters = metric.split(":", 2)
     cutoff = min(now + timedelta(microseconds=1), p.end)
@@ -1717,7 +1739,8 @@ def _task_drill(db, metric, p, staff, client, now, zone, page, size):
         done = done.where(r.stage == number)
     grouped = kind in ("taskGroup", "taskStageStatus")
     if kind == "taskStageStatus":
-        source = _task_status(tasks, attempts, number, _task_start(p), cutoff)
+        cohort = _task_stage_cohort(tasks, attempts, _task_start(p), cutoff)
+        source = select(cohort).where(cohort.c.stage == number).subquery()
     elif kind == "taskGroup":
         base = done.subquery()
         b = base.c
