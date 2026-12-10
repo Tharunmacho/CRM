@@ -610,6 +610,10 @@ JOB_TITLE_SPACES = ("[\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u200
 class NewJobIn(MasterInput):
     title: str = Field(min_length=1, max_length=160)
     order: JobOrderIn
+    # The title's shared requirements as typed, sent only when they differ from the saved title's (expectedRequirements is what the
+    # form showed, so a title changed meanwhile is refused rather than overwritten).
+    requirements: JobRequirementsIn | None = None
+    expectedRequirements: JobRequirementsIn | None = None
 
     @field_validator("title", mode="before")
     @classmethod
@@ -619,8 +623,6 @@ class NewJobIn(MasterInput):
 
 class JobDetailsIn(NewJobIn):
     expectedOrder: OrderOut
-    requirements: JobRequirementsIn | None = None
-    expectedRequirements: JobRequirementsIn | None = None
 
 
 def _master_row(db: Session, model, identifier: str):
@@ -1007,7 +1009,7 @@ def _resolved_order(body, title):
 def create_job(body: NewJobIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
     if body.order.status != OrderStatus.open:
         raise HTTPException(422, "A new job starts open.")
-    title = _resolve_job_title(db, user, body)
+    title = _resolve_job_title(db, user, body, body.requirements, body.expectedRequirements)
     live_order = select(Order.id).join(Designation, Designation.id == Order.designation_id).where(
         Order.company_id == body.order.companyId, _job_title_key(Designation.title) == _job_title_key(body.title),
         Order.status.in_((OrderStatus.open, OrderStatus.on_hold))).limit(1)
