@@ -163,7 +163,7 @@ test('the layout: a few cards, centred figures under their headings, names left,
 test('the Stuck figure and the Aging figure open their lists, and the cards that have a list behind them are buttons', async () => {
   const task = await src('features/daily-report/report-task.tsx')
   assert.match(task, /onDrill\('stuck', item\.id\)/)
-  assert.match(task, /onDrill\(`stuck:\$\{stage\.no\}`/)
+  assert.match(task, /onDrill\('stuck', picked \|\| null\)/)
   const leads = await src('features/daily-report/report-lead.tsx')
   assert.match(leads, /onDrill\('leadsStale'/)
   assert.match(leads, /onDrill\('leadsFollowUp'/)
