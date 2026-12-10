@@ -73,8 +73,6 @@ test('the shared requirements say which jobs they belong to', () => {
   assert.equal(f.sharedTitleNote('  Welder   (6G) ', 1), 'Shared by every client\'s “Welder (6G)” job.')
   assert.equal(f.sharedTitleNote('Cook', 3), 'Shared by every client\'s “Cook” job (3 jobs). A change here applies to all of them.')
   assert.equal(f.sharedTitleNote(' ', 1), 'Shared by every job with this title.')
-  assert.equal(f.sharedTitleShort(1), 'Shared by every job with this title')
-  assert.equal(f.sharedTitleShort(3), 'Shared by the 3 jobs with this title')
 })
 
 test('the Client shows and is picked on the Requirements tab as well as the Job tab, from one definition and one value', async () => {

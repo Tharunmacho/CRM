@@ -255,11 +255,6 @@ export function sharedTitleNote(title: string, jobs: number): string {
   return jobs > 1 ? `Shared by ${owner} (${jobs} jobs). A change here applies to all of them.` : `Shared by ${owner}.`
 }
 
-/** The same note in one short line, for the New job popup (the whole sentence is its tooltip). */
-export function sharedTitleShort(jobs: number): string {
-  return jobs > 1 ? `Shared by the ${jobs} jobs with this title` : 'Shared by every job with this title'
-}
-
 /* -------------------------------------------------------------- server errors */
 
 const FIELD_OF: Record<string, string> = {

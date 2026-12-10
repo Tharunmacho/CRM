@@ -35,22 +35,32 @@ test('New job is two separate popups from one button: the title alone, then ever
   assert.doesNotMatch(title, /api\.(post|put)|Client/, 'it saves nothing and asks for no client')
   const panel = await read('features/jobs/components/job-details-panel.tsx')
   assert.match(panel, /<JobTitleDialog key="title" value=\{form\.title\}/)
-  assert.match(panel, /<Dialog key="details" open onClose=\{cancel\} width="xl" title=\{`New job · /, 'the details are a second, separate dialog')
+  assert.match(panel, /<Dialog key="details" open onClose=\{cancel\} width="xl" title="New job"/, 'the details are a second, separate dialog')
   assert.match(panel, /onClick=\{\(\) => setStep\('title'\)\}>Change<\/button>/, 'Change closes the details popup and brings back the title one')
   assert.doesNotMatch(panel, /'\/orders\/new\?|newJobDraft/)
   assert.doesNotMatch(await read('app/routes.tsx'), /orders\/new/)
 })
 
-test('the details popup: the title on its header line, four cards side by side, the Client checklist across the top of the requirements card; Create job waits for a client', async () => {
+test('the details popup: the New agency look, one tab per group with Requirements (the Client checklist) first; Create job waits for a client', async () => {
   const panel = await read('features/jobs/components/job-details-panel.tsx')
-  assert.match(panel, /\? <div className=\{`jd-pane jd-card is-\$\{key\}`\}>\{content\}<\/div>/, 'a card per group in the popup, a tab on the job page')
-  assert.match(panel, /\{!creating && pane\('job', 'Job'/, 'the popup has no Job card: the title is on its header line')
-  assert.match(panel, /<Dialog key="details" open onClose=\{cancel\} width="xl" title=\{`New job · \$\{cleanTitle\(form\.title\)\}`\}\s*titleAside=\{<>\s*\{pick\.kind === 'new' && <span className="jd-title-tag">New title<\/span>\}/,
-    'New job · Plumber, the New title tag and Change on one header line')
-  assert.doesNotMatch(panel, /jd-title-chip/, 'no title row of its own above the cards')
-  assert.match(panel, /<p className="jd-note jd-full is-one-line" title=\{note\}>\{sharedTitleShort\(sharing\)\}<\/p>/, 'the shared-title note is one short line, the whole sentence on hover')
+  assert.match(panel, /\? <div className=\{`jd-pane jd-card is-\$\{key\}`\} role="tabpanel" aria-label=\{label\} hidden=\{tab !== key\}>\{content\}<\/div>/,
+    'one card per tab in the popup, the job page keeps its own tabs')
+  assert.match(panel, /\{!creating && pane\('job', 'Job'/, 'the popup has no Job tab: the title is in its header')
+  assert.match(panel, /const CREATE_TABS = \[\s*\{ key: 'requirements', label: 'Requirements', fields: \['companyId',[^\]]*\] \},\s*\{ key: 'skills', label: 'Skills'[^\n]*\n\s*\{ key: 'location', label: 'Location'[^\n]*\n\s*\{ key: 'interview', label: 'Interview'/,
+    'Requirements (with the client) first, then Skills, Location, Interview')
+  assert.match(panel, /const \[tab, setTab\] = useState\(CREATE_TABS\[0\]\.key\)/, 'it opens on Requirements; the typed values live in the panel, so switching tabs keeps them')
+  assert.match(panel, /icon=\{<span className="cs-dlg-chip"><Briefcase size=\{22\} strokeWidth=\{1\.9\} \/><\/span>\}/, 'the New agency popup\'s icon tile')
+  assert.match(panel, /subtitle=\{<>\s*<b className="jd-title-name" title=\{cleanTitle\(form\.title\)\}>\{cleanTitle\(form\.title\)\}<\/b>\s*<span className=\{cn\('jd-title-tag', pick\.kind !== 'new' && 'is-saved'\)\}>\{pick\.kind === 'new' \? 'New title' : 'Saved title'\}<\/span>/,
+    'the job title with its New title / Saved title tag and Change under "New job"')
+  assert.match(panel, /strip=\{<Tabs className="jd-tabs jd-create-tabs" active=\{tab\} onChange=\{setTab\}\s*tabs=\{CREATE_TABS\.map\(\(item\) => \(\{ key: item\.key, label: item\.label, alert: item\.fields\.some\(\(field\) => errors\[field\]\) \}\)\)\} \/>\}/,
+    'the job page\'s tab strip, outside the scrolling body; a tab with a field to fix shows a dot')
+  assert.match(panel, /if \(fields\.title\) \{ setStep\('title'\); return \}\s*const first = CREATE_TABS\.find\(\(item\) => item\.fields\.some\(\(field\) => fields\[field\]\)\)\s*if \(!first\) return\s*setTab\(first\.key\)/,
+    'Create job opens the first tab with a field to fix')
+  assert.match(panel, /querySelector\('\.jd-pane:not\(\[hidden\]\) \.ui-field-error'\)/, 'and brings its message into view')
+  assert.doesNotMatch(panel, /titleAside|jd-title-chip|is-one-line/, 'no title row or squeezed note left')
   const overlay = await read('shared/ui/overlay.tsx')
-  assert.match(overlay, /titleAside\s*\n?\s*\? <div className="dialog-title-row flex min-w-0 items-center gap-3">/)
+  assert.match(overlay, /\{strip && <div className="dialog-strip min-w-0 shrink-0">\{strip\}<\/div>\}\s*<div className=\{cn\('dialog-body/, 'the strip stays put between header and body')
+  assert.match(overlay, /\{t\.alert && <><span className="ui-tab-alert" aria-hidden="true" \/><span className="sr-only"> \(needs attention\)<\/span><\/>\}/)
   const requirements = panel.slice(panel.indexOf("pane('requirements', 'Requirements'"))
   assert.match(requirements.slice(0, requirements.indexOf('</FormSection>')), /title="Candidate requirements and salary" className="jd-sec">\s*\{clientField\}/)
   assert.match(panel, /<ClientChecklist choices=\{choices\} selected=\{picked\}/)
@@ -70,20 +80,26 @@ test('the details popup: the title on its header line, four cards side by side, 
   const list = await read('features/jobs/components/client-checklist.tsx')
   assert.match(list, /disabled=\{state !== 'free'\}/)
   assert.match(list, /Already has this job/)
-  assert.match(list, /<div className="js-client-head">\s*\{label\}\s*\{choices\.length > 6 && <label className="cs-picker-search">[\s\S]*?<\/label>\}\s*\{action\}\s*<\/div>/,
-    'Client, the search and New client on one row above the list')
+  assert.match(list, /<div className="js-client-head">\s*\{label\}\s*<div className="js-client-tools">\s*\{choices\.length > 6 && <label className="cs-picker-search">[\s\S]*?<\/label>\}\s*\{action\}\s*<\/div>\s*<\/div>/,
+    'Client on the left, the search and New client on the right')
+  assert.match(list, /<span className="js-opt-text" title=\{sub \? `\$\{option\.company\} · \$\{sub\}` : option\.company\}>\s*<span className="js-opt-line">\s*<b>\{option\.company\}<\/b>/,
+    'one line per client, the whole text as its tooltip')
   assert.match(list, /'Tick one or more clients'/)
   const css = await read('styles/job-details.css')
-  assert.match(css, /@container jd-create \(min-width: 1000px\) \{\s*\.jd-create \.jd-fields \{[^}]*grid-template-areas: "skills requirements location" "interview requirements location";/,
-    'side by side on a wide popup, so nothing scrolls at 1366 x 768')
-  assert.match(css, /\.jd-card\.is-requirements \.ui-fs-grid > \.jd-client-field \{ grid-column: 1 \/ -1; \}/, 'the checklist spans the card, the boxes sit under it')
-  assert.match(css, /\.jd-card\.is-requirements \.ui-fs-grid \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/, 'the five boxes in two columns')
-  assert.match(css, /\.jd-card\.is-requirements \.ui-fs-grid > \.jd-tall \{[^}]*grid-column: 2; grid-row: 3 \/ span 2;/, 'education beside salary and currency')
-  assert.match(css, /\.jd-card \.jd-client-field \.js-client-list \{ max-height: calc\(3 \* 34px \+ 2 \* 4px\); \}/, 'about three clients show, then only the list scrolls')
-  assert.match(css, /\.jd-card \.jd-client-field \.cs-rec \{ min-height: 34px;/, 'one line per client')
-  assert.match(css, /\.jd-client-field \.js-opt-text \{ display: flex; flex-wrap: wrap; align-items: baseline;/, 'the name, then contact and country on the same line')
-  assert.doesNotMatch(css, /jd-title-chip|grid-row: 1 \/ span 5/, 'no title row, no half-width checklist')
-  assert.match(css, /\.workspace-dialog:has\(\.jd-create\.is-details\) \{ max-width: min\(1180px, 96vw\); \}/)
+  assert.match(css, /\.jd-card \{ min-width: 0; padding: 18px 20px 20px; border: 1px solid var\(--border-main\); border-radius: 14px; background: var\(--tint-1\);/, 'the agency section card: soft grey')
+  assert.match(css, /\.jd-create \.jobs-simple \.js-fields :is\(\.ui-input, \.custom-select-trigger, \.date-picker-trigger, \.js-control\) \{ background-color: var\(--bg-card\); \}/, 'white boxes')
+  assert.match(css, /\.jd-create \.jobs-simple \.js-fields :is\(\.ui-input, \.custom-select-trigger, \.date-picker-trigger\) \{ height: 40px; min-height: 40px; \}/, 'equal 40px boxes')
+  assert.match(css, /\.jd-create \.jd-card \.ui-fs-grid \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); gap: 16px;/, 'a two-column grid with 16px gaps')
+  assert.match(css, /\.jd-create \.jd-card\.is-requirements \.ui-fs-grid > \.jd-tall \{[^}]*grid-column: 2; grid-row: 3 \/ span 2;/, 'education beside salary and currency')
+  assert.match(css, /\.jd-client-field \.js-client-list \{ grid-template-columns: minmax\(0, 1fr\); max-height: calc\(5 \* 40px \+ 4 \* 4px\); overflow-x: hidden; overflow-y: auto;/,
+    'about five clients, then the list scrolls down, never sideways')
+  assert.match(css, /\.jd-client-field \.js-opt-line small \{ flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; \}/, 'the contact and country give way first')
+  assert.match(css, /\.js-client-tools \{ display: flex; flex: 1 1 320px;[^}]*min-width: 0; \}/, 'the search never runs over the Client label')
+  assert.match(css, /\.workspace-dialog:has\(\.jd-create\.is-details\) \{ max-width: min\(920px, 96vw\); \}\s*\.workspace-dialog:has\(\.jd-create\.is-details\) > \.dialog-body \{ flex: 0 1 520px; \}/,
+    'a fixed size: switching tabs never moves the popup, and a short window shrinks the body, which scrolls inside')
+  assert.match(css, /:root:root \.jd-create-tabs\.ui-tabs-line \.ui-tab\[aria-selected='true'\] \{ color: var\(--primary\); \}/)
+  assert.doesNotMatch(css, /grid-template-areas|jd-title-chip/, 'no side-by-side cards left')
+  assert.match(await read('styles/clients-simple.css'), /\.workspace-dialog:has\(\.clients-simple, \.jd-create\) \.cs-dlg-chip \{/)
   assert.doesNotMatch(await read('styles/jobs-simple.css'), /\.js-chosen|\.js-pick-head|\.js-new-job/, 'the old dialog steps\' rules are gone')
 })
 

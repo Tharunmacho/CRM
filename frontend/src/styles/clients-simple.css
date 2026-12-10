@@ -101,8 +101,8 @@
 .clients-simple .cs-wide { flex: 1 1 0; justify-content: center; height: 34px; }
 
 /* ---------- Dialogs ---------- */
-.workspace-dialog:has(.clients-simple) .dialog-icon { margin-top: 1px; }
-.workspace-dialog:has(.clients-simple) .cs-dlg-chip { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: color-mix(in srgb, var(--primary) 10%, var(--bg-card)); color: var(--primary); }
+.workspace-dialog:has(.clients-simple, .jd-create) .dialog-icon { margin-top: 1px; }
+.workspace-dialog:has(.clients-simple, .jd-create) .cs-dlg-chip { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: color-mix(in srgb, var(--primary) 10%, var(--bg-card)); color: var(--primary); }
 .clients-simple.client-form { gap: 16px; }
 .clients-simple .cs-sec { display: grid; gap: 14px; min-width: 0; padding: 18px 20px 20px; border: 1px solid var(--border-main); border-radius: 14px; background: var(--tint-1); }
 .clients-simple .cs-sec > header { display: flex; align-items: center; gap: 10px; }

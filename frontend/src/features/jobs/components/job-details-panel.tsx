@@ -26,7 +26,7 @@ import { defaultCurrencyFor } from '@/features/jobs/country-currency'
 import { orderCounts, type OrderCounts } from '@/features/jobs/order-counts'
 import { isOverdue } from '@/features/jobs/order-meta'
 import {
-  buildClientOptions, cleanTitle, decideTitle, emptyJobForm, formOfJob, jobDetailsBody, jobErrorsFromApi, newJobRequest, sameJobForm, sharedTitleNote, sharedTitleShort,
+  buildClientOptions, cleanTitle, decideTitle, emptyJobForm, formOfJob, jobDetailsBody, jobErrorsFromApi, newJobRequest, sameJobForm, sharedTitleNote,
   skillSuggestions, statusBlocked, validateJob, withTitle, type JobFieldErrors, type JobForm,
 } from '@/features/jobs/job-form'
 import {
@@ -56,6 +56,15 @@ const DETAIL_TABS = [
   { key: 'interview', label: 'Interview', fields: ['interviewDate'] },
 ]
 
+/** The New job details popup: the same groups as tabs, the client first (the job cannot exist without one). No Job tab: the title is
+ *  in the popup's header. */
+const CREATE_TABS = [
+  { key: 'requirements', label: 'Requirements', fields: ['companyId', 'ageRequirement', 'genderRequirement', 'educationRequirement', 'salary', 'currency'] },
+  { key: 'skills', label: 'Skills', fields: ['description', 'skills', 'minExperience'] },
+  { key: 'location', label: 'Location', fields: ['country', 'city', 'openings', 'deadline', 'contractPeriod', 'benefits'] },
+  { key: 'interview', label: 'Interview', fields: ['interviewDate'] },
+]
+
 /** A job not made yet has no candidates. */
 const NO_CANDIDATES = orderCounts([])
 
@@ -79,9 +88,10 @@ const chips = (items: readonly string[]) => items.length > 0 && <span className=
  * Unsaved changes are protected when leaving the page.
  *
  * Create mode (no `order`; `create` from New job) is the New job popup, as two separate dialogs. First the job title only
- * (JobTitleDialog). Then the details popup: the title as a chip (Change goes back) and every group at once as cards side by side (no
- * tabs, no Job card): responsibilities and skills over the interview, the candidate requirements and salary with the Client checklist at
- * the top, and the place and openings. The Client field ticks one or several active clients (one with an open or on-hold job of this
+ * (JobTitleDialog). Then the details popup, in the New agency popup's look: "New job" with the job title, its tag and Change under it,
+ * and the groups as tabs, one clean card each (no Job tab): Requirements first (the Client checklist, then the candidate requirements
+ * and salary), Skills, Location, Interview. The body has a fixed height and scrolls inside, so switching tabs never moves the popup;
+ * a tab holding a field to fix shows a dot, and Create job opens the first such tab. The Client field ticks one or several active clients (one with an open or on-hold job of this
  * title cannot be ticked) and Create job makes one job per client with what was typed; nothing is saved before, because a job cannot
  * exist without its client. The currency follows the country until one is picked by hand. The server adds or updates the title in each
  * job's own transaction, so trying again after a failure never adds the title or a client's job twice.
@@ -117,6 +127,7 @@ export function JobDetailsPanel({ order, create, stats = NO_CANDIDATES, today = 
   const body = useRef<HTMLDivElement>(null)
   // Create mode: the ticked clients, the jobs made so far (company id -> job id) and why the others failed, so Try again only retries those.
   const [step, setStep] = useState<'title' | 'details'>('title')
+  const [tab, setTab] = useState(CREATE_TABS[0].key)
   const [picked, setPicked] = useState<string[]>(() => create?.companyId ? [create.companyId] : [])
   const [made, setMade] = useState<Record<string, string>>({})
   const [failed, setFailed] = useState<Record<string, string>>({})
@@ -180,19 +191,27 @@ export function JobDetailsPanel({ order, create, stats = NO_CANDIDATES, today = 
     return () => { window.removeEventListener('beforeunload', beforeUnload); document.removeEventListener('click', click, true) }
   }, [dirty])
 
-  // Show validation feedback inside the tab (or, in the New job popup, the card) that contains the first invalid field.
+  // Show validation feedback inside the tab that contains the first invalid field (the job page's tab or the New job popup's).
   useEffect(() => {
     if (showErrors) body.current?.querySelector('.jd-pane:not([hidden]) .ui-field-error')?.closest('.ui-field')?.scrollIntoView({ block: 'nearest' })
   }, [showErrors])
   // The details popup opens on its first box (the title popup focuses its own).
   useEffect(() => {
-    if (creating && step === 'details') body.current?.querySelector<HTMLElement>('textarea, input')?.focus()
+    if (creating && step === 'details') body.current?.querySelector<HTMLElement>('.jd-pane:not([hidden]) :is(textarea, input)')?.focus()
   }, [creating, step])
 
   const revealErrors = (fields: JobFieldErrors) => {
-    const first = DETAIL_TABS.find(tab => tab.fields.some(field => fields[field]))
+    if (creating) {
+      // The title is checked on its own popup; everything else opens the first tab that needs attention.
+      if (fields.title) { setStep('title'); return }
+      const first = CREATE_TABS.find((item) => item.fields.some((field) => fields[field]))
+      if (!first) return
+      setTab(first.key)
+      setShowErrors((count) => count + 1)
+      return
+    }
+    const first = DETAIL_TABS.find(item => item.fields.some(field => fields[field]))
     if (!first) return
-    if (creating && first.key === 'job' && !fields.companyId) setStep('title')
     onSectionChange(first.key)
     setShowErrors(count => count + 1)
   }
@@ -296,7 +315,7 @@ export function JobDetailsPanel({ order, create, stats = NO_CANDIDATES, today = 
   const waiting = creating && pending.length === 0 && madeIds.length === 0
 
   // The client is shown and picked on the Job tab and again on the Requirements tab: one value (form.companyId), two places. In the New job
-  // popup (no Job card) it is the checklist at the top of the requirements card.
+  // popup (no Job tab) it is the checklist at the top of the Requirements tab.
   const clientField = (
     <>
               {creating
@@ -317,9 +336,9 @@ export function JobDetailsPanel({ order, create, stats = NO_CANDIDATES, today = 
     </>
   )
 
-  // One group of fields: a tab on the job's page, a stacked card in the New job popup (every card shown at once).
+  // One group of fields: a tab on the job's page; in the New job popup a tab too, shown as one card.
   const pane = (key: string, label: string, content: ReactNode) => creating
-    ? <div className={`jd-pane jd-card is-${key}`}>{content}</div>
+    ? <div className={`jd-pane jd-card is-${key}`} role="tabpanel" aria-label={label} hidden={tab !== key}>{content}</div>
     : <div className="jd-pane" role="tabpanel" aria-label={label} hidden={section !== key}>{content}</div>
 
   const fields = <form id="job-details-form" className="jd-form jv-form jobs-simple" noValidate autoComplete="off" onSubmit={(event) => { event.preventDefault(); void save() }}>
@@ -347,11 +366,7 @@ export function JobDetailsPanel({ order, create, stats = NO_CANDIDATES, today = 
 
           {pane('skills', 'Skills', <>
             <FormSection icon={<ListChecks size={18} />} title="Responsibilities and skills" className="jd-sec">
-              {(() => {
-                const note = sharedTitleNote(editing ? form.title : designation?.title ?? '', editing ? sharing : store.orders.filter((item) => item.designationId === order?.designationId).length)
-                // The New job popup has no room to spare: one line there, the whole sentence on hover.
-                return creating ? <p className="jd-note jd-full is-one-line" title={note}>{sharedTitleShort(sharing)}</p> : <p className="jd-note jd-full">{note}</p>
-              })()}
+              <p className="jd-note jd-full">{sharedTitleNote(editing ? form.title : designation?.title ?? '', editing ? sharing : store.orders.filter((item) => item.designationId === order?.designationId).length)}</p>
               {editing
                 ? <Field label="Responsibilities" className="jd-full" error={errors.description}>
                   <Textarea rows={4} maxLength={20000} value={form.description} onChange={(event) => set('description', event.target.value)} placeholder="Describe the work and main duties" />
@@ -466,11 +481,15 @@ export function JobDetailsPanel({ order, create, stats = NO_CANDIDATES, today = 
     return <>
       {step === 'title'
         ? <JobTitleDialog key="title" value={form.title} error={errors.title} choices={savedTitles} onChange={setTitle} onCancel={cancel} onContinue={next} />
-        : <Dialog key="details" open onClose={cancel} width="xl" title={`New job · ${cleanTitle(form.title)}`}
-          titleAside={<>
-            {pick.kind === 'new' && <span className="jd-title-tag">New title</span>}
+        : <Dialog key="details" open onClose={cancel} width="xl" title="New job"
+          icon={<span className="cs-dlg-chip"><Briefcase size={22} strokeWidth={1.9} /></span>}
+          subtitle={<>
+            <b className="jd-title-name" title={cleanTitle(form.title)}>{cleanTitle(form.title)}</b>
+            <span className={cn('jd-title-tag', pick.kind !== 'new' && 'is-saved')}>{pick.kind === 'new' ? 'New title' : 'Saved title'}</span>
             {madeIds.length === 0 && <button type="button" className="jd-title-change" disabled={saving} onClick={() => setStep('title')}>Change</button>}
           </>}
+          strip={<Tabs className="jd-tabs jd-create-tabs" active={tab} onChange={setTab}
+            tabs={CREATE_TABS.map((item) => ({ key: item.key, label: item.label, alert: item.fields.some((field) => errors[field]) }))} />}
           footer={<div className="jd-foot jd-dialog-foot">
             {state}
             <div className="jd-foot-actions">

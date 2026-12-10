@@ -92,6 +92,7 @@
 .ui-tabs-line { gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--border-main); }
 .ui-tabs-line .ui-tab { min-height: 44px; padding: 0 14px; }
 .ui-tabs-line .ui-tab[aria-selected='true']::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; border-radius: 2px 2px 0 0; background: var(--primary); }
+.ui-tab-alert { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 999px; background: var(--error-ink); vertical-align: 2px; }   /* a form tab with a field to fix */
 /* pill: a bordered segmented control with a dark active segment */
 .ui-tabs-pill { display: inline-flex; max-width: 100%; gap: 4px; padding: 3px; border: 1px solid var(--border-main); border-radius: 10px; background: var(--bg-card); }
 .ui-tabs-pill .ui-tab { min-height: 34px; padding: 0 14px; border-radius: 8px; }

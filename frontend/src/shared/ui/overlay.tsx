@@ -60,7 +60,8 @@ export function Dialog({
   hideHeading = false,
   description,
   icon,
-  titleAside,
+  subtitle,
+  strip,
   children,
   footer,
   width = 'md',
@@ -74,8 +75,10 @@ export function Dialog({
   description?: string
   /** An optional tile shown before the title (the caller styles it). */
   icon?: ReactNode
-  /** Shown on the title's line, after it (a tag or a small link); the title then keeps to one line. */
-  titleAside?: ReactNode
+  /** A line under the title that can hold more than text (a tag, a small button); shown instead of `description`. */
+  subtitle?: ReactNode
+  /** Kept between the header and the body, outside the body's scroll (a tab strip). */
+  strip?: ReactNode
   children: ReactNode
   footer?: ReactNode
   /** `clean` lightens the backdrop and keeps every part of the card white. */
@@ -119,18 +122,15 @@ export function Dialog({
         </div> : <header className="dialog-head flex shrink-0 items-start justify-between gap-4 border-b border-rule-soft px-6 py-5">
           {icon && <span className="dialog-icon shrink-0">{icon}</span>}
           <div className="min-w-0 flex-1">
-            {titleAside
-              ? <div className="dialog-title-row flex min-w-0 items-center gap-3">
-                <h2 className="min-w-0 truncate text-[19px] font-semibold leading-snug tracking-[-0.02em] text-ink" title={title}>{title}</h2>
-                {titleAside}
-              </div>
-              : <h2 className="text-[19px] font-semibold leading-snug tracking-[-0.02em] text-ink [overflow-wrap:anywhere]">{title}</h2>}
-            {description && <p className="mt-1 text-[14px] leading-6 text-ink-500 [overflow-wrap:anywhere]">{description}</p>}
+            <h2 className="text-[19px] font-semibold leading-snug tracking-[-0.02em] text-ink [overflow-wrap:anywhere]">{title}</h2>
+            {subtitle ? <div className="dialog-subtitle mt-1 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-[14px] leading-6 text-ink-500">{subtitle}</div>
+              : description && <p className="mt-1 text-[14px] leading-6 text-ink-500 [overflow-wrap:anywhere]">{description}</p>}
           </div>
           <IconButton label="Close" className="ui-dialog-close" onClick={onClose}>
             <X className="h-4 w-4" />
           </IconButton>
         </header>}
+        {strip && <div className="dialog-strip min-w-0 shrink-0">{strip}</div>}
         <div className={cn('dialog-body px-6 py-5', contained ? 'dialog-scroll-body scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain' : 'min-h-0 flex-1 overflow-y-auto overscroll-contain sm:flex-none sm:overflow-visible')}>{children}</div>
         {footer && (
           <footer className="dialog-foot flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-rule-soft bg-white px-6 py-4">
@@ -293,9 +293,10 @@ export function Tabs({
 }: {
   /**
    * `count` and `tone` are accepted so existing callers keep compiling, but a tab never shows a
-   * number (product decision: counts belong on KPI cards, not on tabs and filter chips).
+   * number (product decision: counts belong on KPI cards, not on tabs and filter chips). `alert` adds a small red dot: a form's
+   * tab that holds a field needing attention.
    */
-  tabs: { key: string; label: string; count?: number; tone?: 'stamp' | 'amber' }[]
+  tabs: { key: string; label: string; count?: number; tone?: 'stamp' | 'amber'; alert?: boolean }[]
   active: string
   onChange: (key: string) => void
   className?: string
@@ -348,6 +349,7 @@ export function Tabs({
             className="ui-tab"
           >
             {t.label}
+            {t.alert && <><span className="ui-tab-alert" aria-hidden="true" /><span className="sr-only"> (needs attention)</span></>}
           </button>
         )
       })}
