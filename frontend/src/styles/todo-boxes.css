@@ -12,6 +12,7 @@
 [data-box='interviews'] { --box: #cf6f06; --box-ink: #7d4003; }
 [data-box='receivables'] { --box: #0c9560; --box-ink: #0a6141; }
 [data-box='payables'] { --box: #de3d66; --box-ink: #a0143c; }
+[data-box='priority'] { --box: #ad328c; --box-ink: #71205c; }
 :root[data-theme='dark'] [data-box] { --box-on: #0e1522; --box-soft: color-mix(in srgb, var(--box) 16%, var(--bg-card, #151a22)); --box-line: color-mix(in srgb, var(--box) 38%, var(--bg-card, #151a22)); }
 :root[data-theme='dark'] [data-box='recruitment'] { --box: #6f9bff; --box-ink: #d3e0ff; }
 :root[data-theme='dark'] [data-box='admin'] { --box: #35c4d0; --box-ink: #c2f0f4; }
@@ -19,6 +20,7 @@
 :root[data-theme='dark'] [data-box='interviews'] { --box: #f5a93a; --box-ink: #ffe3b6; }
 :root[data-theme='dark'] [data-box='receivables'] { --box: #3fd093; --box-ink: #c8f4e0; }
 :root[data-theme='dark'] [data-box='payables'] { --box: #ff7b9c; --box-ink: #ffd5df; }
+:root[data-theme='dark'] [data-box='priority'] { --box: #ee82ce; --box-ink: #ffd5f1; }
 
 .tb-grid { --tb-gap: 30px; --tb-pad: 26px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--tb-gap); min-width: 0; }
 .tb-box {
@@ -38,6 +40,11 @@
 .tb-text { margin-bottom: 20px; }
 
 @media (min-width: 1200px) { .tb-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tb-box { width: 100%; aspect-ratio: 1.8 / 1; } }
+@media (min-width: 1200px) {
+  .tb-grid-md { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .tb-grid-md .tb-box { grid-column: span 3; }
+  .tb-grid-md .tb-box:nth-child(n + 5) { grid-column: span 4; }
+}
 @media (max-width: 1023px) { .tb-grid { --tb-gap: 24px; } .tb-box { min-height: 220px; } }
 @media (max-width: 640px) {
   .tb-grid { --tb-gap: 16px; --tb-pad: 16px; }

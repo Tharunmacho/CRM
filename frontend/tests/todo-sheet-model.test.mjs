@@ -10,7 +10,7 @@ async function load(relative) {
 }
 
 const model = await load('../src/screens/todos/sheet-model.ts')
-const { SECTIONS, KINDS, buildRows, ensureRows, trailingBlank, enterAction, shiftDay, dayText, presetRange, periodText, needsSave, changesOf, draftOf, carriedText, stampText,
+const { SECTIONS, sectionsFor, KINDS, buildRows, ensureRows, trailingBlank, enterAction, shiftDay, dayText, presetRange, periodText, needsSave, changesOf, draftOf, carriedText, stampText,
   sectionLines, isBlank, isEarlier, earlierOf, isEmptyRow, emptyColumns, subjectOf, shownValue, blankRow, formatNumber, parseShow, passesShow } = model
 
 let n = 0
@@ -28,7 +28,9 @@ test('the six boxes follow the client template, in order, and carry no preset ac
   assert.deepEqual(SECTIONS.map(s => s.key), ['recruitment', 'admin', 'meetings', 'interviews', 'receivables', 'payables'])
   assert.deepEqual(SECTIONS.map(s => s.label), ['Recruitment Follow-up', 'Admin Follow-up', 'Meetings & Appointments', 'Interviews', 'Receivables', 'Payables'])
   assert.ok(SECTIONS.every(s => Object.keys(s).sort().join() === 'key,label'))
-  assert.deepEqual(Object.values(emptyColumns()), [[], [], [], [], [], []])
+  assert.deepEqual(Object.values(emptyColumns()), [[], [], [], [], [], [], []])
+  assert.deepEqual(sectionsFor(false), SECTIONS)
+  assert.deepEqual(sectionsFor(true).map(section => section.key), [...SECTIONS.map(section => section.key), 'priority'])
   assert.deepEqual(KINDS.map(k => k.key), ['text', 'longtext', 'dropdown', 'date', 'number'])
 })
 

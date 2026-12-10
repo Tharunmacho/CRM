@@ -1,6 +1,6 @@
 """The Daily Management Organizer: six boxes (sections), each with the columns the Admin/MD defined for it, plus Status, per person and day.
 
-COLUMNS: nothing is preset. An Admin/MD adds, renames, reorders, changes the options of and deletes the columns of a box (todo_sheet_columns); a line keeps its
+COLUMNS: An Admin/MD can customize the shared columns. Each MD has a private Priority box with its own editable default columns. A line keeps its
 values in `cells`, keyed by column id. Deleting a column only hides it: the values stay on the lines. The fixed fields older lines were written with
 (activity, client, purpose, contact, remarks) stay in the table and are served as `legacy` so nothing is lost; the screen lists them read-only.
 
@@ -15,7 +15,7 @@ THE RULES (one place, so the sheet, the team overview, the report and the Excel 
   Pending again, carried from its original work_date.
 - carried: the line was written before `from`.  overdue: still Pending although it was written before `to` (it has outlived a day).
 - completion rate: completed / total, whole percent (0 when there are no lines).
-- Everybody works their own sheet; an Admin or MD may open and edit anybody's, and every change is stamped with who and when.
+- Admins and MDs can open another employee's regular sheet. Only the owner can access their Priority rows and columns.
 """
 from __future__ import annotations
 
@@ -40,10 +40,12 @@ SECTIONS: tuple[dict, ...] = (
     {"key": "receivables", "label": "Receivables"},
     {"key": "payables", "label": "Payables"},
 )
+PRIORITY = {"key": "priority", "label": "Priority"}
+PRIORITY_STARTERS = (("Doc", "text"), ("Client", "text"), ("Sector", "text"), ("No’s", "number"), ("Stage", "text"))
 SECTION_KEYS = tuple(s["key"] for s in SECTIONS)
 STATUSES = ("pending", "completed")
 MAX_DAYS = 366
-LABELS: dict[str, str] = {s["key"]: s["label"] for s in SECTIONS}
+LABELS: dict[str, str] = {s["key"]: s["label"] for s in (*SECTIONS, PRIORITY)}
 KINDS = ("text", "longtext", "dropdown", "date", "number")
 KIND_LIMITS = {"text": 300, "longtext": 4000, "number": 40}
 MAX_COLUMN_NAME = 80
@@ -84,23 +86,40 @@ def serialise_column(column: TodoSheetColumn) -> dict:
             "options": list(column.options or []), "position": column.position}
 
 
-def live_columns(db: Session) -> dict[str, list[dict]]:
+def column_access(priority_owner: str | None):
+    shared = TodoSheetColumn.owner_id.is_(None)
+    return or_(shared, TodoSheetColumn.owner_id == priority_owner) if priority_owner else shared
+
+
+def ensure_priority_columns(db: Session, owner_id: str) -> None:
+    """Create editable defaults once per MD. Hidden columns still count as initialized."""
+    existing = select(TodoSheetColumn.id).where(TodoSheetColumn.owner_id == owner_id).limit(1)
+    if db.scalar(existing) is not None:
+        return
+    db.execute(select(User.id).where(User.id == owner_id).with_for_update()).scalar_one()
+    if db.scalar(existing) is None:
+        db.add_all(TodoSheetColumn(section="priority", owner_id=owner_id, name=name, kind=kind, position=position)
+                   for position, (name, kind) in enumerate(PRIORITY_STARTERS))
+    db.commit()
+
+
+def live_columns(db: Session, section_keys: tuple[str, ...] = SECTION_KEYS, priority_owner: str | None = None) -> dict[str, list[dict]]:
     """Every section's columns that have not been deleted, in their order (every section is present, possibly empty)."""
-    out: dict[str, list[dict]] = {key: [] for key in SECTION_KEYS}
-    for column in db.scalars(select(TodoSheetColumn).where(TodoSheetColumn.deleted.is_(False)).order_by(TodoSheetColumn.position, TodoSheetColumn.created_at, TodoSheetColumn.id)):
-        out.setdefault(column.section, []).append(serialise_column(column))
+    out: dict[str, list[dict]] = {key: [] for key in section_keys}
+    for column in db.scalars(select(TodoSheetColumn).where(column_access(priority_owner), TodoSheetColumn.section.in_(section_keys), TodoSheetColumn.deleted.is_(False)).order_by(TodoSheetColumn.position, TodoSheetColumn.created_at, TodoSheetColumn.id)):
+        out[column.section].append(serialise_column(column))
     return out
 
 
-def deleted_columns(db: Session) -> list[dict]:
+def deleted_columns(db: Session, section_keys: tuple[str, ...] = SECTION_KEYS, priority_owner: str | None = None) -> list[dict]:
     """Columns that were deleted (hidden), newest first: a column re-added under the same name may be offered its old values back."""
     return [{"id": c.id, "section": c.section, "name": c.name, "kind": c.kind}
-            for c in db.scalars(select(TodoSheetColumn).where(TodoSheetColumn.deleted.is_(True)).order_by(TodoSheetColumn.updated_at.desc(), TodoSheetColumn.id))]
+            for c in db.scalars(select(TodoSheetColumn).where(column_access(priority_owner), TodoSheetColumn.section.in_(section_keys), TodoSheetColumn.deleted.is_(True)).order_by(TodoSheetColumn.updated_at.desc(), TodoSheetColumn.id))]
 
 
-def catalog(db: Session) -> list[str]:
+def catalog(db: Session, section_keys: tuple[str, ...] = SECTION_KEYS, priority_owner: str | None = None) -> list[str]:
     """Every column name ever used in any box (deleted ones too), for the 'add column' suggestions."""
-    names = db.scalars(select(TodoSheetColumn.name).order_by(TodoSheetColumn.name)).all()
+    names = db.scalars(select(TodoSheetColumn.name).where(column_access(priority_owner), TodoSheetColumn.section.in_(section_keys)).order_by(TodoSheetColumn.name)).all()
     seen: dict[str, str] = {}
     for name in names:
         seen.setdefault(name.casefold(), name)
@@ -205,10 +224,12 @@ def serialise(rows: list[TodoSheetRow], names: dict[str, str], start: date, end:
 
 
 def load_rows(db: Session, owner_ids: Iterable[str] | None, start: date, end: date, columns: dict[str, list[dict]] | None = None) -> list[dict]:
-    rows = list(db.scalars(select(TodoSheetRow).where(visible_filter(owner_ids, start, end))
+    if columns is None:
+        columns = live_columns(db)
+    rows = list(db.scalars(select(TodoSheetRow).where(visible_filter(owner_ids, start, end), TodoSheetRow.section.in_(columns))
                            .order_by(TodoSheetRow.work_date, TodoSheetRow.position, TodoSheetRow.created_at, TodoSheetRow.id)))
     names = names_of(db, (i for r in rows for i in (r.owner_id, r.created_by_id, r.updated_by_id, r.completed_by_id)))
-    return serialise(rows, names, start, end, columns if columns is not None else live_columns(db))
+    return serialise(rows, names, start, end, columns)
 
 
 def tally(rows: list[dict]) -> dict:

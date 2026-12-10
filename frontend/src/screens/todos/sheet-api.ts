@@ -84,16 +84,17 @@ export const sheetApi = {
   exportPath: (from: string, to: string, userId: string) =>
     '/todo-sheet/report/export' + query({ from, to, userId: userId === 'all' ? undefined : userId }),
   /** One sheet per box with that box's own columns (and Status). */
-  sheetsPath: (from: string, to: string, userId: string) =>
-    '/todo-sheet/register/export' + query({ from, to, userId: userId === 'all' ? undefined : userId }),
+  sheetsPath: (from: string, to: string, userId: string, priority = false) =>
+    '/todo-sheet/register/export' + query({ from, to, userId: userId === 'all' ? undefined : userId, section: priority ? 'priority' : undefined }),
   /** Reads a workbook whose sheets and headings match the boxes and their columns; `dryRun` only previews, otherwise the lines are added to that person's day. */
-  importFile: (file: File, date: string, userId: string | undefined, dryRun: boolean, createColumns: boolean) => {
+  importFile: (file: File, date: string, userId: string | undefined, dryRun: boolean, createColumns: boolean, priority = false) => {
     const form = new FormData()
     form.set('file', file)
     form.set('date', date)
     form.set('dryRun', dryRun ? 'true' : 'false')
     form.set('createColumns', createColumns ? 'true' : 'false')
     if (userId) form.set('userId', userId)
+    if (priority) form.set('section', 'priority')
     return api.form<ImportResult>('/todo-sheet/import', form)
   },
 }

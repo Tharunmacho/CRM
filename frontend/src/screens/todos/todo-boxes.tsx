@@ -1,15 +1,15 @@
 import { Link } from 'react-router-dom'
-import { SECTIONS, type SectionKey } from './sheet-model'
+import type { SectionInfo, SectionKey } from './sheet-model'
 import { boxStyleOf } from './todo-box-style'
 import '@/styles/todo-boxes.css'
 
 /**
- * The six tiles of the client's Daily Management Organizer. Each is ONE link (icon, a two-line title, the number) in its own colour
+ * The tiles of the client's Daily Management Organizer. Each is ONE link (icon, a two-line title, the number) in its own colour
  * (styles/todo-boxes.css) and opens that module's sheet. The link's name is the two lines together, e.g. "Recruitment Follow-up".
  */
-export function TodoBoxes({ hrefFor }: { hrefFor: (box: SectionKey) => string }) {
-  return <nav className="tb-grid" aria-label="Daily Management Organizer">
-    {SECTIONS.map(section => {
+export function TodoBoxes({ hrefFor, sections }: { hrefFor: (box: SectionKey) => string; sections: SectionInfo[] }) {
+  return <nav className={sections.some(section => section.key === 'priority') ? 'tb-grid tb-grid-md' : 'tb-grid'} aria-label="Daily Management Organizer">
+    {sections.map(section => {
       const style = boxStyleOf(section.key)
       const Icon = style.icon
       return <Link key={section.key} to={hrefFor(section.key)} className="tb-box" data-box={section.key} aria-label={`${style.titleMain} ${style.titleSub}`}>

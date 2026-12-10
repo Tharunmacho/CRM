@@ -5,6 +5,7 @@ import { useStore } from '@/shared/state/crm-store'
 import { DatePicker } from '@/shared/ui/date-picker'
 import { Dropdown, MenuItem } from '@/shared/ui/overlay'
 import { Button, Select } from '@/shared/ui/primitives'
+import { todoPickerOptions } from './todo-picker'
 import { sheetApi, type ReportPerson } from './sheet-api'
 import { SHOWS, shiftDay, type ShowFilter } from './sheet-model'
 
@@ -23,6 +24,7 @@ interface Props {
   onShow?: (show: ShowFilter) => void
   /** Every employee (management only; empty for everybody else). */
   team: ReportPerson[]
+  priority: boolean
 }
 
 /** Every employee of the agency, for the picker (management only). */
@@ -38,18 +40,18 @@ export function useTeam(enabled: boolean, date: string) {
 }
 
 /** The one-line toolbar of the To Do: previous day, date, next day, Today; for management the employee picker; the Excel menu and the Report button. */
-export function TodoToolbar({ date, today, onDate, person, onPerson, onImport, onReport, team, show, onShow }: Props) {
+export function TodoToolbar({ date, today, onDate, person, onPerson, onImport, onReport, team, priority, show, onShow }: Props) {
   const store = useStore()
   const management = store.can('all_reports')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const options = team.length ? team : [{ id: store.me.id, name: store.me.name } as ReportPerson]
+  const options = todoPickerOptions(team.length ? team : [store.me])
   const who = person || store.me.id
 
   async function download() {
     setBusy(true)
     setError('')
-    try { await downloadApiFile(sheetApi.sheetsPath(date, date, who), `daily-organizer-sheets-${date}.xlsx`) }
+    try { await downloadApiFile(sheetApi.sheetsPath(date, date, who, priority), `${priority ? 'priority' : 'daily-organizer-sheets'}-${date}.xlsx`) }
     catch (failure) { setError(failure instanceof Error ? failure.message : 'The file could not be created.') }
     finally { setBusy(false) }
   }
@@ -66,9 +68,10 @@ export function TodoToolbar({ date, today, onDate, person, onPerson, onImport, o
             <button type="button" className="td-today" onClick={() => onDate(null)} disabled={date === today}>Today</button>
           </div>
         </div>
-        {management && <label className="td-field"><span className="td-field-label">Employee</span>
-          <Select compact aria-label="Employee" value={who} onChange={event => onPerson(event.target.value === store.me.id ? '' : event.target.value)}>
-            {options.map(item => <option key={item.id} value={item.id}>{item.name}{item.id === store.me.id ? ' (you)' : ''}</option>)}
+        {management && !priority && <label className="td-field"><span className="td-field-label">Employee</span>
+          <Select compact aria-label="Employee" value={options.some(item => item.id === who) ? who : ''} onChange={event => onPerson(event.target.value === store.me.id ? '' : event.target.value)}>
+            {!options.some(item => item.id === who) && <option value="" disabled>Select employee</option>}
+            {options.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
           </Select>
         </label>}
         {show && onShow && <label className="td-field"><span className="td-field-label">Status</span>

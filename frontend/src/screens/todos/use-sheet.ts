@@ -106,12 +106,13 @@ export function useSheet(date: string, userId: string | undefined) {
       if (mine !== generation.current) return
       context.current = { date: read.date, userId: userId }
       queues.current.clear()
-      columnsRef.current = read.columns
-      setColumns(read.columns)
+      const nextColumns = { ...emptyColumns(), ...read.columns }
+      columnsRef.current = nextColumns
+      setColumns(nextColumns)
       setCatalog(read.catalog)
       setDeleted(read.deletedColumns)
       setEarlier(read.rows.filter(isEarlier))
-      commit(buildRows(read.rows, newKey, read.columns))
+      commit(buildRows(read.rows, newKey, nextColumns))
       setErrors({})
       setOwner({ id: read.userId, name: read.userName })
       setLoadError('')

@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 from app.services import lead_parsing, lead_xlsx
 from app.services.todo_sheet import (
-    LABELS, MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, SECTIONS, cell_value, clean_cell, legacy_text,
+    LABELS, MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, PRIORITY, SECTIONS, cell_value, clean_cell, legacy_text,
 )
 
 # The words a box can be written with (compared in lower case, "&" read as "and").
@@ -26,6 +26,7 @@ ALIASES: dict[str, str] = {
     "interview": "interviews", "interviews": "interviews",
     "receivable": "receivables", "receivables": "receivables",
     "payable": "payables", "payables": "payables",
+    "priority": "priority",
 }
 # Headings that describe a line rather than hold its values: never made into columns.
 META = {"s no", "sno", "sr no", "employee", "date", "carried from", "overdue", "last changed by", "last changed at", "completed by", "completed at",
@@ -62,20 +63,21 @@ def status_of(text: str) -> str | None:
 
 # ----------------------------------------------------------------------------------------------------------------------- writing
 
-def register_workbook(rows: list[dict], columns: dict[str, list[dict]], with_who: bool = False, with_date: bool = False) -> bytes:
+def register_workbook(rows: list[dict], columns: dict[str, list[dict]], with_who: bool = False, with_date: bool = False, *, priority: bool = False) -> bytes:
     """One sheet per box: [Employee], [Date], the box's own columns, Status. A box with no columns still gets its sheet (Status only)."""
-    order = {s["key"]: i for i, s in enumerate(SECTIONS)}
+    sections = (PRIORITY,) if priority else SECTIONS
+    order = {s["key"]: i for i, s in enumerate(sections)}
     ordered = sorted(rows, key=lambda r: (order.get(r["section"], 99), r["workDate"], r.get("position", 0), r["id"]))
     sheets = []
-    for section in SECTIONS:
+    for section in sections:
         mine = columns.get(section["key"], [])
-        head = [*(["Employee"] if with_who else []), *(["Date"] if with_date else []), *(c["name"] for c in mine), "Status"]
+        head = [*(["SL.No"] if priority else []), *(["Employee"] if with_who else []), *(["Date"] if with_date else []), *(c["name"] for c in mine), "Status"]
         body = []
-        for r in (r for r in ordered if r["section"] == section["key"]):
+        for number, r in enumerate((r for r in ordered if r["section"] == section["key"]), 1):
             values = [cell_value(c, r["cells"].get(c["id"], "")) for c in mine]
             if not r["cells"] and r["legacy"] and mine:
                 values[0] = legacy_text(r["legacy"])  # a line from before the columns existed keeps its words in the first column
-            body.append([*([r["ownerName"]] if with_who else []), *([r["workDate"]] if with_date else []), *values,
+            body.append([*([number] if priority else []), *([r["ownerName"]] if with_who else []), *([r["workDate"]] if with_date else []), *values,
                          "Completed" if r["status"] == "completed" else "Pending"])
         styles = {(0, c): lead_xlsx.BLUE_HEAD for c in range(len(head))}
         styles.update({(i, c): lead_xlsx.WRAP for i in range(1, len(body) + 1) for c in range(len(head))})
@@ -98,7 +100,7 @@ def _summary(values: dict[str, str]) -> str:
     return " | ".join(v for v in values.values() if v)[:120]
 
 
-def parse_workbook(data: bytes) -> Parsed:
+def parse_workbook(data: bytes, *, priority: bool = False) -> Parsed:
     """Read a workbook. Raises LeadFileError (with a sentence for the person) when the file is not usable at all."""
     if not data:
         raise lead_parsing.LeadFileError("unsupported_file", "The file is empty.")
@@ -108,8 +110,16 @@ def parse_workbook(data: bytes) -> Parsed:
         raise lead_parsing.LeadFileError("unsupported_file", "This is not an Excel (.xlsx) workbook.")
     parsed = Parsed()
     used = 0
-    for sheet_name in lead_parsing.workbook_sheets(data):
+    names = lead_parsing.workbook_sheets(data)
+    for sheet_name in names:
         sheet_box, _ = section_of(sheet_name)
+        if priority:
+            if sheet_box is None and len(names) == 1:
+                sheet_box = "priority"
+            if sheet_box != "priority":
+                continue
+        elif sheet_box == "priority":
+            continue
         try:
             table = lead_parsing.read_xlsx(data, sheet_name=sheet_name, max_rows=MAX_IMPORT_ROWS + 50, max_columns=40)
         except lead_parsing.LeadFileError:
@@ -121,15 +131,20 @@ def parse_workbook(data: bytes) -> Parsed:
         head_number, head = numbered[0]
         heads = [" ".join(h.split()) for h in head]
         keys = [norm(h) for h in heads]
-        module_at = keys.index("module") if "module" in keys else None
-        if "specific activities" in keys:
+        module_at = keys.index("module") if not priority and "module" in keys else None
+        if not priority and "specific activities" in keys:
             parsed.notes.append(f'Sheet "{sheet_name}" only lists activities, so it was not imported; columns are defined in the To Do itself.')
             continue
         if sheet_box is None and module_at is None:
             parsed.notes.append(f'Sheet "{sheet_name}" is not named after a box and has no Module column, so it was skipped.')
             continue
-        status_at = next((i for i, k in enumerate(keys) if k.startswith("status")), None)
-        data_at = [i for i, k in enumerate(keys) if heads[i] and k not in META and i != status_at]
+        if priority:
+            status_at = keys.index("status") if "status" in keys else None
+            meta = {"sl no", "slno"}
+        else:
+            status_at = next((i for i, k in enumerate(keys) if k.startswith("status")), None)
+            meta = META
+        data_at = [i for i, k in enumerate(keys) if heads[i] and k not in meta and i != status_at]
         body = numbered[1:]
         if len(body) > MAX_IMPORT_ROWS:
             raise lead_parsing.LeadFileError("too_many_rows", f"Sheet \"{sheet_name}\" has {len(body):,} rows. Import at most {MAX_IMPORT_ROWS:,} at a time.")
@@ -145,6 +160,8 @@ def parse_workbook(data: bytes) -> Parsed:
                     parsed.unplaced.append({**base, "reason": "No module on this row."})
                     continue
                 section = sheet_box
+            if section == "priority" and not priority:
+                continue
             if section is None:
                 parsed.unplaced.append({**base, "reason": f"“{at(module_at)}” is not one of the six boxes."})
                 continue
@@ -163,6 +180,8 @@ def parse_workbook(data: bytes) -> Parsed:
             seen = parsed.headings.setdefault(section, [])
             seen.extend(h for h in data_at_names(heads, data_at) if h not in seen)
     if used == 0:
+        if priority:
+            raise lead_parsing.LeadFileError("wrong_sheet", "Choose a workbook with a Priority sheet or a single unnamed box sheet.")
         raise lead_parsing.LeadFileError("wrong_sheet", "No sheet is named after a box (Recruitment Follow-up, Admin Follow-up, Meetings & Appointments, Interviews, Receivables, Payables) "
                                                        "and none has a Module column.")
     return parsed
@@ -184,6 +203,7 @@ def row_key(section: str, values: dict[str, str]) -> tuple:
 def plan(parsed: Parsed, columns: dict[str, list[dict]], existing: set[tuple], create: bool) -> dict:
     """What the dialog shows (and what the commit does): per box how many lines are importable, which columns are missing, duplicates, refusals.
     With `create`, a heading with no column yet counts as a column that will be created (text); without it that heading's values are left out."""
+    sections = (PRIORITY,) if "priority" in columns else SECTIONS
     index = column_index(columns)
     fresh, skipped = [], []
     unplaced = list(parsed.unplaced)
@@ -231,9 +251,9 @@ def plan(parsed: Parsed, columns: dict[str, list[dict]], existing: set[tuple], c
             notes.append("Left out (no column yet): " + ", ".join(skipped_headings) + ".")
     return {
         "total": len(parsed.placed) + len(parsed.unplaced), "importable": len(fresh), "skipped": len(skipped), "unplaced": len(unplaced),
-        "byModule": [{"key": s["key"], "label": s["label"], "count": counts.get(s["key"], 0)} for s in SECTIONS],
+        "byModule": [{"key": s["key"], "label": s["label"], "count": counts.get(s["key"], 0)} for s in sections],
         "missingColumns": [{"section": s["key"], "label": s["label"], "name": h, "rows": missing[(s["key"], h)]}
-                           for s in SECTIONS for h in parsed.headings.get(s["key"], []) if (s["key"], h) in missing],
+                           for s in sections for h in parsed.headings.get(s["key"], []) if (s["key"], h) in missing],
         "rows": [{"row": r["row"], "section": r["section"], "module": LABELS[r["section"]], "summary": _summary(r["values"]), "status": r["status"], "note": r["note"]} for r in fresh],
         "skippedRows": skipped, "unplacedRows": unplaced, "notes": notes, "fresh": fresh,
     }

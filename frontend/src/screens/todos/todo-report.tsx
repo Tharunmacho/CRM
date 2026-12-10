@@ -7,7 +7,8 @@ import { DatePicker } from '@/shared/ui/date-picker'
 import { Button, Select } from '@/shared/ui/primitives'
 import { SerialCell, SerialCol, SerialHead } from '@/shared/ui/table-serial'
 import { useAgencyToday } from '@/features/daily-report/use-agency-today'
-import { sheetApi, type Report } from './sheet-api'
+import { todoPickerOptions } from './todo-picker'
+import { sheetApi, type Report, type ReportPerson } from './sheet-api'
 import {
   REPORT_PRESETS, SECTIONS, SHOWS, dayText, periodText, presetRange, sectionLines, shownValue, stampTime, passesShow, type ReportPreset, type ShowFilter, type SheetColumn, type SheetLine, type Tally,
 } from './sheet-model'
@@ -52,7 +53,7 @@ function LineRow({ line, n, columns, timeZone, showPerson, showDate, earlier }: 
 }
 
 /** The management report: pick a period and a person (or the whole team), read the figures, download the Excel file or print it. */
-export function TodoReport({ onBack, show, onShow }: { onBack: () => void; show: ShowFilter; onShow: (show: ShowFilter) => void }) {
+export function TodoReport({ team, onBack, show, onShow }: { team: ReportPerson[]; onBack: () => void; show: ShowFilter; onShow: (show: ShowFilter) => void }) {
   const store = useStore()
   const timeZone = store.agencyTimezone || FALLBACK_ZONE
   const today = useAgencyToday(timeZone)
@@ -110,7 +111,7 @@ export function TodoReport({ onBack, show, onShow }: { onBack: () => void; show:
 
   return <div className="td-report">
     <header className="td-head">
-      <button type="button" className="td-back" onClick={onBack} aria-label="Back to the six boxes" title="Back (Esc)"><ArrowLeft size={20} aria-hidden="true" /></button>
+      <button type="button" className="td-back" onClick={onBack} aria-label="Back to To Do boxes" title="Back (Esc)"><ArrowLeft size={20} aria-hidden="true" /></button>
       <h2>Report</h2>
     </header>
     <section className="td-report-bar" aria-label="Report period and person">
@@ -131,11 +132,10 @@ export function TodoReport({ onBack, show, onShow }: { onBack: () => void; show:
             {SHOWS.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
           </Select>
         </label>
-        {management && data && <label className="td-field"><span className="td-field-label">Employee</span>
+        {management && <label className="td-field"><span className="td-field-label">Employee</span>
           <Select compact aria-label="Employee" value={person} onChange={event => setPerson(event.target.value)}>
             <option value="all">Whole team</option>
-            {data.summary.byEmployee.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-            {person !== 'all' && !data.summary.byEmployee.some(item => item.id === person) && <option value={person}>{data.forName ?? person}</option>}
+            {todoPickerOptions(team).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
           </Select>
         </label>}
         <Button size="sm" variant="primary" onClick={() => void exportClient()} disabled={exporting || !data}>

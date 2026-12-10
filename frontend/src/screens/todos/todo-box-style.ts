@@ -1,8 +1,8 @@
-import { CalendarClock, ClipboardCheck, CreditCard, UserSearch, Video, Wallet, type LucideIcon } from 'lucide-react'
+import { CalendarClock, ClipboardCheck, CreditCard, Flag, UserSearch, Video, Wallet, type LucideIcon } from 'lucide-react'
 import type { SectionKey } from './sheet-model'
 
 /**
- * What each of the six To Do boxes looks like: its number, the full title (sheet header, accessible name), the two lines the tile shows
+ * What each To Do box looks like: its number, the full title (sheet header, accessible name), the two lines the tile shows
  * (titleMain large, titleSub smaller), the icon and the colour's hue angle. The colours themselves are CSS custom properties
  * (--box, --box-soft, --box-ink, --box-line, --box-on) that styles/todo-boxes.css defines on any element carrying data-box="<key>",
  * in light and dark, so the sheet of a module can wear the same colour as its box.
@@ -27,6 +27,7 @@ export const BOX_STYLE: Record<SectionKey, BoxStyle> = {
   interviews: { number: '04', title: 'Interviews', titleMain: 'Interviews', titleSub: 'Follow-up', icon: Video, hue: 36 },
   receivables: { number: '05', title: 'Receivables', titleMain: 'Receivables', titleSub: 'Collection', icon: Wallet, hue: 154 },
   payables: { number: '06', title: 'Payables', titleMain: 'Payables', titleSub: 'Payments', icon: CreditCard, hue: 346 },
+  priority: { number: '07', title: 'Priority', titleMain: 'Priority', titleSub: 'Private', icon: Flag, hue: 314 },
 }
 
 export const boxStyleOf = (key: SectionKey): BoxStyle => BOX_STYLE[key]

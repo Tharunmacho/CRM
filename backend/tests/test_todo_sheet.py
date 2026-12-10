@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 
 from app.core.security import SESSION_COOKIE
-from app.db.models import AuditEntry, Session as LoginSession, TodoSheetColumn, TodoSheetRow
+from app.db.models import AuditEntry, Session as LoginSession, Role, TodoSheetColumn, TodoSheetRow, User
 from app.services import lead_xlsx, todo_register, todo_sheet
 from test_database_naming import schema_database  # noqa: F401  (fixture)
 from test_workflow_scheduler import workspace  # noqa: F401  (fixture)
@@ -27,7 +27,7 @@ def sheet_client(workspace):
     from app.api.routers import todo_sheet as router
     from app.db.session import get_db
     with workspace() as db:
-        db.execute(delete(TodoSheetColumn))                                   # migration 0069 seeds the Recruitment box; these tests start from empty boxes
+        db.execute(delete(TodoSheetColumn))                                   # Start regular boxes empty
         db.add_all([LoginSession(id="sheet-" + uid, user_id=uid, expires_at=datetime.now(timezone.utc) + timedelta(days=1))
                     for uid in ("admin", "manager", "owner", "other")])
         db.commit()
@@ -88,7 +88,7 @@ def test_nothing_is_preset_and_only_management_shapes_the_columns(sheet_client):
     assert [c["name"] for c in seen["columns"]["admin"]] == ["Staff"] and seen["catalog"] == []
     sheet_client.sign_in("manager")                                           # the MD (manager) shapes columns too
     assert sheet_client.post(f"{URL}/columns", json={"section": "admin", "name": "Office"}).status_code == 201
-    assert sheet_client.get(URL).json()["catalog"] == ["Office", "Staff"]
+    assert sheet_client.get(URL, params={"userId": "owner"}).json()["catalog"] == ["Office", "Staff"]
 
 
 def test_add_rename_reorder_options_and_delete_a_column(sheet_client, workspace):
@@ -489,8 +489,10 @@ def workbook_bytes(rows, sheet="Payables", heading=None):
     return lead_xlsx.build_workbook([{"name": sheet, "rows": [heading or ["Vendor", "Amount", "Status"], *rows], "header": True}])
 
 
-def upload(api, data, day=TODAY, dry=True, user=None, create=False, name="organizer.xlsx"):
+def upload(api, data, day=TODAY, dry=True, user=None, create=False, name="organizer.xlsx", section=None):
     form = {"date": day.isoformat(), "dryRun": "true" if dry else "false", "createColumns": "true" if create else "false", **({"userId": user} if user else {})}
+    if section:
+        form["section"] = section
     return api.post(f"{URL}/import", data=form, files={"file": (name, data, XLSX_TYPE)})
 
 
@@ -582,3 +584,100 @@ def test_import_refuses_unusable_files_and_other_peoples_sheets(sheet_client, wo
     result = upload(sheet_client, routed, day=YESTERDAY).json()
     assert (result["importable"], result["unplaced"]) == (1, 2)
     assert {r["row"]: r["reason"] for r in result["unplacedRows"]} == {3: "“nowhere” is not one of the six boxes.", 4: "No module on this row."}
+
+
+PRIORITY_COLUMNS = ["Doc", "Client", "Sector", "No’s", "Stage"]
+PRIORITY_HEADERS = ["SL.No", *PRIORITY_COLUMNS, "Status"]
+
+
+def test_priority_columns_and_rows_are_private_to_each_md(sheet_client, workspace):
+    api = sheet_client
+    with workspace() as db:
+        db.add(User(id="second-md", name="Second MD", email="second-md@example.test", role=Role.manager))
+        db.flush()
+        db.add(LoginSession(id="sheet-second-md", user_id="second-md", expires_at=datetime.now(timezone.utc) + timedelta(days=1)))
+        db.commit()
+
+    api.sign_in("manager")
+    initial = api.get(URL).json()
+    assert [s["key"] for s in initial["sections"]] == [*todo_sheet.SECTION_KEYS, "priority"]
+    mine = initial["columns"]["priority"]
+    assert [c["name"] for c in mine] == PRIORITY_COLUMNS
+    custom = api.post(f"{URL}/columns", json={"section": "priority", "name": "Private reference"}).json()
+    row = add(api, {mine[0]["id"]: "Sensitive doc", custom["id"]: "Sensitive value"}, section="priority")
+    assert row["cells"] == {mine[0]["id"]: "Sensitive doc", custom["id"]: "Sensitive value"}
+    assert api.patch(f"{URL}/rows/{row['id']}", json={"status": "completed"}).json()["status"] == "completed"
+    assert api.patch(f"{URL}/columns/{mine[0]['id']}", json={"name": "Private doc"}).status_code == 200
+    assert api.delete(f"{URL}/columns/{custom['id']}").status_code == 204
+    new_order = [c["id"] for c in reversed(mine)]
+    assert api.put(f"{URL}/columns/order", json={"section": "priority", "ids": new_order}).status_code == 200
+
+    for name in ("admin", "owner", "second-md"):
+        api.sign_in(name)
+        visible = api.get(URL).json()
+        assert "Private reference" not in visible["catalog"] and "Private doc" not in visible["catalog"]
+        assert visible["deletedColumns"] == [] and visible["rows"] == []
+        if name == "second-md":
+            theirs = visible["columns"]["priority"]
+            assert [c["name"] for c in theirs] == PRIORITY_COLUMNS
+            assert {c["id"] for c in theirs}.isdisjoint(new_order)
+            own_order = [c["id"] for c in theirs]
+            order_url = f"{URL}/columns/order"
+            assert api.put(order_url, json={"section": "priority", "ids": [*own_order[:-1], mine[0]["id"]]}).status_code == 422
+            assert api.get(URL, params={"userId": "manager"}).json()["columns"] == {key: [] for key in todo_sheet.SECTION_KEYS}
+            assert api.patch(f"{URL}/columns/{mine[0]['id']}", json={"name": "Intrusion"}).status_code == 404
+            assert api.delete(f"{URL}/columns/{mine[0]['id']}").status_code == 204
+            assert api.post(f"{URL}/columns/{custom['id']}/restore").status_code == 404
+            assert api.post(f"{URL}/columns", json={"section": "priority", "name": "Private reference"}).status_code == 201
+        else:
+            assert "priority" not in visible["columns"]
+            assert api.post(f"{URL}/columns", json={"section": "priority", "name": "Extra"}).status_code == 403
+            assert api.put(f"{URL}/columns/order", json={"section": "priority", "ids": new_order}).status_code == 403
+        assert api.patch(f"{URL}/rows/{row['id']}", json={"status": "pending"}).status_code == 404
+        assert api.delete(f"{URL}/rows/{row['id']}").status_code == 404
+        assert api.post(f"{URL}/rows", json={"section": "priority", "workDate": TODAY.isoformat(),
+                                             "userId": "manager", "cells": {mine[0]["id"]: "Forbidden"}}).status_code == 403
+
+    api.sign_in("manager")
+    retained = api.get(URL).json()
+    assert [c["id"] for c in retained["columns"]["priority"]] == new_order
+    assert retained["rows"][0]["id"] == row["id"]
+    assert api.post(f"{URL}/columns/{custom['id']}/restore").status_code == 200
+    assert api.get(URL).json()["rows"][0]["cells"][custom["id"]] == "Sensitive value"
+    with workspace() as db:
+        assert list(db.scalars(select(AuditEntry).where(AuditEntry.entity_type.in_(["todo_sheet_column", "todo_sheet_row"])))) == []
+
+
+def test_priority_has_a_dedicated_excel_workbook(sheet_client):
+    api = sheet_client
+    api.sign_in("manager")
+    private_file = workbook_bytes([[7, "Contract", "Private client", "Transport", 4, "Offer", "Completed"]],
+                                  sheet="Priority", heading=PRIORITY_HEADERS)
+    assert upload(api, private_file, create=True).status_code == 422
+    preview = upload(api, private_file, section="priority").json()
+    assert preview["importable"] == 1 and preview["missingColumns"] == []
+    assert preview["byModule"] == [{"key": "priority", "label": "Priority", "count": 1}]
+    assert upload(api, private_file, dry=False, section="priority").json()["imported"] == 1
+    assert upload(api, private_file, section="priority").json()["skipped"] == 1
+    assert upload(api, private_file, section="priority", user="owner").status_code == 403
+    assert upload(api, workbook_bytes([["Regular", 5, "Pending"]]), section="priority").status_code == 422
+    assert api.get(f"{URL}/register/export", params={"section": "priority", "userId": "owner"}).status_code == 403
+
+    response = api.get(f"{URL}/register/export", params={"section": "priority", "userId": "manager"})
+    assert response.status_code == 200 and response.headers["cache-control"] == "private, no-store"
+    book = load_book(response.content)
+    assert book.sheetnames == ["Priority"]
+    assert list(book["Priority"].values) == [tuple(PRIORITY_HEADERS), (1, "Contract", "Private client", "Transport", 4, "Offer", "Completed")]
+    assert upload(api, response.content, section="priority").json()["skipped"] == 1
+
+    for name in ("manager", "admin", "owner"):
+        api.sign_in(name)
+        report = api.get(f"{URL}/report", params={"userId": "manager"} if name != "owner" else {}).json()
+        assert report["rows"] == [] and report["summary"]["totals"]["total"] == 0
+        assert "priority" not in report["columns"]
+        for path in ("register/export", "report/export"):
+            regular = load_book(api.get(f"{URL}/{path}").content)
+            assert all("Priority" not in sheet_name for sheet_name in regular.sheetnames)
+        if name != "manager":
+            assert api.get(f"{URL}/register/export", params={"section": "priority"}).status_code == 403
+            assert upload(api, private_file, section="priority").status_code == 403

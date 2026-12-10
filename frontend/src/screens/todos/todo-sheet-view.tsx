@@ -5,8 +5,8 @@ import { useStore } from '@/shared/state/crm-store'
 import { Button, IconButton } from '@/shared/ui/primitives'
 import { fitTextarea } from '@/shared/ui/use-auto-grow'
 import {
-  SECTIONS, dayText, earlierOf, enterAction, isEmptyRow, passesShow, rowsOf, stampText,
-  type DraftRow, type SectionKey, type ShowFilter, type SheetColumn, type SheetLine, type SheetStatus,
+  dayText, earlierOf, enterAction, isEmptyRow, passesShow, rowsOf, stampText,
+  type DraftRow, type SectionInfo, type SectionKey, type ShowFilter, type SheetColumn, type SheetLine, type SheetStatus,
 } from './sheet-model'
 import { ColumnActions, ColumnsManager, DeleteColumnsDialog, toItems } from './todo-columns'
 import type { CellKeyEvent } from './todo-cell'
@@ -16,6 +16,7 @@ import { useSheet } from './use-sheet'
 
 interface Props {
   box: SectionKey
+  sections: SectionInfo[]
   show: ShowFilter
   date: string
   /** Whose sheet (empty = the signed-in person's own). */
@@ -34,11 +35,11 @@ const FIXED_ADMIN = 326
 const MIN_COLUMN = 120 // below this a column would be unreadable: the grid then scrolls sideways inside its frame
 
 /** One box opened as an Excel-like sheet: header (back, title, the six hop pills), the day controls, then ONE table to write in. */
-export function TodoSheetView({ box, show, date, person, timeZone, onBox, onBack, toolbar }: Props) {
+export function TodoSheetView({ box, sections, show, date, person, timeZone, onBox, onBack, toolbar }: Props) {
   const store = useStore()
   const management = store.can('all_reports') // only Admin and MD shape the columns
   const sheet = useSheet(date, person || undefined)
-  const info = SECTIONS.find(section => section.key === box) ?? SECTIONS[0]
+  const info = sections.find(section => section.key === box) ?? sections[0]
   const columns = sheet.columns[info.key]
   // the Show filter hides lines by status; a row nobody has saved yet is always visible, so typing never loses its place
   const rows = rowsOf(sheet.rows, info.key).filter(row => row.id === null || passesShow(row.status, show))
@@ -111,7 +112,7 @@ export function TodoSheetView({ box, show, date, person, timeZone, onBox, onBack
 
   return <div className="td-sheet" data-box={info.key} aria-busy={sheet.loading}>
     <header className="td-head">
-      <button type="button" className="td-back" onClick={onBack} aria-label="Back to the six boxes" title="Back (Esc)"><ArrowLeft size={20} aria-hidden="true" /></button>
+      <button type="button" className="td-back" onClick={onBack} aria-label="Back to To Do boxes" title="Back (Esc)"><ArrowLeft size={20} aria-hidden="true" /></button>
       <h2>{info.label}</h2>
       <div className={cn('td-save', failed && 'is-error')} role="status" aria-live="polite">
         {failed ? <><AlertCircle size={14} aria-hidden="true" />{failed} {failed === 1 ? 'row' : 'rows'} not saved
@@ -120,7 +121,7 @@ export function TodoSheetView({ box, show, date, person, timeZone, onBox, onBack
           : <span className="td-sr">Saved</span>}
       </div>
       <nav className="td-hop" aria-label="Go to another box">
-        {SECTIONS.map((section, index) => <button key={section.key} type="button" data-box={section.key} aria-label={section.label} title={section.label}
+        {sections.map((section, index) => <button key={section.key} type="button" data-box={section.key} aria-label={section.label} title={section.label}
           aria-current={section.key === info.key ? 'page' : undefined} onClick={() => section.key !== info.key && onBox(section.key)}>{index + 1}</button>)}
       </nav>
     </header>
@@ -148,7 +149,7 @@ export function TodoSheetView({ box, show, date, person, timeZone, onBox, onBack
             <col className="td-c-status" /><col className="td-c-do" style={management ? { width: 120 } : undefined} />
           </colgroup>
           <thead><tr>
-            <th scope="col">S.No</th>
+            <th scope="col">{box === 'priority' ? 'SL.No' : 'S.No'}</th>
             {columns.map(column => <th scope="col" key={column.id} className="td-colhead" tabIndex={management ? 0 : undefined}
               title={management ? 'Double-click (or press F2) to rename' : undefined}
               onDoubleClick={management ? () => setRenaming({ id: column.id, value: column.name }) : undefined}

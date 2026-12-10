@@ -904,13 +904,13 @@ class TodoItem(Base, PkMixin):
 
 
 class TodoSheetRow(Base, PkMixin):
-    """One line of the Daily Management Organizer: a person's work for one day, filed under one of six sections."""
+    """One line of the Daily Management Organizer: a person's work for one day, filed under an organizer section."""
 
     __tablename__ = "todo_sheet_rows"
     __table_args__ = (
         Index("ix_todo_sheet_rows_owner_day", "owner_id", "work_date"),
         Index("ix_todo_sheet_rows_day", "work_date"),
-        CheckConstraint("section IN ('recruitment','admin','meetings','interviews','receivables','payables')", name="ck_todo_sheet_rows_section"),
+        CheckConstraint("section IN ('recruitment','admin','meetings','interviews','receivables','payables','priority')", name="ck_todo_sheet_rows_section"),
         CheckConstraint("status IN ('pending','completed')", name="ck_todo_sheet_rows_status"),
         {"comment": "Daily Management Organizer lines: client or vendor, task, contact and remarks per person, day and section, with Pending or Completed."},
     )
@@ -935,17 +935,20 @@ class TodoSheetRow(Base, PkMixin):
 
 
 class TodoSheetColumn(Base, PkMixin):
-    """A column of one To Do box (section), defined by the Admin/MD. Nothing is preset; a deleted column is hidden, its cell values are kept."""
+    """A column of one To Do box (section), defined by the Admin/MD. Priority columns belong to an individual MD."""
 
     __tablename__ = "todo_sheet_columns"
     __table_args__ = (
         Index("ix_todo_sheet_columns_section", "section", "position"),
-        CheckConstraint("section IN ('recruitment','admin','meetings','interviews','receivables','payables')", name="ck_todo_sheet_columns_section"),
+        CheckConstraint("section IN ('recruitment','admin','meetings','interviews','receivables','payables','priority')", name="ck_todo_sheet_columns_section"),
+        CheckConstraint("(section = 'priority') = (owner_id IS NOT NULL)", name="ck_todo_sheet_columns_priority_owner"),
+        Index("ix_todo_sheet_columns_owner", "owner_id"),
         CheckConstraint("kind IN ('text','longtext','dropdown','date','number')", name="ck_todo_sheet_columns_kind"),
-        {"comment": "Columns of the six To Do boxes, created, renamed, reordered and deleted by the Admin/MD."},
+        {"comment": "Shared organizer columns and owner-specific Priority columns."},
     )
 
     section: Mapped[str] = mapped_column(String(16), nullable=False)
+    owner_id: Mapped[str | None] = mapped_column(ForeignKey("auth_users.id", ondelete="CASCADE"))
     name: Mapped[str] = mapped_column(String(80), nullable=False)
     kind: Mapped[str] = mapped_column(String(10), nullable=False, server_default=text("'text'"))
     options: Mapped[list | None] = mapped_column(JSON().with_variant(JSONB, "postgresql"), comment="The choices of a dropdown column, in order.")

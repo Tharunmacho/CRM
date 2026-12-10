@@ -14,6 +14,7 @@ interface Props {
   /** The day the lines are added to, and whose sheet (empty = the signed-in person's own). */
   date: string
   userId?: string
+  priority: boolean
   personName: string
   onClose: () => void
   onImported: () => void
@@ -24,7 +25,7 @@ interface Props {
  * per box, which headings have no column yet (an Admin/MD may let the import create them: this is how a client's own workbook starts a box), and what it
  * cannot place; then adds the lines.
  */
-export function TodoImportDialog({ date, userId, personName, onClose, onImported }: Props) {
+export function TodoImportDialog({ date, userId, priority, personName, onClose, onImported }: Props) {
   const store = useStore()
   const management = store.can('all_reports')
   const input = useRef<HTMLInputElement>(null)
@@ -38,7 +39,7 @@ export function TodoImportDialog({ date, userId, personName, onClose, onImported
   async function read(picked: File, createColumns: boolean) {
     setBusy('reading')
     setError('')
-    try { setPreview(await sheetApi.importFile(picked, date, userId, true, createColumns)) }
+    try { setPreview(await sheetApi.importFile(picked, date, userId, true, createColumns, priority)) }
     catch (failure) { setPreview(null); setError(failure instanceof Error ? failure.message : 'The workbook could not be read.') }
     finally { setBusy(null) }
   }
@@ -63,7 +64,7 @@ export function TodoImportDialog({ date, userId, personName, onClose, onImported
     setBusy('adding')
     setError('')
     try {
-      setDone(await sheetApi.importFile(file, date, userId, false, create))
+      setDone(await sheetApi.importFile(file, date, userId, false, create, priority))
       onImported()
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'The lines could not be added.') }
     finally { setBusy(null) }
@@ -72,7 +73,9 @@ export function TodoImportDialog({ date, userId, personName, onClose, onImported
   const shown = done ?? preview
   const missing = shown?.missingColumns ?? []
   return <Dialog open onClose={onClose} width="lg" title="Import from Excel"
-    description={`Lines from an Excel workbook are added to ${personName}'s boxes for ${dayText(date)}. Sheets are matched to the boxes by name, headings to the box's columns.`}
+    description={priority
+      ? `Lines are added to your Priority box for ${dayText(date)}. Headings are matched to the box's columns.`
+      : `Lines from an Excel workbook are added to ${personName}'s boxes for ${dayText(date)}. Sheets are matched to the boxes by name, headings to the box's columns.`}
     footer={<>
       <Button onClick={onClose}>{done ? 'Close' : 'Cancel'}</Button>
       {!done && <Button variant="primary" onClick={() => void add()} disabled={!preview || preview.importable === 0 || busy !== null}>
@@ -84,11 +87,11 @@ export function TodoImportDialog({ date, userId, personName, onClose, onImported
         <input ref={input} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="td-sr" aria-label="Excel workbook"
           onChange={event => { void choose(event.target.files?.[0] ?? null); event.target.value = '' }} />
         <Button onClick={() => input.current?.click()} disabled={busy !== null || !!done} icon={<Upload />}>{file ? 'Choose another file' : 'Choose the Excel file'}</Button>
-        <span className="td-import-file">{file ? <><FileSpreadsheet size={16} aria-hidden="true" />{file.name}</> : 'One sheet per box, or one sheet with a Module column.'}</span>
+        <span className="td-import-file">{file ? <><FileSpreadsheet size={16} aria-hidden="true" />{file.name}</> : priority ? 'Choose a workbook with the Priority sheet.' : 'One sheet per box, or one sheet with a Module column.'}</span>
       </div>
       {busy === 'reading' && <p className="td-import-note" role="status"><Loader2 size={15} className="animate-spin" aria-hidden="true" />Reading the workbook…</p>}
       {error && <p className="td-alert" role="alert"><AlertCircle size={16} aria-hidden="true" />{error}</p>}
-      {done && <p className="td-import-ok" role="status"><CheckCircle2 size={16} aria-hidden="true" />{done.imported} {done.imported === 1 ? 'line was' : 'lines were'} added to {done.userName}'s boxes for {dayText(done.date)}
+      {done && <p className="td-import-ok" role="status"><CheckCircle2 size={16} aria-hidden="true" />{done.imported} {done.imported === 1 ? 'line was' : 'lines were'} added to {priority ? 'your Priority box' : `${done.userName}'s boxes`} for {dayText(done.date)}
         {done.createdColumns ? `; ${done.createdColumns} ${done.createdColumns === 1 ? 'column was' : 'columns were'} created` : ''}{done.skipped ? `; ${done.skipped} already there` : ''}.</p>}
       {shown && <>
         <div className="td-import-modules" role="list" aria-label="Lines per box">

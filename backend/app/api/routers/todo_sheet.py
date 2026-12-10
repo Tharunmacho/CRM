@@ -1,6 +1,6 @@
 """Daily Management Organizer API (rules and definitions: app/services/todo_sheet.py).
 
-All days are agency-time `YYYY-MM-DD`. Camel-case JSON. Nothing is preset: each of the six boxes has the columns an Admin/MD defined for it.
+All days are agency-time `YYYY-MM-DD`. Camel-case JSON. The six regular boxes are shared across employees. Priority is private to the MD's own sheet and workbook.
 
 GET    /api/todo-sheet?date=&userId=            one person's sheet for a day: {date, today, userId, userName, sections, columns: {box: [column]}, catalog, deletedColumns, rows, summary}
                                                  (the day's lines plus earlier Pending ones, `carried`/`overdue` flagged; `catalog` (names used in any box) for Admin/MD only)
@@ -34,14 +34,15 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.deps import current_user
-from app.core.roles import is_admin_level
+from app.core.roles import is_admin_level, role_value
 from app.db.models import AuditEntry, TodoSheetColumn, TodoSheetRow, User, not_deleted_user
 from app.db.session import get_db
 from app.services import lead_parsing, todo_register
 from app.services import todo_sheet as sheet
 
 router = APIRouter(prefix="/api/todo-sheet", tags=["todo-sheet"])
-Section = Literal["recruitment", "admin", "meetings", "interviews", "receivables", "payables"]
+Section = Literal["recruitment", "admin", "meetings", "interviews", "receivables", "payables", "priority"]
+PriorityScope = Literal["priority"]
 Status = Literal["pending", "completed"]
 Kind = Literal["text", "longtext", "dropdown", "date", "number"]
 DAY = r"^\d{4}-\d{2}-\d{2}$"
@@ -110,16 +111,39 @@ def _target(db: Session, user: User, user_id: str | None) -> User:
     return person
 
 
+def _can_use_priority(user: User, owner_id: str | None = None) -> bool:
+    return role_value(user) == "manager" and owner_id in (None, "", user.id)
+
+
+def _require_priority(user: User, owner_id: str | None = None) -> None:
+    if not _can_use_priority(user, owner_id):
+        raise HTTPException(403, "Priority is available only in your own MD organizer.")
+
+
+def _priority_owner(db: Session, user: User, section: Section | None, owner_id: str | None = None) -> str | None:
+    if section != "priority":
+        return None
+    _require_priority(user, owner_id)
+    sheet.ensure_priority_columns(db, user.id)
+    return user.id
+
+
+def _can_edit_row(user: User, row: TodoSheetRow) -> bool:
+    if row.section == "priority":
+        return _can_use_priority(user, row.owner_id)
+    return row.owner_id == user.id or is_admin_level(user)
+
+
 def _own_row(db: Session, user: User, row_id: str) -> TodoSheetRow:
     row = db.scalar(select(TodoSheetRow).where(TodoSheetRow.id == row_id).with_for_update())
-    if row is None or (row.owner_id != user.id and not is_admin_level(user)):
+    if row is None or not _can_edit_row(user, row):
         raise HTTPException(404, "Line not found.")
     return row
 
 
 def _line(db: Session, row: TodoSheetRow) -> dict:
     names = sheet.names_of(db, (row.owner_id, row.created_by_id, row.updated_by_id, row.completed_by_id))
-    return sheet.serialise([row], names, row.work_date, row.work_date, sheet.live_columns(db))[0]
+    return sheet.serialise([row], names, row.work_date, row.work_date, sheet.live_columns(db, (row.section,), row.owner_id if row.section == "priority" else None))[0]
 
 
 def _complete(row: TodoSheetRow, new: str, user: User, now: datetime) -> None:
@@ -141,23 +165,32 @@ def _checked(call: Callable[[], Any]) -> Any:
         raise HTTPException(422, str(error)) from None
 
 
-def _free_name(db: Session, section: str, name: str, ignore: str | None = None) -> None:
-    taken = db.scalars(select(TodoSheetColumn.name).where(TodoSheetColumn.section == section, TodoSheetColumn.deleted.is_(False),
+def _free_name(db: Session, section: str, owner_id: str | None, name: str, ignore: str | None = None) -> None:
+    taken = db.scalars(select(TodoSheetColumn.name).where(TodoSheetColumn.section == section, TodoSheetColumn.owner_id == owner_id, TodoSheetColumn.deleted.is_(False),
                                                           TodoSheetColumn.id != (ignore or "")))
     if name.casefold() in {n.casefold() for n in taken}:
         raise HTTPException(422, f"This box already has a column named {name}.")
 
 
-def _new_column(db: Session, user: User, section: str, name: str, kind: str, options: list[str] | None) -> TodoSheetColumn:
+def _column_name(section: str, name: str) -> str:
     clean = _checked(lambda: sheet.clean_name(name))
-    _free_name(db, section, clean)
-    last = db.scalar(select(func.max(TodoSheetColumn.position)).where(TodoSheetColumn.section == section))
-    column = TodoSheetColumn(section=section, name=clean, kind=kind, options=_checked(lambda: sheet.clean_options(kind, options)),
+    if section == "priority" and todo_register.norm(clean) in {"sl no", "slno", "status"}:
+        raise HTTPException(422, "SL.No and Status are built into the Priority box.")
+    return clean
+
+
+def _new_column(db: Session, user: User, section: str, owner_id: str | None,
+                name: str, kind: str, options: list[str] | None) -> TodoSheetColumn:
+    clean = _column_name(section, name)
+    _free_name(db, section, owner_id, clean)
+    last = db.scalar(select(func.max(TodoSheetColumn.position)).where(TodoSheetColumn.section == section, TodoSheetColumn.owner_id == owner_id))
+    column = TodoSheetColumn(section=section, owner_id=owner_id, name=clean, kind=kind, options=_checked(lambda: sheet.clean_options(kind, options)),
                              position=0 if last is None else last + 1, created_by_id=user.id, updated_by_id=user.id)
     db.add(column)
     db.flush()
-    db.add(AuditEntry(actor_id=user.id, action="Added To Do column", entity_type="todo_sheet_column", entity_id=column.id, target=clean[:300],
-                      meta={"section": section, "kind": kind}))
+    if section != "priority":
+        db.add(AuditEntry(actor_id=user.id, action="Added To Do column", entity_type="todo_sheet_column", entity_id=column.id, target=clean[:300],
+                          meta={"section": section, "kind": kind}))
     return column
 
 
@@ -166,11 +199,14 @@ def read_sheet(date_: str | None = Query(None, alias="date", pattern=DAY), userI
                user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     day = _day(date_, "date") or sheet.agency_today()
     person = _target(db, user, userId)
-    columns = sheet.live_columns(db)
+    priority_owner = _priority_owner(db, user, "priority") if _can_use_priority(user, person.id) else None
+    sections = (*sheet.SECTIONS, sheet.PRIORITY) if priority_owner else sheet.SECTIONS
+    keys = tuple(s["key"] for s in sections)
+    columns = sheet.live_columns(db, keys, priority_owner)
     rows = sheet.load_rows(db, [person.id], day, day, columns)
     return {"date": day.isoformat(), "today": sheet.agency_today().isoformat(), "userId": person.id, "userName": person.name,
-            "sections": list(sheet.SECTIONS), "columns": columns, "catalog": sheet.catalog(db) if is_admin_level(user) else [],
-            "deletedColumns": sheet.deleted_columns(db) if is_admin_level(user) else [],
+            "sections": list(sections), "columns": columns, "catalog": sheet.catalog(db, keys, priority_owner) if is_admin_level(user) else [],
+            "deletedColumns": sheet.deleted_columns(db, keys, priority_owner) if is_admin_level(user) else [],
             "rows": rows, "summary": sheet.tally(rows)}
 
 
@@ -179,7 +215,8 @@ def read_sheet(date_: str | None = Query(None, alias="date", pattern=DAY), userI
 @router.post("/columns", status_code=status.HTTP_201_CREATED)
 def add_column(body: ColumnIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     _admin(user)
-    column = _new_column(db, user, body.section, body.name, body.kind, body.options)
+    owner_id = _priority_owner(db, user, body.section)
+    column = _new_column(db, user, body.section, owner_id, body.name, body.kind, body.options)
     db.commit()
     return sheet.serialise_column(column)
 
@@ -187,7 +224,7 @@ def add_column(body: ColumnIn, user: User = Depends(current_user), db: Session =
 @router.patch("/columns/{column_id}")
 def change_column(column_id: str, body: ColumnPatch, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     _admin(user)
-    column = db.scalar(select(TodoSheetColumn).where(TodoSheetColumn.id == column_id, TodoSheetColumn.deleted.is_(False)).with_for_update())
+    column = db.scalar(select(TodoSheetColumn).where(sheet.column_access(user.id if _can_use_priority(user) else None), TodoSheetColumn.id == column_id, TodoSheetColumn.deleted.is_(False)).with_for_update())
     if column is None:
         raise HTTPException(404, "Column not found.")
     changes = body.model_dump(exclude_unset=True)
@@ -196,14 +233,15 @@ def change_column(column_id: str, body: ColumnPatch, user: User = Depends(curren
     if "options" in changes and column.kind != "dropdown":
         raise HTTPException(422, "Only a dropdown column has options.")
     if "name" in changes:
-        name = _checked(lambda: sheet.clean_name(changes["name"]))
-        _free_name(db, column.section, name, column.id)
+        name = _column_name(column.section, changes["name"])
+        _free_name(db, column.section, column.owner_id, name, column.id)
         column.name = name
     if "options" in changes:
         column.options = _checked(lambda: sheet.clean_options("dropdown", changes["options"]))
     column.updated_by_id, column.updated_at = user.id, datetime.now(timezone.utc)
-    db.add(AuditEntry(actor_id=user.id, action="Changed To Do column", entity_type="todo_sheet_column", entity_id=column.id, target=column.name[:300],
-                      meta={"section": column.section, "changed": sorted(changes)}))
+    if column.section != "priority":
+        db.add(AuditEntry(actor_id=user.id, action="Changed To Do column", entity_type="todo_sheet_column", entity_id=column.id, target=column.name[:300],
+                          meta={"section": column.section, "changed": sorted(changes)}))
     db.commit()
     return sheet.serialise_column(column)
 
@@ -211,16 +249,17 @@ def change_column(column_id: str, body: ColumnPatch, user: User = Depends(curren
 @router.post("/columns/{column_id}/restore")
 def restore_column(column_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     _admin(user)
-    column = db.scalar(select(TodoSheetColumn).where(TodoSheetColumn.id == column_id).with_for_update())
+    column = db.scalar(select(TodoSheetColumn).where(sheet.column_access(user.id if _can_use_priority(user) else None), TodoSheetColumn.id == column_id).with_for_update())
     if column is None:
         raise HTTPException(404, "Column not found.")
     if column.deleted:
-        _free_name(db, column.section, column.name, column.id)
-        last = db.scalar(select(func.max(TodoSheetColumn.position)).where(TodoSheetColumn.section == column.section))
+        _free_name(db, column.section, column.owner_id, column.name, column.id)
+        last = db.scalar(select(func.max(TodoSheetColumn.position)).where(TodoSheetColumn.section == column.section, TodoSheetColumn.owner_id == column.owner_id))
         column.deleted, column.position = False, 0 if last is None else last + 1
         column.updated_by_id, column.updated_at = user.id, datetime.now(timezone.utc)
-        db.add(AuditEntry(actor_id=user.id, action="Restored To Do column", entity_type="todo_sheet_column", entity_id=column.id, target=column.name[:300],
-                          meta={"section": column.section}))
+        if column.section != "priority":
+            db.add(AuditEntry(actor_id=user.id, action="Restored To Do column", entity_type="todo_sheet_column", entity_id=column.id, target=column.name[:300],
+                              meta={"section": column.section}))
         db.commit()
     return sheet.serialise_column(column)
 
@@ -228,25 +267,32 @@ def restore_column(column_id: str, user: User = Depends(current_user), db: Sessi
 @router.put("/columns/order")
 def order_columns(body: ColumnOrder, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     _admin(user)
-    live = list(db.scalars(select(TodoSheetColumn).where(TodoSheetColumn.section == body.section, TodoSheetColumn.deleted.is_(False)).with_for_update()))
+    owner_id = _priority_owner(db, user, body.section)
+    live = list(db.scalars(select(TodoSheetColumn).where(
+        TodoSheetColumn.section == body.section, TodoSheetColumn.owner_id == owner_id,
+        TodoSheetColumn.deleted.is_(False)).with_for_update()))
     if sorted(c.id for c in live) != sorted(body.ids) or len(set(body.ids)) != len(body.ids):
         raise HTTPException(422, "List every column of the box exactly once.")
     by_id = {c.id: c for c in live}
     for position, column_id in enumerate(body.ids):
-        by_id[column_id].position = position
+        column = by_id[column_id]
+        if owner_id and column.position != position:
+            column.updated_by_id = user.id
+        column.position = position
     db.commit()
-    return {"columns": sheet.live_columns(db)[body.section]}
+    return {"columns": sheet.live_columns(db, (body.section,), owner_id)[body.section]}
 
 
 @router.delete("/columns/{column_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
 def delete_column(column_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     _admin(user)
-    column = db.scalar(select(TodoSheetColumn).where(TodoSheetColumn.id == column_id).with_for_update())
+    column = db.scalar(select(TodoSheetColumn).where(sheet.column_access(user.id if _can_use_priority(user) else None), TodoSheetColumn.id == column_id).with_for_update())
     if column is None or column.deleted:
         return Response(status_code=204)
     column.deleted, column.updated_by_id, column.updated_at = True, user.id, datetime.now(timezone.utc)
-    db.add(AuditEntry(actor_id=user.id, action="Deleted To Do column", entity_type="todo_sheet_column", entity_id=column.id, target=column.name[:300],
-                      meta={"section": column.section, "kind": column.kind}))
+    if column.section != "priority":
+        db.add(AuditEntry(actor_id=user.id, action="Deleted To Do column", entity_type="todo_sheet_column", entity_id=column.id, target=column.name[:300],
+                          meta={"section": column.section, "kind": column.kind}))
     db.commit()
     return Response(status_code=204)
 
@@ -255,8 +301,9 @@ def delete_column(column_id: str, user: User = Depends(current_user), db: Sessio
 
 @router.post("/rows", status_code=status.HTTP_201_CREATED)
 def add_row(body: RowIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    priority_owner = _priority_owner(db, user, body.section, body.userId)
     person = _target(db, user, body.userId)
-    columns = sheet.live_columns(db)[body.section]
+    columns = sheet.live_columns(db, (body.section,), priority_owner)[body.section]
     if not columns:
         raise HTTPException(422, "This box has no columns yet.")
     cells = _checked(lambda: sheet.merge_cells(columns, None, body.cells))
@@ -280,7 +327,7 @@ def change_row(row_id: str, body: RowPatch, user: User = Depends(current_user), 
     changes = body.model_dump(exclude_unset=True)
     if any(v is None for v in changes.values()):
         raise HTTPException(422, "A field cannot be null.")
-    columns = sheet.live_columns(db)[row.section]
+    columns = sheet.live_columns(db, (row.section,), row.owner_id if row.section == "priority" else None)[row.section]
     now = datetime.now(timezone.utc)
     changed = False
     if "cells" in changes:
@@ -305,11 +352,12 @@ def delete_row(row_id: str, user: User = Depends(current_user), db: Session = De
     row = db.scalar(select(TodoSheetRow).where(TodoSheetRow.id == row_id).with_for_update())
     if row is None:
         return Response(status_code=204)  # already gone: deleting twice is harmless
-    if row.owner_id != user.id and not is_admin_level(user):
+    if not _can_edit_row(user, row):
         raise HTTPException(404, "Line not found.")
-    first = sheet.legacy_text(sheet.legacy_of(row)) or next((v for v in (row.cells or {}).values() if v), "")
-    db.add(AuditEntry(actor_id=user.id, action="Deleted organizer line", entity_type="todo_sheet_row", entity_id=row.id,
-                      target=first[:300], meta={"owner": row.owner_id, "date": row.work_date.isoformat(), "section": row.section}))
+    if row.section != "priority":
+        first = sheet.legacy_text(sheet.legacy_of(row)) or next((v for v in (row.cells or {}).values() if v), "")
+        db.add(AuditEntry(actor_id=user.id, action="Deleted organizer line", entity_type="todo_sheet_row", entity_id=row.id,
+                          target=first[:300], meta={"owner": row.owner_id, "date": row.work_date.isoformat(), "section": row.section}))
     db.delete(row)
     db.commit()
     return Response(status_code=204)
@@ -317,13 +365,18 @@ def delete_row(row_id: str, user: User = Depends(current_user), db: Session = De
 
 # ---------------------------------------------------------------------------------------------------------------------- report
 
-def build_report(db: Session, user: User, from_: str | None, to: str | None, user_id: str | None, with_rows: bool = True) -> dict:
+def _period(from_: str | None, to: str | None) -> tuple[date, date]:
     today = sheet.agency_today()
     start, end = _day(from_, "from") or today, _day(to, "to") or today
     if start > end:
         raise HTTPException(422, "The start date is after the end date.")
     if (end - start).days + 1 > sheet.MAX_DAYS:
         raise HTTPException(422, f"Choose at most {sheet.MAX_DAYS} days.")
+    return start, end
+
+
+def build_report(db: Session, user: User, from_: str | None, to: str | None, user_id: str | None, with_rows: bool = True) -> dict:
+    start, end = _period(from_, to)
     if not is_admin_level(user) and user_id not in (None, "", "all", user.id):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "You can only see your own report.")
     scope_user = None if user_id in (None, "", "all") else user_id
@@ -375,7 +428,16 @@ def export_report(from_: str | None = Query(None, alias="from", pattern=DAY), to
 
 @router.get("/register/export")
 def export_register(from_: str | None = Query(None, alias="from", pattern=DAY), to: str | None = Query(None, pattern=DAY),
-                    userId: str | None = None, user: User = Depends(current_user), db: Session = Depends(get_db)) -> Response:
+                    userId: str | None = None, section: PriorityScope | None = None,
+                    user: User = Depends(current_user), db: Session = Depends(get_db)) -> Response:
+    if section == "priority":
+        start, end = _period(from_, to)
+        priority_owner = _priority_owner(db, user, section, userId)
+        columns = sheet.live_columns(db, (section,), priority_owner)
+        rows = sheet.load_rows(db, [user.id], start, end, columns)
+        name = _file_name("priority", {"from": start.isoformat(), "to": end.isoformat()})
+        body = todo_register.register_workbook(rows, columns, priority=True)
+        return Response(body, media_type=XLSX, headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "private, no-store"})
     data = build_report(db, user, from_, to, userId)
     period = data["period"]
     name = _file_name("daily-organizer-sheets", period)
@@ -387,21 +449,23 @@ def export_register(from_: str | None = Query(None, alias="from", pattern=DAY), 
 
 @router.post("/import")
 def import_register(file: UploadFile = File(...), date_: str = Form(..., alias="date", pattern=DAY), userId: str | None = Form(None),
-                    dryRun: bool = Form(True), createColumns: bool = Form(False), user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+                    dryRun: bool = Form(True), createColumns: bool = Form(False), section: PriorityScope | None = Form(None),
+                    user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     day = _day(date_, "date")
     if abs((day - sheet.agency_today()).days) > 400:
         raise HTTPException(422, "Choose a date within a year of today.")
     if createColumns and not is_admin_level(user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an Admin or MD can create columns.")
+    priority_owner = _priority_owner(db, user, section, userId)
     person = _target(db, user, userId)
     data = file.file.read(sheet.MAX_IMPORT_BYTES + 1)
     try:
-        parsed = todo_register.parse_workbook(data)
+        parsed = todo_register.parse_workbook(data, priority=section == "priority")
     except lead_parsing.LeadFileError as error:
         raise HTTPException(error.status, error.message) from None
-    columns = sheet.live_columns(db)
+    columns = sheet.live_columns(db, (section,) if section else sheet.SECTION_KEYS, priority_owner)
     names = {c["id"]: c["name"] for cols in columns.values() for c in cols}
-    existing = db.scalars(select(TodoSheetRow).where(TodoSheetRow.owner_id == person.id, TodoSheetRow.work_date == day)).all()
+    existing = db.scalars(select(TodoSheetRow).where(TodoSheetRow.owner_id == person.id, TodoSheetRow.work_date == day, TodoSheetRow.section.in_(columns))).all()
     taken = {todo_register.row_key(r.section, {names[k]: v for k, v in (r.cells or {}).items() if k in names}) for r in existing}
     result = todo_register.plan(parsed, columns, taken, createColumns)
     fresh = result.pop("fresh")
@@ -411,13 +475,13 @@ def import_register(file: UploadFile = File(...), date_: str = Form(..., alias="
     now = datetime.now(timezone.utc)
     made: dict[tuple[str, str], dict] = {}
     if createColumns:
-        for section in sheet.SECTION_KEYS:
-            known = {todo_register.norm(c["name"]) for c in columns[section]}
-            for heading in parsed.headings.get(section, []):
-                texts = [r["extra"][heading] for r in fresh if r["section"] == section and heading in r["extra"]]
-                if texts and todo_register.norm(heading) not in known and (section, todo_register.norm(heading)) not in made:
-                    made[(section, todo_register.norm(heading))] = sheet.serialise_column(
-                        _new_column(db, user, section, heading, todo_register.kind_for(texts), None))
+        for box in columns:
+            known = {todo_register.norm(c["name"]) for c in columns[box]}
+            for heading in parsed.headings.get(box, []):
+                key = (box, todo_register.norm(heading))
+                texts = [r["extra"][heading] for r in fresh if r["section"] == box and heading in r["extra"]]
+                if texts and key[1] not in known and key not in made:
+                    made[key] = sheet.serialise_column(_new_column(db, user, box, priority_owner, heading, todo_register.kind_for(texts), None))
     positions: dict[str, int] = {}
     for key in {r["section"] for r in fresh}:
         last = db.scalar(select(func.max(TodoSheetRow.position)).where(
@@ -434,8 +498,9 @@ def import_register(file: UploadFile = File(...), date_: str = Form(..., alias="
         positions[item["section"]] += 1
         _complete(row, item["status"], user, now)
         db.add(row)
-    db.add(AuditEntry(actor_id=user.id, action="Imported organizer lines", entity_type="todo_sheet", entity_id=None, target=person.name,
-                      meta={"owner": person.id, "date": day.isoformat(), "count": len(fresh), "columns": len(made), "file": (file.filename or "")[:120]}))
+    if section is None:
+        db.add(AuditEntry(actor_id=user.id, action="Imported organizer lines", entity_type="todo_sheet", entity_id=None, target=person.name,
+                          meta={"owner": person.id, "date": day.isoformat(), "count": len(fresh), "columns": len(made), "file": (file.filename or "")[:120]}))
     db.commit()
     result["imported"] = len(fresh)
     result["createdColumns"] = len(made)

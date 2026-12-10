@@ -1,11 +1,10 @@
 /**
- * Pure logic of the Daily Management Organizer (no React, no DOM, so it is unit tested): the six boxes, the columns the Admin/MD defined for each,
+ * Pure logic of the Daily Management Organizer (no React, no DOM, so it is unit tested): the organizer boxes, the columns the Admin/MD defined for each,
  * the rows the page keeps while a person types, where Enter moves to and the wording of the stamps.
  * The rules behind "carried" and "overdue" live on the server (backend/app/services/todo_sheet.py); the page only displays them.
- * Nothing is preset: a box has exactly the columns somebody created for it.
  */
 
-export type SectionKey = 'recruitment' | 'admin' | 'meetings' | 'interviews' | 'receivables' | 'payables'
+export type SectionKey = 'recruitment' | 'admin' | 'meetings' | 'interviews' | 'receivables' | 'payables' | 'priority'
 export type SheetStatus = 'pending' | 'completed'
 export type ColumnKind = 'text' | 'longtext' | 'dropdown' | 'date' | 'number'
 
@@ -20,6 +19,10 @@ export const SECTIONS: SectionInfo[] = [
   { key: 'receivables', label: 'Receivables' },
   { key: 'payables', label: 'Payables' },
 ]
+
+export const PRIORITY: SectionInfo = { key: 'priority', label: 'Priority' }
+
+export const sectionsFor = (isMD: boolean) => isMD ? [...SECTIONS, PRIORITY] : SECTIONS
 
 /** A column of one box, defined by the Admin/MD. */
 export interface SheetColumn { id: string; section: SectionKey; name: string; kind: ColumnKind; options: string[]; position: number }
@@ -37,7 +40,7 @@ export const OPTION_LIMIT = 80
 export const OPTIONS_MAX = 60
 
 export const emptyColumns = (): ColumnsBySection =>
-  Object.fromEntries(SECTIONS.map(section => [section.key, []])) as unknown as ColumnsBySection
+  Object.fromEntries(sectionsFor(true).map(section => [section.key, []])) as unknown as ColumnsBySection
 
 /** The fields a line was written with before columns existed; the screen lists such lines read-only. */
 export interface Legacy { activity: string; client: string; purpose: string; contact: string; remarks: string }
@@ -108,8 +111,8 @@ export const earlierOf = (lines: SheetLine[], section: SectionKey) => lines.filt
  */
 export function ensureRows(rows: DraftRow[], newKey: () => string, columns: ColumnsBySection): DraftRow[] {
   const next = [...rows]
-  for (const { key: section } of SECTIONS) {
-    if (columns[section].length && !next.some(row => row.section === section)) next.push(blankRow(section, newKey()))
+  for (const { key: section } of sectionsFor(true)) {
+    if (columns[section]?.length && !next.some(row => row.section === section)) next.push(blankRow(section, newKey()))
   }
   return sortBySection(next)
 }
@@ -123,7 +126,7 @@ export function trailingBlank(rows: DraftRow[], section: SectionKey): DraftRow |
 
 /** Rows grouped in section order, the order inside a section untouched. */
 export function sortBySection(rows: DraftRow[]): DraftRow[] {
-  const order = new Map(SECTIONS.map((section, index) => [section.key, index]))
+  const order = new Map(sectionsFor(true).map((section, index) => [section.key, index]))
   return rows.map((row, index) => ({ row, index }))
     .sort((a, b) => (order.get(a.row.section)! - order.get(b.row.section)!) || a.index - b.index)
     .map(entry => entry.row)
