@@ -69,6 +69,9 @@ const query = (params: Record<string, string | undefined>) => {
 
 export interface ColumnDraft { name: string; kind: ColumnKind; options: string[] }
 
+const todoReportPath = (from: string, to: string, userId: string, rows = true) =>
+  '/todo-sheet/report' + query({ from, to, userId: userId === 'all' ? undefined : userId, rows: rows ? undefined : 'false' })
+
 export const sheetApi = {
   read: (date: string, userId?: string, signal?: AbortSignal) => api.get<SheetRead>('/todo-sheet' + query({ date, userId }), { fresh: true, signal }),
   add: (body: { workDate: string; section: SectionKey; cells: Cells; status: SheetStatus; userId?: string }) => api.post<SheetLine>('/todo-sheet/rows', body),
@@ -79,8 +82,9 @@ export const sheetApi = {
   orderColumns: (section: SectionKey, ids: string[]) => api.put<{ columns: SheetColumn[] }>('/todo-sheet/columns/order', { section, ids }),
   restoreColumn: (id: string) => api.post<SheetColumn>(`/todo-sheet/columns/${encodeURIComponent(id)}/restore`, {}),
   removeColumn: (id: string) => api.del<void>(`/todo-sheet/columns/${encodeURIComponent(id)}`),
+  reportPath: todoReportPath,
   report: (from: string, to: string, userId: string, rows = true, signal?: AbortSignal) =>
-    api.get<Report>('/todo-sheet/report' + query({ from, to, userId: userId === 'all' ? undefined : userId, rows: rows ? undefined : 'false' }), { fresh: true, signal }),
+    api.get<Report>(todoReportPath(from, to, userId, rows), { fresh: true, signal }),
   exportPath: (from: string, to: string, userId: string) =>
     '/todo-sheet/report/export' + query({ from, to, userId: userId === 'all' ? undefined : userId }),
   /** One sheet per box with that box's own columns (and Status). */

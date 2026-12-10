@@ -121,5 +121,7 @@ test('the one Show filter (All / Pending / Completed) sits in the toolbar and in
   const page = await read('../src/screens/todos/todo.tsx')
   assert.match(page, /parseShow\(params\.get\('show'\)\)/)
   const report = await read('../src/screens/todos/todo-report.tsx')
-  assert.match(report, /passesShow\(line\.status, show\)/)
+  assert.match(report, /TodoReportLines.*show=\{show\}/)
+  const entries = await read('../src/screens/todos/todo-report-lines.tsx')
+  assert.match(entries, /passesShow\(line\.status, show\)/)
 })

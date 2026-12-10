@@ -6,6 +6,7 @@ import { SummaryCards } from '@/shared/ui/workspace'
 import { ScrollEdges } from '@/screens/tasks/daily-table'
 import { SERIAL_WIDTH, SerialCell, SerialCol, SerialHead } from '@/shared/ui/table-serial'
 import { hueOf } from './report-table'
+import { OrganizerWorkPanel } from './report-organizer'
 import { LongestWaitingPanel } from './report-lists'
 import { taskSummary } from './report-management'
 import { buildStageMatrix, buildWorkDoneMatrix, numberText, periodTitle, reportPeople, shownOverdue, type MatrixRow, type WorkDoneRow } from './daily-report-view'
@@ -46,7 +47,7 @@ export function TaskReportCards({ report }: Pick<ViewProps, 'report'>) {
  * The Task report, read as a manager: two cards at the top (stages completed, stopped or lost in the period), the 13 stages recruiter by recruiter with totals, stage by stage with its waits and who has waited longest.
  * Waiting is what is true now; completed and lost follow the period; the recruiter filter narrows all of it to one person.
  */
-export function TaskReportView({ report, roster, staff, today, clientFilter, onDrill }: ViewProps) {
+export function TaskReportView({ report, roster, staff, today, timeZone, clientFilter, onDrill }: ViewProps) {
   const team = report.scope === 'team'
   const picked = team ? staff : ''
   const matrix = buildStageMatrix(report, picked)
@@ -171,6 +172,8 @@ export function TaskReportView({ report, roster, staff, today, clientFilter, onD
         </table>
       </ScrollEdges>
     </section>
+
+    <OrganizerWorkPanel period={report.period} staff={picked} timeZone={timeZone} clientFilter={clientFilter} />
 
     {insight && <LongestWaitingPanel rows={insight.longest} line={line} />}
   </>
