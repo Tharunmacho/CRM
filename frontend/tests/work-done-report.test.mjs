@@ -92,13 +92,12 @@ test('the Task report shows Work done first and Waiting now second, with distinc
   assert.match(body.slice(waitStart), /'Waiting now'/)
   assert.ok(!body.includes('Candidates waiting at each stage</h2>') && !body.includes("'Candidates waiting at each stage'"), 'the old title is gone')
   // each cell of Work done opens exactly its records
-  assert.match(body, /doneDrill\('done', String\(stage\.no\), item\.id/)
-  assert.match(body, /doneDrill\('done', 'all', item\.id, item\.total\)/)
-  assert.match(body, /doneDrill\('lost', 'all', item\.id, item\.lost\)/)
-  assert.match(work, /doneDrill\('done', String\(stage\.no\), null, work\.total/)
-  // the headings: Recruiter, the 13 stages, Total, Lost
+  assert.match(body, /doneDrill\(String\(stage\.no\), item\.id/)
+  assert.match(body, /doneDrill\('all', item\.id, item\.total\)/)
+  assert.match(work, /doneDrill\(String\(stage\.no\), null, work\.total/)
+  // the headings: Recruiter, the 13 stages, Total
   assert.match(work, /Recruiter<\/th>/)
-  assert.match(work, /Lost<\/span>/)
+  assert.doesNotMatch(work, /Lost<\/span>/)
 })
 
 test('changing the period swaps the Work done figures: it is built from the report of that period, nothing is kept between periods', () => {
@@ -129,7 +128,7 @@ test('every nonzero work cell opens the records counted by that cell', async () 
   const source = await read('features/daily-report/report-task.tsx')
   const drill = source.slice(source.indexOf('const doneDrill'), source.indexOf('const workRow'))
   assert.match(drill, /value == null/)
-  assert.match(drill, /value > 0 .*'taskDone' : 'taskLost'/)
+  assert.match(drill, /value > 0 .*taskDone/)
   assert.doesNotMatch(drill, /!value|group:/)
   assert.match(source, /title=\{`Stage .*completed records, including declined and rejected/)
   assert.doesNotMatch(source, /<p>Numbered columns/)
@@ -158,7 +157,6 @@ test('task-only data drives the matrix, cards and footer; absent readings stay u
   assert.match(source, /clientFilter === 'all'\) && overdue/)
   assert.match(source, /const summary = taskSummary\(report\)/)
   assert.match(source, /taskDone/)
-  assert.match(source, /taskLost/)
 })
 
 test('task stage filters keep the clicked stage and pass period, owner and client through to CSV', () => {

@@ -14,12 +14,13 @@ import { renderToStaticMarkup } from 'react-dom/server'
 const read = (path) => readFile(new URL(`../src/features/daily-report/${path}`, import.meta.url), 'utf8')
 const withoutComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1')
 
-test('the Task report has no Completed view switch: two period cards, the matrix with Stuck, the stage table, the longest waiting', async () => {
+test('the Task report has no Completed view switch: two period cards, the waiting matrix without Stuck, the stage table, the longest waiting', async () => {
   const task = withoutComments(await read('report-task.tsx'))
   for (const gone of ['STAGE_MODES', 'StageMode', 'dwr-seg', 'aria-pressed', 'localStorage', 'OctagonX', 'flow.total.completed', 'item.completed', 'LostReasonsPanel', 'Where candidates are lost'])
     assert.ok(!task.includes(gone), `${gone} must be gone from the Task report`)
   assert.ok(task.includes("'Work done'") && task.includes("'Waiting now'"), 'the main table is the work done, the second one where candidates are now')
   assert.deepEqual([...task.matchAll(/label: '([^']+)', value: numberText\(summary\./g)].map((x) => x[1]), ['Stages completed', 'Stopped or lost'])
+  assert.doesNotMatch(task, /dwm-h-name">(Stuck|Lost)</)
   const heads = [...task.slice(task.indexOf('<caption className="rp-sr">Stage by stage')).matchAll(/<th scope="col"[^>]*>([^<]+)<\/th>/g)].map((x) => x[1])
   assert.deepEqual(heads, ['Stage'])
   assert.ok(task.includes("['Completed', 'Pending', 'Declined', 'Rejected', 'All']"))
