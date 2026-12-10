@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarCheck, ChevronLeft, ChevronRight, Clock3, FileSpreadsheet, LogOut, RefreshCw, Timer, TriangleAlert, UserX, X, Loader2 } from 'lucide-react'
-import { compareStaffOrder } from '@/shared/model/staff-order'
+import { compareRecruiterOrder, compareStaffOrder } from '@/shared/model/staff-order'
 import { isAdminLevel } from '@/shared/model/role-labels'
 import { useStore } from '@/shared/state/crm-store'
 import { cn } from '@/shared/lib/cn'
@@ -52,7 +52,7 @@ export function AttendanceReportTab() {
     setMonth((current) => followDay(current, previous.slice(0, 7), today.slice(0, 7)))
   }, [today])
 
-  const people = useMemo(() => store.users.filter((user) => !user.deleted && !NO_OWN_ATTENDANCE.has(user.role)).sort((a, b) => a.name.localeCompare(b.name)), [store.users])
+  const people = useMemo(() => store.users.filter((user) => !user.deleted && !NO_OWN_ATTENDANCE.has(user.role)).sort(compareRecruiterOrder), [store.users])
   const changeMonth = useCallback((value: string) => { if (MONTH_RE.test(value) && value >= '2000-01' && value <= '2100-12') setMonth(value) }, [])
 
   const monthState = useMonthAttendance(month, staff, reload)

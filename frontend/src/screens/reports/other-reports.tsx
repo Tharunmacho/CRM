@@ -1,3 +1,4 @@
+import { compareRecruiterOrder } from '@/shared/model/staff-order'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, AlertCircle, Banknote, Check, ClipboardList, Download, FileSpreadsheet, Filter, GitBranch, Inbox, Loader2, Lock, Plane, RefreshCw, RotateCcw, UserX, Users, type LucideIcon } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -162,7 +163,7 @@ export default function OtherReports({ embedded = false }: { embedded?: boolean 
             <label>To<Input type="date" aria-label="To date" value={filters.to_date} min={filters.from_date} onChange={e => update('to_date', e.target.value)} /></label>
             {FIELDS.map(([key, label, group]) => <label key={key}>{label}<Select aria-label={label} value={filters[key]} onChange={e => update(key, e.target.value)}><option value="">All {label.toLowerCase()}s</option>{options?.[group].map(option => <option key={option.id} value={option.id}>{option.label}</option>)}</Select></label>)}
             {supervisor
-              ? <label>Recruiter<Select aria-label="Recruiter" value={filters.staff_id} onChange={e => update('staff_id', e.target.value)}><option value="">All recruiters</option>{options?.staff.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}</Select></label>
+              ? <label>Recruiter<Select aria-label="Recruiter" value={filters.staff_id} onChange={e => update('staff_id', e.target.value)}><option value="">All recruiters</option>{options?.staff.slice().sort((a, b) => compareRecruiterOrder({ name: a.label }, { name: b.label })).map(option => <option key={option.id} value={option.id}>{option.label}</option>)}</Select></label>
               : <div className="rv-own"><span>Recruiter</span><p title={`Reports are limited to ${store.me.name}`}><Lock size={14} aria-hidden="true" /><span>Only you</span></p></div>}
           </div>
         </section>

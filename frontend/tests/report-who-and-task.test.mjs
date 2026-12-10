@@ -99,7 +99,7 @@ test('Attendance opens on own records for staff and offers the employee roster t
     const self = me.role === 'staff'
     assert.equal(html.includes('aria-label="Recruiter"'), !self, me.role)
     assert.deepEqual(scopes, self ? { day: me.id, month: me.id } : { day: '', month: '' }, me.role)
-    assert.deepEqual(options, self ? [] : ['', 'asha', 'md', 'former', 'gayathri', 'sangeetha', 'srivathsala', 'sudhagar', 'yuvaraj'], me.role)
+    assert.deepEqual(options, self ? [] : ['', 'sudhagar', 'gayathri', 'yuvaraj', 'srivathsala', 'sangeetha', 'asha', 'md', 'former'], me.role)
     const board = html.match(/<table[^>]+aria-label="Login and logout for the day">([\s\S]*?)<\/table>/)?.[1] ?? ''
     const order = [...board.matchAll(/>(Sudhagar|Gayathri|Yuvaraj|Srivathsala|Sangeetha|Asha|Director|Administrator)</g)].map(match => match[1])
     const expectedBoard = self ? (me.id === 'sudhagar' ? [] : [me.name]) : ['Gayathri', 'Yuvaraj', 'Srivathsala', 'Sangeetha', 'Asha']

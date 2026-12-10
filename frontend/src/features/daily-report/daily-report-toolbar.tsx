@@ -1,3 +1,4 @@
+import { compareRecruiterOrder } from '@/shared/model/staff-order'
 import type { ReactNode } from 'react'
 import { cn } from '@/shared/lib/cn'
 import { Select } from '@/shared/ui/primitives'
@@ -50,7 +51,7 @@ export function ReportToolbar(props: Props) {
         {props.team && props.people.length > 0 && <label className="rp-filter"><span>Recruiter</span>
           <Select compact aria-label="Filter by recruiter" value={props.staff || 'all'} onChange={event => props.onPickStaff(event.target.value === 'all' ? '' : event.target.value)}>
             <option value="all">All recruiters</option>
-            {props.people.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+            {[...props.people].sort(compareRecruiterOrder).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
           </Select>
         </label>}
         {props.clients && <label className="rp-filter"><span>Client</span>

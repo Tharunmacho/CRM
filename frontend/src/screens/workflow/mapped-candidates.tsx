@@ -1,3 +1,4 @@
+import { compareRecruiterOrder } from '@/shared/model/staff-order'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { canWorkCandidate } from '@/features/candidates/candidate-access'
 import { inView, mappedApplications } from '@/features/dashboard/summary'
@@ -248,7 +249,7 @@ export default function MappedCandidatesPage() {
   selects.push({ label: 'Filter by job title', value: designationFilter, onChange: setDesignationFilter, any: 'Any job title', options: choices.designations.map((d) => [d, d]) })
   selects.push({ label: 'Filter by company', value: companyFilter, onChange: setCompanyFilter, any: 'Any company', options: choices.companies.map((d) => [d, d]) })
   selects.push({ label: 'Filter by source', value: sourceFilter, onChange: setSourceFilter, any: 'Any source', options: choices.sources.map((d) => [d, SOURCE_LABEL[d] ?? d]) })
-  if (isSupervisor) selects.push({ label: 'Filter by recruiter', value: ownerFilter, onChange: setOwnerFilter, any: 'All recruiters', options: store.users.filter((u) => u.role === 'staff' && u.active).map((u) => [u.id, u.name]) })
+  if (isSupervisor) selects.push({ label: 'Filter by recruiter', value: ownerFilter, onChange: setOwnerFilter, any: 'All recruiters', options: store.users.filter((u) => u.role === 'staff' && u.active).sort(compareRecruiterOrder).map((u) => [u.id, u.name]) })
 
   return (
     <div className="db mc">

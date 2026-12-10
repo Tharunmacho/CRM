@@ -1,3 +1,4 @@
+import { compareRecruiterOrder } from '@/shared/model/staff-order'
 import { Fragment, useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowRight, CalendarClock, CheckCheck, ClipboardList, MessageSquare, MessageSquarePlus, MessageSquareOff, RefreshCw, ShieldAlert, Sparkles, TimerOff, TriangleAlert } from 'lucide-react'
@@ -301,6 +302,7 @@ function TaskList() {
               <option value="all">All recruiters</option>
               {store.users
                 .filter((u) => u.role !== 'admin' || u.id === staffFilter)
+                .sort(compareRecruiterOrder)
                 .map((u) => <option key={u.id} value={u.id}>{u.name}{!u.active ? ' (inactive)' : ''}</option>)}
             </Select>
           )}

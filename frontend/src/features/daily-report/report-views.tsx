@@ -1,3 +1,4 @@
+import { compareRecruiterOrder } from '@/shared/model/staff-order'
 import type { ReactNode } from 'react'
 import { Building2, CheckCircle2, ClipboardCheck, Clock3, FileText, Layers, Minus, PhoneCall, Percent, Plane, PlusCircle, Send, Stamp, UserCheck, Users, Video, type LucideIcon } from 'lucide-react'
 import { Badge } from '@/shared/ui/display'
@@ -61,7 +62,7 @@ export function PanelHead({ title, staff, roster, onPickStaff, team, links }: { 
       {links}
       {team && <Select value={staff || 'all'} onChange={event => onPickStaff(event.target.value === 'all' ? '' : event.target.value)} className="tk-select" aria-label="Filter by recruiter">
         <option value="all">All recruiters</option>
-        {[...roster].sort((a, b) => a.name.localeCompare(b.name)).map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+        {[...roster].sort(compareRecruiterOrder).map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
       </Select>}
     </div>
   </div>

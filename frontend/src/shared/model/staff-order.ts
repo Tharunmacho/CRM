@@ -6,10 +6,18 @@ function staffRank(person: StaffName): number {
   const name = person.name.trim().toLowerCase()
   if (person.role === 'manager' || name === 'md') return 0
   if (person.role === 'admin' || name === 'administrator') return 1
-  const index = recruiterOrder.indexOf(name)
-  return index < 0 ? recruiterOrder.length + 2 : index + 2
+  return recruiterRank(name) + 2
 }
 
 export function compareStaffOrder(a: StaffName, b: StaffName): number {
   return staffRank(a) - staffRank(b) || a.name.localeCompare(b.name)
+}
+
+function recruiterRank(name: string): number {
+  const index = recruiterOrder.indexOf(name.trim().toLowerCase())
+  return index < 0 ? recruiterOrder.length : index
+}
+
+export function compareRecruiterOrder(a: StaffName, b: StaffName): number {
+  return recruiterRank(a.name) - recruiterRank(b.name) || a.name.localeCompare(b.name)
 }

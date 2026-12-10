@@ -1,3 +1,4 @@
+import { compareRecruiterOrder } from '@/shared/model/staff-order'
 import type { ReactNode } from 'react'
 import { ChevronDown, X } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
@@ -99,7 +100,7 @@ export function DataBankFilters(props: Props) {
         {shown.includes('staff') && (
           <Select aria-label="Filter by assigned recruiter" value={staff} onChange={(event) => onStaff(event.target.value)}>
             <option value="">All recruiters</option>
-            {users.filter((user) => user.role !== 'admin' || user.id === staff).map((user) => <option key={user.id} value={user.id}>{user.name}{!user.active ? ' (inactive)' : ''}</option>)}
+            {users.filter((user) => user.role !== 'admin' || user.id === staff).sort(compareRecruiterOrder).map((user) => <option key={user.id} value={user.id}>{user.name}{!user.active ? ' (inactive)' : ''}</option>)}
           </Select>
         )}
         <div className="dbt-bar-end">

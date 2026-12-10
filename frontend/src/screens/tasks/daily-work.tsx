@@ -1,3 +1,4 @@
+import { compareRecruiterOrder } from '@/shared/model/staff-order'
 import { normalizeSearch } from '@/features/candidates/data-bank-search'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -180,7 +181,7 @@ export function DailyWork({ onOpenAll }: { onOpenAll: () => void }) {
           <SearchInput value={query} onChange={setQuery} placeholder="Search candidates (separate terms with commas)" />
           {supervisor && <Select value={staffFilter ?? 'all'} onChange={(e) => setStaff(e.target.value)} className="tk-select" aria-label="Filter by recruiter">
             <option value="all">All recruiters</option>
-            {roster.map((s) => <option key={s.userId} value={s.userId}>{s.name}{!s.active ? ' (inactive)' : ''}</option>)}
+            {[...roster].sort(compareRecruiterOrder).map((s) => <option key={s.userId} value={s.userId}>{s.name}{!s.active ? ' (inactive)' : ''}</option>)}
           </Select>}
         </div>
 
