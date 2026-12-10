@@ -66,6 +66,7 @@
 .cm-meter > i { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
 
 /* the opened client: its orders, and under each order the candidates by stage */
+:root:root:root .cm-table > tbody > tr:not(.cm-detail) > :is(th, td):not(:last-child) { border-right: var(--table-line-width) solid var(--rt-line); }
 :root:root:root .cm-table tbody tr.cm-detail > td { height: auto; padding: 0; border-right: 0; background: var(--tint-1); text-align: left; }
 .cm-orders { padding: 12px 16px 16px 40px; }
 :root:root:root .cm-orders-table { border: 1px solid var(--rt-line); border-radius: 8px; overflow: hidden; }
