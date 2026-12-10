@@ -60,6 +60,7 @@ export function Dialog({
   hideHeading = false,
   description,
   icon,
+  titleAside,
   children,
   footer,
   width = 'md',
@@ -73,6 +74,8 @@ export function Dialog({
   description?: string
   /** An optional tile shown before the title (the caller styles it). */
   icon?: ReactNode
+  /** Shown on the title's line, after it (a tag or a small link); the title then keeps to one line. */
+  titleAside?: ReactNode
   children: ReactNode
   footer?: ReactNode
   /** `clean` lightens the backdrop and keeps every part of the card white. */
@@ -116,7 +119,12 @@ export function Dialog({
         </div> : <header className="dialog-head flex shrink-0 items-start justify-between gap-4 border-b border-rule-soft px-6 py-5">
           {icon && <span className="dialog-icon shrink-0">{icon}</span>}
           <div className="min-w-0 flex-1">
-            <h2 className="text-[19px] font-semibold leading-snug tracking-[-0.02em] text-ink [overflow-wrap:anywhere]">{title}</h2>
+            {titleAside
+              ? <div className="dialog-title-row flex min-w-0 items-center gap-3">
+                <h2 className="min-w-0 truncate text-[19px] font-semibold leading-snug tracking-[-0.02em] text-ink" title={title}>{title}</h2>
+                {titleAside}
+              </div>
+              : <h2 className="text-[19px] font-semibold leading-snug tracking-[-0.02em] text-ink [overflow-wrap:anywhere]">{title}</h2>}
             {description && <p className="mt-1 text-[14px] leading-6 text-ink-500 [overflow-wrap:anywhere]">{description}</p>}
           </div>
           <IconButton label="Close" className="ui-dialog-close" onClick={onClose}>

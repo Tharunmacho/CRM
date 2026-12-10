@@ -26,7 +26,7 @@ import { defaultCurrencyFor } from '@/features/jobs/country-currency'
 import { orderCounts, type OrderCounts } from '@/features/jobs/order-counts'
 import { isOverdue } from '@/features/jobs/order-meta'
 import {
-  buildClientOptions, cleanTitle, decideTitle, emptyJobForm, formOfJob, jobDetailsBody, jobErrorsFromApi, newJobRequest, sameJobForm, sharedTitleNote,
+  buildClientOptions, cleanTitle, decideTitle, emptyJobForm, formOfJob, jobDetailsBody, jobErrorsFromApi, newJobRequest, sameJobForm, sharedTitleNote, sharedTitleShort,
   skillSuggestions, statusBlocked, validateJob, withTitle, type JobFieldErrors, type JobForm,
 } from '@/features/jobs/job-form'
 import {
@@ -301,11 +301,9 @@ export function JobDetailsPanel({ order, create, stats = NO_CANDIDATES, today = 
     <>
               {creating
                 ? <div className="ui-field jd-full jd-client-field">
-                  <div className="jd-client-head">
-                    <span className="ui-field-label" id="job-details-clients">Client<span className="ui-field-req" aria-hidden="true">*</span></span>
-                    <Button size="sm" variant="ghost" icon={<Plus size={14} aria-hidden="true" />} onClick={() => setAddingClient(true)}>New client</Button>
-                  </div>
-                  <ClientChecklist choices={choices} selected={picked} failed={failed} invalid={!!errors.companyId} labelledBy="job-details-clients" onToggle={toggle} />
+                  <ClientChecklist choices={choices} selected={picked} failed={failed} invalid={!!errors.companyId} labelledBy="job-details-clients" onToggle={toggle}
+                    label={<span className="ui-field-label" id="job-details-clients">Client<span className="ui-field-req" aria-hidden="true">*</span></span>}
+                    action={<Button size="sm" variant="ghost" icon={<Plus size={14} aria-hidden="true" />} onClick={() => setAddingClient(true)}>New client</Button>} />
                   {errors.companyId && <span className="ui-field-error" role="alert">{errors.companyId}</span>}
                 </div>
                 : editing
@@ -349,7 +347,11 @@ export function JobDetailsPanel({ order, create, stats = NO_CANDIDATES, today = 
 
           {pane('skills', 'Skills', <>
             <FormSection icon={<ListChecks size={18} />} title="Responsibilities and skills" className="jd-sec">
-              <p className="jd-note jd-full">{sharedTitleNote(editing ? form.title : designation?.title ?? '', editing ? sharing : store.orders.filter((item) => item.designationId === order?.designationId).length)}</p>
+              {(() => {
+                const note = sharedTitleNote(editing ? form.title : designation?.title ?? '', editing ? sharing : store.orders.filter((item) => item.designationId === order?.designationId).length)
+                // The New job popup has no room to spare: one line there, the whole sentence on hover.
+                return creating ? <p className="jd-note jd-full is-one-line" title={note}>{sharedTitleShort(sharing)}</p> : <p className="jd-note jd-full">{note}</p>
+              })()}
               {editing
                 ? <Field label="Responsibilities" className="jd-full" error={errors.description}>
                   <Textarea rows={4} maxLength={20000} value={form.description} onChange={(event) => set('description', event.target.value)} placeholder="Describe the work and main duties" />
@@ -464,7 +466,11 @@ export function JobDetailsPanel({ order, create, stats = NO_CANDIDATES, today = 
     return <>
       {step === 'title'
         ? <JobTitleDialog key="title" value={form.title} error={errors.title} choices={savedTitles} onChange={setTitle} onCancel={cancel} onContinue={next} />
-        : <Dialog key="details" open onClose={cancel} width="xl" title="New job"
+        : <Dialog key="details" open onClose={cancel} width="xl" title={`New job · ${cleanTitle(form.title)}`}
+          titleAside={<>
+            {pick.kind === 'new' && <span className="jd-title-tag">New title</span>}
+            {madeIds.length === 0 && <button type="button" className="jd-title-change" disabled={saving} onClick={() => setStep('title')}>Change</button>}
+          </>}
           footer={<div className="jd-foot jd-dialog-foot">
             {state}
             <div className="jd-foot-actions">
@@ -473,11 +479,6 @@ export function JobDetailsPanel({ order, create, stats = NO_CANDIDATES, today = 
             </div>
           </div>}>
           <div className="jd-create is-details" ref={body}>
-            <div className="jd-title-chip">
-              <span className="jd-title-text"><small>Job title</small><b title={form.title}>{cleanTitle(form.title)}</b></span>
-              {pick.kind === 'new' && <span className="jd-title-tag">New title</span>}
-              {madeIds.length === 0 && <button type="button" className="jd-title-change" disabled={saving} onClick={() => setStep('title')}>Change</button>}
-            </div>
             {fields}
           </div>
         </Dialog>}

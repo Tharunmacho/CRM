@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Search } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { filterClientOptions } from '@/features/jobs/job-form'
@@ -7,13 +7,16 @@ import '@/styles/clients-simple.css'
 
 /**
  * The clients a new job can be given to, ticked one or several (each gets its own job). A client that already has an open or on-hold job
- * with this title is listed with the reason and cannot be ticked; one whose job was just made says so. Long lists get a search box.
+ * with this title is listed with the reason and cannot be ticked; one whose job was just made says so. The head row holds the field's
+ * `label`, a search box when there are more than 6 clients, and the caller's `action` (New client).
  */
-export function ClientChecklist({ choices, selected, failed, invalid, labelledBy, onToggle }: {
+export function ClientChecklist({ choices, selected, failed, invalid, label, action, labelledBy, onToggle }: {
   choices: readonly ClientChoice[]
   selected: readonly string[]
   failed: Readonly<Record<string, string>>
   invalid?: boolean
+  label: ReactNode
+  action?: ReactNode
   labelledBy: string
   onToggle: (companyId: string) => void
 }) {
@@ -26,9 +29,13 @@ export function ClientChecklist({ choices, selected, failed, invalid, labelledBy
   const count = choices.filter((choice) => choice.state === 'free' && selected.includes(choice.option.companyId)).length
 
   return <div className="cs-picker clients-simple">
-    {choices.length > 6 && <label className="cs-picker-search"><Search size={14} aria-hidden="true" />
-      <input type="text" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search company, contact or country" aria-label="Search clients" autoComplete="off" spellCheck={false} />
-    </label>}
+    <div className="js-client-head">
+      {label}
+      {choices.length > 6 && <label className="cs-picker-search"><Search size={14} aria-hidden="true" />
+        <input type="text" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search company, contact or country" aria-label="Search clients" autoComplete="off" spellCheck={false} />
+      </label>}
+      {action}
+    </div>
     <ul className="cs-rec-list js-client-list" aria-labelledby={labelledBy} aria-invalid={invalid || undefined}>
       {shown.length === 0 && <li className="cs-picker-none">{choices.length === 0 ? 'No active clients yet. Add one with New client.' : 'No client matches that search.'}</li>}
       {shown.map(({ option, state }) => {
