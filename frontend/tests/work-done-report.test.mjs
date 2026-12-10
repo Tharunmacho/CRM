@@ -173,3 +173,11 @@ test('task stage filters keep the clicked stage and pass period, owner and clien
     assert.ok(view.csvHead(metric).includes('Status'))
   }
 })
+
+test('Stage by stage ends at Departure and keeps its outcomes per stage', async () => {
+  const tab = await read('features/daily-report/report-task.tsx')
+  const flow = tab.slice(tab.indexOf('aria-label={flowTitle}'), tab.indexOf('<LongestWaitingPanel'))
+  assert.match(tab, /stage\.no === TOTAL_STAGES \? 'Departure' : stage\.name/)
+  assert.match(flow, /<span className="dwr-who">\{name\}<\/span>/)
+  assert.doesNotMatch(flow, /<tfoot>/)
+})

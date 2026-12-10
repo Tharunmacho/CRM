@@ -1,5 +1,6 @@
 import { CheckCircle2, UserX } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
+import { TOTAL_STAGES } from '@/shared/workflow/stages'
 import { initials } from '@/shared/lib/format'
 import { SummaryCards } from '@/shared/ui/workspace'
 import { ScrollEdges } from '@/screens/tasks/daily-table'
@@ -85,12 +86,11 @@ export function TaskReportView({ report, roster, staff, today, clientFilter, onD
   const statuses = ['Completed', 'Pending', 'Declined', 'Rejected', 'All'] as const
   const stageRows = matrix.stages.map(stage => {
     const counts = insight?.taskStageCounts?.[String(stage.no)]
-    return { stage, figures: statuses.map(status => counts ? status === 'All'
+    const name = stage.no === TOTAL_STAGES ? 'Departure' : stage.name
+    return { stage, name, figures: statuses.map(status => counts ? status === 'All'
       ? Object.values(counts).reduce((total, count) => total + count, 0)
       : counts[status] ?? 0 : null) }
   })
-  const totals = statuses.map((_, index) => insight?.taskStageCounts
-    ? stageRows.reduce((sum, row) => sum + (row.figures[index] ?? 0), 0) : null)
 
   return <>
 
@@ -166,20 +166,15 @@ export function TaskReportView({ report, roster, staff, today, clientFilter, onD
             <th scope="col" className="dwr-name-head">Stage</th>
             {statuses.map(status => <th key={status} scope="col" className="is-num">{status}</th>)}
           </tr></thead>
-          <tbody>{stageRows.map(({ stage, figures }, index) => <tr key={stage.no} className="dwm-row">
+          <tbody>{stageRows.map(({ stage, name, figures }, index) => <tr key={stage.no} className="dwm-row">
             <SerialCell n={index + 1} />
-            <th scope="row" className="dwr-name"><span className="dwr-who">{stage.name}</span></th>
+            <th scope="row" className="dwr-name"><span className="dwr-who">{name}</span></th>
             {statuses.map((status, i) => {
               const metric = `taskStageStatus:${stage.no}${status === 'All' ? '' : `:${status}`}`
-              return <td key={status} className="is-num"><Figure value={figures[i]} label={`${status} at ${stage.name}`}
+              return <td key={status} className="is-num"><Figure value={figures[i]} label={`${status} at ${name}`}
                 onOpen={figures[i] == null ? undefined : () => onDrill(metric, picked || null)} /></td>
             })}
           </tr>)}</tbody>
-          <tfoot><tr className="dwr-total dwm-row">
-            <SerialCell />
-            <th scope="row" className="dwr-name">Total</th>
-            {statuses.map((status, i) => <td key={status} className="is-num"><Figure value={totals[i]} label={status} /></td>)}
-          </tr></tfoot>
         </table>
       </ScrollEdges>
     </section>
