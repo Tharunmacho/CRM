@@ -7,12 +7,12 @@ import hashlib
 import pytest
 from sqlalchemy import select, update
 
-from app.db.models import Candidate, EmailIngestionJob, MailAttachment, MailMessage, Source, WhatsAppMessage
+from app.db.models import AuditEntry, Candidate, EmailIngestionJob, MailAttachment, MailMessage, ReferenceAgency, Role, Source, User, WhatsAppMessage
 from app.services import job_title_sync
 from app.services.whatsapp_intake import process_message, receive_payload
 from auto_assign import round_robin_on  # noqa: F401  (fixture)
 from test_database_naming import schema_database  # noqa: F401  (fixture)
-from test_email_intake import ORIGINAL, STAMP, extraction, fake_extraction, intake, run, subject as email_intake  # noqa: F401
+from test_email_intake import ORIGINAL, STAMP, extraction, fake_extraction, intake, pdf, run, subject as email_intake  # noqa: F401
 from test_whatsapp_intake import payload, setup  # noqa: F401  (fixture)
 from test_workflow_scheduler import workspace  # noqa: F401  (fixture)
 
@@ -24,22 +24,25 @@ SOFTWARE_THEN_WELDER = [{"company": "Infotech", "designation": "Software Develop
 NO_JOB = {"designation": None}
 
 
-def email_receipt(intake, subject_line, *, uid=41, file_name="misleading-name.jpg"):
-    key = email_intake.store_original(intake.settings, "account-a", str(uid), 0, ORIGINAL)
+def email_receipt(intake, subject_line, *, uid=41, file_name="misleading-name.jpg", body=None, data=ORIGINAL):
+    key = email_intake.store_original(intake.settings, "account-a", str(uid), 0, data)
     with intake.sessions() as db:
-        message = MailMessage(account_id="account-a", provider_message_id=f"synthetic:{uid}", received_at=STAMP, subject=subject_line)
+        message = MailMessage(account_id="account-a", provider_message_id=f"synthetic:{uid}", received_at=STAMP, subject=subject_line, body=body)
         db.add(message)
         db.flush()
         job = EmailIngestionJob(message_id=message.id, state={})
-        db.add_all([MailAttachment(message_id=message.id, file_name=file_name, content_hash=hashlib.sha256(ORIGINAL).hexdigest(),
+        db.add_all([MailAttachment(message_id=message.id, file_name=file_name, content_hash=hashlib.sha256(data).hexdigest(),
                                    object_key=key, size_kb=1), job])
         db.commit()
         return job.id
 
 
-def whatsapp_receipt(sessions, settings, *, message_id, file_name):
+def whatsapp_receipt(sessions, settings, *, message_id, file_name, caption=None):
     body = payload(message_id)
-    body["entry"][0]["changes"][0]["value"]["messages"][0]["document"]["filename"] = file_name
+    document = body["entry"][0]["changes"][0]["value"]["messages"][0]["document"]
+    document["filename"] = file_name
+    if caption is not None:
+        document["caption"] = caption
     with sessions() as db:
         assert receive_payload(db, body, settings) == 1
         return db.scalar(select(WhatsAppMessage.id).where(WhatsAppMessage.provider_message_id == message_id))
@@ -69,7 +72,7 @@ def test_an_email_subject_alone_leaves_the_title_for_review(intake, monkeypatch)
 
 
 def test_email_resume_title_uses_latest_role_even_when_the_earlier_one_lasted_longer(intake, monkeypatch):
-    job_id = email_receipt(intake, "Software Engineer application", file_name="Software_Engineer_CV.pdf")
+    job_id = email_receipt(intake, "Software Engineer application - Reference - Jothi Travels", file_name="Software_Engineer_CV.pdf")
     history = [
         {"designation": "Software Engineer", "period": "Jan 2020 - Dec 2021"},
         {"designation": "Welder", "period": "Jan 2022 - Dec 2022"},
@@ -79,6 +82,20 @@ def test_email_resume_title_uses_latest_role_even_when_the_earlier_one_lasted_lo
     with intake.sessions() as db:
         candidate = db.get(Candidate, db.get(EmailIngestionJob, job_id).candidate_id)
         assert (candidate.job_title, candidate.job_title_source) == ("Welder", "experience")
+        assert candidate.source == Source.email
+        assert candidate.source_detail == "Jothi Travels"
+        assert candidate.intake_origin == f"email_message:{db.get(EmailIngestionJob, job_id).message_id}"
+        from app.services.agency_display import agency_display_expression
+        from app.services.form_assignment import build_block, read_agencies
+        block = build_block(db.get(User, "admin"), candidate, None, None, [], read_agencies(db), [])
+        assert block["agency"] == {"id": None, "name": "Jothi Travels"}
+        assert db.scalar(select(agency_display_expression(require_assignment=True)).select_from(Candidate)
+                         .where(Candidate.id == candidate.id)) == "Jothi Travels"
+        from app.services.reporting import Filters, read_reporting_data
+        day = candidate.created_at.date()
+        assert read_reporting_data(db, Filters(day, day), zone="UTC")["mailSources"] == [
+            {"id": db.get(EmailIngestionJob, job_id).message_id, "address": "inbox-a@example.test"},
+        ]
 
 
 def test_an_email_attachment_name_alone_leaves_the_title_for_review(intake, monkeypatch):
@@ -115,6 +132,78 @@ def test_a_whatsapp_file_named_electrician_cv_alone_leaves_the_title_for_review(
     message_id = whatsapp_receipt(sessions, settings, message_id="wamid.electrician", file_name="Electrician CV.pdf")
     _, title, source = read(sessions, message_id, settings, {**NO_JOB, "phone": "9000000202", "email": "electrician@example.test"})
     assert (title, source) == (None, None)
+
+
+def test_bare_subject_agency_matches_the_directory_and_keeps_existing_choices(intake, monkeypatch):
+    with intake.sessions() as db:
+        db.add(ReferenceAgency(id="agency-a", name="A Contact", agency_name="Jothi Travels"))
+        db.commit()
+    fake_extraction(monkeypatch, extraction())
+    job_id = email_receipt(intake, "CV for Welder | jothi travels", body="Reference: Other Agency")
+    run(intake, job_id)
+    with intake.sessions() as db:
+        job = db.get(EmailIngestionJob, job_id)
+        candidate = db.get(Candidate, job.candidate_id)
+        candidate_id = candidate.id
+        assert candidate.source_detail == "Jothi Travels"
+        candidate.source_detail = "Staff Agency"
+        db.commit()
+    next_job = email_receipt(intake, "Agency: New Agency", uid=43, data=pdf("Certificate", "Alex updated resume", "Passport"))
+    run(intake, next_job)
+    with intake.sessions() as db:
+        candidate = db.get(Candidate, candidate_id)
+        assert db.get(EmailIngestionJob, next_job).candidate_id == candidate_id
+        assert candidate.source_detail == "Staff Agency"
+        candidate.source_detail = None
+        db.add(AuditEntry(action="Application form: agency changed", target=candidate.name,
+                          entity_type="candidate", entity_id=candidate.id, meta={"to": None}))
+        db.commit()
+    cleared_job = email_receipt(intake, "Agency: Another Agency", uid=44, data=pdf("Certificate", "Alex newest resume", "Passport"))
+    run(intake, cleared_job)
+    with intake.sessions() as db:
+        assert db.get(EmailIngestionJob, cleared_job).candidate_id == candidate_id
+        assert db.get(Candidate, candidate_id).source_detail is None
+
+
+def test_later_email_fills_a_blank_agency_and_keeps_the_first_receipt(intake, monkeypatch):
+    fake_extraction(monkeypatch, extraction())
+    first_id = email_receipt(intake, "My resume")
+    run(intake, first_id)
+    later_id = email_receipt(intake, "New resume", uid=42, body="Agency name: North Travel",
+                             data=pdf("Certificate", "Alex refreshed resume", "Passport"))
+    run(intake, later_id)
+    with intake.sessions() as db:
+        first = db.get(EmailIngestionJob, first_id)
+        later = db.get(EmailIngestionJob, later_id)
+        candidate = db.get(Candidate, first.candidate_id)
+        assert later.candidate_id == candidate.id
+        assert candidate.source_detail == "North Travel"
+        assert candidate.intake_origin == f"email_message:{first.message_id}"
+
+
+def test_reference_extraction_rejects_quoted_placeholders_and_conflicting_names(intake):
+    from app.services.intake_reference import reference_from_message
+    with intake.sessions() as db:
+        assert reference_from_message(db, subject="Application", body="Reference: North Travel") == "North Travel"
+        assert reference_from_message(db, subject="Ref: 12345") is None
+        assert reference_from_message(db, subject="Reference: available on request") is None
+        assert reference_from_message(db, body="My resume is attached.\nOn Monday Sam wrote:\nReference: Old Agency") is None
+        assert reference_from_message(db, subject="Reference: One Agency | Agency: Another Agency") is None
+        assert reference_from_message(db, subject="Welder resume") is None
+
+
+def test_whatsapp_caption_fills_agency_without_changing_source_or_title(setup):
+    sessions, settings = setup
+    message_id = whatsapp_receipt(sessions, settings, message_id="wamid.reference", file_name="resume.pdf",
+                                  caption="Resume attached\n*Reference:* North Travel")
+    candidate_id, title, evidence = read(
+        sessions, message_id, settings, {"phone": "9000000208", "email": "reference@example.test", "work_history": SOFTWARE_THEN_WELDER},
+    )
+    with sessions() as db:
+        candidate = db.get(Candidate, candidate_id)
+        assert candidate.source == Source.whatsapp
+        assert candidate.source_detail == "North Travel" and candidate.intake_origin == f"whatsapp_message:{message_id}"
+        assert (title, evidence) == ("Welder", "experience")
 
 
 def test_whatsapp_persists_the_latest_dated_role_in_the_resume_text(setup):

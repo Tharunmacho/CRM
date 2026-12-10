@@ -8,7 +8,7 @@ from app.db.models import Candidate, Source
 from app.services import response_cache as cache
 from app.services.candidate_search import Search, export_candidates, job_title_summary, search_candidates
 from test_bootstrap_performance import assert_select_budget
-from test_data_bank_scope import sheet_rows
+from test_candidate_exports import bank_records
 from test_data_bank_search import add, bank, map_to  # noqa: F401  (bank is a fixture)
 from test_database_naming import schema_database  # noqa: F401  (fixture)
 from test_email_intake import intake  # noqa: F401  (fixture)
@@ -75,8 +75,8 @@ def test_a_quoted_title_lists_exactly_the_candidates_its_summary_row_counts(bank
         assert search_candidates(bank, Search(bank=True, column_filters=by_title(f'"{row["title"]}"')), 0, 50)['total'] == row['count'], row
     assert search_candidates(bank, Search(bank=True, column_filters=by_title('""')), 0, 50)['total'] == counts['others']
     # The Excel follows the same filter, so the file holds the rows the screen lists.
-    rows = sheet_rows(export_candidates(bank, Search(bank=True, column_filters=by_title('"Chef"'), sort='name', direction='asc')))
-    assert [row[rows[0].index('Name')] for row in rows[1:]] == ['chef-1', 'chef-2', 'chef-3']
+    rows = bank_records(export_candidates(bank, Search(bank=True, column_filters=by_title('"Chef"'), sort='name', direction='asc')))
+    assert [(row['Name'], row['Job Title']) for row in rows] == [('chef-1', 'Chef'), ('chef-2', 'Chef'), ('chef-3', 'chef')]
 
 
 def test_summary_and_drilldown_share_the_normalized_title_and_keep_its_display_case(bank):

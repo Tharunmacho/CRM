@@ -114,7 +114,7 @@ def _page_query(filters: list, *, with_total: bool = True):
         .correlate(MailMessage, EmailIngestionJob).scalar_subquery()
     )
     created = or_(
-        Candidate.source_detail == func.concat("email_message:", MailMessage.id),
+        func.coalesce(Candidate.intake_origin, Candidate.source_detail) == func.concat("email_message:", MailMessage.id),
         Candidate.ref == func.concat("CND-E-", func.replace(EmailIngestionJob.id, "-", "")),
     )
     return (

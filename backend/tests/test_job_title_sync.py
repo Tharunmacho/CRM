@@ -2,12 +2,9 @@
 typed by staff (and then never replaced automatically) or cleared back to automatic, listed, filtered, sorted and exported."""
 from datetime import timedelta
 import importlib.util
-from io import BytesIO
 import json
 from pathlib import Path
 from threading import Event
-from xml.etree import ElementTree
-from zipfile import ZipFile
 
 import pytest
 from fastapi import FastAPI
@@ -24,6 +21,7 @@ from app.services import job_title_sync
 from app.services.candidate_search import Search, export_candidates, search_candidates
 from app.services.job_titles import TITLES
 from test_application_form import desk, url  # noqa: F401  (fixture)
+from test_candidate_exports import bank_records
 from test_candidate_workflows import db  # noqa: F401  (fixture)
 from test_database_naming import schema_database  # noqa: F401  (fixture)
 
@@ -249,20 +247,16 @@ def test_data_bank_filters_sorts_searches_and_exports_the_job_title(db):
     none = create(api, "9000000115")["id"]
 
     def ids(**search):
-        return [row["id"] for row in search_candidates(db, Search(**search), 0, 50)["items"]]
+        return [row["id"] for row in search_candidates(db, Search(bank=True, bank_context=True, **search), 0, 50)["items"]]
 
     assert ids(column_filters=json.dumps({"job_title": "WELD"})) == [welder]
     assert ids(column_filters=json.dumps({"job_title": "fit"})) == [fitter]
     assert ids(sort="job_title", direction="asc") == [chef, fitter, welder, none]
     assert ids(sort="job_title", direction="desc") == [welder, fitter, chef, none]
     assert ids(q="pipe fitter") == [fitter]
-    with ZipFile(BytesIO(export_candidates(db, Search(sort="job_title", direction="asc")))) as archive:
-        sheet = ElementTree.fromstring(archive.read("xl/worksheets/sheet1.xml"))
-    rows = [["".join(cell.itertext()) for cell in row.findall("{*}c")] for row in sheet.findall("{*}sheetData/{*}row")]
-    header = rows[0]
-    assert header.index("Job title") == header.index("Designation") + 1
-    assert [row[header.index("Job title")] for row in rows[1:]] == ["Chef", "Pipe Fitter", "Welder", ""]
-    assert rows[1][header.index("Designation")] == "Head Chef"
+    rows = bank_records(export_candidates(db, Search(bank=True, sort="job_title", direction="asc")))
+    assert [row["Job Title"] for row in rows] == ["Chef", "Pipe Fitter", "Welder", ""]
+    assert rows[0]["Designation"] == "Head Chef"
 
 
 def test_the_application_form_saves_and_clears_the_title(desk):

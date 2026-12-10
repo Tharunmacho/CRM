@@ -97,10 +97,9 @@ class Search:
 MATCHED_IN = {1: "identity", 2: "details", 3: "resume"}
 
 
-# How a closed placement ended, as the Data Bank's Outcome column and its Excel say it (the Tasks wording: "Declined at 5 · Offer letter").
+# How a closed placement ended, as shown in the Data Bank (the Tasks wording: "Declined at 5 · Offer letter").
 # Moved off a job (unmapped, swapped) and the candidate's own "not interested" carry no stage; any other no of their own is Declined, the rest Rejected.
 NO_OUTCOME_LABELS = {ClosureReason.unmapped: "Unmapped", ClosureReason.changed_job: "Changed job"}
-NEVER_MAPPED = "Never mapped"
 
 
 def placement_ending(reason, stage) -> tuple[str, str]:
@@ -581,16 +580,28 @@ def whatsapp_if_different(candidate, home: str) -> str:
     return format_phone(whatsapp, home)
 
 
+def _export_data_bank(db, filters):
+    statement = search_statement(filters).with_only_columns(
+        Candidate.name, Candidate.passport_no, Candidate.dob, Candidate.designations, Candidate.job_title,
+        Candidate.total_experience, Candidate.skills, agency_display_expression().label("agency"), Candidate.phone, Candidate.email,
+    )
+    home = agency_settings.home_digits(db)
+    rows = [["Name", "Passport number", "DOB", "Designation", "Job Title", "Experience", "Skill", "Reference", "Phone number", "Email"]]
+    for row in db.execute(statement):
+        rows.append([
+            row.name, row.passport_no, row.dob, ", ".join(row.designations), row.job_title, row.total_experience,
+            ", ".join(row.skills), row.agency, format_phone(row.phone, home), row.email,
+        ])
+    return xlsx_rows([("Candidates", rows)])
+
+
 def export_candidates(db, filters):
+    if filters.bank:
+        return _export_data_bank(db, filters)
     # Source claims are deferred on ordinary list reads.  The export explicitly includes
     # them in the main candidate query so an Excel export never creates one query per row.
-    statement = search_statement(filters, include_last_placement=filters.bank).options(undefer(Candidate.source_claims))
-    if filters.bank:
-        found = db.execute(statement).all()
-        candidates = [row[0] for row in found]
-        endings = {row[0].id: placement_view(row) for row in found}
-    else:
-        candidates = db.scalars(statement).all()
+    statement = search_statement(filters).options(undefer(Candidate.source_claims))
+    candidates = db.scalars(statement).all()
     from app.services.candidate_review import review_reasons
     from app.services.application_form import LEGACY_SLOTS, required_for_deployment
     from app.services.document_status import read_manual_document_statuses
@@ -616,13 +627,12 @@ def export_candidates(db, filters):
         return have, wrong_files
 
     # Everything the sheet needs besides the candidates is independent of each other: one round trip together (these were nine in a row).
-    # The Data Bank's file has no current placements to look up (its rows carry their last one), so those two reads are skipped there.
     reasons, users, current_apps, orders, labels, manual_records, agencies, (uploaded, rejected_files) = parallel_reads(
         db,
         lambda session: review_reasons(session, flagged),
         lambda session: {u.id: u.name for u in session.scalars(select(User))},
-        (lambda session: {}) if filters.bank else lambda session: {a.candidate_id: a for a in session.scalars(select(Application).join(shown, Application.id == shown.c.id))},
-        (lambda session: {}) if filters.bank else lambda session: dict(session.execute(
+        lambda session: {a.candidate_id: a for a in session.scalars(select(Application).join(shown, Application.id == shown.c.id))},
+        lambda session: dict(session.execute(
             select(Order.id, order_label_sql(Designation.title, Company.name))
             .join(Designation, Designation.id == Order.designation_id).join(Company, Company.id == Order.company_id)).all()),
         read_labels,
@@ -631,16 +641,12 @@ def export_candidates(db, filters):
         read_uploaded,
     )
     home = agency_settings.home_digits(db)
-    placement_headings = ["Last job", "Last client", "Outcome"] if filters.bank else ["Mapped order", "Stage"]
 
     def placement_cells(candidate):
-        if filters.bank:
-            ending = endings.get(candidate.id)
-            return [ending["job"], ending["client"], ending["outcome"]] if ending else ["", "", NEVER_MAPPED]
         app = current_apps.get(candidate.id)
         return [orders.get(app.order_id, ""), app.current_stage] if app else ["", ""]
 
-    rows = [["S.No", "Name", "Phone", "Email", "Designation", "Job title", "Skills", "Experience", "Exact source wording", "Passport available", "Source", "Assigned recruiter", *placement_headings, "Status", "Added at",
+    rows = [["S.No", "Name", "Phone", "Email", "Designation", "Job title", "Skills", "Experience", "Exact source wording", "Passport available", "Source", "Assigned recruiter", "Mapped order", "Stage", "Status", "Added at",
              "Date of birth", "WhatsApp", "Preferred country", "Service charges", "Interest level", "Agency", "Profile review issues",
              *[label + " document" for _slot, label in required], "Missing mandatory documents"]]
     for number, candidate in enumerate(candidates, 1):

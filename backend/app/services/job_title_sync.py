@@ -77,7 +77,7 @@ def _resume_sql(resume: str) -> str:
 # Read the primary and retained CVs in storage order.
 # Migration 0072 keeps its original projection; the live parser also compares employers.
 PROFILE_SQL = f"""
-SELECT c.id, c.updated_at, c.job_title, c.job_title_source, c.designations, c.skills, c.work_history, c.source, c.source_detail,
+SELECT c.id, c.updated_at, c.job_title, c.job_title_source, c.designations, c.skills, c.work_history, c.source, c.source_detail, c.intake_origin,
        c.field_sources ->> '{PREFERENCE_KEY}' AS preference_mark,
        c.source_claims ->> 'jobApplied' AS job_applied,
        {_resume_sql("c.ocr_data -> 'resume'")} AS primary_resume,
@@ -117,7 +117,7 @@ def _resume_part(ocr_data: Any) -> dict:
 
 def row_evidence(row) -> Evidence:
     """Evidence from one row of PROFILE_SQL (the batch refresh; the hook mixes it with what is in memory)."""
-    channel, _message = job_titles.channel_of(row["source_detail"])
+    channel, _message = job_titles.channel_of(row.get("intake_origin") or row["source_detail"])
     return Evidence(
         designations=row["designations"], preference_mark=row["preference_mark"], work_history=row["work_history"],
         job_applied=row["job_applied"], channel=channel, candidate_source=row["source"], skills=row["skills"],
@@ -211,7 +211,7 @@ def _evidence(candidate, row) -> Evidence:
     in_memory, claims = held("source_claims")
     applied = _key(claims, "jobApplied") if in_memory else row["job_applied"]
     return Evidence(
-        channel=job_titles.channel_of(_value(candidate, state, "source_detail", row))[0],
+        channel=job_titles.channel_of(_value(candidate, state, "intake_origin", row) or _value(candidate, state, "source_detail", row))[0],
         candidate_source=_value(candidate, state, "source", row),
         designations=_value(candidate, state, "designations", row), preference_mark=mark,
         work_history=_value(candidate, state, "work_history", row), job_applied=applied,

@@ -177,6 +177,7 @@ def commit_candidate(db, message, output):
     # India experience and salary even when the document reader had verified
     # them.
     from app.services.email_intake import candidate_values, combine_extractions, IntakeReviewError
+    from app.services import intake_reference
     fields, raw, review = combine_extractions([{**output, "source": {
         "channel": "whatsapp", "message_id": message.id, "file_name": message.file_name}}])
     pointer = lock_assignment_cursor(db)
@@ -215,6 +216,7 @@ def commit_candidate(db, message, output):
             values["whatsapp"] = message.sender_number
     review = review or not values.get("name") or not values.get("phone")
     created = not matches
+    reference = intake_reference.reference_from_message(db, body=message.body)
     if created:
         # Client staff routing first (designation match); otherwise the ordinary round-robin.
         from app.services import client_routing
@@ -225,6 +227,7 @@ def commit_candidate(db, message, output):
             name=values.pop("name"), phone=values.pop("phone", None) or "",
             needs_review=review or owner is None, status=CandidateStatus.needs_review if review or owner is None else CandidateStatus.new,
             ocr_data=raw, **values)
+        captured = intake_reference.fill_reference(db, candidate, reference, created=True)
         db.add(candidate); db.flush()
         if owner:
             now = utcnow()
@@ -239,6 +242,9 @@ def commit_candidate(db, message, output):
         if candidate.gender and values.get("gender") and candidate.gender.casefold() != values["gender"].casefold():
             raise IntakeReviewError("The gender does not match the candidate already in the system. Check the documents.")
         enrich_empty(candidate, values, raw)
+        captured = intake_reference.fill_reference(db, candidate, reference, created=False)
+    if captured:
+        intake_reference.audit_reference(db, candidate, "whatsapp")
     new_slots = attach_original(db, message, candidate)
     text = resume_text_from(raw)
     # A different resume file is the latest resume, so Data Bank search must find

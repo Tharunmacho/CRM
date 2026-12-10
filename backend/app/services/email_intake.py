@@ -32,7 +32,7 @@ from app.services.mail_config import configured_mailboxes
 from app.services.mail_providers import account_config
 from app.services.candidate_identity import name_relation, identity_matches, enrich_empty, merge_ocr_data, normalize_candidate_values, normalize_phone, normalize_email, normalize_passport
 from app.services.document_storage import put_bytes, read_bytes
-from app.services import intake_documents
+from app.services import intake_documents, intake_reference
 
 log =logging.getLogger(__name__)
 
@@ -350,6 +350,7 @@ def commit_candidate(db: Session, job: EmailIngestionJob, results: list[dict], n
         raise IntakeReviewError("The phone, email or passport match different candidates already in the system. Check which one is right.")
     created = not matches
     values = candidate_values(fields, raw)
+    reference = intake_reference.reference_from_message(db, subject=message.subject, body=message.body)
     review = review or not values.get("name") or not values.get("phone")
     if created:
         # Nothing is written for a source that gave no real identity (no placeholder rows).
@@ -372,6 +373,7 @@ def commit_candidate(db: Session, job: EmailIngestionJob, results: list[dict], n
             status=CandidateStatus.needs_review if review or owner is None else CandidateStatus.new,
             ocr_data=raw, **values,
         )
+        captured = intake_reference.fill_reference(db, candidate, reference, created=True)
         db.add(candidate)
         db.flush()
         if owner:
@@ -388,7 +390,10 @@ def commit_candidate(db: Session, job: EmailIngestionJob, results: list[dict], n
         if candidate.gender and values.get("gender") and candidate.gender.casefold() != values["gender"].casefold():
             raise IntakeReviewError("The gender does not match the candidate already in the system. Check the documents.")
         enrich_empty(candidate, values, raw)
+        captured = intake_reference.fill_reference(db, candidate, reference, created=False)
         # Existing ownership, status and human-corrected populated fields are preserved.
+    if captured:
+        intake_reference.audit_reference(db, candidate, "email")
     text = "\n".join(page.get("text", "") for result in results
                      for kind, part in result.get("extractions", {}).items() if kind == "resume"
                      for page in sorted(part["raw"].get("pages", []), key=lambda page: page.get("page_number") if type(page.get("page_number")) is int else 0))

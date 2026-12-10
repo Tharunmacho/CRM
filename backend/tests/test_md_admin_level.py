@@ -214,7 +214,7 @@ def test_admin_and_md_pass_the_gate_and_staff_are_refused(matrix_env, method, pa
 
 
 def test_data_bank_export_includes_only_the_candidates_visible_to_each_role(matrix_env):
-    from test_data_bank_scope import sheet_rows
+    from test_candidate_exports import bank_records
 
     with matrix_env.factory() as db:
         db.add_all([
@@ -223,10 +223,9 @@ def test_data_bank_export_includes_only_the_candidates_visible_to_each_role(matr
         ])
         db.commit()
     for actor, expected in (("admin", {"Assigned", "Waiting"}), ("md", {"Assigned", "Waiting"}), ("staff", {"Assigned"})):
-        response = call(matrix_env, actor, "GET", "/api/candidates/export", None)
+        response = call(matrix_env, actor, "GET", "/api/candidates/export?bank=true&bank_context=true", None)
         assert response.status_code == 200, (actor, response.status_code)
-        header, *rows = sheet_rows(response.content)
-        assert {row[header.index("Name")] for row in rows} == expected
+        assert {row["Name"] for row in bank_records(response.content)} == expected
 
 
 def test_md_gets_exactly_the_answer_an_admin_gets_on_reads(matrix_env):

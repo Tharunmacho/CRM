@@ -461,6 +461,7 @@ class Candidate(Base, PkMixin, TimestampMixin):
 
     source: Mapped[Source] = mapped_column(pg_enum(Source, "candidate_source"), nullable=False)
     source_detail: Mapped[str | None] = mapped_column(String(255))
+    intake_origin: Mapped[str | None] = mapped_column(String(255), comment="Original intake pointer when source_detail holds an agency.")
     status: Mapped[CandidateStatus] = mapped_column(
         pg_enum(CandidateStatus, "candidate_status"),
         nullable=False,

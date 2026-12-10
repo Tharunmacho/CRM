@@ -1,5 +1,5 @@
 """The Data Bank grid table's extra fields: the list returns the screening answers, sorts by country, service charges
-and interest level (by meaning), searches the preferred country, and the Excel export carries the same columns.
+and interest level (by meaning), and searches the preferred country. The non-bank export retains the extra columns.
 Real PostgreSQL (isolated test database only)."""
 from datetime import date
 from io import BytesIO
@@ -11,6 +11,7 @@ from fastapi import HTTPException
 
 from app.db import models as m
 from app.services.candidate_search import Search, export_candidates, search_candidates
+from test_candidate_exports import bank_records
 from test_data_bank_search import add, bank  # noqa: F401  (fixture)
 from test_database_naming import schema_database  # noqa: F401  (fixture)
 
@@ -67,7 +68,7 @@ def test_unknown_sort_is_still_refused(grid):
         listing(grid, sort='nonsense')
 
 
-def test_export_has_the_same_extra_columns_with_the_labels_admins_set(grid):
+def test_non_bank_export_has_the_extra_columns_with_the_labels_admins_set(grid):
     with ZipFile(BytesIO(export_candidates(grid, Search(sort='name', direction='asc')))) as archive:
         sheet = ElementTree.fromstring(archive.read('xl/worksheets/sheet1.xml'))
     rows = [[''.join(cell.itertext()) for cell in row.findall('{*}c')] for row in sheet.findall('{*}sheetData/{*}row')]
@@ -87,10 +88,9 @@ def test_export_has_the_same_extra_columns_with_the_labels_admins_set(grid):
 def test_no_generated_id_is_listed_searchable_or_exported_in_the_data_bank(grid):
     grid.execute(m.Candidate.__table__.update().where(m.Candidate.id == 'two').values(traveller_id='CI 07', care_id='CI-007'))
     grid.commit()
-    row = next(item for item in listing(grid) if item['id'] == 'two')
+    row = next(item for item in listing(grid, bank=True) if item['id'] == 'two')
     assert 'travellerId' not in row and 'careId' not in row and 'ref' not in row
-    assert listing(grid, q='ci 07') == [] and listing(grid, q='CI-007') == []      # the Traveller number is searched on the Travelled screen only
-    with ZipFile(BytesIO(export_candidates(grid, Search(sort='name', direction='asc')))) as archive:
-        sheet = ElementTree.fromstring(archive.read('xl/worksheets/sheet1.xml'))
-    rows = [[''.join(cell.itertext()) for cell in r.findall('{*}c')] for r in sheet.findall('{*}sheetData/{*}row')]
-    assert 'Traveller ID' not in rows[0] and 'Care India ID' not in rows[0]
+    assert listing(grid, bank=True, q='ci 07') == [] and listing(grid, bank=True, q='CI-007') == []
+    records = bank_records(export_candidates(grid, Search(bank=True, sort='interest', direction='asc')))
+    assert [row['Name'] for row in records] == ['Ravi Kumar', 'Anil Varma', 'Meena Das', 'Imran Sheikh', 'Nobody Noted']
+    assert all(value not in ('CI 07', 'CI-007') for row in records for value in row.values())

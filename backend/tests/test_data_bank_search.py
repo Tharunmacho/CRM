@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 from app.db import models as m
 from app.services.candidate_search import Search, export_candidates, pool_counts, position_groups, search_candidates, search_terms
+from test_candidate_exports import bank_records
 from test_candidate_workflows import make_client
 from test_database_naming import schema_database, _migrate  # noqa: F401  (fixture)
 
@@ -159,7 +160,7 @@ def test_exact_bank_titles_preserve_other_searches_and_caller_scopes(titled_peop
 def test_exact_bank_title_list_facets_groups_and_excel(titled_people):
     db = titled_people
     api = make_client(db, 'admin')
-    params = {'bank_context': 'true', 'q': ' Cook ', 'sort': 'name', 'direction': 'asc'}
+    params = {'bank': 'true', 'bank_context': 'true', 'q': ' Cook ', 'sort': 'name', 'direction': 'asc'}
     for page, identifier in ((0, 'ada'), (1, 'ben'), (8, 'ben')):
         result = api.get('/api/candidates', params={**params, 'page': page, 'page_size': 1}).json()
         assert (result['total'], result['page'], [row['id'] for row in result['items']]) == (2, min(page, 1), [identifier])
@@ -176,10 +177,7 @@ def test_exact_bank_title_list_facets_groups_and_excel(titled_people):
 
     export = api.get('/api/candidates/export', params={**params, 'staff': 'bala'})
     assert export.status_code == 200, export.text
-    with ZipFile(BytesIO(export.content)) as archive:
-        rows = [[''.join(cell.itertext()) for cell in row.findall('{*}c')]
-                for row in ElementTree.fromstring(archive.read('xl/worksheets/sheet1.xml')).findall('{*}sheetData/{*}row')]
-    assert [row[rows[0].index('Name')] for row in rows[1:]] == ['ada']
+    assert [(row['Name'], row['Skill']) for row in bank_records(export.content)] == [('ada', 'Grill')]
     matching = api.get('/api/candidates/matching', params={**params, 'order_id': 'o-1'}).json()
     assert {row['id'] for row in matching['items']} == {'ada', 'ben', 'cara', 'dev'}
     assert api.get('/api/candidates/skill-facets', params={'matchable': 'true'}).json()['total'] == 5
@@ -197,8 +195,6 @@ def test_admin_legacy_facets_and_recruiter_matching_facets_keep_explicit_staff_e
 
 
 def test_exact_title_on_the_merged_bank_respects_membership_ranking_summary_and_export(titled_people):
-    from test_data_bank_scope import sheet_rows
-
     db = titled_people
     map_to(db, 'ben', 'o-1', 2)
     add(db, 'offshore', job_title='Offshore Coordinator', job_title_source='manual')
@@ -214,8 +210,8 @@ def test_exact_title_on_the_merged_bank_respects_membership_ranking_summary_and_
     assert api.get('/api/candidates/position-groups', params=scope).json()['resumes'] == 1
     facets = api.get('/api/candidates/skill-facets', params=scope).json()
     assert (facets['total'], facets['skills']) == (1, [{'key': 'grill', 'label': 'Grill', 'count': 1}])
-    sheet = sheet_rows(api.get('/api/candidates/export', params=scope).content)
-    assert [row[sheet[0].index('Name')] for row in sheet[1:]] == ['ada']
+    rows = bank_records(api.get('/api/candidates/export', params=scope).content)
+    assert [(row['Name'], row['Job Title']) for row in rows] == [('ada', 'Cook')]
     assert api.get('/api/candidates/job-title-summary', params={**scope, 'pool': 'unassigned'}).json()['total'] == 0
 
     def matches(q):

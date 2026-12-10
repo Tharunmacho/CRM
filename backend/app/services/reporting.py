@@ -84,7 +84,7 @@ def read_reporting_data(db, filters: Filters | None = None, zone=None):
         "companies": (m.Company, "id client_id name"),
         "designations": (m.Designation, "id title"),
         "orders": (m.Order, "id company_id designation_id openings status created_at"),
-        "candidates": (m.Candidate, "id ref name owner_id intake_owner_id created_at source source_detail"),
+        "candidates": (m.Candidate, "id ref name owner_id intake_owner_id created_at source source_detail intake_origin"),
         "applications": (m.Application, "id candidate_id order_id owner_id current_stage status closure_reason created_at updated_at closed_at"),
         "stages": (m.ApplicationStage, "id application_id stage attempt data outcome amount amount_currency owner_id completed_by completed_at reopened_reason"),
         "tasks": (m.Task, "id title candidate_id application_id stage owner_id created_at completed_at cancelled_at due_at sla_started_at escalated escalated_at"),
@@ -132,7 +132,7 @@ def read_reporting_data(db, filters: Filters | None = None, zone=None):
         # Other messages cannot affect this period's source-account totals.
         mail = mail.where(select(m.Candidate.id).where(m.Candidate.source == m.Source.email,
             m.Candidate.created_at >= start, m.Candidate.created_at < end,
-            m.Candidate.source_detail == "email_message:" + m.MailMessage.id).exists())
+            func.coalesce(m.Candidate.intake_origin, m.Candidate.source_detail) == "email_message:" + m.MailMessage.id).exists())
     mail = mail.subquery("mail_sources")
     collections.append(select(func.json_agg(func.row_to_json(mail.table_valued()), type_=JSON)).scalar_subquery().label("mailSources"))
     return {key: rows or [] for key, rows in db.execute(select(*collections)).mappings().one().items()}
@@ -478,10 +478,10 @@ def report_data(data, user, filters: Filters, zone=None, now=None):
                for key, label in SOURCE_LABELS.items()]
     mail_sources = {row["id"]: row["address"] for row in data.get("mailSources", [])}
     def source_account(candidate):
-        detail = candidate.get("source_detail") or ""
+        detail = candidate.get("intake_origin") or candidate.get("source_detail") or ""
         if detail.startswith("email_message:"):
             return mail_sources.get(detail.split(":", 1)[1], "Account not recorded")
-        return detail or "Account not recorded"
+        return detail if detail and not candidate.get("intake_origin") else "Account not recorded"
     accounts = Counter(source_account(c) for c in intake if value(c["source"]) == "email")
     source_accounts = [{"account": account, "count": count} for account, count in sorted(accounts.items())]
     order_rows = _order_rows((order for order in orders.values() if order["id"] in matching_orders),

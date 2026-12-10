@@ -19,6 +19,10 @@ from test_application_form import as_user, desk  # noqa: F401
 from test_database_naming import schema_database  # noqa: F401
 
 
+DATA_BANK_HEADERS = ["Name", "Passport number", "DOB", "Designation", "Job Title",
+                     "Experience", "Skill", "Reference", "Phone number", "Email"]
+
+
 @pytest.fixture
 def exports(desk, monkeypatch):
     desk.client.app.include_router(routes.router)
@@ -61,6 +65,14 @@ def sheets(payload):
             assert tree.findall(".//s:f", ns) == [], "User-supplied text must never become an Excel formula"
             result[name] = [["".join(cell.itertext()) for cell in row] for row in tree.findall("s:sheetData/s:row", ns)]
         return result
+
+
+def bank_records(payload):
+    workbook = sheets(payload)
+    assert list(workbook) == ["Candidates"]
+    header, *rows = workbook["Candidates"]
+    assert header == DATA_BANK_HEADERS
+    return [dict(zip(header, row, strict=True)) for row in rows]
 
 
 def test_inspection_contains_full_sections_true_missing_checklist_and_safe_excel_text(exports):
@@ -298,7 +310,7 @@ def test_corrupt_local_storage_path_cannot_escape_storage(exports):
     assert "../outside" not in response.text
 
 
-def test_data_bank_export_has_twelve_shared_document_columns_in_one_metadata_query(exports):
+def test_document_metadata_is_only_read_and_exported_for_the_non_bank_workbook(exports):
     add_file(exports, "resume", "resume")
     add_file(exports, "invoice", "invoice")
     # A stage file must not satisfy the candidate's mandatory document slot.
@@ -312,10 +324,16 @@ def test_data_bank_export_has_twelve_shared_document_columns_in_one_metadata_que
     event.listen(engine, "before_cursor_execute", observe)
     try:
         with exports.sessions() as db:
+            records = bank_records(export_candidates(db, Search(bank=True)))
+            assert [row["Name"] for row in records] == ["Second-Candidate"]
+            assert not any("document_attachments" in statement for statement in queries)
+            queries.clear()
             payload = export_candidates(db, Search())
     finally:
         event.remove(engine, "before_cursor_execute", observe)
-    rows = sheets(payload)["Candidates"]
+    workbook = sheets(payload)
+    assert list(workbook) == ["Candidates", "Filters", "Manual document confirmations"]
+    rows = workbook["Candidates"]
     headings = rows[0]
     assert headings[-12:-1] == [label + " document" for _slot, label in required_for_deployment()]
     person = next(row for row in rows[1:] if row[headings.index("Name")] == "Alex Example")
@@ -326,13 +344,15 @@ def test_data_bank_export_has_twelve_shared_document_columns_in_one_metadata_que
     assert len([statement for statement in queries if "document_attachments" in statement]) == 1
 
 
-def test_data_bank_export_names_agency_and_the_actual_profile_issue(exports):
+def test_bank_reference_and_non_bank_agency_follow_the_displayed_agency(exports):
     with exports.sessions() as db:
         candidate = db.get(Candidate, "candidate")
         candidate.phone = ""
         candidate.needs_review = True
         candidate.source_detail = "Bulk import"
         db.commit()
+        bank_person = next(row for row in bank_records(export_candidates(db, Search(bank=True))) if row["Name"] == "Alex Example")
+        assert bank_person["Reference"] == "" and bank_person["Phone number"] == ""
         rows = sheets(export_candidates(db, Search()))["Candidates"]
         headings = rows[0]
         person = next(row for row in rows[1:] if row[headings.index("Name")] == "Alex Example")
@@ -340,6 +360,8 @@ def test_data_bank_export_names_agency_and_the_actual_profile_issue(exports):
         assert person[headings.index("Profile review issues")] == "Phone number missing"
         candidate.source_detail = "Example Referral Agency"
         db.commit()
+        bank_person = next(row for row in bank_records(export_candidates(db, Search(bank=True))) if row["Name"] == "Alex Example")
+        assert bank_person["Reference"] == "Example Referral Agency"
         rows = sheets(export_candidates(db, Search()))["Candidates"]
         person = next(row for row in rows[1:] if row[headings.index("Name")] == "Alex Example")
         assert person[headings.index("Agency")] == "Example Referral Agency"
@@ -349,9 +371,9 @@ def test_exports_keep_exact_reviewed_source_wording(exports):
     with exports.sessions() as db:
         db.get(Candidate, "candidate").source_claims = {"experienceIndia": "1.5 years", "expectedSalary": "Negotiable"}
         db.commit()
-        bank = sheets(export_candidates(db, Search()))["Candidates"]
-        headings = bank[0]
-        person = next(row for row in bank[1:] if row[headings.index("Name")] == "Alex Example")
+        rows = sheets(export_candidates(db, Search()))["Candidates"]
+        headings = rows[0]
+        person = next(row for row in rows[1:] if row[headings.index("Name")] == "Alex Example")
         assert person[headings.index("Exact source wording")] == "expectedSalary: Negotiable; experienceIndia: 1.5 years"
     response = get(exports)
     assert response.status_code == 200, response.text

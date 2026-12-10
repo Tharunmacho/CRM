@@ -1,8 +1,8 @@
 """The Data Bank holds exactly the candidates with no job in progress and no flight: never mapped, unmapped, declined, rejected or
 moved to another job. Mapping takes a candidate out at any stage; travelling takes them out for good. Its rows, counts, skill
-facets and Excel follow that rule, and their job columns describe the LAST placement and how it ended. The Tasks page, which shares
+facets and Excel follow that rule. The list describes the LAST placement and how it ended. The Tasks page, which shares
 the search, is not narrowed. Real PostgreSQL (isolated test database only)."""
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from io import BytesIO
 import json
 from urllib.parse import quote
@@ -13,6 +13,7 @@ from sqlalchemy import event
 
 from app.db import models as m
 from app.services.candidate_search import Search, candidate_skill_facets, export_candidates, placement_ending, pool_counts, search_candidates
+from test_candidate_exports import DATA_BANK_HEADERS
 from test_candidate_workflows import make_client
 from test_daily_work import desk, listing  # noqa: F401  (desk is a fixture)
 from test_daily_work import ids as task_ids
@@ -60,6 +61,35 @@ def sheet_rows(payload):
     with ZipFile(BytesIO(payload)) as archive:
         sheet = ElementTree.fromstring(archive.read('xl/worksheets/sheet1.xml'))
     return [[''.join(cell.itertext()) for cell in row.findall('{*}c')] for row in sheet.findall('{*}sheetData/{*}row')]
+
+
+def test_main_bank_download_has_one_unfiltered_sheet_with_the_ten_profile_fields(bank):
+    add(bank, 'complete', name='Asha Rao', passport_no='00123456', dob=date(1991, 4, 7),
+        designations=['Fitter', 'Turner'], job_title='Workshop Supervisor', job_title_source='manual',
+        total_experience=12, skills=['Lathe', 'Welding'], source='referral', source_detail='  Example Agency  ',
+        phone='+919876543210', email='asha@example.test')
+    add(bank, 'sparse', name='Ben Roy', source='email', source_detail='email_message:private-id', phone='')
+    bank.commit()
+    api = make_client(bank, 'admin')
+    filters = {'bank': 'true', 'bank_context': 'true', 'sort': 'name', 'direction': 'asc'}
+    page = api.get('/api/candidates', params={**filters, 'page_size': 1}).json()
+    assert page['total'] == 2 and [row['name'] for row in page['items']] == ['Asha Rao']
+    download = api.get('/api/candidates/export', params=filters)
+    assert download.status_code == 200
+    assert download.headers['content-disposition'] == 'attachment; filename="candidate-data-bank.xlsx"'
+    with ZipFile(BytesIO(download.content)) as archive:
+        workbook = ElementTree.fromstring(archive.read('xl/workbook.xml'))
+        assert [sheet.get('name') for sheet in workbook.findall('{*}sheets/{*}sheet')] == ['Candidates']
+        sheet = ElementTree.fromstring(archive.read('xl/worksheets/sheet1.xml'))
+        assert sheet.find('{*}autoFilter') is None
+    assert sheet_rows(download.content) == [
+        DATA_BANK_HEADERS,
+        ['Asha Rao', '00123456', '1991-04-07', 'Fitter, Turner', 'Workshop Supervisor', '12', 'Lathe, Welding',
+         'Example Agency', '+91 98765 43210', 'asha@example.test'],
+        ['Ben Roy', '', '', '', '', '0', '', '', '', ''],
+    ]
+    empty = api.get('/api/candidates/export', params={**filters, 'skills': 'Carpentry'})
+    assert sheet_rows(empty.content) == [DATA_BANK_HEADERS]
 
 
 def test_the_bank_holds_only_candidates_with_no_job_in_progress_and_no_flight(bank):
@@ -130,17 +160,10 @@ def test_counts_facets_and_export_follow_the_same_rule(bank):
     filters = Search(bank=True, sort='last_client', direction='asc')
     rows = sheet_rows(export_candidates(bank, filters))
     header = rows[0]
-    placement = header.index('Last job')
-    assert header[placement:placement + 3] == ['Last job', 'Last client', 'Outcome']
-    assert header[:2] == ['S.No', 'Name'] and not {'Mapped order', 'Stage'} & set(header)
-    assert [row[0] for row in rows[1:]] == [str(number) for number in range(1, 7)]
-    assert [row[1] for row in rows[1:]] == [row['name'] for row in search_candidates(bank, filters, 0, 50)['items']]
+    assert [row[0] for row in rows[1:]] == [row['name'] for row in search_candidates(bank, filters, 0, 50)['items']]
     body = {row[header.index('Name')]: row for row in rows[1:]}
     assert set(body) == IN_THE_BANK
-    assert body['declined'][placement:placement + 3] == ['Welder · Al Noor Contracting', 'Al Noor Contracting', 'Declined at 6 · Advance payment']
-    assert body['twice'][placement:placement + 3] == ['Electrician · Qatar Steelworks', 'Qatar Steelworks', 'Unmapped']
-    assert body['twice'][header.index('Job title')] == 'Equipment Operator'
-    assert body['never'][placement:placement + 3] == ['', '', 'Never mapped']
+    assert body['twice'][header.index('Job Title')] == 'Equipment Operator'
     other_header = sheet_rows(export_candidates(bank, Search()))[0]
     assert 'Last client' not in other_header
     assert other_header[other_header.index('Mapped order') + 1] == 'Stage'
@@ -167,7 +190,7 @@ def test_bank_pools_include_initial_calls_and_use_the_same_outcomes_in_counts_li
         assert {row['id'] for row in page['items']} == members
         assert admin.get('/api/candidates/skill-facets', params=params).json()['total'] == len(members)
         sheet = admin.get('/api/candidates/export', params=params)
-        assert {row[1] for row in sheet_rows(sheet.content)[1:]} == members
+        assert {row[0] for row in sheet_rows(sheet.content)[1:]} == members
     scoped = admin.get('/api/candidates/pool-counts', params={'staff': 'asha'}).json()
     assert (scoped['declined'], scoped['rejected'], scoped['unassigned']) == (3, 0, 0)
 
@@ -183,7 +206,7 @@ def test_endpoints_take_the_bank_flag_and_pool_counts_stay_one_statement(bank):
     assert facets['total'] == 6
     sheet = admin.get('/api/candidates/export', params={'bank': 'true'})
     assert sheet.status_code == 200, sheet.text
-    assert {row[1] for row in sheet_rows(sheet.content)[1:]} == IN_THE_BANK
+    assert {row[0] for row in sheet_rows(sheet.content)[1:]} == IN_THE_BANK
     seen = []
     engine = bank.get_bind()
     listen = lambda _conn, _cursor, statement, *_args: seen.append(statement)   # noqa: E731

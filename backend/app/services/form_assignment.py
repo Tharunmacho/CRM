@@ -233,7 +233,9 @@ def apply(db: Session, user: User, candidate_id: str, fields: dict) -> dict:
         previous = candidate.source_detail
         meta = {"from": previous, "to": text, "agency_id": agency_id}
         if previous and MACHINE_SOURCE_DETAIL.match(previous):
-            meta["replaced_intake_pointer"] = previous  # the pointer that tied the candidate to an inbox message is overwritten
+            meta["replaced_intake_pointer"] = previous
+            if not candidate.intake_origin:
+                candidate.intake_origin = previous
         _audit(db, user, "agency changed", candidate, meta)
         candidate.source_detail = text
         changed.append("agency")

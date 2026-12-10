@@ -125,8 +125,13 @@ def test_date_filter_includes_local_midnight_and_excludes_next_day(dataset):
     assert sum(r["completedTasks"] + r["escalations"] for r in empty["staff"]) == 0
 
 
-def test_source_accounts_resolve_durable_message_provenance(dataset):
-    dataset["candidates"][0]["source_detail"] = "email_message:origin"
+@pytest.mark.parametrize("captured_agency", [False, True])
+def test_source_accounts_resolve_durable_message_provenance(dataset, captured_agency):
+    candidate = dataset["candidates"][0]
+    if captured_agency:
+        candidate.update(source_detail="North Travel", intake_origin="email_message:origin")
+    else:
+        candidate["source_detail"] = "email_message:origin"
     dataset["mailSources"] = [{"id": "origin", "address": "original@example.test"}]
     result = report_data(dataset, STAFF, FILTERS, now=NOW)
     assert result["accounts"] == [{"account": "alpha@example.test", "count": 1}, {"account": "original@example.test", "count": 1}]

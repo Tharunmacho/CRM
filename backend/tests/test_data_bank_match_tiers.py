@@ -9,7 +9,7 @@ from sqlalchemy import select, text
 from app.db.models import Candidate, Source
 from app.services.candidate_search import Search, export_candidates, search_candidates
 from test_bootstrap_performance import assert_select_budget
-from test_data_bank_scope import sheet_rows
+from test_candidate_exports import bank_records
 from test_data_bank_search import add, bank  # noqa: F401  (bank is a fixture)
 from test_database_naming import schema_database  # noqa: F401  (fixture)
 from test_email_intake import intake  # noqa: F401  (fixture)
@@ -97,8 +97,8 @@ def test_the_excel_lists_a_search_in_the_order_of_the_screen(bank):
     seed(bank)
     for filters in (dict(), dict(sort='name', direction='asc')):
         screen = [row['name'] for row in page(bank, 'rajesh', **filters)['items']]
-        rows = sheet_rows(export_candidates(bank, Search(q='rajesh', bank=True, rank=True, **filters)))
-        assert [row[rows[0].index('Name')] for row in rows[1:]] == screen
+        rows = bank_records(export_candidates(bank, Search(q='rajesh', bank=True, rank=True, **filters)))
+        assert [row['Name'] for row in rows] == screen
 
 
 def test_the_list_endpoint_is_tiered_and_still_one_statement(intake, api, monkeypatch):

@@ -3,6 +3,7 @@ from sqlalchemy import and_, case, exists, func, or_, select
 
 from app.db.models import AuditEntry, Candidate, ReferenceAgency, Source
 
+CAPTURED_REFERENCE_ACTION = "Agency captured from intake"
 MACHINE_SOURCE_DETAIL_PATTERN = r"^(email_message|whatsapp_message|person_review|lead_sheet):"
 
 
@@ -28,7 +29,8 @@ def agency_display_expression(candidate_model=Candidate, *, require_assignment=F
             AuditEntry.entity_type == "candidate",
             AuditEntry.entity_id == candidate_model.id,
             or_(
-                and_(AuditEntry.action == "Application form: agency changed", AuditEntry.meta["to"].astext == detail),
+                and_(AuditEntry.action.in_(("Application form: agency changed", CAPTURED_REFERENCE_ACTION)),
+                     AuditEntry.meta["to"].astext == detail),
                 and_(AuditEntry.action == "Application form: source changed",
                      AuditEntry.meta["from"].astext == "referral", AuditEntry.meta["referral_detail"].astext == detail),
             ),
