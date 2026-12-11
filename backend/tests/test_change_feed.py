@@ -479,3 +479,27 @@ def test_lead_ids_go_to_admin_and_md_only():
     only_leads = visible_to({"t": ["leads"], "ids": {"leads": ["l1"]}, "at": 4}, "staff", "alice")   # a recruiter gets the topic and refetches
     assert only_leads == {"topics": ["leads"], "at": 4}
     assert "ids" not in visible_to(payload, "staff", "alice")
+
+
+def test_a_quiet_background_pass_announces_once_at_the_end_and_never_empties_the_memo_in_between(feed):
+    """The job-title fill commits a batch at a time. Announced one by one, every batch emptied every kept desk and sent
+    every open browser back to read the whole workspace; inside `quiet()` the batches say nothing, `announce_once` says it once."""
+    from app.services import response_cache
+    generation = lambda: response_cache._generation.get("clients", 0)
+    before = generation()
+    with change_feed.quiet():
+        for index in range(3):
+            with feed.sessions() as db:
+                db.add(Client(id=f"quiet-{index}", name=f"Client {index}", email=f"q{index}@example.test"))
+                db.commit()
+    assert feed.listener.messages() == []
+    assert generation() == before, "a quiet pass must not empty the response memo"
+    change_feed.announce_once(feed.engine, ("clients",))
+    messages = feed.listener.messages()
+    assert len(messages) == 1 and "clients" in messages[0]["t"]
+    assert generation() == before + 1
+    # Outside the block writes are announced again, as before.
+    with feed.sessions() as db:
+        db.add(Client(id="loud", name="Loud", email="l@example.test"))
+        db.commit()
+    assert len(feed.listener.messages()) == 1

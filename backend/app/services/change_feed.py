@@ -28,9 +28,11 @@ import logging
 import os
 import re
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from functools import lru_cache
 
-from sqlalchemy import event, inspect
+from sqlalchemy import event, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import Pool
@@ -168,6 +170,41 @@ _TOPIC_ONLY_IDS = frozenset({"crm_invoice_settings", "crm_candidate_invoices", "
 
 def enabled() -> bool:
     return os.environ.get("CRM_LIVE_EVENTS", "1").strip().lower() not in {"0", "false", "off", "no"}
+
+
+# A background pass that rewrites thousands of rows in small commits (the job-title fill after a deploy) must not announce
+# every batch: each announcement empties the kept desk and makes every open browser read the whole workspace again, so for
+# as long as the pass runs nobody is served from memory. Inside `quiet()` this thread's writes are not noted at all (neither
+# here nor in the response memo); the pass calls `announce_once` when it is done.
+_quiet: ContextVar[bool] = ContextVar("crm_changes_quiet", default=False)
+
+
+def is_quiet() -> bool:
+    return _quiet.get()
+
+
+@contextmanager
+def quiet():
+    token = _quiet.set(True)
+    try:
+        yield
+    finally:
+        _quiet.reset(token)
+
+
+def announce_once(bind, topics) -> None:
+    """Tell this process's memo and every open desk, in one NOTIFY, that `topics` changed (the end of a `quiet()` pass)."""
+    from app.services import response_cache
+    response_cache.bump(topics)
+    if not enabled() or bind.dialect.name != "postgresql":
+        return
+    pending = Pending()
+    pending.topics.update(topics)
+    payload = pending.payload()
+    if payload:
+        with bind.connect() as connection:
+            connection.execute(text("SELECT pg_notify(:channel, :payload)"), {"channel": CHANNEL, "payload": payload})
+            connection.commit()
 
 
 # ------------------------------------------------------------------ statement parsing
@@ -382,7 +419,7 @@ def _statement_hook(conn, cursor, statement, parameters, context, executemany):
     head = statement.lstrip()[:6].upper()
     if head not in ("INSERT", "UPDATE", "DELETE") and head[:5] != "WITH ":
         return
-    if not _postgres(conn):
+    if _quiet.get() or not _postgres(conn):
         return
     found = classify_statements(statement)
     if found:
@@ -458,6 +495,8 @@ def _table_of(obj) -> str | None:
 
 def _flush_hook(session: Session, flush_context) -> None:
     """Add entity ids (and the owner of personal rows) for ORM objects that were just flushed."""
+    if _quiet.get():
+        return
     try:
         bind = session.get_bind()
         if bind.dialect.name != "postgresql":

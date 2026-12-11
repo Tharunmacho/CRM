@@ -33,7 +33,7 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import PASSIVE_NO_INITIALIZE, get_history, set_committed_value
 
-from app.services import job_titles
+from app.services import change_feed, job_titles
 from app.services.job_titles import MANUAL, MAX_ADDITIONAL_DOCUMENTS, MAX_HISTORY_ROWS, PREFERENCE_KEY, RESUME_CHARS, RESUME_PAGES, Evidence
 
 log = logging.getLogger("job_title_sync")
@@ -414,9 +414,12 @@ def fill_missing_in_background(engine=None, session_factory=None) -> threading.T
                     return   # another current worker will apply these rules
                 # An older worker can finish its pass first during a rolling deploy. This worker still starts from the first ID.
                 holder.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": FILL_LOCK_KEY})
-                with sessions() as db:
+                # A batch per commit: announcing each one would empty every kept desk and send every open browser back to
+                # re-read the whole workspace, for as long as the pass runs. One announcement at the end instead.
+                with change_feed.quiet(), sessions() as db:
                     counts = refresh_all(db, only_missing=True, repair_generic_intake=True, pause=0.05)
                 if counts["updated"]:
+                    change_feed.announce_once(bind, ("candidates",))
                     log.info("Job titles filled in the background: %s.", refresh_progress_line(counts, started))
         except Exception:
             log.warning("Background job title repair failed. The next startup will retry.", exc_info=True)
