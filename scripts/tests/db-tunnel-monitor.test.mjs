@@ -94,3 +94,27 @@ test('Windows cancellation hides and stops only the owned Python helper tree', a
   child.emit('exit', 1)
   assert.equal(await run.promise, false)
 })
+
+test('a tunnel counts as healthy only when PostgreSQL answers through it', async () => {
+  const { tunnelAnswers, tunnelHealthy } = await import('../db-tunnel-monitor.mjs')
+  const fake = reply => () => {
+    const socket = new EventEmitter()
+    socket.setTimeout = () => {}
+    socket.destroy = () => {}
+    socket.write = bytes => {
+      assert.equal(Buffer.from(bytes).toString('hex'), '0000000804d2162f')
+      queueMicrotask(() => reply === 'timeout' ? socket.emit('timeout') : socket.emit('data', Buffer.from(reply)))
+    }
+    queueMicrotask(() => socket.emit('connect'))
+    return socket
+  }
+  assert.equal(await tunnelAnswers(1, { connect: fake('S') }), true)
+  assert.equal(await tunnelAnswers(1, { connect: fake('N') }), true)
+  assert.equal(await tunnelAnswers(1, { connect: fake('timeout') }), false, 'a frozen tunnel: port open, no answer')
+  assert.equal(await tunnelAnswers(1, { connect: fake('E') }), false)
+  let calls = 0
+  assert.equal(await tunnelHealthy(1, async () => ++calls === 2), true, 'one slow answer gets a second chance')
+  calls = 0
+  assert.equal(await tunnelHealthy(1, async () => { calls++; return false }), false)
+  assert.equal(calls, 2)
+})

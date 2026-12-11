@@ -19,6 +19,28 @@ export function tunnelListening(port) {
   })
 }
 
+/** Whether PostgreSQL answers THROUGH the tunnel. An open local port only says ssh is alive: a tunnel that froze on a lossy line keeps
+ * listening while every query times out. Sends PostgreSQL's SSLRequest (logs in to nothing, reads nothing) and waits for its one-letter
+ * reply ('S' or 'N'), the same check scripts/db-tunnel.py uses. */
+export function tunnelAnswers(port, { timeout = 5000, connect = net.createConnection } = {}) {
+  return new Promise(resolve => {
+    const socket = connect({ host: '127.0.0.1', port })
+    let done = false
+    const finish = value => { if (!done) { done = true; socket.destroy(); resolve(value) } }
+    socket.setTimeout(timeout)
+    socket.once('connect', () => socket.write(Buffer.from('0000000804d2162f', 'hex')))
+    socket.once('data', chunk => finish(chunk.length > 0 && (chunk[0] === 0x53 || chunk[0] === 0x4e)))
+    socket.once('timeout', () => finish(false))
+    socket.once('error', () => finish(false))
+    socket.once('close', () => finish(false))
+  })
+}
+
+/** A frozen tunnel fails twice in a row; one slow answer on a bad line is given a second chance before the tunnel is rebuilt. */
+export async function tunnelHealthy(port, answers = tunnelAnswers) {
+  return (await answers(port)) || (await answers(port))
+}
+
 export function startTunnelCheck(python, script, backend, { spawnProcess = spawn, platform = process.platform } = {}) {
   // Reuse the pinned SSH key, process-identity checks and loopback forwarding of the existing helper.
   const child = spawnProcess(python, [script], {
@@ -44,7 +66,7 @@ export function startTunnelCheck(python, script, backend, { spawnProcess = spawn
   return { promise, cancel }
 }
 
-export function monitorTunnel({ port, run, probe = tunnelListening, log = console.log,
+export function monitorTunnel({ port, run, probe = tunnelHealthy, log = console.log,
   setTimer = setTimeout, clearTimer = clearTimeout, interval = 15_000, maxBackoff = 120_000 }) {
   let stopped = false, timer, active, failures = 0, disconnected = false
   const schedule = delay => { if (!stopped) timer = setTimer(check, delay) }
