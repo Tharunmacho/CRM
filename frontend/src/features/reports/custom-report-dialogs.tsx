@@ -1,10 +1,10 @@
 import { useId, useState, type ReactNode } from 'react'
 import { Dialog } from '@/shared/ui/overlay'
-import { Button, Checkbox, Field, Input, Select } from '@/shared/ui/primitives'
-import { CellEditor } from '@/screens/todos/todo-cell'
+import { Button, Checkbox, Field, Input } from '@/shared/ui/primitives'
 import { ColumnsManager, DeleteColumnsDialog } from '@/screens/todos/todo-columns'
 import type { SectionInfo, SheetColumn } from '@/screens/todos/sheet-model'
-import { customReportsApi, entryPatch, REPORT_DISPLAY_FIELDS, type ReportDisplayField, type CustomColumn, type CustomEntry, type CustomPage, type EntryDraft, type EntryStatus } from './custom-reports-api'
+import { savedColumns } from './custom-report-model'
+import { customReportsApi, OPTIONAL_DISPLAY_FIELDS, type ReportDisplayField, type CustomColumn, type CustomPage } from './custom-reports-api'
 
 function SaveDialog({ title, onClose, onSave, children }: {
   title: string
@@ -65,7 +65,7 @@ export function DeleteReportDialog({ title, description, onDelete, onClose }: {
 
   return <Dialog open title={title} onClose={() => { if (!busy) onClose() }} footer={<>
     <Button onClick={onClose} disabled={busy} autoFocus>Cancel</Button>
-    <Button variant="danger" onClick={() => void remove()} disabled={busy}>{busy ? 'Deleting?' : 'Delete'}</Button>
+    <Button variant="danger" onClick={() => void remove()} disabled={busy}>{busy ? 'Deleting…' : 'Delete'}</Button>
   </>}>
     <p className="text-sm text-ink">{description}</p>
     {error && <p className="ui-field-error mt-3" role="alert">{error}</p>}
@@ -102,8 +102,8 @@ export function ReportColumnsDialog({ page, mode, onSaved, onClose }: {
 }) {
   const savedFields = page.displayFields ?? []
   const [displayFields, setDisplayFields] = useState<ReportDisplayField[]>(savedFields)
-  const pickedFields = REPORT_DISPLAY_FIELDS.filter(field => displayFields.includes(field.id))
-  const displayChanged = REPORT_DISPLAY_FIELDS.some(field => displayFields.includes(field.id) !== savedFields.includes(field.id))
+  const pickedFields = OPTIONAL_DISPLAY_FIELDS.filter(field => displayFields.includes(field.id))
+  const displayChanged = OPTIONAL_DISPLAY_FIELDS.some(field => displayFields.includes(field.id) !== savedFields.includes(field.id))
   const info: SectionInfo = { key: 'recruitment', label: page.title }
   const columns = page.columns.map(asSheetColumn)
   if (mode === 'delete') {
@@ -112,11 +112,12 @@ export function ReportColumnsDialog({ page, mode, onSaved, onClose }: {
   }
   return <ColumnsManager info={info} columns={columns} mode={mode} catalog={columns.map(column => column.name)}
     deleted={(page.deletedColumns ?? []).map(asSheetColumn)}
-    previewTail={[...pickedFields.map(field => field.label), 'Actions']}
+    previewLead={['Date & time']}
+    previewTail={['Status', ...pickedFields.map(field => field.label), 'Actions']}
     extraChanged={displayChanged}
     optionsPanel={mode === 'edit' && <fieldset className="flex flex-wrap items-center gap-4 rounded-control border border-rule-soft px-4 pb-3">
       <legend className="px-1 text-sm font-semibold">Optional columns</legend>
-      {REPORT_DISPLAY_FIELDS.map(field => <Checkbox key={field.id} label={field.label}
+      {OPTIONAL_DISPLAY_FIELDS.map(field => <Checkbox key={field.id} label={field.label}
         checked={displayFields.includes(field.id)} onChange={checked => setDisplayFields(current =>
           checked ? [...current, field.id] : current.filter(id => id !== field.id))} />)}
     </fieldset>}
@@ -126,43 +127,10 @@ export function ReportColumnsDialog({ page, mode, onSaved, onClose }: {
         name: item.name, kind: item.kind, options: item.options,
       }))
       const updated = await customReportsApi.update(page.id, {
-        columns: mode === 'add' ? [...page.columns, ...drafts] : drafts,
+        columns: savedColumns(page.columns, mode, drafts),
         removedColumnIds: removed.map(column => column.id),
         displayFields: pickedFields.map(field => field.id),
       })
       onSaved(updated)
     }} />
-}
-
-export function ReportEntryDialog({ page, entry, onSaved, onClose }: {
-  page: CustomPage
-  entry?: CustomEntry
-  onSaved: () => void
-  onClose: () => void
-}) {
-  const [cells, setCells] = useState<Record<string, string>>(entry?.cells ?? {})
-  const [status, setStatus] = useState<EntryStatus>(entry?.status ?? 'pending')
-  return <SaveDialog title={entry ? 'Edit entry' : 'Add entry'} onClose={onClose} onSave={async () => {
-    const draft: EntryDraft = { cells: Object.fromEntries(page.columns.map(({ id }) => [id, cells[id] ?? ''])), status }
-    if (entry) {
-      const patch = entryPatch(entry, draft)
-      if (!patch.cells && !patch.status) return
-      await customReportsApi.editEntry(page.id, entry.id, patch)
-    } else {
-      if (!Object.values(draft.cells).some(value => value.trim())) throw new Error('Enter work details in at least one column.')
-      await customReportsApi.addEntry(page.id, draft)
-    }
-    onSaved()
-  }}>
-    {page.columns.map((column, index) => <Field key={column.id} label={column.name}>
-      <CellEditor column={asSheetColumn(column, index)} label={column.name} at={`0:${index}`}
-        value={cells[column.id] ?? ''} onChange={value => setCells(current => ({ ...current, [column.id]: value }))} boxed />
-    </Field>)}
-    <Field label="Status">
-      <Select value={status} onChange={event => setStatus(event.target.value as EntryStatus)}>
-        <option value="pending">Pending</option>
-        <option value="completed">Completed</option>
-      </Select>
-    </Field>
-  </SaveDialog>
 }

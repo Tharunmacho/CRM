@@ -257,6 +257,11 @@
 .td-colmove-btn { display: inline-grid; place-items: center; width: var(--jrf-control); height: var(--jrf-control); border: 1px solid transparent; border-radius: 8px; color: var(--text-muted); }
 .td-colmove-btn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--primary) 30%, var(--border-control)); background: color-mix(in srgb, var(--primary) 7%, var(--bg-card)); color: var(--primary); }
 .td-colmove-btn:disabled { opacity: .35; }
+/* ---------- custom report pages built on the sheet (features/reports/custom-report-sheet.tsx): the stamp cells, read-only cells, row moves ---------- */
+:root:root:root .td .td-grid tbody td.td-stamp { padding: 6px 10px; font-size: 13px; line-height: 1.35; font-variant-numeric: tabular-nums; text-align: center; color: var(--text-muted); }
+.td-cell-text { display: block; padding: 18px 12px; font-size: 14px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-main); }
+:root:root:root .td .td-grid tbody td.td-cell.is-readonly { cursor: default; }
+.td-rowmove { --jrf-control: 32px; margin: 0; }
 .td-colconfirm { margin: 0 var(--jrf-pad) 12px calc(var(--jrf-pad) + var(--jrf-no) + var(--jrf-gap)); }
 .td-colopts { display: grid; gap: 8px; padding: 4px var(--jrf-pad) 14px calc(var(--jrf-pad) + var(--jrf-no) + var(--jrf-gap)); }
 .td-colopt { display: grid; grid-template-columns: 24px minmax(0, 1fr) var(--jrf-rm); align-items: center; gap: 8px; }
@@ -286,6 +291,7 @@
     .td-cardtools { display: flex; }
     .td-cardtools .ui-button { flex: 1 1 auto; min-height: 44px; }
     .td-toggle, .td-edit, .td-delete { min-height: 44px; }
+    .td-rowmove { min-height: 44px; }
     .td-add { min-height: 48px; }
   }
   @container td-card (max-width: 899px) {

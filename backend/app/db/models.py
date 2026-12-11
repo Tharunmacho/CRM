@@ -921,10 +921,12 @@ class CustomReportRow(Base, PkMixin, TimestampMixin):
     report_id: Mapped[str] = mapped_column(ForeignKey("custom_reports.id", ondelete="CASCADE"), nullable=False)
     cells: Mapped[dict] = mapped_column(JSONB, nullable=False)
     status: Mapped[str] = mapped_column(String(12), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"), comment="Manual order of the entry inside its report page (0 first).")
 
     __table_args__ = (
         CheckConstraint("status IN ('pending', 'completed')", name="ck_custom_report_rows_status"),
         Index("ix_custom_report_rows_report_updated", "report_id", "updated_at", "id"),
+        Index("ix_custom_report_rows_report_position", "report_id", "position"),
         {"comment": "Work entries in custom report pages, with values keyed by stable column IDs."},
     )
 

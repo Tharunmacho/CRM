@@ -14,6 +14,8 @@ export const REPORT_DISPLAY_FIELDS = [
   { id: 'updatedAt', label: 'Updated' },
 ] as const
 export type ReportDisplayField = typeof REPORT_DISPLAY_FIELDS[number]['id']
+/** What the sheet can add on request. Status is always shown (as in To Do) and "Date & time" always shows when the entry was made. */
+export const OPTIONAL_DISPLAY_FIELDS = REPORT_DISPLAY_FIELDS.filter(field => field.id === 'updatedAt')
 
 export interface CustomPage {
   id: string
@@ -37,6 +39,8 @@ export interface EntryDraft {
 
 export interface CustomEntry extends EntryDraft {
   id: string
+  /** Manual order inside the page (the owner moves entries up and down). */
+  position?: number
   createdAt: string
   updatedAt: string
 }
@@ -88,4 +92,7 @@ export const customReportsApi = {
   addEntry: (id: string, draft: EntryDraft) => api.post<CustomEntry>(rowsPath(id), draft),
   editEntry: (id: string, rowId: string, draft: Partial<EntryDraft>) =>
     api.patch<CustomEntry>(rowsPath(id) + '/' + encodeURIComponent(rowId), draft),
+  /** Swaps the entry with its neighbour in the page's full order; returns [moved, neighbour], or only the entry when it is already at that end. */
+  moveEntry: (id: string, rowId: string, direction: 'up' | 'down') =>
+    api.post<{ items: CustomEntry[] }>(rowsPath(id) + '/' + encodeURIComponent(rowId) + '/move', { direction }),
 }
