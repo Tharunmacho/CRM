@@ -548,6 +548,8 @@ export function normalizeForm(raw: unknown): ApplicationFormData {
       jobTitle: str(screening.jobTitle), jobTitleSource: str(screening.jobTitleSource), sourceDetail: str(recruitment.sourceDetail),
       needsReview: candidate.needsReview === true, ownerId: str(candidate.ownerId), ownerName: str(candidate.ownerName),
       updatedAt: str(candidate.updatedAt), canEdit: candidate.canEdit === true,
+      // An older server sent only canEdit, which then meant both.
+      canWork: typeof candidate.canWork === 'boolean' ? candidate.canWork : candidate.canEdit === true,
     },
     application,
     applications: list(root.applications).map(normaliseApplication).filter((item): item is ApplicationRef => item !== null),

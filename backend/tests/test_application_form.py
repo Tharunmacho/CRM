@@ -298,7 +298,16 @@ def test_indian_passport_accepts_one_or_two_letter_series(desk, number):
 
 def test_identity_conflicts_and_permissions(desk):
     assert desk.client.put(url(), json={"personal": {"mobileNumber": "9000000001"}}).status_code == 409
+    # In the Data Bank (no active or deployed placement) another recruiter edits the form like an Admin or MD; process work stays the owner's.
     as_user(desk, "other", Role.staff)
+    assert desk.client.put(url(), json={"personal": {"fatherName": "Banked"}}).status_code == 200
+    data = form(desk)
+    assert data["candidate"]["canEdit"] is True and data["candidate"]["canWork"] is False and data["feedback"]["canWrite"] is False
+    as_user(desk, "staff", Role.staff)
+    mapped(desk)
+    as_user(desk, "other", Role.staff)
+    data = form(desk)
+    assert data["candidate"]["canEdit"] is False and data["candidate"]["canWork"] is False
     assert desk.client.put(url(), json={"personal": {"fatherName": "x"}}).status_code == 403
     assert desk.client.post(url() + "/refresh").status_code == 403
     assert desk.client.post(url() + "/documents", data={"slot": "passport"}, files={"file": ("p.pdf", pdf(PASSPORT), "application/pdf")}).status_code == 403

@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.db.session import get_db
 from app.services import document_storage
-from app.core.deps import candidate_work_refusal, current_user, ensure_can_work_candidate, require_role, require_admin_level
+from app.core.deps import candidate_work_refusal, current_user, ensure_can_edit_candidate, ensure_can_work_candidate, require_role, require_admin_level
 from app.integrations.ocr.mapping import resume_text_from
 from app.services import client_routing
 from app.services.order_label import order_label_sql
@@ -899,14 +899,6 @@ def check_duplicate(
     return {"duplicate": True, "matched_on": fields, "candidate": duplicate_match(db, existing, fields, user)}
 
 
-def ensure_candidate_edit(candidate, user, db: Session, *, allow_shared: bool):
-    if allow_shared and not is_admin_level(user) and candidate.owner_id != user.id:
-        bank_id = db.scalar(select(Candidate.id).where(Candidate.id == candidate.id, in_data_bank(Candidate)))
-        if bank_id is not None:
-            return
-    ensure_can_work_candidate(candidate, user, db)
-
-
 ALLOCATION_REQUEST_ACTION = "Requested candidate allocation"
 ALLOCATION_REQUEST_WINDOW = timedelta(hours=24)
 ALLOCATION_REQUESTS_PER_HOUR = 30  # new requests one staff member may send across all candidates
@@ -1010,7 +1002,8 @@ def correct_candidate(candidate_id: str, body: CandidateCorrection, db: Session 
     candidate = db.scalar(select(Candidate).where(Candidate.id == candidate_id).with_for_update())
     if not candidate:
         raise HTTPException(404, "Candidate not found.")
-    ensure_candidate_edit(candidate, user, db, allow_shared=not body.mark_reviewed)
+    # In the Data Bank a recruiter edits (and may clear the review of) any candidate, as an Admin or MD does.
+    ensure_can_edit_candidate(candidate, user, db)
     _check_form_choices(db, body, candidate)
     if identity_matches(db, body.model_dump(), exclude_id=candidate.id):
         raise HTTPException(409, "The corrected phone, email or passport already belongs to another candidate.")
@@ -1053,7 +1046,7 @@ def correct_candidate(candidate_id: str, body: CandidateCorrection, db: Session 
 
 # ----------------------------------------------------------------- deletion
 #
-# Admin only. A candidate on an order (active) or with a deployed placement is never
+# Admin and MD; a recruiter only for a Data Bank candidate. A candidate on an order (active) or with a deployed placement is never
 # deleted: the order's filled count and the placement record must stay. Everything else
 # goes in one transaction. Tables that declare ON DELETE CASCADE from the candidate or
 # its applications/tasks (applications, application stages, tasks, task remarks, task
@@ -1168,7 +1161,10 @@ def _delete_candidate_rows(db: Session, candidate_id: str, *, audit_id: str, act
 @router.delete("/{candidate_id}")
 def delete_candidate(candidate_id: str, background: BackgroundTasks,
                      withdraw_from_orders: bool = Query(False, alias="withdrawFromOrders"),
-                     db: Session = Depends(get_db), user: User = Depends(require_admin_level())) -> dict:
+                     db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict:
+    # Admin and MD may delete any candidate. A recruiter may delete a candidate who is in the Data Bank (no active or
+    # deployed placement: `in_data_bank`, read on the server under the same lock as the delete), whoever owns them;
+    # anyone in an active process or travelled stays admin/MD-only, and so does `withdrawFromOrders`.
     # `?withdrawFromOrders=true` is the admin's explicit "take them off the order(s) and delete" confirmation: a candidate
     # on an ACTIVE order is then deleted too. Without it (the default) such a candidate is refused. A deployed placement
     # and any invoice/payment history are kept on record either way.
@@ -1176,6 +1172,9 @@ def delete_candidate(candidate_id: str, background: BackgroundTasks,
     # cursor lock, candidate/placements lock, financial retention check, then the whole delete.
     # Same lock order as a profile correction: assignment cursor, then the candidate.
     # (The cursor row is nearly always there: lock it with the one SELECT; create it only on a brand new database.)
+    admin_level = is_admin_level(user)
+    if withdraw_from_orders and not admin_level:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an Admin or MD can take a candidate off an order and delete them.")
     if db.scalar(select(AssignmentPointer.id).where(AssignmentPointer.id == 1).with_for_update()) is None:
         lock_assignment_cursor(db)
     rows = db.execute(
@@ -1185,7 +1184,7 @@ def delete_candidate(candidate_id: str, background: BackgroundTasks,
                case((exists().where(AuditEntry.action.like("Imported candidate with documents%"),
                                     or_(and_(AuditEntry.entity_type == "candidate", AuditEntry.entity_id == Candidate.id),
                                         and_(AuditEntry.entity_type == "application", AuditEntry.entity_id == Application.id))), "Bulk import"),
-                    else_=Candidate.source_detail), Order.id)
+                    else_=Candidate.source_detail), Order.id, in_data_bank(Candidate))
         .select_from(Candidate)
         .outerjoin(Application, Application.candidate_id == Candidate.id)
         .outerjoin(Order, Order.id == Application.order_id)
@@ -1196,8 +1195,12 @@ def delete_candidate(candidate_id: str, background: BackgroundTasks,
     ).all()
     if not rows:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Candidate not found")
+    if not admin_level and not rows[0][7]:
+        raise HTTPException(status.HTTP_403_FORBIDDEN,
+                            "A recruiter can delete a candidate only while they are in the Data Bank. This candidate is on an "
+                            "order or has travelled, so only an Admin or MD can delete them.")
 
-    placements = [(state, order_ref) for _, _, application_id, state, order_ref, _, _ in rows if application_id is not None]
+    placements = [(state, order_ref) for _, _, application_id, state, order_ref, _, _, _ in rows if application_id is not None]
     # An imported candidate without financial history can be taken back out (an import may need
     # redoing); anyone else on an order, or deployed, is kept on record.
     imported = rows[0][5] == "Bulk import"
@@ -1217,7 +1220,7 @@ def delete_candidate(candidate_id: str, background: BackgroundTasks,
     if financial_history:
         raise HTTPException(status.HTTP_409_CONFLICT,
                             "This candidate has a reserved or issued invoice, or recorded payments. Keep the candidate and financial history on record.")
-    order_ids = {order_id for _, _, application_id, _, _, _, order_id in rows if application_id is not None and order_id}
+    order_ids = {order_id for _, _, application_id, _, _, _, order_id, _ in rows if application_id is not None and order_id}
 
     name, ref = rows[0][0], rows[0][1]
     audit_id = _uuid()
@@ -1228,7 +1231,7 @@ def delete_candidate(candidate_id: str, background: BackgroundTasks,
         withdrawn_from=withdrawn)
     # Imported: every order they were on. Otherwise only the order(s) just withdrawn from (a closed placement never counted).
     sync_ids = order_ids if imported else (
-        {order_id for _, _, application_id, state, _, _, order_id in rows
+        {order_id for _, _, application_id, state, _, _, order_id, _ in rows
          if application_id is not None and order_id and state is ApplicationStatus.active} if withdrawn else set())
     if sync_ids:
         # A placement that is gone no longer fills an opening: an order that was Filled by it opens again.

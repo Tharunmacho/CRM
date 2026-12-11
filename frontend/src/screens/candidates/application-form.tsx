@@ -98,7 +98,10 @@ export default function ApplicationFormPage() {
   const previewButton = useRef<HTMLButtonElement>(null)
   const closePreview = useRef<HTMLButtonElement>(null)
 
-  const canWork = form ? form.candidate.canEdit : false
+  // canEdit: the fields and documents (any recruiter while the candidate is in the Data Bank). canWork: notes, pre-screening, downloads,
+  // stages and the invoice (the owner, an Admin or an MD). The server enforces both; these only decide what is offered.
+  const canEdit = form ? form.candidate.canEdit : false
+  const canWork = form ? form.candidate.canWork : false
   const application = form?.application
   const selectedStage = application ? openStage?.stage ?? application.currentStage : null
   useEffect(() => { setOpenStage(null); setStageDirty(false); setStageBusy(false) }, [application?.id])
@@ -158,12 +161,12 @@ export default function ApplicationFormPage() {
 
   // The Fill view types into the draft; the paper form only reads the very same draft, so it follows every keystroke.
   // The hook keeps typing safe across a live refresh only while it is told the form is being edited, so it is told so for as long as the person may work.
-  useEffect(() => { if (canWork && !editing) setEditing(true) }, [canWork, editing, setEditing])
+  useEffect(() => { if (canEdit && !editing) setEditing(true) }, [canEdit, editing, setEditing])
   const ctx = useMemo((): { fill: FormContext; paper: FormContext } | null => {
     if (!form || !draft) return null
     const shared = { form, draft, errors, updated: justUpdated, setDraft: (update: (current: FormDraft) => FormDraft) => setDraft((current) => (current ? update(current) : current)) }
-    return { fill: { ...shared, editing: canWork }, paper: { ...shared, editing: false } }
-  }, [form, draft, errors, justUpdated, setDraft, canWork])
+    return { fill: { ...shared, editing: canEdit }, paper: { ...shared, editing: false } }
+  }, [form, draft, errors, justUpdated, setDraft, canEdit])
 
   const upload = useCallback(async (kind: DocumentKind, file: File) => {
     setBusyKinds((current) => [...current, kind])
@@ -265,7 +268,7 @@ export default function ApplicationFormPage() {
   // Only what the official form asks for: a server that still lists a removed extra does not put it in the checklist.
   const missing = visibleMissing(completeness.missing)
   const shownWarnings = visibleWarnings(form?.warnings ?? [])
-  const documentProgress = form ? documentRowsProgress(documentRowStates(form, canWork).map((row) => row.state)) : { uploaded: 0, total: 0, percent: 0 }
+  const documentProgress = form ? documentRowsProgress(documentRowStates(form, canEdit).map((row) => row.state)) : { uploaded: 0, total: 0, percent: 0 }
 
   const canSeeInvoice = store.can('view_invoices')
   const canSeeNotes = Boolean(feedback?.supported || canWork)
@@ -318,7 +321,7 @@ export default function ApplicationFormPage() {
           <FormErrorCard error={state.error} onRetry={() => void state.reload(false)} onBack={close} />
         ) : form && ctx ? (
           <div className="af-layout">
-            <SidePanel percent={completeness.percent} missing={missing} documents={documentProgress} canEdit={canWork} onUpload={uploadNow} onFill={fillIn} />
+            <SidePanel percent={completeness.percent} missing={missing} documents={documentProgress} canEdit={canEdit} onUpload={uploadNow} onFill={fillIn} />
             <div className="af-main">
               {saveError && <p className="af-banner is-error" role="alert"><span>{saveError}</span></p>}
               {shownWarnings.length > 0 && <ul className="af-banner is-warn" role="status">{shownWarnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}
@@ -351,11 +354,11 @@ export default function ApplicationFormPage() {
               </div>
               <div className="af-pane af-card af-work" id="af-pane-details" role="tabpanel" aria-labelledby={`af-tab-${isDetailTab(activeTab) ? activeTab : 'personal'}`} hidden={!isDetailTab(activeTab)}>
                 <div className="af-fill-wrap" ref={fillRef}>
-                  <FillView ctx={ctx.fill} canWork={canWork} upload={upload} onRemove={removeDocument} busyKinds={busyKinds} onExtract={form.capabilities?.deferredDocumentReading ? state.extractDocuments : undefined} readError={state.readError} cards={shownCards} />
+                  <FillView ctx={ctx.fill} canWork={canEdit} upload={upload} onRemove={removeDocument} busyKinds={busyKinds} onExtract={form.capabilities?.deferredDocumentReading ? state.extractDocuments : undefined} readError={state.readError} cards={shownCards} />
                 </div>
               </div>
               <div className="af-pane af-card af-work" id="af-pane-documents" role="tabpanel" aria-labelledby="af-tab-documents" hidden={!here('documents')}>
-                <DocumentsSection form={form} canUpload={canWork} onUpload={upload} onRemove={removeDocument} busyKinds={busyKinds} onManualStatus={state.markDocument} onIdentity={state.checkIdentity} onExtract={form.capabilities?.deferredDocumentReading ? state.extractDocuments : undefined} readError={state.readError} />
+                <DocumentsSection form={form} canUpload={canEdit} onUpload={upload} onRemove={removeDocument} busyKinds={busyKinds} onManualStatus={state.markDocument} onIdentity={state.checkIdentity} onExtract={form.capabilities?.deferredDocumentReading ? state.extractDocuments : undefined} readError={state.readError} />
                 <RecordDownloads candidateId={id} applicationId={form.application?.id} recordName={name} dirty={dirty} canDownload={canWork} />
               </div>
               {canSeeInvoice && (

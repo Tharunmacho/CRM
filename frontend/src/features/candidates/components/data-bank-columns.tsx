@@ -20,7 +20,9 @@ import { RequestAllocationButton } from '@/features/candidates/components/reques
 import { UnassignCandidatesDialog } from '@/features/staff/unassign-candidates-dialog'
 import type { useStore } from '@/shared/state/crm-store'
 import { BANK_FIELD_DEFS, DEFAULT_COLUMN_FIELDS, FIELD_PREFIX, type BankCandidate, type BankContext, type BankFieldDef } from '@/features/candidates/data-bank-fields'
-import { bankFormApplication } from '@/features/candidates/data-bank-assignment'
+import { bankFormApplication, inDataBank } from '@/features/candidates/data-bank-assignment'
+import { canRequestAllocation } from '@/features/candidates/request-allocation'
+import { isAdminLevel } from '@/shared/model/role-labels'
 import { highlightParts } from '@/features/candidates/data-bank-search'
 import { BANK_TABLE_COLUMNS, PLACEHOLDER_NAME, agentLabel, bankColumnWidth, candidateSubline, isPlaceholderName, sourceProvenance } from '@/features/candidates/data-bank-table'
 import { NO_JOB_TITLE, REVIEW_JOB_TITLE, fromResumeIntake, normalizeJobTitle } from '@/features/candidates/job-title'
@@ -138,7 +140,11 @@ export function formOrderId(store: Store, candidateId: string): string | undefin
   return bankFormApplication(store.applicationsFor(candidateId))?.orderId
 }
 
-/** Table and job-group rows: the Application form icon button, Request (staff, candidates that are not theirs), Delete (admin) and one "..." menu. */
+/**
+ * Table and job-group rows: the Application form icon button, Request (staff, candidates that are not theirs), Delete (admin and MD;
+ * a recruiter too, for a candidate in the Data Bank) and one "..." menu. A recruiter's row always has four slots, with an empty
+ * one where Request or Delete does not apply, so the buttons line up from row to row (see `STAFF_ROW_BUTTONS_WIDTH`).
+ */
 export function RowActions({ candidate, store, onOpen, onReassign, onEdit }: Handlers & { candidate: Candidate; store: Store }) {
   const navigate = useNavigate()
   const [deleting, setDeleting] = useState(false)
@@ -149,13 +155,18 @@ export function RowActions({ candidate, store, onOpen, onReassign, onEdit }: Han
   if (store.can('reassign')) items.push({ label: candidate.ownerId ? 'Reassign recruiter' : 'Assign recruiter', icon: UserCheck, onSelect: () => onReassign(candidate) })
   if (canUnassignCandidate(store.me.role, candidate.ownerId)) items.push({ label: 'Make unassigned', icon: UserMinus, onSelect: () => setUnassigning(true) })
   items.push({ label: 'Edit profile', icon: Pencil, onSelect: () => onEdit(candidate) })
+  const recruiter = !isAdminLevel(store.me.role)
+  // The Data Bank list holds only Data Bank candidates; the loaded placements are checked as well, and the server decides in the end.
+  const canDelete = canDeleteCandidate(store.me.role, inDataBank(store.applicationsFor(candidate.id)))
+  const slot = <span className="db-act-slot" aria-hidden="true" />
   return (
     <div className="db-acts is-grid" onClick={(event) => event.stopPropagation()}>
       <button type="button" className="db-act is-form-icon" title="Application form" aria-label={`Open application form for ${candidate.name}`} onClick={() => onOpen(candidate)}><ClipboardList size={15} aria-hidden="true" /></button>
       <RequestAllocationButton candidate={candidate} store={store} />
-      {canDeleteCandidate(store.me.role) && (
-        <button type="button" className="db-act is-danger" title={`Delete ${candidate.name}`} aria-label={`Delete ${candidate.name}`} onClick={() => setDeleting(true)}><Trash2 size={15} aria-hidden="true" /></button>
-      )}
+      {recruiter && !canRequestAllocation(store.me, candidate) && slot}
+      {canDelete
+        ? <button type="button" className="db-act is-danger" title={`Delete ${candidate.name}`} aria-label={`Delete ${candidate.name}`} onClick={() => setDeleting(true)}><Trash2 size={15} aria-hidden="true" /></button>
+        : recruiter && slot}
       <RowMenu label={`More actions for ${candidate.name}`} items={items} />
       {deleting && <DeleteCandidateDialog open candidateId={candidate.id} name={candidate.name} onClose={() => setDeleting(false)} onDeleted={() => setDeleting(false)} />}
       {unassigning && <UnassignCandidatesDialog candidateIds={[candidate.id]} onClose={() => setUnassigning(false)} />}
@@ -258,12 +269,22 @@ export function WhatsAppLink({ candidate }: { candidate: Candidate }) {
   )
 }
 
+/** `count` 32px buttons with 4px gaps between them and the cell's 8px sides. */
+const rowButtonsWidth = (count: number) => count * 32 + (count - 1) * 4 + 2 * 8
 /**
- * The fixed Actions cell: three 32px buttons with 4px gaps (Application form, Request (staff) or Delete (admin), and the menu) and the
- * cell's 8px sides. The expand arrow, the checkbox and S.No have columns of their own before it. Fixed, so no row ever wraps or clips them.
+ * The fixed Actions cell for an admin or MD: three buttons (Application form, Delete and the menu); the bulk-selection checkbox
+ * adds `SELECTION_WIDTH`. The expand arrow and S.No have columns of their own before it. Fixed, so no row ever wraps or clips them.
  */
-export const ROW_BUTTONS_WIDTH = 3 * 32 + 2 * 4 + 2 * 8
+export const ROW_BUTTONS_WIDTH = rowButtonsWidth(3)
+/**
+ * A recruiter's Actions cell: four slots (Application form, Request, Delete for a Data Bank candidate, the menu). 156px, still
+ * narrower than an admin's 160px (three buttons and the checkbox), so the table fits at 1366px and 390px as it does for an admin.
+ */
+export const STAFF_ROW_BUTTONS_WIDTH = rowButtonsWidth(4)
 const SELECTION_WIDTH = 40
+/** Beyond the three buttons: the admin's bulk-selection checkbox, or a recruiter's fourth place (Request and Delete side by side). */
+const actionsExtraWidth = (store: Store) =>
+  store.can('reassign') ? SELECTION_WIDTH : isAdminLevel(store.me.role) ? 0 : STAFF_ROW_BUTTONS_WIDTH - ROW_BUTTONS_WIDTH
 /** Least width (px) of the text columns: the longest usual word (a recruiter's first name, an agency word) and the heading with its sort caret. */
 const BANK_COLUMN_LEAST: Record<string, number> = { candidate: 176, contact: 168, source: 96, agent: 112, owner: 150, status: 116 }
 /** Fits the heading and sort caret. Longer titles wrap at spaces. */
@@ -286,7 +307,7 @@ export function dataBankColumns({ store, onOpen, onReassign, onEdit, options, di
   /** The least each column needs for its words and its heading in full (the table hides optional columns before it narrows one). */
   const base = (key: (typeof BANK_TABLE_COLUMNS)[number]['key']) => ({ key, header: spec[key].header, sortKey: spec[key].sortKey, width: Math.max(bankColumnWidth(spec[key]), BANK_COLUMN_LEAST[key] ?? 0), align: spec[key].align })
   const rowButtons: DbColumn<BankCandidate> = {
-    ...base('actions'), align: 'center', width: ROW_BUTTONS_WIDTH + (store.can('reassign') ? SELECTION_WIDTH : 0),
+    ...base('actions'), align: 'center', width: ROW_BUTTONS_WIDTH + actionsExtraWidth(store),
     fixed: true, className: 'dbt-col-actions', sticky: 'end',
     render: (c) => <RowActions candidate={c} store={store} onOpen={onOpen} onReassign={onReassign} onEdit={onEdit} />,
   }

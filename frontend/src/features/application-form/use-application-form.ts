@@ -9,7 +9,8 @@ import type { ApplicationFormData, AssignmentChange, AssignmentData, DocumentKin
 
 /** What the screen adds to the assignment block of an older server; it is told who may work the candidate and which job the form shows. */
 export type AssignmentCompleter = (assignment: AssignmentData, context: { canEdit: boolean; activeOrderId: string }) => AssignmentData
-const contextOf = (form: ApplicationFormData) => ({ canEdit: form.candidate.canEdit, activeOrderId: form.application?.orderId ?? '' })
+// The assignment pickers are process work: they follow canWork (owner, Admin, MD), not the Data Bank edit right.
+const contextOf = (form: ApplicationFormData) => ({ canEdit: form.candidate.canWork, activeOrderId: form.application?.orderId ?? '' })
 
 /** The five fields of the assignment block, for the per-field saving flag and error. */
 export type AssignmentField = 'client' | 'job' | 'source' | 'agency' | 'recruiter'
@@ -265,7 +266,7 @@ export function useApplicationForm(candidateId: string, target: FormTarget, comp
    * filed something the form is read again, and a capped call (`more`) is repeated a few times.
    */
   const visited = useRef('')
-  const canWork = Boolean(form?.candidate.canEdit)
+  const canWork = Boolean(form?.candidate.canWork)   // read-pending only acts for the owner, an Admin or an MD
   useEffect(() => {
     if (!canWork || visited.current === candidateId) return
     visited.current = candidateId

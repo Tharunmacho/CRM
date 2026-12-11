@@ -87,6 +87,7 @@ def test_ownership_context_and_strict_boolean_are_checked_before_status_write(de
     assert mark(desk, slot="unknown").status_code == 422
     response = desk.client.put("/api/candidates/candidate/application-form/documents/passport/status", json={"uploaded": "true"})
     assert response.status_code == 422
+    mapped(desk)   # on an order: out of the Data Bank, where any recruiter could confirm a document
     as_user(desk, "other", Role.staff)
     assert mark(desk).status_code == 403
     assert count_marks(desk) == 0

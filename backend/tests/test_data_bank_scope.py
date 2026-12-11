@@ -9,7 +9,7 @@ from urllib.parse import quote
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
-from sqlalchemy import event
+from sqlalchemy import event, select
 
 from app.db import models as m
 from app.services.candidate_search import Search, candidate_skill_facets, export_candidates, placement_ending, pool_counts, search_candidates
@@ -270,21 +270,34 @@ def test_directory_reads_use_the_authenticated_owner_before_filters_and_aggregat
     assert private_title in bala.get(root + '/job-title-options').json()['titles']
 
 
-def test_recruiter_can_create_and_edit_shared_bank_profiles_but_cannot_delete_them(bank):
+def test_recruiter_can_create_edit_and_delete_shared_bank_profiles_like_an_admin(bank):
     add(bank, 'shared', owner_id='bala')
+    add(bank, 'review', owner_id='bala', needs_review=True, status=m.CandidateStatus.needs_review)
     add(bank, 'placed', owner_id='bala')
+    add(bank, 'travelled', owner_id='bala')
     placement(bank, 'placed-app', 'placed', m.ApplicationStatus.active, 2)
+    placement(bank, 'travelled-app', 'travelled', m.ApplicationStatus.deployed, 13)
     bank.commit()
     client = make_client(bank, 'asha')
     root = '/api/candidates'
     updated = client.patch(root + '/shared', json={'current_city': 'Chennai'})
     assert updated.status_code == 200, updated.text
-    assert client.patch(root + '/placed', json={'current_city': 'Chennai'}).status_code == 403
-    assert client.delete(root + '/shared').status_code == 403
+    # Clearing the review is part of editing, as for an Admin or MD.
+    reviewed = client.patch(root + '/review', json={'current_city': 'Chennai', 'mark_reviewed': True})
+    assert reviewed.status_code == 200 and reviewed.json()['needsReview'] is False, reviewed.text
+    for outside in ('placed', 'travelled'):
+        assert client.patch(root + f'/{outside}', json={'current_city': 'Chennai'}).status_code == 403
+        assert client.patch(root + f'/{outside}', json={'mark_reviewed': True}).status_code == 403
+        assert client.delete(root + f'/{outside}').status_code == 403
+    assert client.delete(root + '/shared?withdrawFromOrders=true').status_code == 403
+    deleted = client.delete(root + '/shared')
+    assert deleted.status_code == 200, deleted.text
+    audit = bank.scalar(select(m.AuditEntry).where(m.AuditEntry.action == 'Deleted candidate', m.AuditEntry.entity_id == 'shared'))
+    assert audit is not None and audit.actor_id == 'asha'
     created = client.post(root, json={'name': 'Bank Profile Fixture', 'phone': '+919111882769', 'source': 'walk_in'})
     assert created.status_code == 201, created.text
     rows = client.get(root, params={'bank': 'true', 'bank_context': 'true', 'page_size': 100}).json()['items']
-    assert {row['id'] for row in rows} == {'shared', created.json()['id']}
+    assert {row['id'] for row in rows} == {'review', created.json()['id']}   # 'shared' was deleted; placed and travelled are not in the bank
 
 
 def test_real_closures_put_candidates_back_and_the_tasks_search_still_finds_mapped_ones(desk):
