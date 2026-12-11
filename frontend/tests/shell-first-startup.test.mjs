@@ -161,13 +161,14 @@ test('polls, the badge pulse and the live stream start only once the workspace h
   assert.match(store, /if \(!me\?\.id \|\| !ready \|\| !workspaceLoaded\) return/) // live workspace reloads
 })
 
-test('dashboard and candidate profile start their reads behind their own workspace loading state', async () => {
+test('the Dashboard paints beside the workspace read and the candidate profile waits for it behind its own loading state', async () => {
   assert.match(shell, /store\.workspaceLoaded \|\| loadsAlongsideWorkspace/)
   assert.match(shell, /location\.pathname === '\/' \|\| !!matchPath\('\/candidates\/:id'/)
-  for (const screen of ['dashboard/dashboard', 'candidates/candidate-profile']) {
-    const page = await read(`src/screens/${screen}.tsx`)
-    assert.match(page, /if \(!store\.workspaceLoaded\) return <WorkspaceLoading error=\{store\.workspaceError\} onRetry=\{store\.retryWorkspace\}/)
-  }
+  const profile = await read('src/screens/candidates/candidate-profile.tsx')
+  assert.match(profile, /if \(!store\.workspaceLoaded\) return <WorkspaceLoading error=\{store\.workspaceError\} onRetry=\{store\.retryWorkspace\}/)
+  // The Dashboard does not wait as a whole: it paints at once and each card fills in on its own (dashboard-first-paint.test.mjs).
+  const dashboard = await read('src/screens/dashboard/dashboard.tsx')
+  assert.doesNotMatch(dashboard, /WorkspaceLoading/)
   assert.match(loading, /const WORKSPACE_SLOW_MS = 15_000/)
 })
 

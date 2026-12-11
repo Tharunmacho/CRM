@@ -127,5 +127,5 @@ test('Matched candidates downloads the rows of its tab in Excel (S.No is added b
 test('the Dashboard Data Bank card uses the live pool total and its chart checks placement eligibility', async () => {
   const dashboard = await read('screens/dashboard/dashboard.tsx')
   assert.match(dashboard, /bankOverviewRows\(candidates, store\.applicationsFor\)/)
-  assert.match(dashboard, /poolCountsPath\(bankStaff\)[^\n]+\.data\?\.all \?\? null/)
+  assert.match(dashboard, /const bankRead = useReportData<PoolCounts>\(poolCountsPath\(bankStaff\)[^\n]+\n\s*const bankTotal = bankRead\.data\?\.all \?\? null/)
 })

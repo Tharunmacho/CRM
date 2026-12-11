@@ -489,3 +489,15 @@ not browser rendering or sign-in latency. Aggregate evidence is in the ignored
 `artifacts/performance-20261111-read.json`; no record contents or credentials are
 included. Thirty bootstrap, dashboard, connection-pool and response-cache tests
 passed against a separate local `crm_schema_test_performance` database.
+
+## December 11 Dashboard first paint
+
+The Dashboard no longer shows a full-page skeleton until the whole workspace snapshot (`/bootstrap`) lands. It paints as soon as the
+session answers: the heading, the eight cards and the two graph frames are there at once, and each card fills in when its own read
+answers (Job requirements, Lead sheet, Data Bank, Tasks, Travelled). Only the figures counted from the snapshot (Clients, Jobs, Email in
+Data Bank and the two graphs) wait for it, and they show a shimmer, never a zero. A failed snapshot read is said in place of the graphs
+with a retry; a failed card read shows a dash. The daily-report reminder now starts its read with the page instead of after the snapshot.
+The card reads were already started in parallel with the snapshot; none of them waits for another.
+
+`features/dashboard/card-figure.ts` decides what a card shows; `tests/dashboard-first-paint.test.mjs` pins it. The same pass applies the
+heartbeat and hidden-view refetch fixes of the December 10 screen work (`tests/screen-refetch.test.mjs`).

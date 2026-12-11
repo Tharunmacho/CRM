@@ -18,7 +18,7 @@ const css = await read('styles/dashboard-simple.css')
 test('the Data Bank card and overview share the viewer’s eligible rows and destination', () => {
   assert.match(dashboard, /inView\(store\.candidates, \{ id: store\.me\.id, isTeam \}\)/)
   assert.match(dashboard, /bankOverviewRows\(candidates, store\.applicationsFor\)/)
-  assert.match(dashboard, /poolCountsPath\(bankStaff\)[^\n]+\.data\?\.all \?\? null/)
+  assert.match(dashboard, /const bankRead = useReportData<PoolCounts>\(poolCountsPath\(bankStaff\)[^\n]+\n\s*const bankTotal = bankRead\.data\?\.all \?\? null/)
   assert.match(dashboard, /bankChartCounts\(bankCandidates, range, zone\)/)
   assert.match(dashboard, /<DashboardGraphs counts=\{counts\} bankPath=\{bankPath\}/)
   assert.match(dashboard, /key: 'tasks',[^\n]+to: '\/tasks'/)
@@ -50,7 +50,7 @@ test('the dashboard shows eight cards through the same SummaryCards as the Trave
   assert.match(dashboard, /\/job-requirements\?view=active/)
   assert.match(dashboard, /\/clients\?all=1/)
   assert.match(dashboard, /\/jobs\?all=1/)
-  assert.match(dashboard, /useCurrentProcessCount\(\{ staff: store\.can\('all_reports'\) \? 'all' : undefined \}\)\.data\?\.total \?\? null/)
+  assert.match(dashboard, /const processRead = useCurrentProcessCount\(\{ staff: store\.can\('all_reports'\) \? 'all' : undefined \}\)\s+const currentProcess = processRead\.data\?\.total \?\? null/)
   assert.match(dashboard, /tone: card\.danger \? 'red' : card\.tone, danger: card\.danger/)
 })
 

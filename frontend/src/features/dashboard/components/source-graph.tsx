@@ -16,7 +16,7 @@ const ASSIGNMENTS = [
 const SIZE = 240, STROKE = 20, RADIUS = (SIZE - STROKE) / 2 - 6, CIRCUMFERENCE = 2 * Math.PI * RADIUS
 
 /** The centre shows the whole period's total even when the legend hides or highlights a slice. */
-function Donut({ title, total, slices, visible, hover, onHover }: { title: string; total: number; slices: Slice[]; visible: string[]; hover: string | null; onHover: (key: string | null) => void }) {
+function Donut({ title, total, slices, visible, hover, onHover, loading }: { title: string; total: number; slices: Slice[]; visible: string[]; hover: string | null; onHover: (key: string | null) => void; loading?: boolean }) {
   const parts = slices.filter(slice => visible.includes(slice.key) && slice.value > 0)
   const visibleTotal = parts.reduce((sum, slice) => sum + slice.value, 0)
   const many = parts.length > 1
@@ -42,15 +42,15 @@ function Donut({ title, total, slices, visible, hover, onHover }: { title: strin
       </g>
     </svg>
     <div className="sg-centre" aria-hidden="true">
-      <b>{number(total)}</b>
-      <span>{total === 1 ? 'candidate' : 'candidates'}</span>
+      {loading ? <span className="sk sg-wait" /> : <><b>{number(total)}</b>
+      <span>{total === 1 ? 'candidate' : 'candidates'}</span></>}
     </div>
   </div>
 }
 
 /** One round graph with its legend: a count and a share per slice. The names show or hide a slice. */
-function RoundCard({ title, tone, slices, bankPath }: {
-  title: string; tone: string; slices: Slice[]; bankPath: string
+function RoundCard({ title, tone, slices, bankPath, loading }: {
+  title: string; tone: string; slices: Slice[]; bankPath: string; loading: boolean
 }) {
   const [off, setOff] = useState<string[]>([])
   const [hover, setHover] = useState<string | null>(null)
@@ -59,9 +59,9 @@ function RoundCard({ title, tone, slices, bankPath }: {
   const all = slices.reduce((sum, slice) => sum + slice.value, 0)
   const shown = slices.filter(slice => visible.includes(slice.key)).reduce((sum, slice) => sum + slice.value, 0)
   const top = slices.reduce((best, slice) => (slice.value > best.value ? slice : best), slices[0])
-  return <section className={`sg-card ${tone}`} aria-label={title}>
+  return <section className={`sg-card ${tone}${loading ? ' is-loading' : ''}`} aria-label={title} aria-busy={loading || undefined}>
     <div className="sg-body">
-      <Donut title={title} total={all} slices={slices} visible={visible} hover={hover} onHover={setHover} />
+      <Donut title={title} total={all} slices={slices} visible={visible} hover={hover} onHover={setHover} loading={loading} />
       <ul className="sg-list" aria-label={`Show or hide a slice of ${title}`}>{slices.map(slice => {
         const on = visible.includes(slice.key)
         return <li key={slice.key}>
@@ -69,22 +69,23 @@ function RoundCard({ title, tone, slices, bankPath }: {
             onClick={() => toggle(slice.key)} onMouseEnter={() => on && setHover(slice.key)} onMouseLeave={() => setHover(null)}>
             <i aria-hidden="true" />
             <span className="sg-name">{slice.label}</span>
-            <b>{number(slice.value)}</b>
-            <em>{percent(slice.value, all)}%</em>
-            <span className="sg-bar" aria-hidden="true"><s style={{ width: `${percent(slice.value, all)}%` }} /></span>
+            <b>{loading ? '–' : number(slice.value)}</b>
+            <em>{loading ? '–' : `${percent(slice.value, all)}%`}</em>
+            <span className="sg-bar" aria-hidden="true"><s style={{ width: loading ? 0 : `${percent(slice.value, all)}%` }} /></span>
           </button>
         </li>
       })}</ul>
     </div>
     <footer className="sg-foot">
-      <p className="sg-insight">{all === 0 ? 'No candidates in this period yet.' : <><b>{top.label}</b> is the largest: {number(top.value)} ({percent(top.value, all)}%).{shown < all ? ` Showing ${number(shown)} of ${number(all)}.` : ''}</>}</p>
+      <p className="sg-insight">{loading ? 'Counting candidates…' : all === 0 ? 'No candidates in this period yet.' : <><b>{top.label}</b> is the largest: {number(top.value)} ({percent(top.value, all)}%).{shown < all ? ` Showing ${number(shown)} of ${number(all)}.` : ''}</>}</p>
       <Link className="sg-open" to={bankPath}>Open Data Bank<ArrowRight size={15} /></Link>
     </footer>
   </section>
 }
 
-export function DashboardGraphs({ counts, bankPath, period, setPeriod }: {
-  counts: ReturnType<typeof bankChartCounts>; bankPath: string; period: Period; setPeriod: (value: Period) => void
+/** `loading`: the candidates the counts come from are still on their way, so the cards keep their place and show no figures yet (never zeros). */
+export function DashboardGraphs({ counts, bankPath, period, setPeriod, loading = false }: {
+  counts: ReturnType<typeof bankChartCounts>; bankPath: string; period: Period; setPeriod: (value: Period) => void; loading?: boolean
 }) {
   const sources = INTAKE_SOURCES.map(source => ({ ...source, color: colourOf(source.key), value: counts.sources[source.key] }))
   const assignments = ASSIGNMENTS.map(item => ({ ...item, value: counts.assignments[item.key] }))
@@ -94,8 +95,8 @@ export function DashboardGraphs({ counts, bankPath, period, setPeriod }: {
       <div className="sg-seg" role="group" aria-label="Period">{PERIODS.map(option => <button key={option.value} type="button" aria-pressed={period === option.value} className={period === option.value ? 'is-active' : ''} onClick={() => setPeriod(option.value)}>{option.short}</button>)}</div>
     </div>
     <div className="sg-grid">
-      <RoundCard title="Candidate sources" tone="sg-blue" slices={sources} bankPath={bankPath} />
-      <RoundCard title="Recruiter assignment" tone="sg-violet" slices={assignments} bankPath={bankPath} />
+      <RoundCard title="Candidate sources" tone="sg-blue" slices={sources} bankPath={bankPath} loading={loading} />
+      <RoundCard title="Recruiter assignment" tone="sg-violet" slices={assignments} bankPath={bankPath} loading={loading} />
     </div>
   </div>
 }

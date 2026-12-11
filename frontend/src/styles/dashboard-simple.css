@@ -26,6 +26,9 @@
 /* the page-header look every screen shares (skin.css section 6): 28/34 title, 14px under it, the short accent bar */
 .ds-head h1 { position: relative; margin: 0; padding-bottom: 14px; font-size: 28px; font-weight: 600; line-height: 34px; letter-spacing: -.03em; }
 .ds-head h1::after { content: ''; position: absolute; left: 0; bottom: 0; width: 36px; height: 4px; border-radius: 4px; background: var(--accent-2); }
+.ds-wait { display: block; width: 56px; height: 30px; margin: 2px auto; }
+.sg-wait { width: 64px; height: 30px; }
+.sg-card.is-loading .sg-list { pointer-events: none; opacity: .6; }
 .ds-error { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 11px 14px; border: 1px solid var(--error-edge); border-radius: 10px; background: var(--error-fill); color: var(--error-ink); font-size: 13px; }
 .ds-error button { margin-left: auto; border: 1px solid var(--error-edge); border-radius: 6px; background: var(--bg-card); padding: 4px 10px; color: var(--error-ink); font-size: 12px; cursor: pointer; }
 

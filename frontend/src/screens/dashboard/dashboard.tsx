@@ -2,9 +2,10 @@ import { useMemo, useState, type ComponentProps } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Building2, BriefcaseBusiness, ClipboardPenLine, Database, ListChecks, Mail, Plane, Users } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
-import { WorkspaceLoading } from '@/shared/ui/page-loading'
+import { SnapshotState } from '@/shared/ui/page-loading'
 import { SummaryCards } from '@/shared/ui/workspace'
 import { cardSpeech } from '@/features/dashboard/card-text'
+import { cardFigure } from '@/features/dashboard/card-figure'
 import { ReminderBanner } from '@/features/daily-report/reminder-banner'
 import { useReportData } from '@/features/reports/report-api'
 import { useCurrentProcessCount } from '@/features/daily-work/use-daily-work'
@@ -25,6 +26,10 @@ type Tone = 'blue' | 'green' | 'amber' | 'violet' | 'red'
 interface Card { key: string; label: string; value?: number | null; note?: string; detail?: string; icon: typeof Users; tone: Tone; to: string; danger?: boolean }
 
 const count = (value: number | null) => value === null ? '–' : value.toLocaleString('en-IN')
+/** These figures are counted from the workspace snapshot; every other card has its own small read and fills in when that answers. */
+const FROM_WORKSPACE = new Set(['inbox', 'clients', 'jobs'])
+/** A figure still on its way: the card is already there, so only its number shimmers. */
+const waiting = <span className="sk ds-wait" aria-hidden="true" />
 const noun = (value: number | null, one: string, many: string) => value === 1 ? one : many
 
 export default function DashboardPage() {
@@ -34,7 +39,8 @@ export default function DashboardPage() {
   const [period, setPeriod] = useState<Period>('year')
   const zone = store.agencyTimezone || 'Asia/Kolkata'
   const today = useAgencyToday(zone)
-  const requirements = jobRequirementsCard(useReportData<JobRequirementsCardData>('/job-requirements?status=active&limit=1', store.me.id, '', ['job_requirements']).data)
+  const requirementsRead = useReportData<JobRequirementsCardData>('/job-requirements?status=active&limit=1', store.me.id, '', ['job_requirements'])
+  const requirements = jobRequirementsCard(requirementsRead.data)
   const leads = useReportData<LeadSummaryResponse>(`/leads/summary?scope=${isTeam ? 'all' : 'mine'}`, store.me.id, '', ['leads'])
 
   // Admin and MD see the whole team; staff see their own candidates.
@@ -48,13 +54,20 @@ export default function DashboardPage() {
   if (range.added_from) emailFilters.set('added_from', range.added_from)
   if (bankStaff) emailFilters.set('staff', bankStaff)
   const emailBankPath = '/data-bank?' + emailFilters.toString()
-  const bankTotal = useReportData<PoolCounts>(poolCountsPath(bankStaff), store.me.id, '', ['candidates', 'applications', 'users']).data?.all ?? null
+  const bankRead = useReportData<PoolCounts>(poolCountsPath(bankStaff), store.me.id, '', ['candidates', 'applications', 'users'])
+  const bankTotal = bankRead.data?.all ?? null
   const leadTotal = leads.data ? leads.data.total : null
   // Travelled: everyone who has been deployed. Same number as its screen (Follow-up has no card: it is part of Tasks).
   const travelled = useTravelled(EMPTY_FILTERS, `${store.me.id}:${store.me.role}`)
   const travelledTotal = travelled.data ? travelled.data.total : null
 
-  const currentProcess = useCurrentProcessCount({ staff: store.can('all_reports') ? 'all' : undefined }).data?.total ?? null
+  const processRead = useCurrentProcessCount({ staff: store.can('all_reports') ? 'all' : undefined })
+  const currentProcess = processRead.data?.total ?? null
+  // A read that failed shows a dash instead of shimmering for ever; a slow one keeps shimmering.
+  const failed: Record<string, boolean> = {
+    inbox: !!store.workspaceError, clients: !!store.workspaceError, jobs: !!store.workspaceError,
+    requirements: !!requirementsRead.error, leads: !!leads.error, databank: !!bankRead.error, tasks: !!processRead.error, travelled: !!travelled.error,
+  }
   const cards: Card[] = [
     { key: 'inbox', label: 'Email in Data Bank', value: counts.sources.email, icon: Mail, tone: 'blue', to: emailBankPath },
     { key: 'requirements', label: 'Job requirements', value: requirements.value, note: requirements.note, danger: requirements.danger, icon: ClipboardPenLine, tone: 'blue', to: '/job-requirements?view=active' },
@@ -68,12 +81,11 @@ export default function DashboardPage() {
 
   // Navigation-only cards use their label for both the tooltip and the spoken name.
   const items: ComponentProps<typeof SummaryCards>['items'] = cards.map(card => {
-    const value = card.value === undefined ? null : count(card.value)
-    const text = value === null ? card.label : cardSpeech(card.label, value, card.note ?? '', card.detail)
+    const figure = cardFigure(card.value, { fromWorkspace: FROM_WORKSPACE.has(card.key), workspaceLoaded: store.workspaceLoaded, failed: failed[card.key] })
+    const text = figure.state === 'ready' ? cardSpeech(card.label, count(figure.value), card.note ?? '', card.detail) : card.label
+    const value = figure.state === 'ready' ? count(figure.value) : figure.state === 'failed' ? '–' : waiting
     return { label: card.label, value, icon: card.icon, tone: card.danger ? 'red' : card.tone, danger: card.danger, href: card.to, onOpen: () => navigate(card.to), title: text, ariaLabel: text }
   })
-
-  if (!store.workspaceLoaded) return <WorkspaceLoading error={store.workspaceError} onRetry={store.retryWorkspace} />
 
   return <div className="dashref dashsimple">
     <ReminderBanner />
@@ -82,6 +94,8 @@ export default function DashboardPage() {
     </header>
     {leads.error && <div role="alert" className="ds-error">{leads.error}<button type="button" onClick={leads.refresh}>Try again</button></div>}
     <div className="ds-summary"><SummaryCards items={items} /></div>
-    <DashboardGraphs counts={counts} bankPath={bankPath} period={period} setPeriod={setPeriod} />
+    {store.workspaceError && !store.workspaceLoaded
+      ? <SnapshotState error={store.workspaceError} onRetry={() => void store.retryWorkspace()} />
+      : <DashboardGraphs counts={counts} bankPath={bankPath} period={period} setPeriod={setPeriod} loading={!store.workspaceLoaded} />}
   </div>
 }
