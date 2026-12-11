@@ -62,6 +62,7 @@ def test_supervisor_starts_worker_only_when_enabled_and_stops_children(monkeypat
     runtime.main()
     assert len(children) == 4 + (2 if enabled else 0) + (1 if whatsapp else 0)
     assert calls[0][1:4] == ["-m", "uvicorn", "app.main:app"]
+    assert calls[0][calls[0].index("--timeout-keep-alive") + 1] == "75"
     assert calls[1][1:] == ["-m", "app.workflow_worker"]
     assert calls[2][1:] == ["-m", "app.presence_worker"]
     assert calls[3][1:] == ["-m", "app.document_extraction_worker"]
@@ -182,7 +183,7 @@ def test_development_reload_keeps_required_workers_and_loopback_binding(monkeypa
     monkeypatch.setattr(runtime.signal, "signal", lambda *_: None)
     monkeypatch.setattr(runtime.threading, "Event", lambda: SimpleNamespace(wait=lambda _: True))
     runtime.main(host="127.0.0.1", port=8123, reload_api=True)
-    assert commands[0][4:] == ["--host", "127.0.0.1", "--port", "8123", "--reload", "--reload-dir", "app"]
+    assert commands[0][4:] == ["--host", "127.0.0.1", "--port", "8123", "--timeout-keep-alive", "75", "--reload", "--reload-dir", "app"]
     assert [command[-1] for command in commands[1:]] == ["app.workflow_worker", "app.presence_worker", "app.document_extraction_worker"]
     assert "Starting API at http://127.0.0.1:8123" in capsys.readouterr().out
 
