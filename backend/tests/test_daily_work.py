@@ -376,6 +376,24 @@ def test_a_remark_added_through_the_stage_task_or_the_initial_call_task_shows_in
     assert call_row["remark"]["body"] == "Asked to ring back"
 
 
+def test_an_unmatched_candidates_row_shows_the_job_title_staff_typed_and_follows_later_edits(desk):
+    """The Job field on the application form (the title Data Bank shows) is what the Tasks list shows for a candidate with no order."""
+    with desk.sessions() as db:
+        db.add(Candidate(id="t1", ref="CND-T1", name="Typed title", phone="9300000011", designations=["Welder"], skills=["Rigging"],
+                         job_title="Baker", job_title_source="manual", source=Source.walk_in, owner_id="asha",
+                         created_at=TUESDAY - timedelta(days=47)))
+        db.commit()
+    row = {r["candidateId"]: r for r in listing(desk, "asha")["items"]}["t1"]
+    # A typed title beats the preferred job and the skills, and is not shown as one of the candidate's wishes.
+    assert (row["position"], row["positionSource"], row["positionIsPreferred"]) == ("Baker", "title", False)
+    with desk.sessions() as db:
+        candidate = db.get(Candidate, "t1")
+        candidate.job_title = "Mason"
+        db.commit()
+    row = {r["candidateId"]: r for r in listing(desk, "asha")["items"]}["t1"]
+    assert (row["position"], row["positionSource"]) == ("Mason", "title")  # an edit on the form shows at once, not the old value
+
+
 def test_an_unmatched_candidates_row_falls_back_on_the_form_preferences_and_says_so(desk):
     with desk.sessions() as db:
         base = dict(source=Source.walk_in, owner_id="asha")
@@ -395,7 +413,8 @@ def test_an_unmatched_candidates_row_falls_back_on_the_form_preferences_and_says
     assert (a["client"], a["clientContact"]) == (None, None) and "orderRef" not in a  # a client exists only once matched
     assert (b["country"], b["countrySource"], b["countryIsPreferred"]) == (None, None, False)
     assert b["locationHint"] == "Dubai, UAE"  # the screen may still recognise a country in the current location
-    assert (b["position"], b["positionSource"], b["positionIsPreferred"]) == ("Rigging", "skill", True)
+    # A skills-only candidate shows the job title worked out from the skills (the one Data Bank shows), still labelled as from skills.
+    assert (b["position"], b["positionSource"], b["positionIsPreferred"]) == ("Rigger", "skill", True)
     assert (c["country"], c["countrySource"], c["countryIsPreferred"], c["locationHint"]) == (None, None, False, None)
     assert (c["position"], c["positionSource"], c["positionIsPreferred"]) == (None, None, False)
 

@@ -351,7 +351,7 @@ def placement_fields(order, company, client, designation, cand) -> dict:
     """Client, country and position for one row.
 
     A candidate matched to an order shows the order's values. One that is not matched yet has no order, so the row falls
-    back on what the candidate's own form says: the preferred country, then the first preferred job (else first skill).
+    back on what the candidate's own form says: the preferred country, then the candidate's job title (the fixed one Data Bank shows), else the first preferred job, else the first skill.
     `...Source` names where each value came from, `...IsPreferred` is true for the candidate's own wishes, and
     `locationHint` is the current city/address so the screen can still recognise a country in it. Client has no fallback.
     """
@@ -361,8 +361,14 @@ def placement_fields(order, company, client, designation, cand) -> dict:
     elif (cand.country_preference or "").strip():
         country, country_source = cand.country_preference.strip(), "preference"
     position, position_source = None, None
+    title = (cand.job_title or "").strip()
     if designation is not None:
         position, position_source = designation.title, "order"
+    elif title:
+        # The candidate's one fixed job title (the one Data Bank and the application form show, typed by staff or worked out from
+        # the profile), so changing it on the form shows here too. Titles that came from the preferred job or the skills keep
+        # their usual label; a typed or resume/experience/email title is a plain "title".
+        position, position_source = title, {"preferred": "preference", "skills": "skill"}.get(cand.job_title_source or "", "title")
     elif _first_text(cand.designations):
         position, position_source = _first_text(cand.designations), "preference"
     elif _first_text(cand.skills):

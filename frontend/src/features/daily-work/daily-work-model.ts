@@ -37,9 +37,9 @@ export interface DailyItem {
   /** Current city/address, sent only when no country is known, so the screen can still recognise one in it. */
   locationHint: string | null
   candidate: string
-  /** The order's position, else the candidate's first preferred job, else their first skill. */
+  /** The order's position, else the candidate's job title, else their first preferred job, else their first skill. */
   position: string | null
-  positionSource: 'order' | 'preference' | 'skill' | null
+  positionSource: 'order' | 'preference' | 'skill' | 'title' | null
   positionIsPreferred: boolean
   /** Advance the candidate paid (stage 9) on this placement; null when none is recorded. Never an invoice figure. */
   advanceAmount: number | null
@@ -135,7 +135,7 @@ export interface FollowUpItem {
   countryIsPreferred: boolean
   locationHint: string | null
   position: string | null
-  positionSource: 'order' | 'preference' | 'skill' | null
+  positionSource: 'order' | 'preference' | 'skill' | 'title' | null
   positionIsPreferred: boolean
   candidate: string
   /** The recorded agency, or null. Older servers may omit this field. */
@@ -420,7 +420,7 @@ export const exportLabel = (view: DailyView): string => (view === 'current' ? 'E
 
 // ------------------------------------------------------------------------------------------------ table cells
 
-export type CellSource = 'order' | 'preference' | 'location' | 'skill' | 'none'
+export type CellSource = 'order' | 'preference' | 'location' | 'skill' | 'title' | 'none'
 
 export interface CountryCell {
   /** One or more countries (a candidate may prefer several); empty when none is known. */
@@ -460,6 +460,7 @@ export interface PositionCell { text: string; source: CellSource; hint: string }
 export function positionCell(item: Pick<DailyItem, 'position' | 'positionSource'>): PositionCell {
   if (!item.position?.trim()) return { text: '', source: 'none', hint: 'No job preference saved yet' }
   if (item.positionSource === 'preference') return { text: item.position, source: 'preference', hint: "Candidate's preferred job (from the application form), not from an order" }
+  if (item.positionSource === 'title') return { text: item.position, source: 'title', hint: "The candidate's job title (from their latest job or resume, or typed by staff), not from an order" }
   if (item.positionSource === 'skill') return { text: item.position, source: 'skill', hint: "No job preference saved: shown from the candidate's skills" }
   return { text: item.position, source: 'order', hint: "The order's job" }
 }
