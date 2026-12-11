@@ -38,7 +38,7 @@ export function columnPlan(original: SheetColumn[], items: ColumnItem[]) {
  * a red trash that asks first), a dropdown column's options as small rows with "+ Add option", a dashed "+ Add column" under the list and a preview of
  * the sheet's heading row. Changes are applied together when Save is pressed; Cancel drops them. Nothing is preset: the list starts as the box has it.
  */
-export function ColumnsManager({ info, columns, mode, catalog, deleted, onSave, onClose, optionsPanel, previewTail = ['Status', 'Actions'], extraChanged = false }: {
+export function ColumnsManager({ info, columns, mode, catalog, deleted, onSave, onClose, optionsPanel, previewLead = [], previewTail = ['Status', 'Actions'], extraChanged = false }: {
   info: SectionInfo
   columns: SheetColumn[]
   /** add: only the new columns are listed (an empty one to start); edit: every column, to rename, re-type options and reorder. */
@@ -48,6 +48,8 @@ export function ColumnsManager({ info, columns, mode, catalog, deleted, onSave, 
   deleted: DeletedColumn[]
   onSave: (items: ColumnItem[], removed: SheetColumn[]) => Promise<void>
   optionsPanel?: ReactNode
+  /** Fixed headings between S.No and the columns in the preview (none in To Do). */
+  previewLead?: readonly string[]
   previewTail?: readonly string[]
   extraChanged?: boolean
   onClose: () => void
@@ -158,7 +160,7 @@ export function ColumnsManager({ info, columns, mode, catalog, deleted, onSave, 
       </section>
       {optionsPanel}
       {!adding && <div className="td-colpreview" aria-label="The heading row of the sheet" role="img">
-        <b>S.No</b>{items.map(item => <b key={item.uid}>{item.name.trim() || '…'}</b>)}{previewTail.map(label => <b key={label}>{label}</b>)}
+        <b>S.No</b>{previewLead.map(label => <b key={label}>{label}</b>)}{items.map(item => <b key={item.uid}>{item.name.trim() || '…'}</b>)}{previewTail.map(label => <b key={label}>{label}</b>)}
       </div>}
       {restoring && <div className="td-confirm td-colconfirm" role="alertdialog" aria-label="Restore previous values?">
         <span>{restoring.map(item => `“${item.name}`).join(', ')}” was deleted earlier. Restore its previous values?</span>

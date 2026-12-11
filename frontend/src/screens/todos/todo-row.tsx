@@ -1,9 +1,9 @@
-import { useState, type FocusEvent, type MouseEvent } from 'react'
+import { useState, type FocusEvent, type MouseEvent, type ReactNode } from 'react'
 import { AlertCircle, Pencil, Trash2 } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { Dialog } from '@/shared/ui/overlay'
 import { Button, IconButton } from '@/shared/ui/primitives'
-import { carriedText, isEmptyRow, subjectOf, type Cells, type DraftRow, type SectionInfo, type SheetColumn, type SheetStatus } from './sheet-model'
+import { carriedText, isEmptyRow, shownValue, subjectOf, type Cells, type DraftRow, type SectionInfo, type SheetColumn, type SheetStatus } from './sheet-model'
 import { CellEditor, type CellKeyEvent } from './todo-cell'
 import { StatusToggle } from './status-toggle'
 
@@ -24,6 +24,17 @@ interface Props extends RowHandlers {
   number: number
   error?: string
   onKeyDown: (event: CellKeyEvent, column: number) => void
+  /* Optional extras for sheets built on this row (custom report pages); the To Do boxes pass none of them. */
+  /** Cells drawn right after the S.No (e.g. "Date & time"). */
+  lead?: ReactNode
+  /** Cells drawn right after the Status cell (e.g. "Updated"). */
+  trail?: ReactNode
+  /** Buttons drawn before Edit and Delete (e.g. Move up / Move down). */
+  moves?: ReactNode
+  /** Someone else's sheet: the values as text, the switch disabled, no Actions cell. */
+  readOnly?: boolean
+  /** How many cells the row has, for the confirm / error line under it (default: S.No, the columns, Status, Actions). */
+  span?: number
 }
 
 /** On a phone the on-screen keyboard covers the lower half of the screen: bring the cell being typed in into the middle. */
@@ -39,7 +50,7 @@ const focusInside = (event: MouseEvent<HTMLTableCellElement>) => {
 }
 
 /** One entry of the sheet: S.No | the box's own columns | Status | Edit and Delete. */
-export function TodoRow({ info, columns, row, number, error, onKeyDown, ...on }: Props) {
+export function TodoRow({ info, columns, row, number, error, onKeyDown, lead, trail, moves, readOnly = false, span, ...on }: Props) {
   const [confirming, setConfirming] = useState(false)
   const [editing, setEditing] = useState(false)
   const saved = row.id !== null
@@ -61,23 +72,28 @@ export function TodoRow({ info, columns, row, number, error, onKeyDown, ...on }:
         <span className="td-no-word">Entry </span>{number}
       </th>
 
-      {columns.map((column, index) => <td key={column.id} className={cn('td-cell', `is-${column.kind}`)} data-label={column.name} onClick={focusInside}>
-        <CellEditor column={column} value={row.cells[column.id] ?? ''} label={`${info.label}, entry ${number}, ${column.name}`} at={`${number - 1}:${index}`}
-          onChange={value => on.onCell(row.key, column.id, value)} onFocus={keepVisible} onKeyDown={event => onKeyDown(event, index)} />
+      {lead}
+
+      {columns.map((column, index) => <td key={column.id} className={cn('td-cell', `is-${column.kind}`, readOnly && 'is-readonly')} data-label={column.name} onClick={readOnly ? undefined : focusInside}>
+        {readOnly ? <span className="td-cell-text">{shownValue(column, row.cells[column.id] ?? '')}</span> : <CellEditor column={column} value={row.cells[column.id] ?? ''} label={`${info.label}, entry ${number}, ${column.name}`} at={`${number - 1}:${index}`}
+          onChange={value => on.onCell(row.key, column.id, value)} onFocus={keepVisible} onKeyDown={event => onKeyDown(event, index)} />}
       </td>)}
 
       <td className="td-status-cell" data-label="Status">
         {carried && <span className="td-carried">{carried}</span>}
-        <StatusToggle status={row.status} subject={subject} onChange={status => on.onStatus(row.key, status)} />
+        <StatusToggle status={row.status} subject={subject} disabled={readOnly} onChange={status => on.onStatus(row.key, status)} />
       </td>
 
-      <td className="td-row-actions" data-label="Actions">
+      {trail}
+
+      {!readOnly && <td className="td-row-actions" data-label="Actions">
+        {moves}
         <IconButton label={label('Edit')} className="td-edit" onClick={() => setEditing(true)}><Pencil className="h-4 w-4" aria-hidden="true" /><span className="td-act-word">Edit</span></IconButton>
         <IconButton label={label('Delete')} className="td-delete" onClick={remove}><Trash2 className="h-4 w-4" aria-hidden="true" /><span className="td-act-word">Delete</span></IconButton>
-      </td>
+      </td>}
     </tr>
 
-    {(confirming || error) && <tr className="td-aux"><td colSpan={columns.length + 3}>
+    {(confirming || error) && <tr className="td-aux"><td colSpan={span ?? columns.length + 3}>
       {confirming && <div className="td-confirm" role="alertdialog" aria-label={label('Confirm delete of')}>
         <span>Delete this entry?</span>
         <Button size="sm" variant="danger" autoFocus onClick={() => { setConfirming(false); on.onRemove(row.key) }}>Yes, delete</Button>

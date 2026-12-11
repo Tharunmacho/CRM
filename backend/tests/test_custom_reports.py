@@ -80,7 +80,7 @@ def test_custom_pages_fields_entries_filters_and_permissions(reports_client, wor
     assert request("GET", rows_path, params={"q": "%"})["total"] == 1
     assert request("GET", rows_path, params={"from": "2026-12-11", "to": "2026-12-10"}, status=422)
     page = request("GET", rows_path, params={"pageSize": 1, "page": 1})
-    assert page["total"] == 2 and [item["id"] for item in page["items"]] == [row["id"]]
+    assert page["total"] == 2 and [item["id"] for item in page["items"]] == [newer["id"]]
     assert request("GET", rows_path, params={"pageSize": 1, "page": 9})["total"] == 2
 
     identity[0] = "other"
@@ -124,3 +124,64 @@ def test_custom_pages_fields_entries_filters_and_permissions(reports_client, wor
     assert request("GET", "/" + singapore["id"] + "/rows")["total"] == 0
     with workspace() as db:
         assert db.get(CustomReportRow, newer["id"]) is None
+
+
+def test_entries_keep_a_manual_order_and_move_up_and_down(reports_client, workspace):
+    client, identity = reports_client
+
+    def request(method, path, status=200, **kwargs):
+        result = client.request(method, URL + path, **kwargs)
+        assert result.status_code == status, result.text
+        return result.json()
+
+    page = request("POST", "", 201, json={"title": "Extra work"})
+    path = "/" + page["id"]
+    first, second, third = (str(uuid4()) for _ in range(3))
+    columns = [{"id": first, "name": "Work"}, {"id": second, "name": "Client"}, {"id": third, "name": "Notes"}]
+    request("PATCH", path, json={"columns": columns})
+    # moving columns: the PATCH keeps the list order and the next read shows it
+    reordered = [columns[2], columns[0], columns[1]]
+    assert [column["id"] for column in request("PATCH", path, json={"columns": reordered})["columns"]] == [third, first, second]
+    assert [column["id"] for column in request("GET", "")[0]["columns"]] == [third, first, second]
+
+    rows_path = path + "/rows"
+    made = [request("POST", rows_path, 201, json={"cells": {first: f"Task {n}"}, **({"status": "completed"} if n == 2 else {})}) for n in range(4)]
+    assert [item["position"] for item in made] == [0, 1, 2, 3]
+    ids = [item["id"] for item in made]
+
+    def order(**params):
+        return [item["id"] for item in request("GET", rows_path, params=params)["items"]]
+
+    assert order() == ids
+    with workspace() as db:
+        before = {row_id: db.get(CustomReportRow, row_id).updated_at for row_id in ids}
+
+    moved = request("POST", rows_path + "/" + ids[2] + "/move", json={"direction": "up"})["items"]
+    assert [item["id"] for item in moved] == [ids[2], ids[1]] and [item["position"] for item in moved] == [1, 2]
+    assert order() == [ids[0], ids[2], ids[1], ids[3]]
+    with workspace() as db:  # a move is not an edit of the entry: its Updated time stays
+        assert {row_id: db.get(CustomReportRow, row_id).updated_at for row_id in ids} == before
+
+    request("POST", rows_path + "/" + ids[0] + "/move", json={"direction": "down"})
+    assert order() == [ids[2], ids[0], ids[1], ids[3]]
+    # the ends: nothing to swap with, only the entry comes back
+    assert [item["id"] for item in request("POST", rows_path + "/" + ids[2] + "/move", json={"direction": "up"})["items"]] == [ids[2]]
+    assert [item["id"] for item in request("POST", rows_path + "/" + ids[3] + "/move", json={"direction": "down"})["items"]] == [ids[3]]
+    assert order() == [ids[2], ids[0], ids[1], ids[3]]
+    # filters keep the manual order, and a move under a filter acts on the full order (ids[2] passes ids[0], which the filter hides)
+    assert order(status="pending") == [ids[0], ids[1], ids[3]]
+    request("POST", rows_path + "/" + ids[1] + "/move", json={"direction": "up"})
+    assert order() == [ids[2], ids[1], ids[0], ids[3]]
+    assert order(pageSize=2, page=1) == [ids[0], ids[3]]
+    # a new entry goes to the end, even after a delete left a gap
+    assert client.delete(URL + rows_path + "/" + ids[3]).status_code == 204
+    last = request("POST", rows_path, 201, json={"cells": {first: "Task 4"}})
+    assert last["position"] == 3 and order()[-1] == last["id"]
+
+    request("POST", rows_path + "/" + ids[0] + "/move", 422, json={"direction": "left"})
+    request("POST", rows_path + "/" + str(uuid4()) + "/move", 404, json={"direction": "up"})
+    for supervisor in ("admin", "manager"):
+        identity[0] = supervisor
+        request("POST", rows_path + "/" + ids[0] + "/move", 403, json={"direction": "up"})
+    identity[0] = "other"
+    request("POST", rows_path + "/" + ids[0] + "/move", 404, json={"direction": "up"})

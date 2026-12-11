@@ -1,0 +1,250 @@
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { AlertCircle, ArrowDown, ArrowUp, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
+import { cn } from '@/shared/lib/cn'
+import { collectPages, excelFileName, SERIAL_HEADER } from '@/shared/lib/excel-table'
+import { DatePicker } from '@/shared/ui/date-picker'
+import { ExcelButton } from '@/shared/ui/excel-button'
+import { Button, Field, IconButton, Input, Select } from '@/shared/ui/primitives'
+import type { Column } from '@/shared/ui/table'
+import { dataTableExcel } from '@/shared/ui/table-excel'
+import { fitTextarea } from '@/shared/ui/use-auto-grow'
+import { ColumnActions } from '@/screens/todos/todo-columns'
+import { enterAction, isEmptyRow, shownValue, type DraftRow, type SectionInfo, type SheetColumn } from '@/screens/todos/sheet-model'
+import type { CellKeyEvent } from '@/screens/todos/todo-cell'
+import { TodoRow } from '@/screens/todos/todo-row'
+import { DeleteReportDialog, PageTitleDialog, ReportColumnsDialog, type ColumnEditorMode, asSheetColumn } from './custom-report-dialogs'
+import { entryStamp, moveLimits } from './custom-report-model'
+import { customReportsApi, type CustomEntry, type CustomPage, type EntryFilters } from './custom-reports-api'
+import { useReportSheet } from './use-report-sheet'
+
+const PAGE_SIZE = 50
+const EXPORT_PAGE_SIZE = 100
+const EMPTY_FILTERS: EntryFilters = { q: '', status: '', from: '', to: '' }
+/** As in the To Do sheet: how much width a column asks for, relative to the others. */
+const WEIGHT: Record<SheetColumn['kind'], number> = { text: 1, longtext: 1.8, dropdown: 0.9, date: 0.85, number: 0.75 }
+const MIN_COLUMN = 120
+const NO_WIDTH = 56
+const STAMP_WIDTH = 150
+const STATUS_WIDTH = 150
+const ACTIONS_WIDTH = 156 // Move up, Move down, Edit, Delete (and the three column icons in the heading)
+
+/**
+ * One custom report page as the To Do sheet: S.No | Date & time | the owner's columns | Status | (Updated) | Actions. The owner types
+ * straight into the cells (saved when the cell loses focus or the typing pauses), Enter goes to the cell below or a new row, rows move up
+ * and down, and the columns are made, edited, reordered and deleted with the To Do column dialogs. An Admin/MD sees the same table read-only.
+ */
+export function CustomReportSheet({ report, timeZone, editable, onPageSaved, onPageDeleted, onEntrySaved }: {
+  report: CustomPage
+  timeZone: string
+  editable: boolean
+  onPageSaved: (page: CustomPage) => void
+  onPageDeleted: (id: string) => void
+  onEntrySaved: () => void
+}) {
+  const [filters, setFilters] = useState<EntryFilters>(EMPTY_FILTERS)
+  const [index, setIndex] = useState(0)
+  const [pageEditor, setPageEditor] = useState<'rename' | ColumnEditorMode | null>(null)
+  const [deletingPage, setDeletingPage] = useState(false)
+  const [pendingAdd, setPendingAdd] = useState<number | null>(null)
+  const columns = report.columns.map(asSheetColumn)
+  const sheet = useReportSheet(report.id, columns, filters, index, PAGE_SIZE, editable, onEntrySaved)
+  const info: SectionInfo = { key: 'recruitment', label: report.title }
+  const filtered = Object.values(filters).some(Boolean)
+  const showUpdated = report.displayFields?.includes('updatedAt') ?? false
+  const offset = sheet.page * PAGE_SIZE
+  const idle = useRef(new Map<string, number>())
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const failed = Object.keys(sheet.errors).length
+  const stamp = (iso?: string | null) => entryStamp(iso, timeZone)
+
+  // a page emptied by a delete goes back to the last page that still has entries
+  useEffect(() => {
+    if (!sheet.loading && !sheet.rows.length && sheet.total && index > sheet.lastPage) setIndex(sheet.lastPage)
+  }, [index, sheet.lastPage, sheet.loading, sheet.rows.length, sheet.total])
+
+  function filter(patch: Partial<EntryFilters>) {
+    setFilters(current => ({ ...current, ...patch }))
+    setIndex(0)
+  }
+
+  /* Enter moves to the cell below, a new row takes the cursor; a row is saved when its cell loses focus or the typing pauses. */
+  const focus = useCallback((selector: string) => {
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus()))
+  }, [])
+  const { addRow } = sheet
+  const add = useCallback((column = 0) => {
+    focus(`[data-row="${addRow()}"] [data-col="${column}"]`)
+  }, [addRow, focus])
+
+  /** "Add row" adds at the end of the report: from an earlier page it first opens the last one. */
+  function addAtEnd() {
+    if (sheet.page < sheet.lastPage && !filtered) { setPendingAdd(sheet.lastPage); setIndex(sheet.lastPage); return }
+    add()
+  }
+  useEffect(() => {
+    if (pendingAdd !== null && !sheet.loading && sheet.page === pendingAdd) { setPendingAdd(null); add() }
+  }, [add, pendingAdd, sheet.loading, sheet.page])
+
+  function typed(key: string, columnId: string, value: string) {
+    sheet.setCell(key, columnId, value)
+    window.clearTimeout(idle.current.get(key))
+    idle.current.set(key, window.setTimeout(() => void sheet.save(key), 1800))
+  }
+
+  function keys(event: CellKeyEvent, rowIndex: number, column: number, row: DraftRow) {
+    if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.nativeEvent.isComposing) return
+    if (event.currentTarget instanceof HTMLInputElement && event.currentTarget.type === 'date') return
+    event.preventDefault() // Enter goes down a line like a spreadsheet; Shift+Enter writes a new line inside the cell
+    const action = enterAction({ row: rowIndex, column }, sheet.rows.length, !isEmptyRow(row, columns))
+    if (action?.kind === 'add') add(action.column)
+    else if (action?.kind === 'move') focus(`[data-cell="${offset + action.target.row}:${action.target.column}"]`)
+    else event.currentTarget.blur()
+  }
+
+  /* a long text is re-fitted whenever the grid changes width, so no line is ever cut off (as in the To Do sheet) */
+  useEffect(() => {
+    const wrap = wrapRef.current
+    if (!wrap || typeof ResizeObserver === 'undefined') return undefined
+    let frame = 0
+    const refit = () => wrap.querySelectorAll<HTMLTextAreaElement>('textarea.td-cell-input').forEach(box => fitTextarea(box, 1, 0))
+    let width = 0
+    const observer = new ResizeObserver(() => {
+      if (wrap.clientWidth === width) return
+      width = wrap.clientWidth
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(refit)
+    })
+    observer.observe(wrap)
+    void document.fonts?.ready.then(refit)
+    return () => { cancelAnimationFrame(frame); observer.disconnect() }
+  }, [columns.length, sheet.loading])
+
+  const fixed = NO_WIDTH + STAMP_WIDTH + STATUS_WIDTH + (showUpdated ? STAMP_WIDTH : 0) + (editable ? ACTIONS_WIDTH : 0)
+  const minWidth = fixed + columns.length * MIN_COLUMN
+  const weights = columns.reduce((sum, column) => sum + WEIGHT[column.kind], 0) || 1
+  const span = 3 + columns.length + (showUpdated ? 1 : 0) + (editable ? 1 : 0)
+  const tools = <ColumnActions onAdd={() => setPageEditor('add')} onEdit={() => setPageEditor('edit')} onDelete={() => setPageEditor('delete')} />
+
+  async function excel() {
+    const exported: Column<CustomEntry>[] = [
+      { key: 'createdAt', header: 'Date & time', value: row => stamp(row.createdAt) },
+      ...columns.map((column): Column<CustomEntry> => ({
+        key: column.id, header: column.name,
+        value: row => shownValue(column, row.cells[column.id] ?? ''),
+        exportValue: row => column.kind === 'number' && row.cells[column.id] ? Number(row.cells[column.id]) : row.cells[column.id] ?? '',
+      })),
+      { key: 'status', header: 'Status', value: row => row.status === 'completed' ? 'Completed' : 'Pending' },
+      ...(showUpdated ? [{ key: 'updatedAt', header: 'Updated', value: (row: CustomEntry) => stamp(row.updatedAt) }] : []),
+    ]
+    const rows = await collectPages(async page => {
+      const result = await customReportsApi.rows(report.id, filters, page, EXPORT_PAGE_SIZE)
+      return { rows: result.items, total: result.total }
+    }, { cap: Math.floor(1_000_000 / (1 + exported.length)) - 1, keyOf: row => row.id })
+    const table = dataTableExcel(excelFileName(report.title), exported, rows, report.title)
+    return { ...table, columns: [SERIAL_HEADER, ...table.columns], rows: table.rows.map((cells, rowIndex) => [rowIndex + 1, ...cells]) }
+  }
+
+  return <div className="td min-w-0 self-start"><div className="td-card"><div className="td-sheet" aria-busy={sheet.loading}>
+    <header className="td-head flex-wrap">
+      <div className="min-w-0">
+        <h2 className="break-words">{report.title}</h2>
+        <p className="mt-1 text-sm text-ink-500">{report.ownerName}</p>
+      </div>
+      <div className={cn('td-save', failed && 'is-error')} role="status" aria-live="polite">
+        {failed ? <><AlertCircle size={14} aria-hidden="true" />{failed} {failed === 1 ? 'row' : 'rows'} not saved
+          <button type="button" onClick={() => void sheet.saveAll()}>Try again</button></>
+          : sheet.saving || sheet.dirty ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" />Saving…</>
+          : <span className="td-sr">Saved</span>}
+      </div>
+      <div className="ml-auto flex flex-wrap gap-2">
+        {editable && <Button size="sm" icon={<Pencil />} onClick={() => setPageEditor('rename')}>Rename page</Button>}
+        <ExcelButton size="sm" label="Excel" disabled={!sheet.total} table={excel} />
+        {editable && <Button size="sm" icon={<Trash2 />} onClick={() => setDeletingPage(true)}>Delete page</Button>}
+      </div>
+    </header>
+
+    <div className="td-filterbar">
+      <Field label="Search entries" className="min-w-[10rem] flex-1">
+        <Input type="search" value={filters.q} onChange={event => filter({ q: event.target.value })} maxLength={200} />
+      </Field>
+      <Field label="Status" className="min-w-[8rem]">
+        <Select value={filters.status} onChange={event => filter({ status: event.target.value as EntryFilters['status'] })}>
+          <option value="">All statuses</option><option value="pending">Pending</option><option value="completed">Completed</option>
+        </Select>
+      </Field>
+      <Field label="Updated from"><DatePicker value={filters.from} max={filters.to} onChange={from => filter({ from })} /></Field>
+      <Field label="Updated to"><DatePicker value={filters.to} min={filters.from} onChange={to => filter({ to })} /></Field>
+      <Button onClick={() => filter(EMPTY_FILTERS)} disabled={!filtered}>Clear filters</Button>
+    </div>
+
+    {sheet.loadError && <p className="td-alert" role="alert"><AlertCircle size={16} aria-hidden="true" />{sheet.loadError} <button type="button" onClick={() => void sheet.reload()}>Try again</button></p>}
+
+    {columns.length === 0 && (editable
+      ? <div className="td-empty"><Button className="td-add" icon={<Plus />} onClick={() => setPageEditor('add')}>Add your first column</Button></div>
+      : <p className="td-empty is-note">No columns yet</p>)}
+
+    {columns.length > 0 && <>
+      {editable && <div className="td-cardtools" role="group" aria-label="Columns of this page">
+        <Button size="sm" icon={<Plus />} onClick={() => setPageEditor('add')}>Add column</Button>
+        <Button size="sm" icon={<Pencil />} onClick={() => setPageEditor('edit')}>Edit columns</Button>
+        <Button size="sm" icon={<Trash2 />} onClick={() => setPageEditor('delete')}>Delete column</Button>
+      </div>}
+      <div ref={wrapRef} className={cn('td-gridwrap', sheet.loading && 'is-loading')} role="region" aria-label={report.title} tabIndex={0}>
+        <table className="td-grid" aria-label={report.title} style={{ '--td-min': `${minWidth}px` } as CSSProperties}>
+          <colgroup>
+            <col className="td-c-no" />
+            <col style={{ width: STAMP_WIDTH }} />
+            {columns.map(column => <col key={column.id} style={{ width: `calc((100% - ${fixed}px) * ${(WEIGHT[column.kind] / weights).toFixed(4)})` }} />)}
+            <col className="td-c-status" />
+            {showUpdated && <col style={{ width: STAMP_WIDTH }} />}
+            {editable && <col style={{ width: ACTIONS_WIDTH }} />}
+          </colgroup>
+          <thead><tr>
+            <th scope="col">S.No</th>
+            <th scope="col">Date &amp; time</th>
+            {columns.map(column => <th scope="col" key={column.id} className="td-colhead"><span className="td-colname">{column.name}</span></th>)}
+            <th scope="col">Status</th>
+            {showUpdated && <th scope="col">Updated</th>}
+            {editable && <th scope="col" className="td-toolhead"><span className="td-sr">Actions</span>{tools}</th>}
+          </tr></thead>
+          <tbody>
+            {sheet.rows.map((row, rowIndex) => {
+              const number = offset + rowIndex + 1
+              const limits = moveLimits(sheet.rows, rowIndex, sheet.page, sheet.lastPage, filtered)
+              return <TodoRow key={row.key} info={info} columns={columns} row={row} number={number} error={sheet.errors[row.key]} readOnly={!editable} span={span}
+                onKeyDown={(event, column) => keys(event, rowIndex, column, row)} onCell={typed} onStatus={sheet.setStatus}
+                onSave={key => void sheet.save(key)} onRemove={key => void sheet.removeRow(key)}
+                lead={<td className="td-stamp" data-label="Date & time">{row.line ? <time dateTime={row.line.createdAt}>{stamp(row.line.createdAt)}</time> : <span className="td-sr">Not saved yet</span>}</td>}
+                trail={showUpdated ? <td className="td-stamp" data-label="Updated">{row.line && <time dateTime={row.line.updatedAt}>{stamp(row.line.updatedAt)}</time>}</td> : undefined}
+                moves={<>
+                  <IconButton label={`Move entry ${number} up`} className="td-colmove-btn td-rowmove" disabled={!limits.up || sheet.loading} onClick={() => void sheet.move(row.key, 'up')}><ArrowUp className="h-4 w-4" aria-hidden="true" /></IconButton>
+                  <IconButton label={`Move entry ${number} down`} className="td-colmove-btn td-rowmove" disabled={!limits.down || sheet.loading} onClick={() => void sheet.move(row.key, 'down')}><ArrowDown className="h-4 w-4" aria-hidden="true" /></IconButton>
+                </>} />
+            })}
+            {!sheet.rows.length && !sheet.loading && <tr className="td-aux"><td colSpan={span}>
+              <p className="td-colnote td-colnone">{filtered ? 'No entries match your filters' : 'No entries yet'}</p>
+            </td></tr>}
+          </tbody>
+        </table>
+      </div>
+      {sheet.lastPage > 0 && <nav className="flex flex-wrap items-center justify-end gap-2 text-sm text-ink-500" aria-label="Pages of entries">
+        <span>Page {sheet.page + 1} of {sheet.lastPage + 1} · {sheet.total} entries</span>
+        <Button size="sm" disabled={sheet.page === 0 || sheet.loading} onClick={() => setIndex(sheet.page - 1)}>Previous</Button>
+        <Button size="sm" disabled={sheet.page >= sheet.lastPage || sheet.loading} onClick={() => setIndex(sheet.page + 1)}>Next</Button>
+      </nav>}
+      {editable && <div className="td-addbar">
+        <Button className="td-add" icon={<Plus />} onClick={addAtEnd}>Add row</Button>
+      </div>}
+    </>}
+
+    {editable && pageEditor === 'rename' && <PageTitleDialog page={report} onSaved={onPageSaved} onClose={() => setPageEditor(null)} />}
+    {editable && pageEditor && pageEditor !== 'rename' && <ReportColumnsDialog key={pageEditor} page={report} mode={pageEditor} onSaved={saved => { onPageSaved(saved); void sheet.refresh() }} onClose={() => setPageEditor(null)} />}
+    {editable && deletingPage && <DeleteReportDialog title="Delete report page"
+      description={`Delete “${report.title}” and all its columns and entries?`}
+      onClose={() => setDeletingPage(false)}
+      onDelete={async () => {
+        await customReportsApi.deletePage(report.id)
+        onPageDeleted(report.id)
+      }} />}
+  </div></div></div>
+}

@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -55,6 +55,11 @@ class RowInput(BaseModel):
     status: Status = "pending"
 
 
+class RowMove(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    direction: Literal["up", "down"]
+
+
 class RowPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     cells: dict[str, Cell] | None = Field(default=None, max_length=30)
@@ -78,7 +83,7 @@ def _report_json(report: CustomReport, name: str, viewer: User):
 def _row_json(row: CustomReportRow, live_ids):
     return {
         "id": row.id, "cells": {key: value for key, value in row.cells.items() if key in live_ids}, "status": row.status,
-        "createdAt": row.created_at, "updatedAt": row.updated_at,
+        "position": row.position, "createdAt": row.created_at, "updatedAt": row.updated_at,
     }
 
 
@@ -196,7 +201,7 @@ def list_rows(
         rules.append(row.updated_at < datetime.combine(to + timedelta(days=1), time.min, zone))
 
     statement = select(row, func.count().over().label("total")).where(*rules)
-    rows = db.execute(statement.order_by(row.updated_at.desc(), row.id.desc()).offset(page * page_size).limit(page_size)).all()
+    rows = db.execute(statement.order_by(row.position, row.created_at, row.id).offset(page * page_size).limit(page_size)).all()
     total = rows[0].total if rows else (db.scalar(select(func.count()).select_from(row).where(*rules)) if page else 0)
     return {"items": [_row_json(item, live_ids) for item, _ in rows], "total": total, "page": page, "pageSize": page_size}
 
@@ -224,7 +229,9 @@ def _merged_cells(report: CustomReport, cells: dict[str, str], old: dict[str, st
 @router.post("/{report_id}/rows", status_code=201)
 def create_row(report_id: str, body: RowInput, db: Db, viewer: Viewer):
     report = _report(db, viewer, report_id, edit=True)
-    row = CustomReportRow(report_id=report.id, cells=_merged_cells(report, body.cells, {}), status=body.status)
+    last = db.scalar(select(func.max(CustomReportRow.position)).where(CustomReportRow.report_id == report.id))
+    row = CustomReportRow(report_id=report.id, cells=_merged_cells(report, body.cells, {}), status=body.status,
+                          position=(-1 if last is None else last) + 1)
     report.updated_at = func.now()
     db.add(row)
     db.commit()
@@ -245,6 +252,33 @@ def update_row(report_id: str, row_id: str, body: RowPatch, db: Db, viewer: View
         report.updated_at = func.now()
     db.commit()
     return _row_json(row, {column["id"] for column in _columns(report)})
+
+
+@router.post("/{report_id}/rows/{row_id}/move")
+def move_row(report_id: str, row_id: str, body: RowMove, db: Db, viewer: Viewer):
+    """Swap an entry with its neighbour in the report's full order (filters on the page do not change who the neighbour is)."""
+    report = _report(db, viewer, report_id, edit=True)  # the report lock serialises moves and new entries
+    rows = list(db.scalars(select(CustomReportRow).where(CustomReportRow.report_id == report.id)
+                           .order_by(CustomReportRow.position, CustomReportRow.created_at, CustomReportRow.id)))
+    at = next((index for index, row in enumerate(rows) if row.id == row_id), None)
+    if at is None:
+        raise HTTPException(404, "Entry not found.")
+    other = at - 1 if body.direction == "up" else at + 1
+    live_ids = {column["id"] for column in _columns(report)}
+    if not 0 <= other < len(rows):
+        return {"items": [_row_json(rows[at], live_ids)]}
+    rows[at], rows[other] = rows[other], rows[at]
+    for position, row in enumerate(rows):  # also repairs any tie, so the order is always strict
+        if row.position != position:
+            # Setting updated_at to itself keeps the column's onupdate away: a move is not an edit of the entry's work.
+            db.execute(update(CustomReportRow).where(CustomReportRow.id == row.id)
+                       .values(position=position, updated_at=CustomReportRow.updated_at)
+                       .execution_options(synchronize_session=False))
+    report.updated_at = func.now()
+    db.commit()
+    for row in (rows[at], rows[other]):
+        db.refresh(row)
+    return {"items": [_row_json(rows[other], live_ids), _row_json(rows[at], live_ids)]}
 
 
 @router.delete("/{report_id}/rows/{row_id}", status_code=204)
