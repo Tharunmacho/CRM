@@ -126,16 +126,26 @@ def test_only_admin_level_roles_keep_the_recruiter_choice(env):
 
 # --------------------------------------------------------------------------- the rule at every door
 
+def map_to_order(env, cid, owner):
+    """Put the candidate on an order (out of the Data Bank) through the real endpoint, as their recruiter."""
+    act_as(env, owner)
+    response = env.client.post("/api/applications", json={"candidate_id": cid, "order_id": "order"})
+    assert response.status_code == 201, response.text
+
+
 def test_only_owner_manager_and_admin_can_change_details_record_the_call_and_upload(env):
     created = add_candidate(env, "a")
     cid = created["id"]
     act_as(env, "b")
-    refused(env.client.patch(f"/api/candidates/{cid}", json={"name": "Changed", "phone": "9000000001"}))
+    # The initial call is process work: the owner's (or an MD's / admin's) even in the Data Bank.
     refused(env.client.post(f"/api/candidates/{cid}/call", json={"called": True, "interested": "yes"}))
-    refused(env.client.post("/api/files", data={"entity_type": "candidate", "entity_id": cid, "slot": "education"},
-                            files={"file": ("cert.pdf", PDF, "application/pdf")}))
-    assert env.db.scalar(select(func.count()).select_from(m.Attachment)) == 0
-    assert env.db.get(m.Candidate, cid).name == "Synthetic candidate" and env.db.get(m.Candidate, cid).call_recorded_at is None
+    assert env.db.get(m.Candidate, cid).call_recorded_at is None
+    # Editing details and documents of a Data Bank candidate is open to any recruiter, as to an Admin or MD.
+    assert env.client.patch(f"/api/candidates/{cid}", json={"name": "Changed by Ravi", "phone": "9000000001"}).status_code == 200
+    shared = env.client.post("/api/files", data={"entity_type": "candidate", "entity_id": cid, "slot": "education"},
+                             files={"file": ("cert-b.pdf", PDF + b" from b", "application/pdf")})
+    assert shared.status_code == 201, shared.text
+    assert env.db.scalar(select(func.count()).select_from(m.Attachment)) == 1
     for who in ("a", "manager", "admin"):
         act_as(env, who)
         assert env.client.patch(f"/api/candidates/{cid}", json={"name": "Changed", "phone": "9000000001"}).status_code == 200, who
@@ -145,13 +155,34 @@ def test_only_owner_manager_and_admin_can_change_details_record_the_call_and_upl
         assert upload.status_code == 201, (who, upload.text)
     act_as(env, "a")
     assert env.client.post(f"/api/candidates/{cid}/call", json={"called": True, "interested": "yes"}).status_code == 200
-    assert env.db.scalar(select(func.count()).select_from(m.Attachment)) == 3
+    assert env.db.scalar(select(func.count()).select_from(m.Attachment)) == 4
+    # Removing a wrong document is part of editing too: Ravi may remove the admin's upload while the candidate is in the Data Bank.
+    act_as(env, "b")
+    theirs = env.db.scalar(select(m.Attachment.id).where(m.Attachment.uploaded_by == "admin"))
+    assert env.client.delete(f"/api/files/{theirs}").status_code == 200
+
+
+def test_out_of_the_data_bank_only_the_owner_an_md_or_an_admin_edits(env):
+    cid = add_candidate(env, "a")["id"]
+    act_as(env, "admin")
+    kept = env.client.post("/api/files", data={"entity_type": "candidate", "entity_id": cid, "slot": "education"},
+                           files={"file": ("admin.pdf", PDF + b" admin", "application/pdf")})
+    assert kept.status_code == 201, kept.text
+    map_to_order(env, cid, "a")
+    act_as(env, "b")
+    assert env.client.delete(f"/api/files/{kept.json()['id']}").status_code == 403
+    refused(env.client.patch(f"/api/candidates/{cid}", json={"name": "Changed", "phone": "9000000001"}))
+    refused(env.client.post("/api/files", data={"entity_type": "candidate", "entity_id": cid, "slot": "education"},
+                            files={"file": ("cert.pdf", PDF, "application/pdf")}))
+    assert env.db.scalar(select(func.count()).select_from(m.Attachment)) == 1
+    assert env.db.get(m.Candidate, cid).name == "Synthetic candidate"
 
 
 def test_the_person_who_entered_a_candidate_cannot_keep_working_it_after_it_is_given_away(env):
     created = add_candidate(env, "a")
     act_as(env, "admin")
     assert env.client.post("/api/candidates/reassign", json={"candidateIds": [created["id"]], "toUserId": "b", "reason": "Workload"}).status_code == 200
+    map_to_order(env, created["id"], "b")   # on an order: out of the Data Bank, where any recruiter could edit
     act_as(env, "a")
     refused(env.client.post("/api/files", data={"entity_type": "candidate", "entity_id": created["id"], "slot": "education"},
                             files={"file": ("cert.pdf", PDF, "application/pdf")}), owner="Ravi")
@@ -167,13 +198,15 @@ def test_everyone_can_still_read_the_candidate(env):
         assert env.client.get(f"/api/candidates/{created['id']}").status_code == 200
     act_as(env, "b")
     form = env.client.get(f"/api/candidates/{created['id']}/application-form")
-    assert form.status_code == 200 and form.json()["candidate"]["canEdit"] is False
+    # In the Data Bank another recruiter may edit the form, but not do the owner's process work.
+    assert form.status_code == 200 and form.json()["candidate"]["canEdit"] is True and form.json()["candidate"]["canWork"] is False
     act_as(env, "a")
     assert env.client.get(f"/api/candidates/{created['id']}/application-form").json()["candidate"]["canEdit"] is True
 
 
 def test_application_form_save_and_documents_follow_the_same_rule(env):
     cid = add_candidate(env, "a")["id"]
+    map_to_order(env, cid, "a")
     act_as(env, "b")
     refused(env.client.put(f"/api/candidates/{cid}/application-form", json={"personal": {"fatherName": "Someone"}}))
     refused(env.client.post(f"/api/candidates/{cid}/application-form/documents", data={"slot": "photo"},

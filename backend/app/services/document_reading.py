@@ -74,12 +74,14 @@ def pending_expression():
 
 
 def start(db, candidate_id, user, attachment_ids):
-    from app.services.application_form import ensure_can_edit, queue_reading, requeue_failed
+    from app.core.deps import ensure_can_edit_candidate
+    from app.services.application_form import queue_reading, requeue_failed
     from app.services.document_identity import rejected_expression
     candidate = db.scalar(select(Candidate).where(Candidate.id == candidate_id).with_for_update())
     if candidate is None:
         raise HTTPException(404, "Candidate not found")
-    ensure_can_edit(user, candidate)
+    # Reading documents into the profile is an edit: in the Data Bank any recruiter may start it (Extract details on the profile).
+    ensure_can_edit_candidate(candidate, user, db)
     identifiers = list(dict.fromkeys(attachment_ids))
     files = list(db.scalars(select(Attachment).where(Attachment.id.in_(identifiers),
         Attachment.entity_type == "candidate", Attachment.entity_id == candidate_id, Attachment.deleted_at.is_(None),

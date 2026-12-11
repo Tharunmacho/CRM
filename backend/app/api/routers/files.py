@@ -28,7 +28,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 from app.core.config import get_settings
 from app.db.session import get_db
-from app.core.deps import current_user, ensure_can_work, ensure_can_work_candidate
+from app.core.deps import current_user, ensure_can_edit_candidate, ensure_can_work, ensure_can_work_candidate
 from app.core.roles import is_admin_level
 from app.db.models import Application, Attachment, AuditEntry, Candidate, Client, Company, Lead, User
 from app.services import document_storage, file_ownership
@@ -258,7 +258,7 @@ def upload(
         from app.services import document_splitting
         if document_splitting.worth_analysing(slot, file.filename or "file", content_type, payload):
             early = _entity(db, entity_type, entity_id)
-            ensure_can_work_candidate(early, user, db)
+            ensure_can_edit_candidate(early, user, db)
             # The same bytes again, or a personal file that is another candidate's, is answered BEFORE the slow reading (the check is
             # repeated under the lock below, which is what makes it race-safe).
             seen = file_ownership.check_file(db, user, early, slot, hashlib.sha256(payload).hexdigest(), file.filename or "file", lock=False)
@@ -283,9 +283,10 @@ def upload(
         if entity_type == "application":
             ensure_can_work(db, record, user)
         if entity_type == "candidate":
-            # Only the recruiter the candidate is assigned to (or an MD / admin) adds or replaces its documents.
-            # Having entered the candidate no longer counts: an admin may have given it to someone else since.
-            ensure_can_work_candidate(record, user, db)
+            # The recruiter the candidate is assigned to, an MD or an admin adds or replaces its documents; in the Data Bank
+            # (no active or deployed placement) any recruiter may, as an Admin or MD does. Having entered the candidate no
+            # longer counts: an admin may have given it to someone else since.
+            ensure_can_edit_candidate(record, user, db)
         if entity_type == "lead":
             # A lead's resume: only the lead's assigned recruiter (staff or MD) or an admin.
             from app.services import lead_sheet
@@ -535,24 +536,28 @@ def remove_attachment(db: Session, user: User, attachment_id: str, *, candidate_
     """Remove a wrong document or photo: a SOFT delete, in the caller's transaction (the caller commits). The row, its bytes in storage
     and every earlier version are kept; the file is hidden from the document slot (which falls back to the previous version, if there
     is one), the exports and every reader, and the audit trail records who removed which file and when. Allowed to whoever uploaded it,
-    the candidate's recruiter, an admin and an MD (403 otherwise, 404 when the file is missing or already removed).
+    the candidate's recruiter, an admin and an MD, and any recruiter for a document of a candidate in the Data Bank (no active or deployed
+    placement), as an Admin or MD may (403 otherwise, 404 when the file is missing or already removed).
     One read (the file with its candidate's recruiter), one UPDATE, one audit entry. `candidate_id` limits it to that candidate's files."""
     candidate_owner = func.coalesce(
         select(Candidate.owner_id).where(Candidate.id == Attachment.entity_id, Attachment.entity_type == "candidate").scalar_subquery(),
         select(Candidate.owner_id).join(Application, Application.candidate_id == Candidate.id)
         .where(Application.id == Attachment.entity_id, Attachment.entity_type == "application").scalar_subquery(),
     )
-    found = db.execute(select(Attachment, candidate_owner).where(Attachment.id == attachment_id).with_for_update(of=Attachment)).one_or_none()
+    from app.services.candidate_search import in_data_bank
+    # A candidate's own document (not a stage file) of a Data Bank candidate: read in the same statement, never from the client.
+    banked = select(Candidate.id).where(Candidate.id == Attachment.entity_id, Attachment.entity_type == "candidate", in_data_bank(Candidate)).exists()
+    found = db.execute(select(Attachment, candidate_owner, banked).where(Attachment.id == attachment_id).with_for_update(of=Attachment)).one_or_none()
     if found is None or found[0].deleted_at is not None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "File not found")
-    row, owner_id = found
+    row, owner_id, in_bank = found
     if candidate_id is not None and (row.entity_type != "candidate" or row.entity_id != candidate_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "File not found")
     if row.slot == "invoice":
         ensure_can_see_invoices(user)
     if row.entity_type not in REMOVABLE_ENTITIES or row.slot == "source_bundle":
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "This file cannot be removed here.")
-    if not (is_admin_level(user) or row.uploaded_by == user.id or (owner_id is not None and owner_id == user.id)):
+    if not (is_admin_level(user) or row.uploaded_by == user.id or (owner_id is not None and owner_id == user.id) or in_bank):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the person who uploaded this file, the candidate's recruiter, an admin or an MD can remove it.")
     now = datetime.now(timezone.utc)
     row.deleted_at = now

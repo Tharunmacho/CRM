@@ -137,13 +137,20 @@ def _iso(value) -> str | None:
 
 # ------------------------------------------------------------------ permissions
 
-def can_edit(user: User, candidate) -> bool:
+def can_work(user: User, candidate) -> bool:
+    """Process work on the candidate (notes, pre-screening, record downloads, stages): the owner, an MD or an admin."""
     return is_admin_level(user) or (user.role == Role.staff and candidate.owner_id == user.id)
 
 
+def can_edit(user: User, candidate, *, in_data_bank: bool) -> bool:
+    """Editing the form's fields and documents: whoever may work the candidate, and any recruiter while the candidate is in the
+    Data Bank (no active or deployed placement), as an Admin or MD may. `in_data_bank` comes from the rows the form already read."""
+    return can_work(user, candidate) or (user.role == Role.staff and in_data_bank)
+
+
 def ensure_can_edit(user: User, candidate) -> None:
-    from app.core.deps import ensure_can_work_candidate
-    ensure_can_work_candidate(candidate, user)
+    from app.core.deps import ensure_can_edit_candidate
+    ensure_can_edit_candidate(candidate, user)
 
 
 # ------------------------------------------------------------------ pure derivations (unit-tested without a database)
@@ -764,7 +771,10 @@ def build_form(db: Session, candidate_id: str, user: User, *, application_id: st
         "capabilities": {"deferredDocumentReading": True},
         "candidate": {"id": candidate.id, "name": candidate.name if candidate.name != fx.UNNAMED else "",
                       "status": candidate.status.value, "needsReview": bool(candidate.needs_review), "ownerId": candidate.owner_id,
-                      "ownerName": owner_name, "updatedAt": _iso(candidate.updated_at), "canEdit": can_edit(user, candidate)},
+                      "ownerName": owner_name, "updatedAt": _iso(candidate.updated_at),
+                      "canEdit": can_edit(user, candidate, in_data_bank=not any(
+                          row[0].status in (ApplicationStatus.active, ApplicationStatus.deployed) for row in application_rows)),
+                      "canWork": can_work(user, candidate)},
         "application": ({"id": application.id, "orderId": application.order_id,
                          "status": application.status.value,
                          "closureReason": application.closure_reason.value if application.closure_reason else None,
@@ -829,7 +839,7 @@ def build_form(db: Session, candidate_id: str, user: User, *, application_id: st
         "deployment": _deployment(slots, show_invoice),
         "assignment": form_assignment.build_block(user, candidate, owner_name, chosen, job_rows, agencies, recruiters),
         "feedback": form_feedback.build_block(user, candidate, application, feedback_items, tasks, selected_stages,
-                                              can_edit(user, candidate)),
+                                              can_work(user, candidate)),
     }
     form["completeness"] = completeness_payload(form)
     form["warnings"] = warnings_for(form, today)

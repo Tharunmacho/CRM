@@ -149,6 +149,34 @@ def ensure_can_work_candidate(candidate, user: User, db: Session | None = None) 
         raise HTTPException(status.HTTP_403_FORBIDDEN, refusal)
 
 
+def candidate_edit_refusal(db: Session | None, candidate, user: User) -> str | None:
+    """Why `user` may not EDIT this candidate's profile or documents, or None when they may.
+
+    The owner's rule: in the Data Bank a recruiter has the same edit access as an Admin or MD. So on top of the work
+    rule above, any recruiter may edit a candidate who is in the Data Bank (no active or deployed placement), whoever
+    owns them. Read on the server, never taken from the client. Process work (calls, stages, mapping, assigning) still
+    follows `candidate_work_refusal`.
+    """
+    if is_admin_level(user):
+        return None
+    owner_id = getattr(candidate, "owner_id", None)
+    if owner_id is not None and owner_id == user.id:
+        return None
+    session = db if db is not None else object_session(candidate)
+    if session is not None:
+        from app.services.candidate_search import in_data_bank
+        if session.scalar(select(Candidate.id).where(Candidate.id == candidate.id, in_data_bank(Candidate))) is not None:
+            return None
+    return candidate_work_refusal(session, candidate, user)
+
+
+def ensure_can_edit_candidate(candidate, user: User, db: Session | None = None) -> None:
+    """Profile and document edits: the work rule, plus any recruiter on a Data Bank candidate (see `candidate_edit_refusal`)."""
+    refusal = candidate_edit_refusal(db, candidate, user)
+    if refusal:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, refusal)
+
+
 def ensure_can_work(db: Session, app: Application, user: User) -> None:
     """Admin and MD may work any candidate's stages; staff only their own. Enforced
     here as well as in the UI, because the UI is only a suggestion."""

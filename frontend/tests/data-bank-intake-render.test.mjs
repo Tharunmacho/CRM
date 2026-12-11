@@ -71,6 +71,11 @@ test('Last job and Outcome show the last placement and how it ended; never mappe
 test('the row buttons stay in the last column with room for bulk selection', () => {
   const columns = dataBankColumns({ store, ...handlers })
   const actions = columns.at(-1)
+  // A recruiter's four places (form, Request, Delete, menu) take 156px: no wider than an admin's three buttons and checkbox.
+  const recruiter = dataBankColumns({ store: { ...store, me: { id: 'me', role: 'staff' } }, ...handlers }).at(-1)
+  assert.equal(recruiter.width, 4 * 32 + 3 * 4 + 2 * 8)
+  const adminWithSelection = dataBankColumns({ store: { ...store, can: permission => permission === 'reassign' }, ...handlers }).at(-1)
+  assert.ok(recruiter.width <= adminWithSelection.width)
   assert.equal(actions.key, 'actions')
   assert.equal(actions.align, 'center')
   assert.equal(actions.optional, undefined)
@@ -85,14 +90,25 @@ const renderRow = (me, change = {}) => renderToStaticMarkup(React.createElement(
   React.createElement(RowActions, { candidate: { ...candidate, ...change }, store: { ...store, me }, ...handlers })))
 const order = html => [...html.matchAll(/aria-label="([^"]+)"/g)].map(match => match[1])
 
-test('row buttons: form, then Request (staff, not theirs), then delete (admin or MD), then the menu', () => {
+test('row buttons: form, then Request (staff, not theirs), then delete (admin, MD, or a recruiter in the Data Bank), then the menu', () => {
   const staff = renderRow({ id: 'me', role: 'staff' }, { ownerId: 'someone-else' })
-  assert.deepEqual(order(staff), ['Open application form for Candidate', 'Request Candidate from the admin', 'More actions for Candidate'])
+  assert.deepEqual(order(staff), ['Open application form for Candidate', 'Request Candidate from the admin', 'Delete Candidate', 'More actions for Candidate'])
   assert.match(staff, /title="Application form"/)
   assert.match(staff, /title="Ask the admin to allocate Candidate to you"/)
   assert.match(renderRow({ id: 'me', role: 'staff' }, { ownerId: null }), /Request Candidate from the admin/)
-  const own = order(renderRow({ id: 'me', role: 'staff' }, { ownerId: 'me' }))
-  assert.deepEqual(own, ['Open application form for Candidate', 'More actions for Candidate'])
+  // Their own candidate: no Request, an empty place instead, so Delete and the menu line up with the rows above and below.
+  const ownRow = renderRow({ id: 'me', role: 'staff' }, { ownerId: 'me' })
+  assert.deepEqual(order(ownRow), ['Open application form for Candidate', 'Delete Candidate', 'More actions for Candidate'])
+  const slots = html => [...html.matchAll(/class="(db-act(?:-slot)?(?: [^"]*)?|db-menu-trigger[^"]*)"/g)].length
+  assert.equal(slots(ownRow), slots(staff))
+  assert.match(ownRow, /<span class="db-act-slot" aria-hidden="true"><\/span><button[^>]*aria-label="Delete Candidate"/)
+  // A candidate the page knows is on an order: no Delete for a recruiter (the server refuses it too), the place stays.
+  const onOrder = React.createElement(StaticRouter, null, React.createElement(RowActions, {
+    candidate: { ...candidate, ownerId: 'someone-else' }, ...handlers,
+    store: { ...store, me: { id: 'me', role: 'staff' }, applicationsFor: () => [{ id: 'a', status: 'active', createdAt: '2026-01-01' }] } }))
+  const busy = renderToStaticMarkup(onOrder)
+  assert.doesNotMatch(busy, /Delete Candidate/)
+  assert.equal(slots(busy), slots(staff))
   const admin = order(renderRow({ id: 'admin', role: 'admin' }))
   assert.deepEqual(admin, ['Open application form for Candidate', 'Delete Candidate', 'More actions for Candidate'])
   assert.deepEqual(order(renderRow({ id: 'boss', role: 'manager' })), ['Open application form for Candidate', 'Delete Candidate', 'More actions for Candidate'])

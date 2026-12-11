@@ -28,6 +28,8 @@ class FakeSession:
         self.committed_count = 0
         self.commit_error = None
         self.flush_error = None
+        # The Data Bank check (`candidate_edit_refusal`): no active or deployed placement unless a test says otherwise.
+        self.candidate_in_data_bank = True
         self.entities = {
             Candidate: SimpleNamespace(id="candidate-1", owner_id="synthetic-user"),
             Application: SimpleNamespace(id="application-1", candidate_id="candidate-1"),
@@ -45,6 +47,8 @@ class FakeSession:
         self.reads += 1
         self.statements.append(statement)
         model = statement.column_descriptions[0]["entity"]
+        if model is Candidate and "FROM crm_applications" in str(statement):
+            return self.entities[Candidate].id if self.candidate_in_data_bank else None
         if model is not Attachment:
             return self.entities.get(model)
         if self.previous is not None:
@@ -297,6 +301,7 @@ def test_having_entered_the_candidate_no_longer_allows_uploading_once_someone_el
     record.owner_id = "assigned-recruiter"
     record.created_by = environment.user.id
     record.created_at = datetime.now(timezone.utc)
+    environment.database.candidate_in_data_bank = False   # on an order: only the assigned recruiter, an MD or an admin
 
     refused = post_file(environment, b"%PDF-1.7 document")
 
@@ -305,7 +310,9 @@ def test_having_entered_the_candidate_no_longer_allows_uploading_once_someone_el
 
 
 def test_candidate_upload_is_for_the_assigned_recruiter_a_manager_or_an_admin(upload_environment):
+    """Outside the Data Bank (on an order or travelled)."""
     environment = upload_environment
+    environment.database.candidate_in_data_bank = False
     record = environment.database.entities[Candidate]
     record.owner_id = "another-recruiter"
     environment.user.role = Role.staff
@@ -318,6 +325,16 @@ def test_candidate_upload_is_for_the_assigned_recruiter_a_manager_or_an_admin(up
     environment.user.role = Role.staff
     record.owner_id = environment.user.id
     assert post_file(environment, b"%PDF document").status_code == 201
+
+
+def test_any_recruiter_uploads_to_a_data_bank_candidate_like_an_admin(upload_environment):
+    """In the Data Bank a recruiter has the same edit access as an Admin or MD: another recruiter's or an unassigned candidate."""
+    environment = upload_environment
+    record = environment.database.entities[Candidate]
+    environment.user.role = Role.staff
+    for owner in ("another-recruiter", None):
+        record.owner_id = owner
+        assert post_file(environment, b"%PDF document").status_code == 201
 
 
 def test_source_bundle_cannot_be_replaced_by_manual_upload(upload_environment):

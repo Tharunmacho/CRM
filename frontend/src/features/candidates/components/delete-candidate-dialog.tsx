@@ -5,8 +5,9 @@ import { Dialog } from '@/shared/ui/overlay'
 import { Button } from '@/shared/ui/primitives'
 import { DialogMark } from '@/features/master-data/components/dialog-mark'
 import { deleteCandidateBlocker } from '@/features/candidates/profile-actions'
+import { isAdminLevel } from '@/shared/model/role-labels'
 
-/** Admin only. Same look and wording as the client, company and order delete dialog. */
+/** Admin and MD; a recruiter for a Data Bank candidate. Same look and wording as the client, company and order delete dialog. */
 export function DeleteCandidateDialog({
   candidateId,
   name,
@@ -27,12 +28,14 @@ export function DeleteCandidateDialog({
   const [withdraw, setWithdraw] = useState(false)
   useEffect(() => { setError(''); setWithdraw(false) }, [candidateId, open])
 
-  // A candidate from a bulk import can always be taken back out, with its job and stage history.
-  const imported = store.candidate(candidateId)?.sourceDetail === 'Bulk import'
+  const adminLevel = isAdminLevel(store.me.role)
+  // A candidate from a bulk import can always be taken back out by an admin or MD, with its job and stage history.
+  const imported = adminLevel && store.candidate(candidateId)?.sourceDetail === 'Bulk import'
   const blocker = imported ? null : deleteCandidateBlocker(
     store.applications
       .filter((application) => application.candidateId === candidateId)
       .map((application) => ({ status: application.status, orderLabel: store.orderLabel(application.orderId) })),
+    { adminLevel },
   )
   // On an order only (not deployed): allowed after the extra confirmation, which also takes them off the order(s).
   const withdrawing = !!blocker?.canWithdraw && withdraw

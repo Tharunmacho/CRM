@@ -12,10 +12,27 @@ async function load(path) {
 
 const { canDeleteCandidate, deleteCandidateBlocker } = await load('../src/features/candidates/profile-actions.ts')
 
-test('only an admin or MD is offered Delete candidate', () => {
-  assert.equal(canDeleteCandidate('admin'), true)
-  assert.equal(canDeleteCandidate('manager'), true)
-  for (const role of ['staff', '', undefined]) assert.equal(canDeleteCandidate(role), false)
+test('an admin or MD is offered Delete candidate for anyone, a recruiter only for a Data Bank candidate', () => {
+  for (const role of ['admin', 'manager', 'md']) {
+    assert.equal(canDeleteCandidate(role), true)
+    assert.equal(canDeleteCandidate(role, false), true)
+  }
+  assert.equal(canDeleteCandidate('staff', true), true)
+  assert.equal(canDeleteCandidate('staff', false), false)
+  assert.equal(canDeleteCandidate('staff'), false)
+  for (const role of ['', undefined]) assert.equal(canDeleteCandidate(role, true), false)
+})
+
+test('a recruiter is never offered the withdraw-and-delete override: on an order or travelled is a plain refusal', () => {
+  const recruiter = { adminLevel: false }
+  assert.equal(deleteCandidateBlocker([], recruiter), null)
+  assert.equal(deleteCandidateBlocker([{ status: 'closed', orderLabel: 'Welder · Al Noor' }], recruiter), null)
+  for (const status of ['active', 'deployed']) {
+    const blocked = deleteCandidateBlocker([{ status, orderLabel: 'Fitter · Doha Projects' }], recruiter)
+    assert.equal(blocked.canWithdraw, false)
+    assert.deepEqual(blocked.orderLabels, [])
+    assert.match(blocked.message, /only an Admin or MD can delete them/)
+  }
 })
 
 test('a candidate on an order can be deleted only after the admin confirms removing them from it', () => {

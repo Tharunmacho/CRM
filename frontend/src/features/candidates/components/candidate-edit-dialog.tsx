@@ -11,6 +11,7 @@ import { useFormOptions } from '@/features/form-options/use-form-options'
 import { choicesFor, FORM_OPTION_CATEGORIES } from '@/features/form-options/form-options-model'
 import { normalizedSkills } from '../candidate-skills'
 import { canWorkCandidate } from '../candidate-access'
+import { inDataBank } from '../data-bank-assignment'
 import { candidateReviewIssues } from '../candidate-review'
 import { candidateEntryErrors, EMPTY_CANDIDATE_FORM } from '../entry-model'
 import { jobTitleUpdate } from '../job-title'
@@ -123,7 +124,7 @@ export function CandidateEditDialog({ candidate, onClose, onSaved }: { candidate
         {text('gulf_experience', 'Gulf experience (years)', { type: 'number' })}
         {text('expected_salary', 'Expected salary', { type: 'number' })}
       </FormSection>
-    {(candidate.needsReview || candidate.status === 'needs_review') && canWorkCandidate(store.me, candidate) && (candidate.ownerId
+    {(candidate.needsReview || candidate.status === 'needs_review') && (canWorkCandidate(store.me, candidate) || inDataBank(store.applicationsFor(candidate.id))) && (candidate.ownerId
       ? <label className="mt-6 flex items-center gap-2 text-sm"><CheckboxInput checked={reviewed} onChange={setReviewed} />I checked the profile and documents. Mark the review as done.</label>
       : <p className="mt-6 text-sm text-amber-700">You can save your changes now. Give this candidate a recruiter before you mark the review as done.</p>)}
     </fieldset>

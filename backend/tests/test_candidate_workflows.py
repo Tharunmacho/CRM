@@ -261,7 +261,13 @@ def test_correction_role_review_and_identity_guards_persist(db):
     original = create(db)
     candidate = db.get(m.Candidate, original.id); candidate.needs_review = True; candidate.status = m.CandidateStatus.needs_review; db.commit()
     body = {'name': 'Corrected name', 'phone': '9000000001', 'skills': ['TIG Welding', ' tig   welding '], 'mark_reviewed': True}
+    # Out of the Data Bank (on an order) only the owner, an MD or an admin corrects the profile and clears the review.
+    db.add(m.Client(id='wf-client', name='Contact')); db.flush()
+    db.add_all([m.Company(id='wf-co', client_id='wf-client', name='Employer'), m.Designation(id='wf-de', title='Welder')]); db.flush()
+    db.add(m.Order(id='wf-order', company_id='wf-co', designation_id='wf-de', openings=1)); db.flush()
+    db.add(m.Application(id='wf-app', candidate_id=original.id, order_id='wf-order', status=m.ApplicationStatus.active, owner_id='a')); db.commit()
     assert make_client(db, 'b').patch(f'/api/candidates/{original.id}', json=body).status_code == 403
+    db.delete(db.get(m.Application, 'wf-app')); db.commit()
     assert make_client(db, 'a').patch(f'/api/candidates/{original.id}', json=body).status_code == 200
     db.refresh(candidate)
     assert candidate.name == 'Corrected name' and candidate.skills == ['TIG Welding']

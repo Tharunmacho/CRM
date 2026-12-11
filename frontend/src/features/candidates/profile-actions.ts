@@ -1,4 +1,4 @@
-import { isAdminLevel } from '@/shared/model/role-labels'
+import { isAdminLevel, normaliseRole } from '@/shared/model/role-labels'
 /** Wording for profile actions that are unavailable until the candidate has a working recruiter. */
 
 /** Why "Match to an order" cannot be used right now, or null when it can. */
@@ -14,8 +14,15 @@ export function linkedConversationId(response: { conversation?: { id?: unknown }
   return typeof id === 'string' ? id : ''
 }
 
-/** Only an admin or MD sees "Delete candidate"; the server refuses everyone else too. */
-export const canDeleteCandidate = (role: string | undefined): boolean => isAdminLevel(role)
+/**
+ * Who is offered "Delete candidate": an admin or MD for any candidate, and a recruiter for a candidate in the Data Bank (no active
+ * or deployed placement), the same access as an admin there. The server checks the Data Bank itself and refuses anyone else.
+ */
+export const canDeleteCandidate = (role: string | undefined, inDataBank = false): boolean =>
+  isAdminLevel(role) || (normaliseRole(role) === 'staff' && inDataBank)
+
+/** What a recruiter is told when the candidate has left the Data Bank since the page loaded (the server says the same). */
+export const RECRUITER_DELETE_REFUSAL = 'This candidate is on an order or has travelled, so only an Admin or MD can delete them.'
 
 export type DeleteBlocker = {
   /** The plain sentence to show. */
@@ -35,7 +42,13 @@ export type DeleteBlocker = {
  */
 export function deleteCandidateBlocker(
   applications: ReadonlyArray<{ status: string; orderLabel?: string }>,
+  { adminLevel = true }: { adminLevel?: boolean } = {},
 ): DeleteBlocker | null {
+  if (!adminLevel) {
+    // A recruiter deletes only in the Data Bank, and never takes anyone off an order.
+    const out = applications.some((application) => application.status === 'active' || application.status === 'deployed')
+    return out ? { message: RECRUITER_DELETE_REFUSAL, canWithdraw: false, orderLabels: [] } : null
+  }
   // A deployed placement is kept on record, so being on another order as well changes nothing: no override.
   const deployed = applications.find((application) => application.status === 'deployed')
   if (deployed) {

@@ -321,7 +321,11 @@ export interface OptionalDocument { slot: string; label: string; uploaded: boole
 export interface ApplicationFormData {
   capabilities?: { deferredDocumentReading: boolean }
   header: { company: string; title: string; address: string; phone: string; email: string }
-  candidate: { id: string; name: string; jobTitle: string; jobTitleSource: string; sourceDetail: string; status: string; needsReview: boolean; ownerId: string; ownerName: string; updatedAt: string; canEdit: boolean }
+  candidate: { id: string; name: string; jobTitle: string; jobTitleSource: string; sourceDetail: string; status: string; needsReview: boolean; ownerId: string; ownerName: string; updatedAt: string
+    /** Edit the form's fields and documents: the owner, an Admin or MD, and any recruiter while the candidate is in the Data Bank. */
+    canEdit: boolean
+    /** Process work (notes, pre-screening, record downloads, stages, invoice): the owner, an Admin or an MD. */
+    canWork: boolean }
   application: ApplicationRef | null
   applications: ApplicationRef[]
   commencementDateScope?: 'pending' | 'placement'

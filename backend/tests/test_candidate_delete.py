@@ -1,4 +1,4 @@
-"""Admin-only candidate delete on the guarded disposable PostgreSQL database (migrated to head)."""
+"""Candidate delete (Admin and MD; a recruiter only for a Data Bank candidate) on the guarded disposable PostgreSQL database (migrated to head)."""
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
@@ -148,14 +148,41 @@ def test_an_md_can_delete_a_candidate_like_an_admin(env):
     assert env.db.get(m.Candidate, cid) is None
 
 
-@pytest.mark.parametrize("who", ["staff"])
-def test_only_admin_level_roles_can_delete(env, who):
+def test_a_recruiter_deletes_a_data_bank_candidate_and_the_audit_names_them(env):
+    db = env.db
+    db.add(m.User(id="other-staff", name="Bala", email="bala@example.test", role=m.Role.staff))
+    cid = candidate(db, "banked")
+    db.get(m.Candidate, cid).owner_id = "other-staff"               # another recruiter's candidate
+    application(db, "a-old", cid, "o1", m.ApplicationStatus.closed)  # a closed placement keeps them in the Data Bank
+    db.commit()
+    response = env.http("staff").delete(f"/api/candidates/{cid}")
+    assert response.status_code == 200, response.text
+    assert response.json() == {"deleted": {"candidates": 1, "documents": 0, "applications": 1}}
+    db.expire_all()
+    assert db.get(m.Candidate, cid) is None
+    audit = db.scalar(select(m.AuditEntry).where(m.AuditEntry.action == "Deleted candidate"))
+    assert audit.actor_id == "staff" and audit.entity_id == cid
+
+
+@pytest.mark.parametrize("state", [m.ApplicationStatus.active, m.ApplicationStatus.deployed])
+def test_a_recruiter_cannot_delete_a_candidate_in_process_or_travelled(env, state):
     cid = candidate(env.db, "x")
+    application(env.db, "a-x", cid, "o1", state)
     env.db.commit()
-    response = env.http(who).delete(f"/api/candidates/{cid}")
+    response = env.http("staff").delete(f"/api/candidates/{cid}")
     assert response.status_code == 403
-    assert env.db.get(m.Candidate, cid) is not None
+    assert "only an Admin or MD can delete them" in response.json()["detail"]
+    assert env.db.get(m.Candidate, cid) is not None and env.db.get(m.Application, "a-x") is not None
     assert count(env.db, m.AuditEntry, m.AuditEntry.action == "Deleted candidate") == 0
+
+
+def test_a_recruiter_cannot_use_the_import_exception_for_a_candidate_on_an_order(env):
+    """An imported candidate on an order may be taken back out by an Admin or MD, never by a recruiter."""
+    cid = candidate(env.db, "imported", source_detail="Bulk import")
+    application(env.db, "a-live", cid, "o1", m.ApplicationStatus.active)
+    env.db.commit()
+    assert env.http("staff").delete(f"/api/candidates/{cid}").status_code == 403
+    assert env.db.get(m.Candidate, cid) is not None
 
 
 def test_candidate_on_an_active_order_cannot_be_deleted(env):
@@ -233,8 +260,14 @@ def test_only_admin_level_roles_can_withdraw_and_delete(env, who):
     cid = candidate(env.db, "x")
     application(env.db, "a-live", cid, "o1", m.ApplicationStatus.active)
     env.db.commit()
-    assert env.http(who).delete(f"/api/candidates/{cid}?withdrawFromOrders=true").status_code == 403
+    response = env.http(who).delete(f"/api/candidates/{cid}?withdrawFromOrders=true")
+    assert response.status_code == 403 and "Only an Admin or MD" in response.json()["detail"]
     assert env.db.get(m.Candidate, cid) is not None and env.db.get(m.Application, "a-live") is not None
+    # The flag stays admin/MD-only even for a Data Bank candidate a recruiter could otherwise delete.
+    banked = candidate(env.db, "banked")
+    env.db.commit()
+    assert env.http(who).delete(f"/api/candidates/{banked}?withdrawFromOrders=true").status_code == 403
+    assert env.db.get(m.Candidate, banked) is not None
 
 
 def test_deployed_candidate_cannot_be_deleted(env):

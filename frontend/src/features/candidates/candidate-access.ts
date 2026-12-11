@@ -24,5 +24,8 @@ export function workRefusal(me: AccessActor | null | undefined, candidate: Acces
   return `This candidate is assigned to ${ownerName || 'another recruiter'}. Only they, an MD or an admin can work on it.`
 }
 
+/** The profile's read-only note for a recruiter on someone else's Data Bank candidate: the work is not theirs, the edits are. */
+export const sharedEditNote = (reason: string): string => `${reason} While the candidate is in the Data Bank, you can still edit the profile and documents.`
+
 /** A staff member who adds a candidate keeps it; only an admin or MD chooses the recruiter (or leaves it to the next free one). */
 export const choosesRecruiter = (role: string | undefined): boolean => isAdminLevel(role)

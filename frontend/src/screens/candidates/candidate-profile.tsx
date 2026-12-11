@@ -33,7 +33,7 @@ import { CandidateIntakeEvidence } from '@/features/candidates/components/candid
 import { DocumentList } from '@/features/candidates/components/profile-documents'
 import { ReassignCandidatesDialog } from '@/features/staff/reassign-candidates-dialog'
 import { canDeleteCandidate, linkedConversationId, mapToOrderBlocker } from '@/features/candidates/profile-actions'
-import { canWorkCandidate, workRefusal } from '@/features/candidates/candidate-access'
+import { canWorkCandidate, sharedEditNote, workRefusal } from '@/features/candidates/candidate-access'
 import { DeleteCandidateDialog } from '@/features/candidates/components/delete-candidate-dialog'
 import { conversationHref } from '@/features/whatsapp/chat-types'
 import { LeadOriginBadge } from '@/features/leads/components/lead-origin-badge'
@@ -239,7 +239,10 @@ export default function CandidateProfilePage() {
   const active = apps.find((a) => a.status === 'active')
   const deployed = apps.some((a) => a.status === 'deployed') || cand.status === 'deployed'
   const canWork = canWorkCandidate(store.me, cand)
-  const canEdit = canWork || inDataBank(apps)
+  // In the Data Bank a recruiter edits (profile, documents) and deletes like an Admin or MD; process work stays the owner's.
+  const banked = inDataBank(apps)
+  const canEdit = canWork || banked
+  const canDelete = canDeleteCandidate(store.me.role, banked)
   const readOnlyReason = workRefusal(store.me, cand, owner?.name)
   const canAssign = store.can('reassign')
   const ownerActive = !!cand.ownerId && !!store.user(cand.ownerId)?.active
@@ -295,7 +298,7 @@ export default function CandidateProfilePage() {
             {primary === 'assign' && <Button variant="primary" icon={<UserPlus />} onClick={() => setReassigning(true)}>Assign recruiter</Button>}
             {primary === 'stage' && active && <Button variant="primary" icon={<ListChecks />} onClick={() => setOpenApp(active.id)}>Open stage {active.currentStage}</Button>}
             {primary === 'map' && mapButton}
-            {canDeleteCandidate(store.me.role) && <Button variant="dangerGhost" icon={<Trash2 />} onClick={() => setDeleting(true)}>Delete candidate</Button>}
+            {canDelete && <Button variant="dangerGhost" icon={<Trash2 />} onClick={() => setDeleting(true)}>Delete candidate</Button>}
           </div>
         </div>
         <ContactChips contacts={model.contacts} />
@@ -311,7 +314,7 @@ export default function CandidateProfilePage() {
         )}
       </header>
 
-      {readOnlyReason && <p role="note" className="cp-readonly"><Lock className="h-4 w-4" aria-hidden="true" /><span>{readOnlyReason}</span></p>}
+      {readOnlyReason && <p role="note" className="cp-readonly"><Lock className="h-4 w-4" aria-hidden="true" /><span>{canEdit ? sharedEditNote(readOnlyReason) : readOnlyReason}</span></p>}
 
       <div className="cp-tabs">
         <nav aria-label="Profile sections">
@@ -327,12 +330,12 @@ export default function CandidateProfilePage() {
               <DocumentList
                 documents={profileDocuments}
                 uploaderName={(userId) => store.user(userId)?.name || 'Former team member'}
-                onExtract={canWork ? async (attachmentIds) => {
+                onExtract={canEdit ? async (attachmentIds) => {
                   await extractFormDocuments(cand.id, attachmentIds, { applicationId: active?.id })
                   try { await store.refresh({ keepCurrent: true }) }
                   catch { store.notify('Document reading started. Reload the page to see its progress.', 'warn') }
                 } : undefined}
-                onUpload={canWork ? (slot) => {
+                onUpload={canEdit ? (slot) => {
                   if (slot.key === 'source_bundle') return undefined
                   const multi = slot.multiple
                   return async (file) => {
