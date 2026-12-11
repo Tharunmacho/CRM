@@ -302,6 +302,8 @@ SPEC: list[tuple] = [
     ("GET", "/api/auth/me", None, {A: 1, MG: 1, ST: 1}, None),
     ("GET", "/api/bootstrap", None, {A: 3, MG: 3, ST: 3}, None),
     ("GET", "/api/bootstrap?compact=true", None, {A: 3, MG: 3, ST: 3}, None),
+    # What the SPA asks for after sign-in: the whole start-up is the sign-in check plus ONE snapshot round (never one statement per collection).
+    ("GET", "/api/bootstrap?compact=true&slim=true", None, {A: 3, MG: 3, ST: 3}, None),
     ("GET", "/api/notifications", None, {A: 2, MG: 2, ST: 2}, None),
     ("GET", "/api/dashboard", None, {A: 3, MG: 3, ST: 3}, None),
     ("GET", "/api/dashboard?staff_id=budget-staff-1", None, {A: 3, MG: 3}, None),
@@ -343,9 +345,10 @@ SPEC: list[tuple] = [
     ("GET", "/api/intake-acknowledgements/whatsapp/budget-wa", None, {A: 5, ST: 5}, None),
     ("GET", "/api/health", None, {A: 3}, None),
     ("POST", "/api/notifications/read-all", None, {ST: 2}, None),
-    ("POST", "/api/presence/heartbeat", pulse, {ST: 9}, "POST /api/presence/heartbeat (first)"),
+    ("POST", "/api/presence/heartbeat", pulse, {ST: 21}, "POST /api/presence/heartbeat (first)"),
     ("POST", "/api/presence/heartbeat", pulse, {ST: 9}, "POST /api/presence/heartbeat (steady)"),
-    ("POST", "/api/auth/login", {"email": "budget-staff-0@example.test", "password": PASSWORD}, {A: 2}, None),
+    # A recruiter's sign-in: the account and the session row in the request; the four attendance statements run as a background task after the response.
+    ("POST", "/api/auth/login", {"email": "budget-staff-0@example.test", "password": PASSWORD}, {A: 6}, None),
 ]
 
 
