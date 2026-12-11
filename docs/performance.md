@@ -501,3 +501,98 @@ The card reads were already started in parallel with the snapshot; none of them 
 
 `features/dashboard/card-figure.ts` decides what a card shows; `tests/dashboard-first-paint.test.mjs` pins it. The same pass applies the
 heartbeat and hidden-view refetch fixes of the December 10 screen work (`tests/screen-refetch.test.mjs`).
+
+## Slow start-up investigation - 11 December 2026
+
+Complaint: after sign-in the Dashboard sat on grey placeholders for a long time, although the same build had been fast on
+9 December. The whole app waits on one request, `GET /api/bootstrap?compact=true&slim=true`.
+
+### How it was measured
+
+A scratch PostgreSQL 17 (loopback, no network latency) seeded identically for each commit: 30 users (1 admin, 2 MD, 27 staff), 150
+clients, 400 jobs, 5,000 candidates, 6,500 placements (37,882 stage records), 25,000 tasks, 60,000 remarks, 5,250 notifications,
+3,000 mails. The real application ran under a test client (all middleware), memo and sign-in cache cleared before each cold
+request, SQL statements counted with a `before_cursor_execute` listener, medians of three.
+
+### Did the desk get slower between 9 and 11 December? No.
+
+Same data, same request, one scratch database per commit (each migrated by that commit's own Alembic head):
+
+| Commit | Admin: statements / ms / gzip bytes | Recruiter: statements / ms / gzip bytes |
+| --- | --- | --- |
+| 3b91bea (9 Dec, the fast baseline) | 3 / 2,204 / 9.70 MB | 3 / 790 / 1.79 MB |
+| fd420c2 (Data Bank scoped to recruiter) | 3 / 2,421 / 9.70 MB | 3 / 878 / 1.79 MB |
+| e389ecb (agency references) | 3 / 1,864 / 9.70 MB | 3 / 724 / 1.79 MB |
+| 885e14a (custom reports, 0077) | 3 / 4,480 (one noisy sample; 1,800-2,400 otherwise) / 9.70 MB | 3 / 643 / 1.79 MB |
+| b66d54e (main) | 3 / 2,406 / 9.70 MB | 3 / 719 / 1.79 MB |
+
+`desk_snapshot.py`, the auth dependency, the pool and the response memo are byte-identical between 3b91bea and main; the three
+statements are the sign-in check, the snapshot and the unread badge (the last two side by side). The other start-up requests
+are already minimal: `/api/auth/session` 1 statement, `/api/notifications` 2, `/api/inbox/pulse` 3 cold and 1 warm (two reads side
+by side), `/api/form-options` 2 cold and 1 warm; a revision hit on the desk (`If-None-Match`) is 304 in 6-11 ms, 1 statement.
+
+### What the cost is made of, and how it grows
+
+One desk build (memo empty), local PostgreSQL, so every figure is CPU and transfer without network latency:
+
+| Candidates (placements / tasks / remarks scale with them) | Admin: SQL / Python / compress / gzip bytes | Recruiter: SQL / Python / compress / gzip bytes |
+| --- | --- | --- |
+| 1,000 (1,300 / 5,000 / 12,000) | 295 / 36 / 112 ms / 1.99 MB | 94 / 33 / 53 ms / 0.44 MB |
+| 5,000 (6,500 / 25,000 / 60,000) | 992 / 153 / 396 ms / 9.7 MB | 336 / 133 / 135 ms / 1.79 MB |
+| 15,000 (19,500 / 75,000 / 180,000) | 3,640 / 509 / 1,141 ms / 29.0 MB | 1,125 / 420 / 320 ms / 5.23 MB |
+
+Everything is linear: each candidate in the compact desk is about 0.9 KB of JSON (4.6 MB for 5,000, ~0.17 KB gzipped), and with
+its placement, tasks and remarks an administrator's desk is about 9 KB per candidate (46 MB raw, 9.7 MB gzipped, at 5,000). A
+recruiter's is about 1.7 KB per candidate (8.3 MB raw, 1.8 MB gzipped) because tasks, remarks and stage history are only theirs.
+SQL per collection for the admin at 5,000: placements 497 ms, tasks 315, remarks 227, candidates 211, the rest under 20 ms; for a
+recruiter: candidates 190, placements 66, remarks 50.
+
+So after a bulk import the desk costs more in proportion to the candidates added, with no code change involved. At a 300 ms round
+trip a recruiter's cold desk is the two rounds (sign-in check, snapshot) plus about 0.6 s of build and 1.8 MB of transfer; an
+administrator's is the same plus about 2 s of build and 10 MB.
+
+### What made it feel worse: every cold build is paid again and again
+
+- The kept desk is per person and is dropped by any commit to any collection it holds (candidates, documents, applications,
+  tasks, notifications, to-dos, users, clients, companies, orders, designations, settings). Every open browser also re-reads the
+  workspace when the live stream announces such a commit. With several people online, a stream of ordinary commits (intake
+  workers, imports, task updates) means most desk reads are cold.
+- Cold builds do not run in parallel for free: Python assembly holds the interpreter lock. Real HTTP server, same data,
+  different recruiters asking at the same moment with the memo empty: 1 recruiter 0.93 s, 3 together 1.9 s each, 10 together
+  4.4 s each. The candidates (4.6 MB of the recruiter's 8.3 MB) are identical for everyone but are rebuilt, re-serialised and
+  re-compressed for each person.
+- The background job-title fill (`job_title_sync.fill_missing_in_background`, run at every API start-up, now also rechecking
+  generic intake titles) commits a batch of 64 candidates at a time, and each commit was announced: it dropped every kept desk
+  and sent every open browser back for the whole workspace. Measured with the fill running over the 5,000 scratch candidates: three
+  recruiters were served three cold desks in a row (1.9, 1.7, 1.9 s each) against 8-40 ms once it was over. Against the hosted
+  database each batch takes seconds, so the same state lasts minutes after every deployment.
+- Signing in was 12-14 sequential statements for a recruiter or manager (the account, the session, then attendance: lock, read,
+  insert, request record, audit, savepoints), about 4 s at 300 ms per statement before the page could even request the desk.
+
+### What changed
+
+- `change_feed.quiet()`: writes made inside it are not noted by the change feed or the response memo; `announce_once` sends one
+  NOTIFY and bumps the memo when the pass is over. The job-title fill uses both, so a deployment no longer keeps the desk cold for
+  as long as the fill runs. Measured with the same fill: cold desks 3 in a row before, 1 at the start plus 1 when the fill ended
+  after.
+- Sign-in writes only the session (account read and session insert, then the commit). The attendance start for
+  recruiters and managers is a background task after the response, in its own transaction, as idempotent as before (a failure is
+  logged and never stops a sign-in). Statements before the response: 12 -> 2 (6 measured with the background task counted).
+- Statement budgets: `/api/bootstrap?compact=true&slim=true` (3 for every role) and the recruiter sign-in (6, of which 4 run after
+  the response) are covered in `test_api_statement_budgets_core.py`; the heartbeat's first call was already 21 statements (9 when
+  steady) and its stale budget now says so.
+
+### Not changed, proposed
+
+- Share the identical parts of the desk. Users, clients, companies, jobs, candidates and the agency settings are the same for
+  everybody; placements, tasks and remarks are the same for every administrator and MD, and personal only for a recruiter; to-dos and
+  notifications are tiny. Building these as three kept layers (shared, work-scope, own) with their own statements side by side and
+  gzip members joined into one answer would make a commit to tasks stop rebuilding candidates and a second recruiter's desk cost
+  the work layer only: from the column timings above about 0.3 s instead of 0.9 s for a recruiter, and one build for all
+  administrators. This changes how the snapshot is assembled (and drops the single statement snapshot), so it needs its own pass.
+- Stop sending everything at start-up. Candidates at ~1 KB each (4.6 MB at 5,000, linear) and the administrator's placements,
+  tasks and remarks (41 of 46 MB) are what the first screen does not need: serve the dashboard and tasks from small queries and
+  fetch the Data Bank by page and search (the endpoints exist: `/api/candidates`, `pool-counts`, `skill-facets`).
+- The first sign-in heartbeat costs 21 statements and the steady one 9; it is not on the start-up path and was not changed.
+- `test_every_table_is_pushed_or_deliberately_ignored` fails on main since the custom-report tables (0076): they need a topic or an
+  ignore entry in `change_feed`.

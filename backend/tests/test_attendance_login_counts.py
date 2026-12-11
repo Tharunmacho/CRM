@@ -406,3 +406,30 @@ def test_late_is_measured_from_the_first_sign_in_of_the_day(world):
     assert late["status"] == "LT" and late["lateMinutes"] == 165
     # the sign-out is the last punch, so the hours are filled in
     assert early["checkOut"].startswith("2026-10-21T13:00") and early["workedMinutes"] > 0
+
+
+def test_the_sign_in_request_does_not_wait_for_the_attendance_start(world, monkeypatch):
+    """Twelve statements of attendance bookkeeping used to run inside the sign-in transaction (~4 s against a hosted database).
+    The request now only reads the account and writes the session; attendance starts as a background task, once per tracked sign-in."""
+    from sqlalchemy import event
+    from app.api.routers import auth
+    started = []
+    monkeypatch.setattr(auth, "_start_attendance", lambda bind, user_id, session_id: started.append(user_id))
+    seen = []
+
+    def count(conn, cursor, statement, parameters, context, executemany):
+        seen.append(statement.split()[0].upper())
+
+    world.move(at(D21, 10, 0))
+    with world.workspace() as db:
+        engine = db.get_bind()
+    event.listen(engine, "before_cursor_execute", count)
+    try:
+        world.login("owner")
+    finally:
+        event.remove(engine, "before_cursor_execute", count)
+    assert started == ["owner"]
+    assert len(seen) <= 3, seen          # the account, the session row and (for a changed hash) nothing else
+    assert world.rows() == []            # nothing attendance-related was written by the request itself
+    world.login("admin")
+    assert started == ["owner"], "an administrator has no attendance"

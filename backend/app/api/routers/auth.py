@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
@@ -97,8 +97,22 @@ def session_state(
     return {"me": UserOut.model_validate(user)}
 
 
+def _start_attendance(bind, user_id: str, session_id: str) -> None:
+    """Start today's attendance session for a sign-in, in a transaction of its own; a failure is logged, never raised."""
+    from sqlalchemy.orm import Session as OrmSession
+    from app.services.staff_activity import LOGIN_KEY, start_session
+    try:
+        with OrmSession(bind, autoflush=False, expire_on_commit=False) as session:
+            person = session.get(User, user_id)
+            if person is not None:
+                start_session(session, person, "login", key=LOGIN_KEY + session_id)
+            session.commit()
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Attendance was not started at sign-in (%s)", type(exc).__name__)
+
+
 @router.post("/login", response_model=Me)
-def login(body: LoginIn, response: Response, db: DbSession = Depends(get_db)) -> Me:
+def login(body: LoginIn, response: Response, background: BackgroundTasks, db: DbSession = Depends(get_db)) -> Me:
     # Credentials and role assignments come exclusively from the stored account.
     user = db.scalar(select(User).where(User.email == body.email.strip().lower()))
 
@@ -121,17 +135,12 @@ def login(body: LoginIn, response: Response, db: DbSession = Depends(get_db)) ->
 
     row = SessionRow(user_id=user.id, expires_at=session_expiry())
     db.add(row)
-    if user.role in (Role.staff, Role.manager):
-        # Signing in counts as attendance (docs/attendance.md): today's session starts in this same transaction, idempotently (a second
-        # sign-in finds the open one). Best effort: an attendance problem must never stop anyone signing in.
-        db.flush()  # the sign-in row is written outside the savepoint, so a failed attendance step can never take it with it
-        try:
-            with db.begin_nested():
-                from app.services.staff_activity import LOGIN_KEY, start_session
-                start_session(db, user, "login", key=LOGIN_KEY + row.id)
-        except Exception as exc:
-            logging.getLogger(__name__).warning("Attendance was not started at sign-in (%s)", type(exc).__name__)
     db.commit()
+    if user.role in (Role.staff, Role.manager):
+        # Signing in counts as attendance (docs/attendance.md), but it is best effort and nobody should wait for it: it was
+        # twelve more statements inside the sign-in transaction (~4 s against a hosted database) before the page could start
+        # loading. It now runs right after the response, idempotently (a second sign-in finds the open session).
+        background.add_task(_start_attendance, db.get_bind(), user.id, row.id)
 
     response.set_cookie(
         SESSION_COOKIE,

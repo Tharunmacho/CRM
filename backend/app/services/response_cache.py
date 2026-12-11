@@ -168,6 +168,8 @@ def note_transaction_topics(connection, topics):
 
 
 def _note_statement(conn, cursor, statement, parameters, context, executemany):
+    if change_feed.is_quiet():
+        return  # a background pass announces once, when it is done (change_feed.quiet)
     head = statement.lstrip()[:8].upper()
     if head[:6] in ("INSERT", "UPDATE", "DELETE") or head[:5] == "WITH ":
         topics = topics_for_statement(statement)
