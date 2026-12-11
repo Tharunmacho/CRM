@@ -198,8 +198,10 @@ def main(*, host="0.0.0.0", port=None, reload_api=False):
                "stdout": sys.stdout, "stderr": sys.stderr,
                "env": {**os.environ, "PYTHONUNBUFFERED": "1"}}
     listen_port = str(port or os.environ.get("PORT", "8000"))
+    # Keep idle connections open longer than uvicorn's 5 s default: the reverse proxy in front reuses them, and a connection
+    # closed under it costs the next request a fresh connect (or a 502 when the close races the request).
     api_command = [sys.executable, "-m", "uvicorn", "app.main:app", "--host", host,
-                   "--port", listen_port]
+                   "--port", listen_port, "--timeout-keep-alive", "75"]
     if reload_api:
         api_command.extend(["--reload", "--reload-dir", "app"])
     settings = get_settings()

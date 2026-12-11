@@ -1,7 +1,10 @@
 import asyncio
 import logging
+import mimetypes
 import os
+import stat
 import threading
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -9,7 +12,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.datastructures import Headers
 from starlette.middleware.gzip import GZipResponder
 from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
 
@@ -303,38 +305,124 @@ static_dir = Path(settings.static_dir).resolve()
 # index.html and the un-hashed public files must be re-checked, or a deploy would never reach returning users.
 _IMMUTABLE = "public, max-age=31536000, immutable"
 _REVALIDATE = "no-cache"
-_PUBLIC_FILE = "public, max-age=86400"
+# Fonts, logos and flags: shown from the cache for a day, then kept on screen while the browser re-checks in the background.
+_PUBLIC_FILE = "public, max-age=86400, stale-while-revalidate=604800"
+
+# The build (frontend/scripts/precompress.mjs) writes `<file>.br` and `<file>.gz` beside every text file. They are sent as they
+# are, so a visitor never waits for the server to compress the same 400 KB bundle again, and the event loop stays free for the API.
+_SIDECARS = (("br", ".br"), ("gzip", ".gz"))
+# The system type table decides what the platform knows; the built site uses these three, and a browser refuses a font or a
+# script sent with the wrong type.
+for _suffix, _type in ((".webp", "image/webp"), (".woff2", "font/woff2"), (".mjs", "text/javascript")):
+    mimetypes.add_type(_type, _suffix)
 
 
-class _HashedAssets(StaticFiles):
-    async def get_response(self, path, scope):
-        response = await super().get_response(path, scope)
-        if response.status_code == 200:
-            response.headers["Cache-Control"] = _IMMUTABLE
-        return response
+def _accepted_encodings(header: str) -> set[str]:
+    """Content codings the browser accepts (a `q=0` coding is refused)."""
+    accepted: set[str] = set()
+    for part in header.lower().split(","):
+        coding, _, params = part.partition(";")
+        quality = 1.0
+        for param in params.split(";"):
+            key, _, value = param.strip().partition("=")
+            if key.strip() == "q":
+                try:
+                    quality = float(value)
+                except ValueError:
+                    quality = 0.0
+        if quality > 0 and coding.strip():
+            accepted.add(coding.strip())
+    return accepted
+
+
+def _not_modified(request_headers, etag: str, last_modified: str | None) -> bool:
+    """RFC 9110 conditional GET: If-None-Match wins; If-Modified-Since only counts when it is absent."""
+    if_none_match = request_headers.get("if-none-match")
+    if if_none_match is not None:
+        tags = [tag.strip().removeprefix("W/") for tag in if_none_match.split(",")]
+        return "*" in tags or etag in tags
+    since = request_headers.get("if-modified-since")
+    if since and last_modified:
+        try:
+            return parsedate_to_datetime(since) >= parsedate_to_datetime(last_modified)
+        except (TypeError, ValueError):
+            return False
+    return False
+
+
+def _static_reply(request: Request, file: Path, cache_control: str) -> Response:
+    """Answer for a file already checked to lie inside the build directory: pre-compressed when possible, 304 when unchanged.
+
+    Runs in the thread pool (it stats files); the body itself is streamed by Starlette without holding the event loop.
+    """
+    original = file.stat()
+    media_type = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
+    chosen, stat_result, coding = file, original, None
+    has_sidecar = False
+    accepted = _accepted_encodings(request.headers.get("accept-encoding", ""))
+    for name, suffix in _SIDECARS:
+        sidecar = file.with_name(file.name + suffix)
+        try:
+            sidecar_stat = sidecar.stat()
+        except OSError:
+            continue
+        # A copy that is a symlink out of the build, an empty file or older than its source (a rebuilt file) is not used.
+        if not stat.S_ISREG(sidecar_stat.st_mode) or not sidecar_stat.st_size or sidecar_stat.st_mtime + 2 < original.st_mtime:
+            continue
+        if not sidecar.resolve().is_relative_to(static_dir):
+            continue
+        has_sidecar = True
+        # A range request addresses the bytes of the plain file, so it is never answered from a compressed copy.
+        if coding is None and name in accepted and "range" not in request.headers:
+            chosen, stat_result, coding = sidecar, sidecar_stat, name
+    headers = {"Cache-Control": cache_control}
+    if has_sidecar:
+        headers["Vary"] = "Accept-Encoding"
+    if coding:
+        headers["Content-Encoding"] = coding
+    response = FileResponse(chosen, media_type=media_type, headers=headers, stat_result=stat_result)
+    if _not_modified(request.headers, response.headers["etag"], response.headers.get("last-modified")):
+        kept = {key: value for key, value in response.headers.items() if key in ("cache-control", "etag", "vary", "last-modified")}
+        return Response(status_code=304, headers=kept)
+    return response
+
+
+def _built_file(relative: str) -> Path | None:
+    """The file under the build directory for a request path, or None when it is missing or outside the directory."""
+    requested = Path(relative)
+    if requested.anchor or ".." in requested.parts or "\\" in relative:
+        return None
+    try:
+        # Resolve symlinks as well as dot segments: a link out of the build directory must not be served.
+        candidate = (static_dir / requested).resolve()
+    except (OSError, RuntimeError, ValueError):
+        return None
+    if not candidate.is_relative_to(static_dir):
+        return None
+    return candidate
 
 
 if static_dir.is_dir():
-    app.mount("/assets", _HashedAssets(directory=static_dir / "assets"), name="assets")
+    @app.api_route("/assets/{asset_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
+    def hashed_asset(asset_path: str, request: Request) -> Response:
+        # A missing file is a real 404, never index.html: a chunk URL from before a deploy must fail loudly instead of
+        # answering a script import with HTML.
+        candidate = _built_file("assets/" + asset_path)
+        if candidate is None or not candidate.is_file() or not candidate.is_relative_to(static_dir / "assets"):
+            raise HTTPException(404, "Not found")
+        return _static_reply(request, candidate, _IMMUTABLE)
 
-    @app.get("/{full_path:path}", include_in_schema=False)
-    def spa(full_path: str) -> FileResponse:
+    @app.api_route("/{full_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
+    def spa(full_path: str, request: Request) -> Response:
         # Any path that is not an API route is handled by the client-side router,
         # so every one of them returns index.html.
-        requested = Path(full_path)
-        if requested.anchor or ".." in requested.parts or "\\" in full_path:
-            raise HTTPException(404, "Not found")
-        try:
-            candidate = (static_dir / requested).resolve()
-            index = (static_dir / "index.html").resolve()
-        except (OSError, RuntimeError, ValueError):
-            raise HTTPException(404, "Not found") from None
-        # Resolve symlinks as well as dot segments before serving public files.
+        candidate = _built_file(full_path)
+        index = _built_file("index.html")
         # The fallback index must satisfy the same boundary as ordinary assets.
-        if not candidate.is_relative_to(static_dir) or not index.is_relative_to(static_dir):
+        if candidate is None or index is None:
             raise HTTPException(404, "Not found")
         if full_path and candidate.is_file():
-            return FileResponse(candidate, headers={"Cache-Control": _REVALIDATE if candidate == index else _PUBLIC_FILE})
+            return _static_reply(request, candidate, _REVALIDATE if candidate == index else _PUBLIC_FILE)
         if not index.is_file():
             raise HTTPException(404, "Not found")
-        return FileResponse(index, headers={"Cache-Control": _REVALIDATE})
+        return _static_reply(request, index, _REVALIDATE)
