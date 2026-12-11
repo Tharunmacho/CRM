@@ -220,7 +220,7 @@ def workbook(inspection: Inspection, listing: dict | None = None) -> bytes:
                    ["Document status", "Attached files and explicit manual confirmations are identified separately. A manual confirmation does not create a downloadable file. The ZIP verifies every included file can be read."],
                    ["Task visibility", "Task history includes tasks visible to the exporting user: all candidate tasks for MDs and administrators, or the recruiter's own tasks."],
                    ["Missing before deployment", ", ".join(item["label"] for item in listing["missingRequiredBeforeDeployment"])]]),
-        ("Personal", [["Field", "Value"], *details({**{key: value for key, value in form["candidate"].items() if key not in ("canEdit", "ref", "careId", "travellerId")},   # no generated ID is shown: not the Data Bank ID, not the CRM reference, and the Traveller number only on the Travelled export
+        ("Personal", [["Field", "Value"], *details({**{key: value for key, value in form["candidate"].items() if key not in ("canEdit", "canWork", "ref", "careId", "travellerId")},   # no generated ID is shown: not the Data Bank ID, not the CRM reference, and the Traveller number only on the Travelled export
                     **form["personal"], "createdAt": plain(candidate.created_at)})]),
         ("Contact", [["Field", "Value"], *details({key: form["personal"].get(key) for key in
                   ("mobileNumber", "whatsapp", "email", "currentAddress", "currentCity")}),

@@ -148,6 +148,18 @@ def can_edit(user: User, candidate, *, in_data_bank: bool) -> bool:
     return can_work(user, candidate) or (user.role == Role.staff and in_data_bank)
 
 
+# Form fields that are process work, not profile editing: the interest level IS the initial call's answer (it declines or revives the
+# candidate), the follow-up date writes a to-do on the owner's list, and the date of commencement belongs to the placement. A recruiter
+# editing someone else's Data Bank candidate may change everything else on the form, but not these.
+PROCESS_FIELDS = ("screening.interestLevel", "screening.nextFollowUpDate", "application.commencementDate")
+
+
+def ensure_can_change_process_fields(user: User, candidate, changed: list[str]) -> None:
+    if not can_work(user, candidate) and any(field in changed for field in PROCESS_FIELDS):
+        raise HTTPException(403, "Only the candidate's recruiter, an Admin or an MD can change the interest level, the follow-up date "
+                                 "or the date of commencement.")
+
+
 def ensure_can_edit(user: User, candidate) -> None:
     from app.core.deps import ensure_can_edit_candidate
     ensure_can_edit_candidate(candidate, user)
@@ -1080,6 +1092,7 @@ def save_form(db: Session, user: User, candidate_id: str, body: dict, *, applica
         from app.services.job_title_sync import set_title
         if set_title(db, candidate, body["screening"]["jobTitle"]):
             changed.append("screening.jobTitle")
+    ensure_can_change_process_fields(user, candidate, changed)
     if "screening.nextFollowUpDate" in changed:
         sync_follow_up_todo(db, candidate)
     if "screening.interestLevel" in changed:
@@ -1099,6 +1112,7 @@ def save_form(db: Session, user: User, candidate_id: str, body: dict, *, applica
             # writing the date of commencement must not move it.
             flag_modified(placement, "updated_at")
         changed.append("application.commencementDate")
+        ensure_can_change_process_fields(user, candidate, changed)
         meta["application_id"] = placement.id
     if changed:
         db.add(AuditEntry(actor_id=user.id, action="Updated application form", target=candidate.name, entity_type="candidate",

@@ -354,7 +354,7 @@ export default function ApplicationFormPage() {
               </div>
               <div className="af-pane af-card af-work" id="af-pane-details" role="tabpanel" aria-labelledby={`af-tab-${isDetailTab(activeTab) ? activeTab : 'personal'}`} hidden={!isDetailTab(activeTab)}>
                 <div className="af-fill-wrap" ref={fillRef}>
-                  <FillView ctx={ctx.fill} canWork={canEdit} upload={upload} onRemove={removeDocument} busyKinds={busyKinds} onExtract={form.capabilities?.deferredDocumentReading ? state.extractDocuments : undefined} readError={state.readError} cards={shownCards} />
+                  <FillView ctx={ctx.fill} canWork={canEdit} processWork={canWork} upload={upload} onRemove={removeDocument} busyKinds={busyKinds} onExtract={form.capabilities?.deferredDocumentReading ? state.extractDocuments : undefined} readError={state.readError} cards={shownCards} />
                 </div>
               </div>
               <div className="af-pane af-card af-work" id="af-pane-documents" role="tabpanel" aria-labelledby="af-tab-documents" hidden={!here('documents')}>
