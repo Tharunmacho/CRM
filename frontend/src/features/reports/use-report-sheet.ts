@@ -21,6 +21,8 @@ export function useReportSheet(reportId: string, columns: SheetColumn[], filters
   const [loadError, setLoadError] = useState('')
   const [busy, setBusy] = useState(0)
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const [moving, setMoving] = useState(false)
+  const movingRef = useRef(false)
   const rowsRef = useRef<DraftRow[]>([])
   const columnsRef = useRef(columns)
   columnsRef.current = columns
@@ -160,7 +162,9 @@ export function useReportSheet(reportId: string, columns: SheetColumn[], filters
   /** Swaps a saved row with its neighbour in the page's full order; when the neighbour is not on screen the page is read again. */
   const move = useCallback(async (key: string, direction: MoveDirection) => {
     const row = rowsRef.current.find(entry => entry.key === key)
-    if (!editable || !row?.id) return
+    if (!editable || !row?.id || movingRef.current) return
+    // One move at a time: each answer is applied to the order on screen, so a second click must wait for the first.
+    movingRef.current = true; setMoving(true)
     try {
       await flushRow(key)
       const { items } = await track(customReportsApi.moveEntry(reportId, row.id, direction))
@@ -169,11 +173,11 @@ export function useReportSheet(reportId: string, columns: SheetColumn[], filters
       if (swapped) commit(swapped)
       else await load(true)
       savedRef.current()
-    } catch (failure) { setError(key, message(failure)) }
+    } catch (failure) { setError(key, message(failure)) } finally { movingRef.current = false; setMoving(false) }
   }, [commit, editable, flushRow, load, reportId, setError, track])
 
   return {
-    rows, total, page, lastPage: lastPageOf(total, pageSize), loading, loadError, errors, saving: busy > 0, dirty: rows.some(dirtyRow),
+    rows, total, page, lastPage: lastPageOf(total, pageSize), loading, moving, loadError, errors, saving: busy > 0, dirty: rows.some(dirtyRow),
     setCell, setStatus, addRow, removeRow, move, save: flushRow, saveAll: flushAll, reload: () => load(false), refresh: () => load(true),
   }
 }

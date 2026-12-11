@@ -45,7 +45,8 @@ export function CustomReportSheet({ report, timeZone, editable, onPageSaved, onP
   const [index, setIndex] = useState(0)
   const [pageEditor, setPageEditor] = useState<'rename' | ColumnEditorMode | null>(null)
   const [deletingPage, setDeletingPage] = useState(false)
-  const [pendingAdd, setPendingAdd] = useState<number | null>(null)
+  /** A row to add at the end of the report once the right page is on screen: `seen` turns true when the re-read after clearing the filters starts. */
+  const [pendingAdd, setPendingAdd] = useState<{ column: number; seen: boolean } | null>(null)
   const columns = report.columns.map(asSheetColumn)
   const sheet = useReportSheet(report.id, columns, filters, index, PAGE_SIZE, editable, onEntrySaved)
   const info: SectionInfo = { key: 'recruitment', label: report.title }
@@ -76,14 +77,22 @@ export function CustomReportSheet({ report, timeZone, editable, onPageSaved, onP
     focus(`[data-row="${addRow()}"] [data-col="${column}"]`)
   }, [addRow, focus])
 
-  /** "Add row" adds at the end of the report: from an earlier page it first opens the last one. */
-  function addAtEnd() {
-    if (sheet.page < sheet.lastPage && !filtered) { setPendingAdd(sheet.lastPage); setIndex(sheet.lastPage); return }
-    add()
+  /** New rows are always saved last in the report (the server appends them), so a row is only ever added on the last page of the
+   * unfiltered list: from an earlier page that page opens first, and with filters on they are cleared first (a new Pending row could
+   * otherwise vanish from a "Completed" view and look lost). */
+  function addAtEnd(column = 0) {
+    if (filtered) { setPendingAdd({ column, seen: false }); filter(EMPTY_FILTERS); return }
+    if (sheet.page < sheet.lastPage) { setPendingAdd({ column, seen: false }); setIndex(sheet.lastPage); return }
+    add(column)
   }
   useEffect(() => {
-    if (pendingAdd !== null && !sheet.loading && sheet.page === pendingAdd) { setPendingAdd(null); add() }
-  }, [add, pendingAdd, sheet.loading, sheet.page])
+    if (!pendingAdd) return
+    if (sheet.loading) { if (!pendingAdd.seen) setPendingAdd({ ...pendingAdd, seen: true }); return }
+    if (!pendingAdd.seen || filtered) return
+    if (sheet.page < sheet.lastPage) { setPendingAdd({ ...pendingAdd, seen: false }); setIndex(sheet.lastPage); return }
+    setPendingAdd(null)
+    add(pendingAdd.column)
+  }, [add, filtered, pendingAdd, sheet.lastPage, sheet.loading, sheet.page])
 
   function typed(key: string, columnId: string, value: string) {
     sheet.setCell(key, columnId, value)
@@ -96,7 +105,7 @@ export function CustomReportSheet({ report, timeZone, editable, onPageSaved, onP
     if (event.currentTarget instanceof HTMLInputElement && event.currentTarget.type === 'date') return
     event.preventDefault() // Enter goes down a line like a spreadsheet; Shift+Enter writes a new line inside the cell
     const action = enterAction({ row: rowIndex, column }, sheet.rows.length, !isEmptyRow(row, columns))
-    if (action?.kind === 'add') add(action.column)
+    if (action?.kind === 'add') addAtEnd(action.column)
     else if (action?.kind === 'move') focus(`[data-cell="${offset + action.target.row}:${action.target.column}"]`)
     else event.currentTarget.blur()
   }
@@ -126,6 +135,7 @@ export function CustomReportSheet({ report, timeZone, editable, onPageSaved, onP
   const tools = <ColumnActions onAdd={() => setPageEditor('add')} onEdit={() => setPageEditor('edit')} onDelete={() => setPageEditor('delete')} />
 
   async function excel() {
+    await sheet.saveAll() // the file is read from the server: what was just typed must be saved first
     const exported: Column<CustomEntry>[] = [
       { key: 'createdAt', header: 'Date & time', value: row => stamp(row.createdAt) },
       ...columns.map((column): Column<CustomEntry> => ({
@@ -217,8 +227,8 @@ export function CustomReportSheet({ report, timeZone, editable, onPageSaved, onP
                 lead={<td className="td-stamp" data-label="Date & time">{row.line ? <time dateTime={row.line.createdAt}>{stamp(row.line.createdAt)}</time> : <span className="td-sr">Not saved yet</span>}</td>}
                 trail={showUpdated ? <td className="td-stamp" data-label="Updated">{row.line && <time dateTime={row.line.updatedAt}>{stamp(row.line.updatedAt)}</time>}</td> : undefined}
                 moves={<>
-                  <IconButton label={`Move entry ${number} up`} className="td-colmove-btn td-rowmove" disabled={!limits.up || sheet.loading} onClick={() => void sheet.move(row.key, 'up')}><ArrowUp className="h-4 w-4" aria-hidden="true" /></IconButton>
-                  <IconButton label={`Move entry ${number} down`} className="td-colmove-btn td-rowmove" disabled={!limits.down || sheet.loading} onClick={() => void sheet.move(row.key, 'down')}><ArrowDown className="h-4 w-4" aria-hidden="true" /></IconButton>
+                  <IconButton label={`Move entry ${number} up`} className="td-colmove-btn td-rowmove" disabled={!limits.up || sheet.loading || sheet.moving} onClick={() => void sheet.move(row.key, 'up')}><ArrowUp className="h-4 w-4" aria-hidden="true" /></IconButton>
+                  <IconButton label={`Move entry ${number} down`} className="td-colmove-btn td-rowmove" disabled={!limits.down || sheet.loading || sheet.moving} onClick={() => void sheet.move(row.key, 'down')}><ArrowDown className="h-4 w-4" aria-hidden="true" /></IconButton>
                 </>} />
             })}
             {!sheet.rows.length && !sheet.loading && <tr className="td-aux"><td colSpan={span}>
@@ -233,7 +243,7 @@ export function CustomReportSheet({ report, timeZone, editable, onPageSaved, onP
         <Button size="sm" disabled={sheet.page >= sheet.lastPage || sheet.loading} onClick={() => setIndex(sheet.page + 1)}>Next</Button>
       </nav>}
       {editable && <div className="td-addbar">
-        <Button className="td-add" icon={<Plus />} onClick={addAtEnd}>Add row</Button>
+        <Button className="td-add" icon={<Plus />} onClick={() => addAtEnd()}>Add row</Button>
       </div>}
     </>}
 
