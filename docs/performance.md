@@ -563,7 +563,7 @@ administrator's is the same plus about 2 s of build and 10 MB.
   NOTIFY and bumps the memo when the pass is over. The job-title fill uses both, so a deployment no longer keeps the desk cold for
   as long as the fill runs. Measured with the same fill: cold desks 3 in a row before, 1 at the start plus 1 when the fill ended
   after.
-- Sign-in writes only the session (account read, session insert, commit: 3 statements for everyone). The attendance start for
+- Sign-in writes only the session (account read and session insert, then the commit). The attendance start for
   recruiters and managers is a background task after the response, in its own transaction, as idempotent as before (a failure is
   logged and never stops a sign-in). Statements before the response: 12 -> 2 (6 measured with the background task counted).
 - Statement budgets: `/api/bootstrap?compact=true&slim=true` (3 for every role) and the recruiter sign-in (6, of which 4 run after
