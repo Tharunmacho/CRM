@@ -72,7 +72,7 @@ export default function DashboardPage() {
     { key: 'inbox', label: 'Email in Data Bank', value: counts.sources.email, icon: Mail, tone: 'blue', to: emailBankPath },
     { key: 'requirements', label: 'Job requirements', value: requirements.value, note: requirements.note, danger: requirements.danger, icon: ClipboardPenLine, tone: 'blue', to: '/job-requirements?view=active' },
     { key: 'clients', label: 'Clients', value: store.clients.length, note: `${noun(store.clients.length, 'client', 'clients')} created`, icon: Building2, tone: 'green', to: '/clients?all=1' },
-    { key: 'jobs', label: 'Jobs', value: store.orders.length, note: `${noun(store.orders.length, 'job', 'jobs')} created`, icon: BriefcaseBusiness, tone: 'amber', to: '/jobs?all=1' },
+    { key: 'jobs', label: 'Jobs', value: store.orders.length, note: `${noun(store.orders.length, 'job', 'jobs')} created`, icon: BriefcaseBusiness, tone: 'amber', to: '/jobs' },
     { key: 'leads', label: 'Lead sheet', value: leadTotal, note: `${noun(leadTotal, 'lead', 'leads')} on the sheet`, icon: Users, tone: 'blue', to: '/leads' },
     { key: 'databank', label: 'Data Bank', value: bankTotal, note: `${noun(bankTotal, 'resume', 'resumes')} stored`, icon: Database, tone: 'blue', to: bankPath },
     { key: 'tasks', label: 'Tasks', value: currentProcess, note: 'candidates in current process', icon: ListChecks, tone: 'blue', to: '/tasks' },

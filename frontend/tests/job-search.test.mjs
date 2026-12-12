@@ -11,7 +11,7 @@ async function load(...relatives) {
 }
 
 const m = await load('../src/features/clients/client-search.ts', '../src/features/jobs/job-search.ts')
-const { matchesJob, statusWords, openingsText, openingsShare, legacyJobsQuery, matchesTerms, filterByText, STATUS_FILTERS, parseStatusFilter, passesFilters, hasJobFilters } = m
+const { matchesJob, statusWords, openingsText, openingsShare, matchesTerms, filterByText, STATUS_FILTERS, parseStatusFilter, passesFilters, hasJobFilters } = m
 
 const job = {
   title: 'Welder (6G)', contact: 'Khalid Rahman', company: 'Gulf Build Contracting LLC',
@@ -80,16 +80,6 @@ test('openings read as "3 of 5 filled" with a share for the bar', () => {
   assert.equal(openingsShare(0, 4), 0)
   assert.equal(openingsShare(9, 5), 100)
   assert.equal(openingsShare(1, 0), 0)
-})
-
-test('old links become a search for the job title or the company', () => {
-  const lookup = { designationTitle: (id) => ({ d1: 'Welder' })[id], companyName: (id) => ({ c1: 'Gulf Build' })[id] }
-  assert.equal(legacyJobsQuery({ designation: 'd1' }, lookup), 'Welder')
-  assert.equal(legacyJobsQuery({ company: 'c1' }, lookup), 'Gulf Build')
-  assert.equal(legacyJobsQuery({ designation: 'd1', company: 'c1' }, lookup), 'Welder')
-  assert.equal(legacyJobsQuery({ designation: 'gone', company: 'c1' }, lookup), 'Gulf Build')
-  assert.equal(legacyJobsQuery({ designation: 'gone' }, lookup), '')
-  assert.equal(legacyJobsQuery({}, lookup), '')
 })
 
 test('dropdown search: case and accent blind, every word, blank keeps everything in order', () => {

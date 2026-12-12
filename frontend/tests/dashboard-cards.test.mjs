@@ -49,7 +49,7 @@ test('the dashboard shows eight cards through the same SummaryCards as the Trave
   assert.doesNotMatch(dashboard, /Matched candidates|mappedApplications/)
   assert.match(dashboard, /\/job-requirements\?view=active/)
   assert.match(dashboard, /\/clients\?all=1/)
-  assert.match(dashboard, /\/jobs\?all=1/)
+  assert.match(dashboard, /to: '\/jobs' \}/, 'Jobs opens on the designations')
   assert.match(dashboard, /const processRead = useCurrentProcessCount\(\{ staff: store\.can\('all_reports'\) \? 'all' : undefined \}\)\s+const currentProcess = processRead\.data\?\.total \?\? null/)
   assert.match(dashboard, /tone: card\.danger \? 'red' : card\.tone, danger: card\.danger/)
 })

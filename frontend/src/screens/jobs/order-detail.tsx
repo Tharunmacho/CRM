@@ -257,9 +257,9 @@ function OrderDetail({ id }: { id?: string }) {
 
   return (
     <div className="jv">
-      <Link to="/jobs" className="jv-back">
+      <Link to={`/jobs?designation=${encodeURIComponent(order.designationId)}`} className="jv-back">
         <ArrowLeft className="h-3.5 w-3.5" />
-        Jobs
+        {designation.title} jobs
       </Link>
 
       <PageHeader

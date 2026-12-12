@@ -97,7 +97,7 @@ const chips = (items: readonly string[]) => items.length > 0 && <span className=
  * job's own transaction, so trying again after a failure never adds the title or a client's job twice.
  */
 export function JobDetailsPanel({ order, create, stats = NO_CANDIDATES, today = '', editing, section = 'job', onSectionChange = () => undefined, onEdit, onDone }: {
-  order?: Order; create?: { companyId?: string }; stats?: OrderCounts; today?: string; editing: boolean; section?: string
+  order?: Order; create?: { companyId?: string; designationId?: string }; stats?: OrderCounts; today?: string; editing: boolean; section?: string
   onSectionChange?: (section: string) => void; onEdit?: () => void; onDone: () => void
 }) {
   const store = useStore()
@@ -111,7 +111,12 @@ export function JobDetailsPanel({ order, create, stats = NO_CANDIDATES, today = 
   // Create mode starts blank, in the agency's currency; the title step then fills in a saved title's requirements.
   const [blank] = useState(() => emptyJobForm('', store.settings.defaultOrderCurrency))
   const saved = useMemo(() => order ? formOfJob(order, designation, properCountry) : blank, [order, designation, blank])
-  const [form, setForm] = useState<JobForm>(saved)
+  // New job inside a job title's list (Jobs ?designation=) starts with that title chosen, its saved requirements filled in.
+  const [preset] = useState(() => {
+    const title = !order && create?.designationId ? store.designation(create.designationId)?.title : undefined
+    return title ? withTitle(blank, cleanTitle(title), store.designations, undefined, '') : null
+  })
+  const [form, setForm] = useState<JobForm>(preset?.form ?? saved)
   const [errors, setErrors] = useState<JobFieldErrors>({})
   const [general, setGeneral] = useState('')
   const [saving, setSaving] = useState(false)
@@ -121,15 +126,18 @@ export function JobDetailsPanel({ order, create, stats = NO_CANDIDATES, today = 
   // Keep the values the editor actually opened, including during background workspace refreshes.
   const baseline = useRef({ order, form: saved, designations: store.designations })
   // The saved title whose requirements are showing, so choosing another title swaps them and typing a new one clears them.
-  const shownFor = useRef(order ? order.designationId : '')
+  const shownFor = useRef(order ? order.designationId : preset?.shown ?? '')
   // The currency follows the country only while it is a default: on a new job, until a currency is picked by hand.
   const currencyTouched = useRef(!creating)
   const body = useRef<HTMLDivElement>(null)
   // Create mode: the ticked clients, the jobs made so far (company id -> job id) and why the others failed, so Try again only retries those.
-  const [step, setStep] = useState<'title' | 'details'>('title')
+  // With the title chosen already the popup opens on the details; Change still brings the title step back.
+  const [step, setStep] = useState<'title' | 'details'>(preset ? 'details' : 'title')
   const [tab, setTab] = useState(CREATE_TABS[0].key)
   const [picked, setPicked] = useState<string[]>(() => create?.companyId ? [create.companyId] : [])
   const [made, setMade] = useState<Record<string, string>>({})
+  // The job title the server saved the new jobs under, so the Jobs page opens on it afterwards.
+  const madeTitleId = useRef('')
   const [failed, setFailed] = useState<Record<string, string>>({})
   // Clients added here with New client, listed (and ticked) before the background refresh brings them in.
   const [addingClient, setAddingClient] = useState(false)
@@ -244,12 +252,12 @@ export function JobDetailsPanel({ order, create, stats = NO_CANDIDATES, today = 
     setPicked((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
   }
 
-  // Once jobs exist: one opens on its own page, several are listed together on Jobs, lit up.
+  // Once jobs exist they are listed on Jobs under their job title, lit up.
   const finish = async (ids: string[]) => {
     setSaving(true)
     await refreshMasterData(store, createdMessage(ids.length))
     if (!store.isCurrentSession()) return
-    const to = afterCreate(form.title, ids)
+    const to = afterCreate(form.title, ids, madeTitleId.current)
     onDone()
     navigate(to.to, { state: to.state })
   }
@@ -264,7 +272,7 @@ export function JobDetailsPanel({ order, create, stats = NO_CANDIDATES, today = 
     const nextMade = { ...made }
     const nextFailed: Record<string, string> = {}
     results.forEach((result, index) => {
-      if (result.status === 'fulfilled') nextMade[pending[index]] = result.value.id
+      if (result.status === 'fulfilled') { nextMade[pending[index]] = result.value.id; if (!madeTitleId.current) madeTitleId.current = result.value.designationId ?? '' }
       else nextFailed[pending[index]] = reasonOf(result.reason, 'This job could not be created. Please try again.')
     })
     setMade(nextMade); setFailed(nextFailed)

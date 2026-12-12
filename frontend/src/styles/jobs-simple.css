@@ -24,6 +24,21 @@
 .jobs-simple tr.js-new > td { animation: js-new-fade 6s ease-out; }
 @keyframes js-new-fade { 0%, 60% { background-color: color-mix(in srgb, var(--primary) 9%, transparent); } 100% { background-color: transparent; } }
 
+/* ---------- The first view: one row per designation ---------- */
+/* Back from a designation's jobs to the designations. */
+.jobs-simple .js-back { display: inline-flex; align-items: center; gap: 6px; justify-self: start; min-height: 32px; margin-bottom: -10px; border-radius: 6px; color: var(--text-muted); font-size: 13.5px; font-weight: 500; text-decoration: none; }
+.jobs-simple .js-back:hover { color: var(--primary); }
+.jobs-simple .js-back:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.jobs-simple .js-titles .js-vacancies { font-weight: 700; color: var(--text-main); }
+.jobs-simple .js-titles .js-clients { display: block; overflow: hidden; color: var(--text-muted); text-overflow: ellipsis; white-space: nowrap; }
+/* Fits a laptop width; on a phone the table scrolls sideways inside its frame. */
+:root:root .jobs-simple .js-titles.ops-fit { min-width: 0; max-width: 100%; }
+:root:root .jobs-simple .js-titles.ops-fit .ui-table-scroll { overflow-x: auto; }
+:root:root .jobs-simple .js-titles.ops-fit .ui-data-table .ui-table-scroll > table { min-width: 680px; }
+@media (max-width: 760px) {
+  .jobs-simple .js-back { min-height: 44px; }
+}
+
 /* ---------- Job fields (New job dialog, the job page's requirements form) ---------- */
 .jobs-simple .js-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
 .jobs-simple .ui-field-hint, .jobs-simple .ui-field-error { display: block; margin-top: 6px; }

@@ -152,8 +152,12 @@ export function partialMessage(created: number, failed: readonly string[]): stri
 /** The message once the jobs exist (refreshMasterData adds a sentence when the lists could not be reloaded). */
 export const createdMessage = (count: number) => count === 1 ? 'Job created' : `${count} jobs created`
 
-/** Where the person goes once the jobs exist: one job opens on its own page; several are listed together on Jobs, lit up. */
-export function afterCreate(title: string, orderIds: readonly string[]): { to: string; state?: { newJobIds: string[] } } {
-  if (orderIds.length === 1) return { to: `/orders/${encodeURIComponent(orderIds[0])}` }
-  return { to: `/jobs?q=${encodeURIComponent(cleanTitle(title))}`, state: { newJobIds: [...orderIds] } }
+/**
+ * Where the person goes once the jobs exist: the Jobs page open on the job title they were made with (?designation=), the new jobs lit
+ * up there. Without the title's id (an answer that lacked it) the jobs are found by a search for the title instead.
+ */
+export function afterCreate(title: string, orderIds: readonly string[], designationId?: string | null): { to: string; state: { newJobIds: string[] } } {
+  const state = { newJobIds: [...orderIds] }
+  if (designationId) return { to: `/jobs?designation=${encodeURIComponent(designationId)}`, state }
+  return { to: `/jobs?q=${encodeURIComponent(cleanTitle(title))}`, state }
 }

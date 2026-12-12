@@ -54,20 +54,6 @@ export function openingsShare(deployed: number, openings: number): number {
   return Math.max(0, Math.min(100, Math.round((deployed / openings) * 100)))
 }
 
-/**
- * Old bookmarks and links: /jobs?designation=<id> and /jobs?company=<id> (and ?view=, ?tab=) came from the screens that no longer
- * exist. They become a plain search for the job title or the company name, so the link still lands on the right jobs.
- */
-export function legacyJobsQuery(
-  params: { designation?: string | null; company?: string | null },
-  lookup: { designationTitle: (id: string) => string | undefined; companyName: (id: string) => string | undefined },
-): string {
-  const title = params.designation ? lookup.designationTitle(params.designation) : undefined
-  if (title) return title
-  const company = params.company ? lookup.companyName(params.company) : undefined
-  return company ?? ''
-}
-
 /* ---------------------------------------------------------------- shared text matching */
 
 /** Every term of the query must be a piece of one of the texts (case and accent blind). A blank query matches. */

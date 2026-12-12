@@ -19,8 +19,9 @@ export function UnmapCandidateDialog({ name, saving, error, onClose, onConfirm }
 /**
  * New job: a popup in two steps, the job title and then every detail of the job (the client or clients, the requirements, the place and
  * the interview), all in the Job details form's create mode, so the fields are the job page's own. Nothing is saved before Create job.
- * `companyId` (New job on a client's page) has that client ticked from the start.
+ * `companyId` (New job on a client's page) has that client ticked from the start; `designationId` (New job inside a job title's list
+ * on Jobs) has that title chosen, so the popup opens on the details.
  */
-export function NewJobDialog({ companyId, onClose }: { companyId?: string; onClose: () => void }) {
-  return <JobDetailsPanel create={{ companyId }} editing onDone={onClose} />
+export function NewJobDialog({ companyId, designationId, onClose }: { companyId?: string; designationId?: string; onClose: () => void }) {
+  return <JobDetailsPanel create={{ companyId, designationId }} editing onDone={onClose} />
 }

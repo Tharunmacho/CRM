@@ -126,9 +126,10 @@ test('a partial failure names the clients and says what happens next', () => {
   assert.equal(f.partialMessage(2, ['A', 'B', 'C', 'D', 'E']), '2 jobs were created. The jobs for A, B and 3 more could not be created. Try again, or Cancel to keep the jobs already created.')
 })
 
-test('after creating: one job opens on its own page; several are listed together and lit up', () => {
+test('after creating: the jobs are listed under their designation (?designation=) and lit up', () => {
   assert.equal(f.createdMessage(1), 'Job created')
   assert.equal(f.createdMessage(3), '3 jobs created')
-  assert.deepEqual(f.afterCreate('Cook', ['o1']), { to: '/orders/o1' })
-  assert.deepEqual(f.afterCreate('  Welder  (6G) ', ['o1', 'o2']), { to: '/jobs?q=Welder%20(6G)', state: { newJobIds: ['o1', 'o2'] } })
+  assert.deepEqual(f.afterCreate('Cook', ['o1'], 'd2'), { to: '/jobs?designation=d2', state: { newJobIds: ['o1'] } }, 'one job: its designation\'s list, lit up')
+  assert.deepEqual(f.afterCreate('Cook', ['o1', 'o2'], 'd 2'), { to: '/jobs?designation=d%202', state: { newJobIds: ['o1', 'o2'] } })
+  assert.deepEqual(f.afterCreate('  Welder  (6G) ', ['o1', 'o2']), { to: '/jobs?q=Welder%20(6G)', state: { newJobIds: ['o1', 'o2'] } }, 'no id: a search for the title')
 })
