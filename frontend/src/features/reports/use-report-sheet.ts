@@ -2,18 +2,19 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '@/shared/api/client'
 import { blankRow, changesOf, isEmptyRow, needsSave, trailingBlank, type DraftRow, type SheetColumn, type SheetStatus } from '@/screens/todos/sheet-model'
 import { entryLine, entryRow, lastPageOf, swapRows, type MoveDirection } from './custom-report-model'
-import { customReportsApi, type EntryFilters } from './custom-reports-api'
+import type { EntryFilters, EntryStore } from './custom-reports-api'
 
 const message = (failure: unknown) => failure instanceof ApiError || failure instanceof Error ? failure.message : 'Could not save. Try again.'
 const filteredBy = (filters: EntryFilters) => Object.values(filters).some(Boolean)
 
 /**
- * One custom report page as an editable sheet, the To Do sheet's way (screens/todos/use-sheet.ts): typing is local, a row is saved when its
+ * One person's rows of the custom report (or an earlier page) as an editable sheet, the To Do sheet's way (screens/todos/use-sheet.ts): typing is local, a row is saved when its
  * cell loses focus or the typing pauses, one row never has two saves in flight (they queue), a row that fails keeps what was typed and shows
  * its error, and a saved row emptied of every value is deleted. On top of To Do: the rows come a page at a time with the page's filters, and
- * a saved row moves up or down in the page's manual order. `editable` is false for an Admin/MD reading someone else's page: nothing is saved.
+ * a saved row moves up or down in the person's manual order. `editable` is false for a read-only view (Everyone, an earlier page): nothing is
+ * saved. `store` must keep its identity while the same rows are shown (the sheet is remounted when the person changes).
  */
-export function useReportSheet(reportId: string, columns: SheetColumn[], filters: EntryFilters, index: number, pageSize: number, editable: boolean, onSaved: () => void) {
+export function useReportSheet(store: EntryStore, columns: SheetColumn[], filters: EntryFilters, index: number, pageSize: number, editable: boolean, onSaved: () => void) {
   const [rows, setRows] = useState<DraftRow[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(index)
@@ -58,11 +59,11 @@ export function useReportSheet(reportId: string, columns: SheetColumn[], filters
         try {
           if (row.id === null) {
             const cells = Object.fromEntries(live.map(column => [column.id, (row.cells[column.id] ?? '').trim()]).filter(([, value]) => value))
-            const entry = await track(customReportsApi.addEntry(reportId, { cells, status: row.status }))
+            const entry = await track(store.add({ cells, status: row.status }))
             patch(key, current => ({ ...current, id: entry.id, line: entryLine(entry) }))
             setTotal(count => count + 1)
           } else if (isEmptyRow(row, live)) {
-            await track(customReportsApi.deleteEntry(reportId, row.id))
+            await track(store.remove(row.id))
             commit(rowsRef.current.filter(entry => entry.key !== key))
             setTotal(count => Math.max(0, count - 1))
             setError(key, '')
@@ -71,7 +72,7 @@ export function useReportSheet(reportId: string, columns: SheetColumn[], filters
           } else {
             const changes = changesOf(row, live)
             const statusChanged = row.line !== null && row.status !== row.line.status
-            const entry = await track(customReportsApi.editEntry(reportId, row.id, { ...(changes ? { cells: changes } : {}), ...(statusChanged ? { status: row.status } : {}) }))
+            const entry = await track(store.edit(row.id, { ...(changes ? { cells: changes } : {}), ...(statusChanged ? { status: row.status } : {}) }))
             patch(key, current => ({ ...current, line: entryLine(entry) }))
           }
           setError(key, '')
@@ -85,7 +86,7 @@ export function useReportSheet(reportId: string, columns: SheetColumn[], filters
     const next = (queues.current.get(key) ?? Promise.resolve()).then(run, run)
     queues.current.set(key, next)
     return next
-  }, [commit, dirtyRow, patch, reportId, setError, track])
+  }, [commit, dirtyRow, patch, store, setError, track])
 
   const flushAll = useCallback(async () => {
     await Promise.all(rowsRef.current.filter(dirtyRow).map(row => flushRow(row.key)))
@@ -97,7 +98,7 @@ export function useReportSheet(reportId: string, columns: SheetColumn[], filters
     if (!quiet) { setLoading(true); setLoadError('') }
     try {
       await flushAll()
-      const read = await customReportsApi.rows(reportId, filters, index, pageSize)
+      const read = await store.rows(filters, index, pageSize)
       if (mine !== generation.current) return
       queues.current.clear()
       const next = read.items.map(entryRow)
@@ -112,7 +113,7 @@ export function useReportSheet(reportId: string, columns: SheetColumn[], filters
     } finally {
       if (mine === generation.current && !quiet) setLoading(false)
     }
-  }, [commit, editable, filters, flushAll, index, newKey, pageSize, reportId])
+  }, [commit, editable, filters, flushAll, index, newKey, pageSize, store])
 
   useEffect(() => {
     const timer = window.setTimeout(() => void load(false), 180)
@@ -153,11 +154,11 @@ export function useReportSheet(reportId: string, columns: SheetColumn[], filters
     commit(rowsRef.current.filter(entry => entry.key !== key))
     if (row.id === null) return
     try {
-      await track(customReportsApi.deleteEntry(reportId, row.id))
+      await track(store.remove(row.id))
       setTotal(count => Math.max(0, count - 1))
       savedRef.current()
     } catch (failure) { setError(key, message(failure)); void load(true) }
-  }, [commit, load, reportId, setError, track])
+  }, [commit, load, store, setError, track])
 
   /** Swaps a saved row with its neighbour in the page's full order; when the neighbour is not on screen the page is read again. */
   const move = useCallback(async (key: string, direction: MoveDirection) => {
@@ -167,14 +168,14 @@ export function useReportSheet(reportId: string, columns: SheetColumn[], filters
     movingRef.current = true; setMoving(true)
     try {
       await flushRow(key)
-      const { items } = await track(customReportsApi.moveEntry(reportId, row.id, direction))
+      const { items } = await track(store.move(row.id, direction))
       if (items.length < 2) return
       const swapped = swapRows(rowsRef.current, items[0].id, items[1].id)
       if (swapped) commit(swapped)
       else await load(true)
       savedRef.current()
     } catch (failure) { setError(key, message(failure)) } finally { movingRef.current = false; setMoving(false) }
-  }, [commit, editable, flushRow, load, reportId, setError, track])
+  }, [commit, editable, flushRow, load, store, setError, track])
 
   return {
     rows, total, page, lastPage: lastPageOf(total, pageSize), loading, moving, loadError, errors, saving: busy > 0, dirty: rows.some(dirtyRow),

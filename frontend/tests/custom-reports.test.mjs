@@ -6,31 +6,49 @@ import ts from 'typescript'
 const source = await readFile(new URL('../src/features/reports/custom-reports-api.ts', import.meta.url), 'utf8')
 const { outputText } = ts.transpileModule(source.replace("import { api } from '@/shared/api/client'", `
   export const calls = []
-  const api = Object.fromEntries(['get', 'post', 'patch'].map(method => [method, (...args) => {
+  const api = Object.fromEntries(['get', 'post', 'patch', 'del'].map(method => [method, (...args) => {
     calls.push([method, ...args])
     return Promise.resolve()
   }]))
 `), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } })
-const { calls, customReportsApi, entryPatch } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`)
+const { calls, customReportsApi, entryPatch, reportEntries } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`)
 
-test('lists, writes and filters custom reports with the API field names and zero-based pages', async () => {
+test('reads a person\'s sheet, the earlier pages, and writes rows and columns through the report\'s own endpoints', async () => {
   const signal = new AbortController().signal
-  await customReportsApi.list('u/1', signal)
-  await customReportsApi.create('Weekly work')
+  await customReportsApi.sheet(undefined, signal)
+  await customReportsApi.sheet('u/1', signal)
+  await customReportsApi.list(undefined, signal)
   await customReportsApi.update('p/1', { columns: [{ id: 'a', name: 'Notes' }] })
+  await customReportsApi.deleteColumn('p/1', 'c/1')
   await customReportsApi.rows('p/1', { q: '  A & B  ', status: 'pending', from: '2026-12-01', to: '2026-12-10' }, 0, 100, signal)
   await customReportsApi.addEntry('p/1', { cells: { a: 'New item' }, status: 'pending' })
   await customReportsApi.editEntry('p/1', 'r/1', { status: 'completed' })
   await customReportsApi.moveEntry('p/1', 'r/1', 'up')
+  await customReportsApi.deletePage('p/2')
   assert.deepEqual(calls, [
-    ['get', '/custom-reports?owner=u%2F1', { fresh: true, signal }],
-    ['post', '/custom-reports', { title: 'Weekly work' }],
+    ['get', '/custom-reports/sheet', { fresh: true, signal }],
+    ['get', '/custom-reports/sheet?userId=u%2F1', { fresh: true, signal }],
+    ['get', '/custom-reports', { fresh: true, signal }],
     ['patch', '/custom-reports/p%2F1', { columns: [{ id: 'a', name: 'Notes' }] }],
+    ['del', '/custom-reports/p%2F1/columns/c%2F1'],
     ['get', '/custom-reports/p%2F1/rows?page=0&pageSize=100&q=A+%26+B&status=pending&from=2026-12-01&to=2026-12-10', { fresh: true, signal }],
     ['post', '/custom-reports/p%2F1/rows', { cells: { a: 'New item' }, status: 'pending' }],
     ['patch', '/custom-reports/p%2F1/rows/r%2F1', { status: 'completed' }],
     ['post', '/custom-reports/p%2F1/rows/r%2F1/move', { direction: 'up' }],
+    ['del', '/custom-reports/p%2F2'],
   ])
+  assert.equal('create' in customReportsApi, false) // no new pages: each person has exactly one sheet
+})
+
+test('a sheet that is not started yet reads as empty and writes nothing; a started one goes to its own rows', async () => {
+  calls.length = 0
+  const empty = reportEntries(null)
+  assert.deepEqual(await empty.rows({ q: '', status: '', from: '', to: '' }, 2, 50), { items: [], total: 0, page: 2, pageSize: 50 })
+  await assert.rejects(empty.add({ cells: {}, status: 'pending' }))
+  assert.deepEqual(calls, [])
+  await reportEntries('p/1').edit('r/1', { status: 'pending' })
+  await reportEntries('p/1').remove('r/1')
+  assert.deepEqual(calls, [['patch', '/custom-reports/p%2F1/rows/r%2F1', { status: 'pending' }], ['del', '/custom-reports/p%2F1/rows/r%2F1']])
 })
 
 test('editing sends only changed fields and includes explicit cell clears', () => {
@@ -89,12 +107,18 @@ test('the column dialog saves the columns in the order the owner left them', () 
   assert.deepEqual(model.savedColumns(current, 'add', [{ id: 'z', name: 'Z' }]).map(column => column.id), ['x', 'y', 'z'])
 })
 
+test('the sheet and its Excel have the same columns: Date & time, the person\'s columns, Status, then Updated when shown', () => {
+  assert.deepEqual(model.sheetLayout(['a', 'b'], false), ['createdAt', 'a', 'b', 'status'])
+  assert.deepEqual(model.sheetLayout([], true), ['createdAt', 'status', 'updatedAt'])
+})
+
 test('the page is the To Do sheet: S.No, then Date & time, the To Do row, cell editors and column dialogs, Add row and row moves', async () => {
   const sheet = await readFile(new URL('../src/features/reports/custom-report-sheet.tsx', import.meta.url), 'utf8')
   assert.match(sheet, /<th scope="col">S\.No<\/th>\s*<th scope="col">Date &amp; time<\/th>/)
   assert.match(sheet, /<table className="td-grid"/)
   assert.match(sheet, /<TodoRow /)
   assert.match(sheet, /readOnly=\{!editable\}/)
+  assert.match(sheet, /const editable = !!design/)
   assert.match(sheet, /enterAction/)
   assert.match(sheet, /<ColumnActions /)
   assert.match(sheet, /Add row/)
@@ -105,4 +129,50 @@ test('the page is the To Do sheet: S.No, then Date & time, the To Do row, cell e
   assert.doesNotMatch(page, /Add entry|ReportEntryDialog/)
   const row = await readFile(new URL('../src/screens/todos/todo-row.tsx', import.meta.url), 'utf8')
   assert.match(row, /\{lead\}[^]*<CellEditor/)
+})
+
+const readSource = name => readFile(new URL(`../src/features/reports/${name}`, import.meta.url), 'utf8')
+
+test('one custom report per person: no page list, no New page / Rename page; the earlier pages are read-only and only their owner deletes one', async () => {
+  const page = await readSource('custom-reports.tsx')
+  const sheet = await readSource('custom-report-sheet.tsx')
+  const dialogs = await readSource('custom-report-dialogs.tsx')
+  for (const text of [page, sheet, dialogs]) assert.doesNotMatch(text, /New page|Rename page|PageTitleDialog|customReportsApi\.create|Report pages/)
+  assert.match(page, /const TITLE = 'Custom report'/)
+  assert.match(page, /Earlier pages \(\{pages\.length\}\)/)
+  assert.match(page, /deletable=\{opened\.ownerId === meId\}/)
+  // an earlier page is shown with no `design`, so it is read-only
+  const earlier = page.slice(page.indexOf('function EarlierPage('))
+  assert.match(earlier, /<CustomReportSheet title=\{page\.title\}/)
+  assert.doesNotMatch(earlier, /design=/)
+})
+
+test('only an Admin/MD gets the Person select (people holds someone else), and anyone else\'s sheet is read-only with "No entries yet"', async () => {
+  const page = await readSource('custom-reports.tsx')
+  const sheet = await readSource('custom-report-sheet.tsx')
+  assert.match(page, /const picker: PersonPicker \| undefined = people\.some\(entry => entry\.id !== me\.id\) \?/)
+  assert.match(page, /useState\(me\.id\)/) // the viewer's own sheet first
+  assert.match(page, /design=\{own && sheetId \?/) // only the owner's own sheet is editable
+  assert.match(page, /emptyNote="No entries yet"/)
+  assert.doesNotMatch(page + sheet, /Everyone|Employee/)
+  assert.match(sheet, /\{people && <Field label="Person"/)
+  assert.match(sheet, /await sheet\.saveAll\(\)\s*people\.onChange\(id\)/) // what was typed is saved before another sheet opens
+})
+
+test('the column tools, Add row and row moves are the owner\'s only; the owner with no columns gets "Add your first column"', async () => {
+  const sheet = await readSource('custom-report-sheet.tsx')
+  assert.match(sheet, /const tools = design && <ColumnActions /)
+  assert.match(sheet, /\{design && <div className="td-cardtools"/)
+  assert.match(sheet, /\{columns\.length === 0 && \(design\s*\? <div className="td-empty">[^]*Add your first column[^]*: <p className="td-empty is-note">\{emptyNote\}<\/p>/)
+  assert.match(sheet, /\{editable && <div className="td-addbar">/)
+  assert.match(sheet, /\{editable && <th scope="col" className="td-toolhead">/)
+  assert.match(sheet, /\{design && columnEditor && <ReportColumnsDialog/)
+})
+
+test('Excel: saves first, then S.No and the screen\'s columns for every filtered row', async () => {
+  const sheet = await readSource('custom-report-sheet.tsx')
+  assert.match(sheet, /async function excel\(\) \{\s*await sheet\.saveAll\(\)/)
+  assert.match(sheet, /sheetLayout\(columns\.map\(column => column\.id\), showUpdated\)/)
+  assert.match(sheet, /collectPages\(async page => \{\s*const result = await store\.rows\(filters, page, EXPORT_PAGE_SIZE\)/)
+  assert.match(sheet, /columns: \[SERIAL_HEADER, \.\.\.table\.columns\]/)
 })

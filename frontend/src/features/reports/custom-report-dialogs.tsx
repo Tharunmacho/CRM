@@ -1,45 +1,10 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { Dialog } from '@/shared/ui/overlay'
-import { Button, Checkbox, Field, Input } from '@/shared/ui/primitives'
+import { Button, Checkbox } from '@/shared/ui/primitives'
 import { ColumnsManager, DeleteColumnsDialog } from '@/screens/todos/todo-columns'
 import type { SectionInfo, SheetColumn } from '@/screens/todos/sheet-model'
 import { savedColumns } from './custom-report-model'
-import { customReportsApi, OPTIONAL_DISPLAY_FIELDS, type ReportDisplayField, type CustomColumn, type CustomPage } from './custom-reports-api'
-
-function SaveDialog({ title, onClose, onSave, children }: {
-  title: string
-  onClose: () => void
-  onSave: () => Promise<void>
-  children: ReactNode
-}) {
-  const formId = useId()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-
-  async function save() {
-    if (busy) return
-    setBusy(true)
-    setError('')
-    try {
-      await onSave()
-      onClose()
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Could not save. Try again.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return <Dialog open title={title} onClose={() => { if (!busy) onClose() }} footer={<>
-    <Button onClick={onClose} disabled={busy}>Cancel</Button>
-    <Button variant="primary" type="submit" form={formId} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button>
-  </>}>
-    <form id={formId} onSubmit={event => { event.preventDefault(); void save() }}>
-      <fieldset className="grid min-w-0 gap-4" disabled={busy}>{children}</fieldset>
-      {error && <p className="ui-field-error mt-3" role="alert">{error}</p>}
-    </form>
-  </Dialog>
-}
+import { customReportsApi, OPTIONAL_DISPLAY_FIELDS, type CustomColumn, type CustomPage, type ReportDisplayField } from './custom-reports-api'
 
 export function DeleteReportDialog({ title, description, onDelete, onClose }: {
   title: string
@@ -72,21 +37,6 @@ export function DeleteReportDialog({ title, description, onDelete, onClose }: {
   </Dialog>
 }
 
-export function PageTitleDialog({ page, onSaved, onClose }: {
-  page?: CustomPage
-  onSaved: (page: CustomPage) => void
-  onClose: () => void
-}) {
-  const [title, setTitle] = useState(page?.title ?? '')
-  return <SaveDialog title={page ? 'Rename page' : 'New report page'} onClose={onClose} onSave={async () => {
-    const clean = title.trim()
-    if (!clean) throw new Error('Enter a page name.')
-    onSaved(page ? await customReportsApi.update(page.id, { title: clean }) : await customReportsApi.create(clean))
-  }}>
-    <Field label="Page name" required><Input value={title} maxLength={120} onChange={event => setTitle(event.target.value)} required autoFocus /></Field>
-  </SaveDialog>
-}
-
 export type ColumnEditorMode = 'add' | 'edit' | 'delete'
 
 export function asSheetColumn(column: CustomColumn, position: number): SheetColumn {
@@ -94,8 +44,9 @@ export function asSheetColumn(column: CustomColumn, position: number): SheetColu
     options: column.options ?? [], section: 'recruitment', position }
 }
 
+/** The owner's column dialogs for their own sheet: add, edit (rename, retype, reorder, restore, Updated on/off) and delete. */
 export function ReportColumnsDialog({ page, mode, onSaved, onClose }: {
-  page: CustomPage
+  page: Pick<CustomPage, 'id' | 'title' | 'columns' | 'displayFields' | 'deletedColumns'>
   mode: ColumnEditorMode
   onSaved: (page: CustomPage) => void
   onClose: () => void
