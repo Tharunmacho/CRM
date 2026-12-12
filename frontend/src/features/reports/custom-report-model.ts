@@ -1,5 +1,5 @@
 /**
- * Pure logic of a custom report page shown as a To Do-style sheet (no React, no DOM, no runtime imports, so it is unit tested):
+ * Pure logic of a person's custom report (and the earlier pages) shown as a To Do-style sheet (no React, no DOM, no runtime imports, so it is unit tested):
  * how an entry becomes a sheet row, the "Date & time" stamp, moving a row up or down and what the column dialog saves.
  */
 import type { DraftRow, SheetLine } from '@/screens/todos/sheet-model'
@@ -67,4 +67,9 @@ export interface ColumnDraft { id: string; name: string; kind?: CustomColumn['ki
 /** The columns the dialog saves, in the order the person left them: "add" appends to the page's columns, "edit" is the whole new list. */
 export function savedColumns(current: CustomColumn[], mode: 'add' | 'edit', drafts: ColumnDraft[]): ColumnDraft[] {
   return mode === 'add' ? [...current, ...drafts] : drafts
+}
+
+/** The columns of the sheet and of its Excel, in order (after S.No): Date & time, the person's columns, Status, (Updated). */
+export function sheetLayout(columnIds: string[], showUpdated: boolean): string[] {
+  return ['createdAt', ...columnIds, 'status', ...(showUpdated ? ['updatedAt'] : [])]
 }
