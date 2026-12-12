@@ -318,3 +318,36 @@ def test_real_closures_put_candidates_back_and_the_tasks_search_still_finds_mapp
     assert task_ids(listing(desk, 'admin', f"/api/daily-work?view=travelled&staff=asha&q={quote('Candidate 2')}")) == ['c2']
     assert task_ids(listing(desk, 'asha', '/api/daily-work?view=declined')) == ['c0']
     assert task_ids(listing(desk, 'asha', '/api/daily-work?view=rejected')) == ['c1']
+
+
+def test_a_recruiter_editing_someone_elses_bank_candidate_cannot_change_process_fields(bank):
+    """Profile and form fields are open to every recruiter in the Data Bank; the interest level (the call's answer) and the follow-up
+    date (a to-do on the owner's list) stay with the candidate's recruiter, an Admin or an MD."""
+    from datetime import timedelta
+    import pytest
+    from fastapi import HTTPException
+    from app.api.routers.application_form import FormIn, _body
+    from app.services import application_form as service
+
+    class form:   # the service, fed the body exactly as the PUT route builds it
+        @staticmethod
+        def save_form(db, user, candidate_id, raw):
+            return service.save_form(db, user, candidate_id, _body(FormIn.model_validate(raw)))
+    add(bank, 'shared', owner_id='bala')
+    bank.commit()
+    tomorrow = date.today() + timedelta(days=1)
+    asha, bala = bank.get(m.User, 'asha'), bank.get(m.User, 'bala')
+    form.save_form(bank, asha, 'shared', {'screening': {'nativePlace': 'Thrissur'}})
+    for screening in ({'interestLevel': 'interested'}, {'nextFollowUpDate': tomorrow.isoformat()}):
+        with pytest.raises(HTTPException) as refused:
+            form.save_form(bank, asha, 'shared', {'screening': screening})
+        assert refused.value.status_code == 403
+        bank.rollback()
+    client = make_client(bank, 'asha')
+    assert client.patch('/api/candidates/shared', json={'next_follow_up_date': tomorrow.isoformat()}).status_code == 403
+    assert client.patch('/api/candidates/shared', json={'interest_level': 'interested'}).status_code == 403
+    assert client.patch('/api/candidates/shared', json={'current_city': 'Kochi'}).status_code == 200
+    candidate = bank.scalar(select(m.Candidate).where(m.Candidate.id == 'shared').execution_options(populate_existing=True))
+    assert candidate.interest_level is None and candidate.next_follow_up_date is None and candidate.native_place == 'Thrissur'
+    form.save_form(bank, bala, 'shared', {'screening': {'nextFollowUpDate': tomorrow.isoformat()}})   # the owner may
+    assert bank.scalar(select(m.Candidate.next_follow_up_date).where(m.Candidate.id == 'shared')) == tomorrow

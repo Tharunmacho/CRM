@@ -1017,6 +1017,11 @@ def correct_candidate(candidate_id: str, body: CandidateCorrection, db: Session 
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     before = {key: getattr(candidate, key) for key in changes}
+    # The interest level and the follow-up date are process work (the follow-up date writes a to-do on the owner's list): a recruiter
+    # editing someone else's Data Bank candidate may correct the profile, but not these (same rule as the application form).
+    if not is_admin_level(user) and candidate.owner_id != user.id and any(
+            key in changes and (changes[key] or None) != (before[key] or None) for key in ("interest_level", "next_follow_up_date")):
+        raise HTTPException(403, "Only the candidate's recruiter, an Admin or an MD can change the interest level or the follow-up date.")
     for key in ("name", "phone"):
         if key in changes and not changes[key] and before[key] not in ("", UNNAMED):
             raise HTTPException(422, f"The candidate's {'name' if key == 'name' else 'phone number'} cannot be removed. Replace it instead.")
@@ -1168,8 +1173,8 @@ def delete_candidate(candidate_id: str, background: BackgroundTasks,
     # `?withdrawFromOrders=true` is the admin's explicit "take them off the order(s) and delete" confirmation: a candidate
     # on an ACTIVE order is then deleted too. Without it (the default) such a candidate is refused. A deployed placement
     # and any invoice/payment history are kept on record either way.
-    # Four statements and one commit (the hosted database costs a round trip each):
-    # cursor lock, candidate/placements lock, financial retention check, then the whole delete.
+    # Five statements and one commit (the hosted database costs a round trip each):
+    # cursor lock, candidate lock, candidate/placements read, financial retention check, then the whole delete.
     # Same lock order as a profile correction: assignment cursor, then the candidate.
     # (The cursor row is nearly always there: lock it with the one SELECT; create it only on a brand new database.)
     admin_level = is_admin_level(user)
@@ -1177,6 +1182,11 @@ def delete_candidate(candidate_id: str, background: BackgroundTasks,
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an Admin or MD can take a candidate off an order and delete them.")
     if db.scalar(select(AssignmentPointer.id).where(AssignmentPointer.id == 1).with_for_update()) is None:
         lock_assignment_cursor(db)
+    # Lock the candidate in its own statement first: a statement that WAITS for the lock re-checks only the locked row, so the
+    # placements and the Data Bank test below must be read by a new statement, after the lock is ours. Otherwise a mapping
+    # committed while we waited would be missed and a recruiter could delete a candidate who has just been put on an order.
+    if db.scalar(select(Candidate.id).where(Candidate.id == candidate_id).with_for_update()) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Candidate not found")
     rows = db.execute(
         # source_detail reads "Bulk import" for an import, also when a referral agency has since replaced that text: the audit trail
         # (same statement, no extra round trip) says it was imported.
