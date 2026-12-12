@@ -1,4 +1,21 @@
-"""Custom report pages and entries owned by each CRM employee."""
+"""Custom report: each person (Recruiter, Admin, MD) keeps ONE sheet of their own, plus the read-only pages made before that rule.
+
+The owner designs their sheet's columns (add, rename, reorder, delete) and writes its entries (automatic created/updated time, status,
+manual order). An Admin or MD (`is_admin_level`) monitors: they open anybody's sheet and pages read-only (and export them in the
+browser), and edit only their own. Camel-case JSON.
+
+GET    /api/custom-reports/sheet?userId=            a person's sheet (default: the viewer's own, made on first call), in the page shape
+                                                    plus canDesign (viewer is the owner) and people: [{id, name, role}] (Admin/MD: the
+                                                    active team in staff order; others: themselves). Somebody else's sheet that does not
+                                                    exist yet comes back with id null and no columns (it is never made for them).
+GET    /api/custom-reports                          the EARLIER pages (not the sheets), for the "Earlier pages" list
+POST   /api/custom-reports                          {title} makes the caller's sheet; 409 when they already have one
+PATCH  /api/custom-reports/{id}, DELETE .../columns/{columnId}, GET/POST .../rows, PATCH/DELETE .../rows/{rowId}, POST .../rows/{rowId}/move
+                                                    as before: the owner edits their sheet, Admin/MD read
+DELETE /api/custom-reports/{id}                     an earlier page (owner only); the sheet itself is 409 (it can be emptied, not deleted)
+
+Earlier pages stay readable (owner; Admin/MD everyone's); their owner may delete them or their entries; every other change is 409.
+"""
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
@@ -9,13 +26,14 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.deps import current_user
-from app.core.roles import is_admin_level
-from app.db.models import CustomReport, CustomReportRow, User
-from app.db.session import get_db
+from app.core.roles import ROLE_ORDER, is_admin_level, role_value
+from app.db.models import CustomReport, CustomReportRow, User, not_deleted_user
+from app.db.session import get_db, transaction_session
 from app.services.todo_sheet import clean_cell, clean_options
 
 router = APIRouter(prefix="/api/custom-reports", tags=["custom-reports"])
@@ -26,6 +44,8 @@ Cell = Annotated[str, StringConstraints(max_length=4000)]
 Status = Literal["pending", "completed"]
 DisplayField = Literal["status", "createdAt", "updatedAt"]
 Kind = Literal["text", "longtext", "dropdown", "date", "number"]
+SHEET_TITLE = "Custom report"
+READ_ONLY = "Earlier pages are read-only; use your Custom report."
 
 
 class ReportInput(BaseModel):
@@ -76,7 +96,7 @@ def _report_json(report: CustomReport, name: str, viewer: User):
         "columns": _columns(report), "displayFields": report.display_fields,
         "deletedColumns": [column for column in report.columns if column.get("deleted")] if report.owner_id == viewer.id else [],
         "createdAt": report.created_at, "updatedAt": report.updated_at,
-        "editable": report.owner_id == viewer.id,
+        "editable": report.owner_id == viewer.id, "isPrimary": report.is_primary,
     }
 
 
@@ -87,7 +107,8 @@ def _row_json(row: CustomReportRow, live_ids):
     }
 
 
-def _report(db: Session, viewer: User, report_id: str, *, edit: bool = False):
+def _report(db: Session, viewer: User, report_id: str, *, edit: bool = False, earlier: bool = False):
+    """A page the viewer may read; with `edit`, one they own and may change: their sheet, or (`earlier`, for deletes) an earlier page."""
     statement = select(CustomReport).where(CustomReport.id == report_id)
     if not is_admin_level(viewer.role):
         statement = statement.where(CustomReport.owner_id == viewer.id)
@@ -97,12 +118,63 @@ def _report(db: Session, viewer: User, report_id: str, *, edit: bool = False):
         raise HTTPException(404, "Report not found.")
     if edit and report.owner_id != viewer.id:
         raise HTTPException(403, "Only the owner can edit this report.")
+    if edit and not earlier and not report.is_primary:
+        raise HTTPException(409, READ_ONLY)
     return report
+
+
+def _people(db: Session, viewer: User) -> list[dict]:
+    if not is_admin_level(viewer):
+        return [{"id": viewer.id, "name": viewer.name, "role": role_value(viewer)}]
+    rank = {role.value: index for index, role in enumerate(ROLE_ORDER)}
+    people = db.execute(select(User.id, User.name, User.role).where(User.active.is_(True), not_deleted_user())).all()
+    people.sort(key=lambda person: (rank.get(role_value(person.role), len(rank)), (person.name or "").casefold(), person.id))
+    return [{"id": person.id, "name": person.name, "role": role_value(person.role)} for person in people]
+
+
+def _primary(db: Session, owner_id: str) -> CustomReport | None:
+    return db.scalar(select(CustomReport).where(CustomReport.owner_id == owner_id, CustomReport.is_primary.is_(True)))
+
+
+def _make_primary(db: Session, viewer: User, title: str) -> bool:
+    """Make the viewer's sheet in its own short transaction; False when it already exists (two first calls at once: the partial
+    unique index lets one insert win and the other reads the winner's sheet)."""
+    with transaction_session(db) as tx:
+        try:
+            tx.add(CustomReport(owner_id=viewer.id, title=title, columns=[], is_primary=True))
+            tx.commit()
+            return True
+        except IntegrityError:
+            tx.rollback()
+            return False
+
+
+@router.get("/sheet")
+def get_sheet(db: Db, viewer: Viewer, user_id: str | None = Query(None, alias="userId", max_length=36)):
+    owner_id = user_id or viewer.id
+    if owner_id != viewer.id and not is_admin_level(viewer):
+        raise HTTPException(403, "You can only see your own Custom report.")
+    sheet = _primary(db, owner_id)
+    if sheet is None and owner_id == viewer.id:
+        _make_primary(db, viewer, SHEET_TITLE)
+        sheet = _primary(db, owner_id)
+    if owner_id == viewer.id:
+        name = viewer.name
+    else:
+        name = db.scalar(select(User.name).where(User.id == owner_id, not_deleted_user()))
+        if name is None:
+            raise HTTPException(404, "User not found.")
+    if sheet is None:  # somebody else's sheet that was never opened: shown empty, never made for them
+        body = {"id": None, "title": SHEET_TITLE, "ownerId": owner_id, "ownerName": name, "columns": [], "displayFields": [],
+                "deletedColumns": [], "createdAt": None, "updatedAt": None, "editable": False, "isPrimary": True}
+    else:
+        body = _report_json(sheet, name, viewer)
+    return {**body, "canDesign": owner_id == viewer.id, "people": _people(db, viewer)}
 
 
 @router.get("")
 def list_reports(db: Db, viewer: Viewer, owner: str | None = Query(None, max_length=36)):
-    statement = select(CustomReport, User.name).join(User, User.id == CustomReport.owner_id)
+    statement = select(CustomReport, User.name).join(User, User.id == CustomReport.owner_id).where(CustomReport.is_primary.is_(False))
     if not is_admin_level(viewer.role):
         if owner and owner != viewer.id:
             raise HTTPException(403, "You can only see your own reports.")
@@ -116,10 +188,9 @@ def list_reports(db: Db, viewer: Viewer, owner: str | None = Query(None, max_len
 
 @router.post("", status_code=201)
 def create_report(body: ReportInput, db: Db, viewer: Viewer):
-    report = CustomReport(owner_id=viewer.id, title=body.title, columns=[])
-    db.add(report)
-    db.commit()
-    return _report_json(report, viewer.name, viewer)
+    if _primary(db, viewer.id) is not None or not _make_primary(db, viewer, body.title):
+        raise HTTPException(409, "Each person has one Custom report.")
+    return _report_json(_primary(db, viewer.id), viewer.name, viewer)
 
 
 @router.patch("/{report_id}")
@@ -160,7 +231,10 @@ def update_report(report_id: str, body: ReportPatch, db: Db, viewer: Viewer):
 
 @router.delete("/{report_id}", status_code=204)
 def delete_report(report_id: str, db: Db, viewer: Viewer):
-    db.delete(_report(db, viewer, report_id, edit=True))
+    report = _report(db, viewer, report_id, edit=True, earlier=True)
+    if report.is_primary:
+        raise HTTPException(409, "Your Custom report can be emptied, not deleted.")
+    db.delete(report)
     db.commit()
     return Response(status_code=204)
 
@@ -283,7 +357,7 @@ def move_row(report_id: str, row_id: str, body: RowMove, db: Db, viewer: Viewer)
 
 @router.delete("/{report_id}/rows/{row_id}", status_code=204)
 def delete_row(report_id: str, row_id: str, db: Db, viewer: Viewer):
-    report = _report(db, viewer, report_id, edit=True)
+    report = _report(db, viewer, report_id, edit=True, earlier=True)
     row = db.scalar(select(CustomReportRow).where(CustomReportRow.id == row_id, CustomReportRow.report_id == report.id))
     if row is None:
         raise HTTPException(404, "Entry not found.")

@@ -911,8 +911,12 @@ class CustomReport(Base, PkMixin, TimestampMixin):
     columns: Mapped[list[dict]] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
 
     display_fields: Mapped[list[str]] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    is_primary: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"), comment="The person's one Custom report sheet (at most one per owner); the others are earlier, read-only pages.")
 
-    __table_args__ = ({"comment": "Employee-owned custom report pages with ordered column definitions."},)
+    __table_args__ = (
+        Index("uq_custom_reports_owner_primary", "owner_id", unique=True, postgresql_where=text("is_primary")),
+        {"comment": "Employee-owned custom report pages with ordered column definitions."},
+    )
 
 
 class CustomReportRow(Base, PkMixin, TimestampMixin):
