@@ -406,7 +406,7 @@ def test_delete_waits_for_invoice_reservation_and_checks_committed_financial_his
     deletion_pid = []
 
     def before_execute(connection, cursor, statement, parameters, context, executemany):
-        if "FOR UPDATE OF crm_candidates" in statement:
+        if "FROM crm_candidates" in statement and "FOR UPDATE" in statement:   # the delete's own candidate lock
             deletion_pid.append(connection.connection.driver_connection.info.backend_pid)
             waiting.set()
 

@@ -15,7 +15,7 @@ from app.services import change_feed
 from test_candidate_delete import NOW, application, candidate, count, env, seed_full_history, stored_file  # noqa: F401  (env is a fixture)
 from test_database_naming import schema_database  # noqa: F401  (fixture)
 
-MAX_STATEMENTS = 8
+MAX_STATEMENTS = 9   # the candidate lock is its own statement, so the Data Bank test reads what committed while it waited
 
 
 class Counter:
@@ -113,7 +113,7 @@ def test_refused_deletes_stay_cheap_and_change_nothing(env):
     with Counter(env.db.get_bind()) as counter:
         response = env.http().delete(f"/api/candidates/{cid}")
     assert response.status_code == 409
-    assert len(counter.statements) <= 3, counter.statements  # login lookup, cursor lock, candidate with placements
+    assert len(counter.statements) <= 4, counter.statements  # login lookup, cursor lock, candidate lock, candidate with placements
     assert counter.commits == 0
     assert env.db.get(m.Candidate, cid) is not None
 

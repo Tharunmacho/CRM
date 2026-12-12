@@ -191,7 +191,8 @@ def test_unknown_candidate_and_order_are_404_and_anyone_signed_in_can_read(desk)
     assert desk.client.get(url(), params={"orderId": "order"}).status_code == 404
     as_user(desk, "other", Role.staff)
     data = form(desk)
-    assert data["candidate"]["canEdit"] is False
+    # This candidate is in the Data Bank, where every recruiter edits the fields and documents; the process work stays with the owner.
+    assert data["candidate"]["canEdit"] is True and data["candidate"]["canWork"] is False
 
 
 # ------------------------------------------------------------------ manual save
