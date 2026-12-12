@@ -18,13 +18,14 @@ test('Prescreening needs no client or job: save, decline and reject bodies never
   assert.deepEqual(pre.prescreenBody('reopen', '', 'order-1'), { action: 'reopen' })
 })
 
-test('only "move to next stage" carries the job, and it is blocked until client and job are there (client + job from stage 2)', () => {
+test('only "move to next stage" carries the job, and it is blocked until a job is chosen (the client is optional)', () => {
   assert.deepEqual(pre.prescreenBody('forward', 'Passed.', 'order-1'), { action: 'forward', feedback: 'Passed.', orderId: 'order-1' })
   assert.equal(pre.forwardBlocker({ clientId: '', orderId: '', feedback: 'x' }), pre.STAGE_2_LOCK_TEXT)
   assert.equal(pre.forwardBlocker({ clientId: 'c1', orderId: '', feedback: 'x' }), pre.STAGE_2_LOCK_TEXT, 'a client alone is not enough: the job is what matters')
+  assert.equal(pre.forwardBlocker({ clientId: '', orderId: 'o1', feedback: 'x' }), '', 'no client is needed: the job says whose it is')
   assert.equal(pre.forwardBlocker({ clientId: 'c1', orderId: 'o1', feedback: '   ' }), '')
   assert.equal(pre.forwardBlocker({ clientId: 'c1', orderId: 'o1', feedback: 'Passed.' }), '', 'ready')
-  assert.match(pre.STAGE_2_LOCK_TEXT, /required from stage 2/)
+  assert.match(pre.STAGE_2_LOCK_TEXT, /job to move to stage 2/)
 })
 
 test('the job list of the chosen client puts available jobs first and keeps the unavailable ones, with their reason', () => {
@@ -38,6 +39,10 @@ test('the job list of the chosen client puts available jobs first and keeps the 
   assert.deepEqual(pre.jobChoices(clients, 'c1', reason).map((row) => [row.job.orderId, row.reason]), [['o2', ''], ['o4', ''], ['o1', 'filled'], ['o3', 'on_hold']])
   assert.deepEqual(pre.jobChoices(clients, 'c2', reason), [])
   assert.deepEqual(pre.jobChoices(clients, 'nobody', reason), [])
+  const all = pre.jobChoices([...clients, { id: 'c3', jobs: [{ orderId: 'o5', ref: 'E', title: 'Elsewhere', openings: 1, status: 'open' }] }], '', reason)
+  assert.deepEqual(all.map((row) => [row.job.orderId, row.clientId]), [['o2', 'c1'], ['o4', 'c1'], ['o5', 'c3'], ['o1', 'c1'], ['o3', 'c1']], 'no client chosen: every client\'s jobs, each with its client')
+  assert.equal(pre.clientOfJob(clients, 'o3'), 'c1')
+  assert.equal(pre.clientOfJob(clients, 'zzz'), '')
 })
 
 test('the chip and the line say where the candidate is, and name the tab for a decided candidate', () => {
@@ -82,7 +87,7 @@ test('the form shows the Prescreening panel when there is no job, wires "Move to
   for (const text of ['Save feedback', 'Not interested (decline)', 'Reject (not suitable)', 'Move to next stage', 'Reopen candidate']) assert.ok(panel.includes(text), text)
   assert.match(panel, /onClick=\{\(\) => void send\('reopen', ''\)\}/)
   assert.doesNotMatch(panel, /Record a Yes call/)
-  assert.match(panel, /forwardBlocker\(\{ clientId, orderId, feedback \}\)/, 'Move to next stage is disabled until client and job are there')
+  assert.match(panel, /forwardBlocker\(\{ clientId, orderId, feedback \}\)/, 'Move to next stage is disabled until a job is chosen')
   assert.match(panel, /onClick=\{\(\) => setForwardOpen\(true\)\}>Move to next stage/)
   const forwardDialog = panel.match(/<Dialog open=\{forwardOpen\}[\s\S]*?<\/Dialog>/)[0]
   assert.match(forwardDialog, /id="af-prescreen-client"/)

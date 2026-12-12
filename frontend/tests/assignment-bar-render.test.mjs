@@ -131,13 +131,15 @@ test('choosing a client opens the vacancy chooser and selecting an available vac
   assert.deepEqual(changes, [['job', { orderId: 'order' }]])
 })
 
-test('the context action opens the chooser at the saved client and an empty chooser starts with client selection', async () => {
+test('the context action opens the chooser at the saved client and an empty chooser lists every client\'s jobs (the client is optional)', async () => {
   const page = await readFile(new URL('../src/screens/candidates/application-form.tsx', import.meta.url), 'utf8')
   assert.match(page, /<ContextStrip\b[^]*?onOpen=\{\(\) => \{ selectTab\('overview'\); setVacancyClientId\(form\.assignment\.client\?\.id \?\? ''\) \}\}/)
   assert.match(page, /vacancyClientId=\{vacancyClientId\} onChooseClient=\{setVacancyClientId\}/)
   const html = overview('whatsapp', { vacancyClientId: '' })
   assert.match(html, /id="af-vacancy-client"[^>]*aria-label="Client"/)
-  assert.match(html, /id="af-assign-job"[^>]*aria-label="Vacancy"[^>]*disabled/)
+  assert.doesNotMatch(html, /id="af-assign-job"[^>]*aria-label="Vacancy"[^>]*disabled/, 'a job can be picked with no client chosen')
+  assert.match(html, /<option value="order">Foreman · 2 openings · Acme<\/option>/, 'each job names its client when no client is chosen')
+  assert.match(html, /Client \(optional\)/)
 
   const locked = overview('email', { mapped: true, vacancyClientId: 'client', onUnmap: () => {} })
   assert.match(locked, /id="af-assign-job" aria-disabled="true"[^>]*>[\s\S]*?Foreman<\/span>/)

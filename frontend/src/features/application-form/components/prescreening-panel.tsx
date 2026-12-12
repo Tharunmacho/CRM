@@ -9,7 +9,7 @@ import { Button, Field, Select, Textarea } from '@/shared/ui/primitives'
 import { assignmentClientLabel } from '@/features/clients/client-label'
 import { jobOptionText, jobUnavailableReason } from '../form-model'
 import {
-  forwardBlocker, jobChoices, prescreenBody, prescreenChip, prescreenFailure,
+  clientOfJob, forwardBlocker, jobChoices, prescreenBody, prescreenChip, prescreenFailure,
   type PrescreenAction, type PrescreenInfo,
 } from '../prescreening'
 import type { AssignmentClientOption } from '../types'
@@ -125,18 +125,19 @@ export function PrescreeningPanel({ candidateId, canWork, clients, onChanged, on
         {error && <p className="af-prescreen-error" role="alert">{error}</p>}
         <div className="af-prescreen-pickers">
           <div>
-            <label htmlFor="af-prescreen-client">Client</label>
+            <label htmlFor="af-prescreen-client">Client (optional)</label>
             <Select id="af-prescreen-client" searchable value={clientId} aria-label="Client" disabled={!writable || Boolean(busy)}
               onChange={(event) => { setClientId(event.target.value); setOrderId('') }}>
-              <option value="">Select a client</option>
+              <option value="">All clients</option>
               {clients.map((item) => <option key={item.id} value={item.id}>{assignmentClientLabel(item)}</option>)}
             </Select>
           </div>
           <div>
             <label htmlFor="af-prescreen-job">Vacancy</label>
-            <Select id="af-prescreen-job" searchable value={orderId} aria-label="Vacancy" disabled={!writable || !clientId || Boolean(busy)} onChange={(event) => setOrderId(event.target.value)}>
-              <option value="">{clientId ? jobs.length ? 'Select a job' : 'No jobs for this client' : 'Choose a client first'}</option>
-              {jobs.map(({ job, reason: why }) => <option key={job.orderId} value={job.orderId} disabled={Boolean(why)}>{jobOptionText(job)}{why ? ` (${why})` : ''}</option>)}
+            <Select id="af-prescreen-job" searchable value={orderId} aria-label="Vacancy" disabled={!writable || Boolean(busy)}
+              onChange={(event) => { const next = event.target.value; setOrderId(next); if (next && !clientId) setClientId(clientOfJob(clients, next)) }}>
+              <option value="">{jobs.length ? 'Select a job' : clientId ? 'No jobs for this client' : 'No jobs added yet'}</option>
+              {jobs.map(({ job, reason: why, clientId: owner }) => <option key={job.orderId} value={job.orderId} disabled={Boolean(why)}>{jobOptionText(job)}{clientId ? '' : ` · ${assignmentClientLabel(clients.find((item) => item.id === owner))}`}{why ? ` (${why})` : ''}</option>)}
             </Select>
           </div>
         </div>

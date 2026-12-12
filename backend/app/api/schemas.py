@@ -189,6 +189,7 @@ class CandidateOut(Wire):
     native_place: str | None = None
     family_member_number: str | None = None
     job_duration_preference: str | None = None
+    industry_sector: str | None = None
     country_preference: str | None = None
     best_time_to_contact: str | None = None
     service_charges_status: str = "not_discussed"

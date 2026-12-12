@@ -125,6 +125,7 @@ export const BANK_FIELD_DEFS: readonly BankFieldDef[] = [
   { id: 'interestLevel', label: 'Interest level', group: 'Screening', width: 110, sortKey: 'interest', inColumns: true, value: (c, x) => (c.interestLevel ? x.optionLabel('interest_level', c.interestLevel) : '') },
   { id: 'bestTime', label: 'Best time to contact', group: 'Screening', width: 130, inColumns: true, value: (c, x) => (c.bestTimeToContact ? x.optionLabel('best_time_to_contact', c.bestTimeToContact) : '') },
   { id: 'jobDuration', label: 'Job duration preference', group: 'Screening', width: 130, inColumns: true, value: (c, x) => (c.jobDurationPreference ? x.optionLabel('job_duration_preference', c.jobDurationPreference) : '') },
+  { id: 'industry', label: 'Industry / sector', group: 'Screening', width: 140, inColumns: true, value: (c, x) => (c.industrySector ? x.optionLabel('industry_sector', c.industrySector) : '') },
   { id: 'followUp', label: 'Next follow-up', group: 'Screening', width: 110, inColumns: true, value: (c) => dayLabel(c.nextFollowUpDate) },
   { id: 'callOutcome', label: 'Call outcome', group: 'Screening', width: 140, inColumns: true, value: (c) => callOutcomeText(c) },
 

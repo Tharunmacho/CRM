@@ -500,6 +500,7 @@ class Candidate(Base, PkMixin, TimestampMixin):
     native_place: Mapped[str | None] = mapped_column(String(120))
     family_member_number: Mapped[str | None] = mapped_column(String(40))
     job_duration_preference: Mapped[str | None] = mapped_column(String(60))
+    industry_sector: Mapped[str | None] = mapped_column(String(60))  # migration 0080: a value of the industry_sector option list
     country_preference: Mapped[str | None] = mapped_column(String(200))
     best_time_to_contact: Mapped[str | None] = mapped_column(String(60))
     service_charges_status: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'not_discussed'"))

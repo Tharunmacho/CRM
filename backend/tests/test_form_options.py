@@ -42,7 +42,14 @@ def test_migration_seeds_equal_the_service_defaults_and_every_category_is_regist
     renamed = {("candidate_source", "referral"): ("Referral / agent", "Referral / agency")}
     migrated = [{**row, "label": renamed[(row["category"], row["value"])][1]} if (row["category"], row["value"]) in renamed
                 and row["label"] == renamed[(row["category"], row["value"])][0] else row for row in migrated]
-    assert migrated == service.DEFAULT_OPTIONS
+    later = [row for row in service.DEFAULT_OPTIONS if row["category"] in service.LATER_SEEDS]
+    assert migrated == [row for row in service.DEFAULT_OPTIONS if row["category"] not in service.LATER_SEEDS]
+    for name in set(service.LATER_SEEDS.values()):   # a category added later is seeded by its own migration, with the same rows
+        spec = importlib.util.spec_from_file_location(name, BACKEND / "alembic" / "versions" / f"{name}.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        assert [{"category": category, "value": value, "label": label, "hint": hint, "tone": tone, "sort_order": position * 10}
+                for category, rows in module.SEEDS for position, (value, label, hint, tone) in enumerate(rows, start=1)] == later
     assert {row["category"] for row in service.DEFAULT_OPTIONS} == set(service.CATEGORIES)
     assert {row["value"] for row in service.DEFAULT_OPTIONS if row["category"] == "candidate_source"} == {s.value for s in m.Source}
 

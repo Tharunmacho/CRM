@@ -812,6 +812,7 @@ def build_form(db: Session, candidate_id: str, user: User, *, application_id: st
             # The one job title and where it came from ("manual" = typed by staff; see services/job_titles.py).
             "jobTitle": candidate.job_title, "jobTitleSource": candidate.job_title_source,
             "jobDurationPreference": candidate.job_duration_preference, "bestTimeToContact": candidate.best_time_to_contact,
+            "industrySector": candidate.industry_sector,
             "serviceChargesStatus": candidate.service_charges_status, "interestLevel": candidate.interest_level,
             "nextFollowUpDate": _iso(candidate.next_follow_up_date), "skills": list(candidate.skills or []),
             # read only, from the initial call (POST /api/candidates/{id}/call): the telemarketer's notes and outcome
@@ -886,11 +887,11 @@ SECTION_COLUMNS = {
                   "jobDurationPreference": "job_duration_preference", "countryPreference": "country_preference",
                   "bestTimeToContact": "best_time_to_contact", "serviceChargesStatus": "service_charges_status",
                   "interestLevel": "interest_level", "nextFollowUpDate": "next_follow_up_date", "skills": "skills",
-                  "jobPreference": "designations"},
+                  "jobPreference": "designations", "industrySector": "industry_sector"},
     "experience": {"totalExperience": "total_experience", "experienceIndia": "experience_india", "experienceAbroad": "gulf_experience",
                    "history": "work_history"},
 }
-TEXT_LIMITS = {"native_place": 120, "family_member_number": 40, "job_duration_preference": 60, "country_preference": 200,
+TEXT_LIMITS = {"native_place": 120, "family_member_number": 40, "job_duration_preference": 60, "industry_sector": 60, "country_preference": 200,
                "best_time_to_contact": 60, "service_charges_status": 20, "interest_level": 20, "name": 200, "father_name": 200, "marital_status": 30, "gender": 20, "nationality": 80, "phone": 40,
                "current_address": 500, "whatsapp": 40, "email": 255, "current_city": 120, "passport_no": 40, "passport_place": 120}
 
@@ -1040,7 +1041,7 @@ def save_form(db: Session, user: User, candidate_id: str, body: dict, *, applica
             changes[column] = normalize_candidate_values({column: changes[column]})[column]
     for column in ("father_name", "marital_status", "gender", "nationality", "current_address", "whatsapp", "email", "current_city",
                    "passport_no", "passport_place", "native_place", "family_member_number", "job_duration_preference",
-                   "country_preference", "best_time_to_contact", "interest_level"):
+                   "country_preference", "best_time_to_contact", "interest_level", "industry_sector"):
         if column in changes and changes[column] == "":
             changes[column] = None
     if changes.get("service_charges_status") == "":

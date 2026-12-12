@@ -351,3 +351,14 @@ def test_a_recruiter_editing_someone_elses_bank_candidate_cannot_change_process_
     assert candidate.interest_level is None and candidate.next_follow_up_date is None and candidate.native_place == 'Thrissur'
     form.save_form(bank, bala, 'shared', {'screening': {'nextFollowUpDate': tomorrow.isoformat()}})   # the owner may
     assert bank.scalar(select(m.Candidate.next_follow_up_date).where(m.Candidate.id == 'shared')) == tomorrow
+
+
+def test_industry_sector_filter_matches_the_exact_sector_in_any_case(bank):
+    add(bank, 'oil', industry_sector='Oil & Gas')
+    add(bank, 'build', industry_sector='Construction')
+    add(bank, 'none')
+    bank.commit()
+    assert bank_ids(bank, column_filters=json.dumps({'industry': 'oil & gas'})) == {'oil'}
+    assert bank_ids(bank, column_filters=json.dumps({'industry': 'Construction'})) == {'build'}
+    assert bank_ids(bank, column_filters=json.dumps({'industry': 'Gas'})) == set()          # a part of a sector is not that sector
+    assert {'oil', 'build', 'none'} <= bank_ids(bank, column_filters=json.dumps({'industry': ''}))

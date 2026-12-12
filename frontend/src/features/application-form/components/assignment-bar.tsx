@@ -78,15 +78,17 @@ export function AssignmentBar({
   const client = options.clients.find((item) => item.id === clientId)
   const editJob = can.job
   const locked = editJob && pickersLocked
+  // The client is optional: with none chosen the list holds every client's jobs ("Welder · Gulf Builders"), and the job says whose it is.
+  const jobClient = useMemo(() => new Map(options.clients.flatMap((item) => item.jobs.map((job) => [job.orderId, assignmentClientLabel(item)] as const))), [options.clients])
   const jobs = useMemo(() => {
-    const list = [...(client?.jobs ?? [])]
+    const list = clientId ? [...(client?.jobs ?? [])] : options.clients.flatMap((item) => item.jobs)
     // The job the candidate is on stays in its list even when it is closed or filled now.
-    if (assignment.job?.orderId && clientId === serverClientId && !list.some((job) => job.orderId === assignment.job?.orderId)) {
+    if (assignment.job?.orderId && (clientId === serverClientId || !clientId) && !list.some((job) => job.orderId === assignment.job?.orderId)) {
       list.unshift({ orderId: assignment.job.orderId, title: assignment.job.title, openings: null, status: '' })
     }
     return list
-  }, [client, clientId, assignment.job, serverClientId])
-  const jobValue = assignment.job && clientId === serverClientId ? assignment.job.orderId : ''
+  }, [client, clientId, assignment.job, serverClientId, options.clients])
+  const jobValue = assignment.job && (clientId === serverClientId || !clientId) ? assignment.job.orderId : ''
   const noAvailableJobs = Boolean(clientId) && !jobs.some((job) => job.orderId === jobValue || !jobUnavailableReason(job))
 
   const [agencyText, setAgencyText] = useState(cleanAgencyName(assignment.agency?.name))
@@ -155,7 +157,7 @@ export function AssignmentBar({
       {locked && <Lock aria-hidden="true" />}<span>{assignmentClientLabel(assignment.client) || NOT_SET}</span>
     </p>
     return <Select id={id} searchable value={clientId} aria-label="Client" disabled={saving.job} onChange={event => onChooseClient(event.target.value)}>
-      <option value="">Select a client</option>
+      <option value="">All clients</option>
       {serverClientId && !options.clients.some(item => item.id === serverClientId) &&
         <option value={serverClientId}>{assignmentClientLabel(assignment.client)}</option>}
       {options.clients.map(item => <option key={item.id} value={item.id}>{assignmentClientLabel(item)}</option>)}
@@ -171,17 +173,17 @@ export function AssignmentBar({
 
       <Dialog open={vacancyClientId !== null} onClose={() => { if (!saving.job) onChooseClient(null) }} title="Client vacancy" width="sm">
         <div className="af-vacancy-chooser grid gap-4">
-          <div className="grid gap-1"><label className="ui-field-label" htmlFor="af-vacancy-client">Client</label>{clientControl('af-vacancy-client')}</div>
+          <div className="grid gap-1"><label className="ui-field-label" htmlFor="af-vacancy-client">Client (optional)</label>{clientControl('af-vacancy-client')}</div>
           <Field id="job" label="Vacancy" saving={saving.job} error={errors.job}
             hint={editJob && noAvailableJobs ? <>{jobs.length ? 'These jobs are filled, closed or on hold. A job must be reopened before assigning another candidate.' : 'No jobs have been added for this client.'}{canManageJobs && <> <Link to="/jobs">Manage jobs</Link></>}</> : (!editJob || locked) && assignment.job && assignment.job.country ? assignment.job.country : undefined}>
             {locked && !several ? (
               <p className="af-assign-locked" id="af-assign-job" aria-disabled="true"><Lock aria-hidden="true" /><span>{assignment.job ? (assignment.job.title || 'Job') : NOT_SET}</span></p>
             ) : editJob && !locked ? (
-              <Select id="af-assign-job" searchable value={jobSelectValue} aria-label="Vacancy" disabled={saving.job || (!clientId && !several && !jobValue)} onChange={(event) => pickJob(event.target.value)}>
-                <option value="">{clientId ? jobs.length ? 'No job chosen' : 'No open jobs available' : 'Choose a client first'}</option>
+              <Select id="af-assign-job" searchable value={jobSelectValue} aria-label="Vacancy" disabled={saving.job} onChange={(event) => pickJob(event.target.value)}>
+                <option value="">{jobs.length ? 'No job chosen' : clientId ? 'No open jobs available' : 'No jobs added yet'}</option>
                 {owned.map((item) => <option key={item.id} value={`app:${item.id}`}>{applicationOptionText(item, item.id === activeApplicationId)}</option>)}
                 {pickableJobs.map(({ job, reason }) => (
-                  <option key={job.orderId} value={job.orderId} disabled={Boolean(reason)}>{jobOptionText(job)}{reason ? ` (${reason})` : ''}</option>
+                  <option key={job.orderId} value={job.orderId} disabled={Boolean(reason)}>{jobOptionText(job)}{!clientId && jobClient.get(job.orderId) ? ` · ${jobClient.get(job.orderId)}` : ''}{reason ? ` (${reason})` : ''}</option>
                 ))}
               </Select>
             ) : several ? (

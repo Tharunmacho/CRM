@@ -37,6 +37,8 @@ CATEGORIES: dict[str, dict[str, Any]] = {
     "gender": {"label": "Gender", "strict": False, "fixed": False, "column": "gender"},
     "education_level": {"label": "Educational level / course", "strict": False, "fixed": False, "column": None},
     "language": {"label": "Languages", "strict": False, "fixed": False, "column": None},
+    # Migration 0080 seeds this one (0022 seeded the others); the Data Bank filters on it.
+    "industry_sector": {"label": "Industry / sector", "strict": False, "fixed": False, "column": "industry_sector"},
 }
 # Never hidden or removed: the stored default of a column.
 PROTECTED = {("service_charges_status", "not_discussed")}
@@ -84,7 +86,12 @@ DEFAULT_OPTIONS: list[dict] = [
     *_rows("language", [(name, name) for name in (
         "English", "Hindi", "Malayalam", "Tamil", "Telugu", "Kannada", "Arabic", "Urdu", "Bengali", "Marathi", "Gujarati",
         "Punjabi", "Nepali", "Sinhala")]),
+    *_rows("industry_sector", [(name, name) for name in (
+        "Oil & Gas", "Construction", "MEP", "Engineering", "Hospitality", "Healthcare", "Drivers & Operators",
+        "Sales & Marketing", "Finance & Accounts", "Logistics & Warehouse", "Mechanical Helpers")]),
 ]
+# Categories seeded by a later migration than 0022, with the migration that seeds them.
+LATER_SEEDS = {"industry_sector": "0080_candidate_industry_sector"}
 
 
 # ------------------------------------------------------------------ reading

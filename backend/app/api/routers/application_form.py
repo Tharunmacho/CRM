@@ -54,6 +54,7 @@ class ScreeningIn(_Section):
     jobTitle: str | None = Field(default=None, max_length=500)
     countryPreference: str | None = Field(default=None, max_length=200)
     jobDurationPreference: str | None = Field(default=None, max_length=60)
+    industrySector: str | None = Field(default=None, max_length=60)
     bestTimeToContact: str | None = Field(default=None, max_length=60)
     serviceChargesStatus: str | None = Field(default=None, max_length=20)
     interestLevel: str | None = Field(default=None, max_length=20)

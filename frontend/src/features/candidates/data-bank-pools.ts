@@ -36,6 +36,7 @@ export const PRD_COLUMNS = [
   { key: 'name', label: 'Name' },
   { key: 'phone', label: 'Phone' },
   { key: 'job_title', label: 'Job title' },
+  { key: 'industry', label: 'Industry / sector' },
   { key: 'experience', label: 'Experience' },
   { key: 'passport', label: 'Passport' },
   { key: 'source', label: 'Source' },

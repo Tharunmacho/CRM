@@ -16,6 +16,7 @@ export const FORM_OPTION_CATEGORIES = {
   bestTime: 'best_time_to_contact',
   educationLevel: 'education_level',
   language: 'language',
+  industry: 'industry_sector',
 } as const
 export type FormOptionCategory = (typeof FORM_OPTION_CATEGORIES)[keyof typeof FORM_OPTION_CATEGORIES]
 
@@ -54,6 +55,8 @@ export const FALLBACK_OPTIONS: FormOptions = {
   best_time_to_contact: make('best_time_to_contact', [['Morning', 'Morning'], ['Afternoon', 'Afternoon'], ['Evening', 'Evening'], ['Anytime', 'Anytime']]),
   education_level: [],
   language: [],
+  industry_sector: make('industry_sector', ['Oil & Gas', 'Construction', 'MEP', 'Engineering', 'Hospitality', 'Healthcare', 'Drivers & Operators',
+    'Sales & Marketing', 'Finance & Accounts', 'Logistics & Warehouse', 'Mechanical Helpers'].map((name): [string, string] => [name, name])),
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value : value == null ? '' : String(value))

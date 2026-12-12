@@ -341,6 +341,7 @@ function DataBankPage() {
 
         <DataBankFilters
           me={store.me}
+          sectors={(formOptions.industry_sector ?? []).filter((option) => option.active || option.value === columnFilters.industry).map((option): [string, string] => [option.value, option.label])}
           filters={columnFilters}
           onFilter={setColumnFilter}
           pool={pool}

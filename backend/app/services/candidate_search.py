@@ -249,6 +249,8 @@ def search_statement(filters: Search, lead=(), *, include_last_placement=False):
         "added": Candidate.created_at, "country": Candidate.country_preference,
         # The one job title: a filter matches part of it in any case; sorting ignores case, candidates without one last.
         "job_title": func.lower(Candidate.job_title),
+        # Industry / sector: an exact choice of the option list (any case), never a part of another sector.
+        "industry": func.lower(Candidate.industry_sector),
     }
     last = last_placement() if filters.bank else None
     if last is not None:
@@ -429,6 +431,9 @@ def search_statement(filters: Search, lead=(), *, include_last_placement=False):
             query = query.where(job_title_key() == normalized(exact) if exact else job_title_key().is_(None))
             continue
         expression = expressions[key]
+        if key == "industry":
+            query = query.where(expression == term.strip().lower())
+            continue
         if key == "status":
             query = query.where(or_(*status_matches(term.strip().lower())))
             continue

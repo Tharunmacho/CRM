@@ -28,7 +28,7 @@ from app.domain.stages import stage_by_no, validate_payload
 from app.services.candidate_call import NEGATIVE_ANSWERS, apply_call
 from app.services.candidate_review import start_initial_call
 
-REQUIRED_FROM_STAGE_2 = "Choose the client and the job: they are required from stage 2."
+REQUIRED_FROM_STAGE_2 = "Choose the job: it is required from stage 2. The client is optional (the job says whose it is)."
 ON_A_JOB = "This candidate is already on a job. Open the job's stages to continue."
 SAVE_AUDIT = "Saved prescreening feedback"
 REOPEN_AUDIT = "Reopened candidate prescreening"

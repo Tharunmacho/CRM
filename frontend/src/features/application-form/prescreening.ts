@@ -18,8 +18,8 @@ export interface PrescreenInfo {
   canWork: boolean
 }
 
-export const STAGE_2_LOCK_TEXT = 'Client and job are required from stage 2'
-export const NEED_CLIENT_AND_JOB = 'Choose the client and the job: they are required from stage 2.'
+export const STAGE_2_LOCK_TEXT = 'Choose a job to move to stage 2 (the client is optional)'
+export const NEED_CLIENT_AND_JOB = 'Choose the job: it is required from stage 2. The client is optional and fills in from the job.'
 
 /** The chip beside the stage title. */
 export function prescreenChip(state: PrescreenState): { label: string; tone: 'idle' | 'busy' | 'bad' } {
@@ -37,20 +37,28 @@ export function prescreenLine(state: PrescreenState): string {
   return 'Prescreening needs no client or job. Decline, reject, or move the candidate to the next stage.'
 }
 
-/** Why "Move to next stage" cannot be pressed yet, or an empty string when it can. Client and job come first: they are the stage 2 rule. */
+/** Why "Move to next stage" cannot be pressed yet, or an empty string when it can. Only the job is needed: the client is optional (the job says whose it is). */
 export function forwardBlocker(input: { clientId: string; orderId: string; feedback: string }): string {
-  if (!input.clientId || !input.orderId) return STAGE_2_LOCK_TEXT
+  if (!input.orderId) return STAGE_2_LOCK_TEXT
   return ''
 }
 
 export interface JobChoice { orderId: string; title: string; openings: number | null; status: string }
 export interface ClientChoice { id: string; jobs: JobChoice[] }
 
-/** The jobs of one client: those a candidate can be put on first, filled / closed / on-hold ones after them (disabled, with the reason). */
-export function jobChoices<T extends JobChoice>(clients: readonly { id: string; jobs: T[] }[], clientId: string, reasonOf: (job: T) => string): { job: T; reason: string }[] {
-  const client = clients.find((item) => item.id === clientId)
-  const rows = (client?.jobs ?? []).map((job, index) => ({ job, index, reason: reasonOf(job) }))
-  return rows.sort((a, b) => Number(Boolean(a.reason)) - Number(Boolean(b.reason)) || a.index - b.index).map(({ job, reason }) => ({ job, reason }))
+/**
+ * The jobs a candidate can be put on first, filled / closed / on-hold ones after them (disabled, with the reason). With a client chosen these are
+ * its jobs; with no client (it is optional) they are every client's jobs, each carrying its client so picking one fills the client in.
+ */
+export function jobChoices<T extends JobChoice>(clients: readonly { id: string; jobs: T[] }[], clientId: string, reasonOf: (job: T) => string): { job: T; reason: string; clientId: string }[] {
+  const pool = clientId ? clients.filter((item) => item.id === clientId) : clients
+  const rows = pool.flatMap((client) => client.jobs.map((job) => ({ job, clientId: client.id, reason: reasonOf(job) }))).map((row, index) => ({ ...row, index }))
+  return rows.sort((a, b) => Number(Boolean(a.reason)) - Number(Boolean(b.reason)) || a.index - b.index).map(({ job, reason, clientId: owner }) => ({ job, reason, clientId: owner }))
+}
+
+/** The client of a job, for filling in the Client picker after a job is picked with no client chosen ('' when unknown). */
+export function clientOfJob(clients: readonly { id: string; jobs: { orderId: string }[] }[], orderId: string): string {
+  return clients.find((client) => client.jobs.some((job) => job.orderId === orderId))?.id ?? ''
 }
 
 /** The request body of one action. Only "forward" carries the job; the others never need a client or job. */

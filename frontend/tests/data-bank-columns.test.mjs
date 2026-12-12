@@ -103,7 +103,7 @@ test('fixing a field removes that reason; explicit profile review remains pendin
 
 test('the Data Bank lists the recruitment filters in display order', () => {
   assert.deepEqual(pools.PRD_COLUMNS.map((column) => column.label), [
-    'Name', 'Phone', 'Job title', 'Experience', 'Passport', 'Source', 'Recruiter', 'Last job', 'Last client', 'Last stage', 'Status', 'Date added',
+    'Name', 'Phone', 'Job title', 'Industry / sector', 'Experience', 'Passport', 'Source', 'Recruiter', 'Last job', 'Last client', 'Last stage', 'Status', 'Date added',
   ])
 })
 

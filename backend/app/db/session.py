@@ -11,7 +11,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
-from app.services import change_feed, form_sync, job_title_sync, lead_matching, response_cache
+from app.services import change_feed, form_sync, industry_sector, job_title_sync, lead_matching, response_cache
 
 settings = get_settings()
 log = logging.getLogger("db")
@@ -239,6 +239,8 @@ form_sync.install()
 lead_matching.install()
 # The candidate's one job title follows their profile (after form_sync, so a document's filled columns count; services/job_title_sync.py).
 job_title_sync.install()
+# A resume read fills the Industry / sector while it is empty (after the job title, which it uses; services/industry_sector.py).
+industry_sector.install()
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
