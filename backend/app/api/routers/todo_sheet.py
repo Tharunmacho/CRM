@@ -11,6 +11,7 @@ DELETE /api/todo-sheet/columns/{id}              204; the column is hidden, its 
 POST   /api/todo-sheet/columns/{id}/restore      brings a deleted column back, with the values it held (its name must be free again)         Admin/MD only
 POST   /api/todo-sheet/rows                      {workDate, section, cells: {columnId: value}, status, userId?} -> the line (201)
 PATCH  /api/todo-sheet/rows/{id}                 any of {cells (merged; an empty value clears a cell), status} -> the line
+POST   /api/todo-sheet/rows/{id}/move            {direction: up|down} -> {items: [moved line, neighbour?]}: swaps it with the line next to it in its box and day
 DELETE /api/todo-sheet/rows/{id}                 204
 GET    /api/todo-sheet/report?from=&to=&userId=all|<id>&rows=true|false
                                                  {period, scope, sections, columns, summary: {totals, bySection, byEmployee}, rows}
@@ -30,7 +31,7 @@ from typing import Any, Callable, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.deps import current_user
@@ -82,6 +83,11 @@ class RowIn(BaseModel):
         if abs((value - sheet.agency_today()).days) > 400:
             raise ValueError("Choose a date within a year of today.")
         return value
+
+
+class RowMove(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    direction: Literal["up", "down"]
 
 
 class RowPatch(BaseModel):
@@ -345,6 +351,30 @@ def change_row(row_id: str, body: RowPatch, user: User = Depends(current_user), 
         row.updated_by_id, row.updated_at = user.id, now
         db.commit()
     return _line(db, row)
+
+
+@router.post("/rows/{row_id}/move")
+def move_row(row_id: str, body: RowMove, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """Swap a line with its neighbour among the same person's lines of the same box and day (who may edit the line may move it)."""
+    row = _own_row(db, user, row_id)
+    # Every line of that box and day, locked in one order, so two moves at once cannot interleave.
+    rows = list(db.scalars(select(TodoSheetRow).where(
+        TodoSheetRow.owner_id == row.owner_id, TodoSheetRow.work_date == row.work_date, TodoSheetRow.section == row.section)
+        .order_by(TodoSheetRow.position, TodoSheetRow.created_at, TodoSheetRow.id).with_for_update()))
+    at = next(index for index, line in enumerate(rows) if line.id == row.id)
+    other = at - 1 if body.direction == "up" else at + 1
+    if not 0 <= other < len(rows):
+        return {"items": [_line(db, row)]}
+    rows[at], rows[other] = rows[other], rows[at]
+    for position, line in enumerate(rows):  # also repairs any tie, so the order is always strict
+        if line.position != position:
+            # updated_at is kept: a move is not an edit of the line's work.
+            db.execute(update(TodoSheetRow).where(TodoSheetRow.id == line.id)
+                       .values(position=position, updated_at=TodoSheetRow.updated_at).execution_options(synchronize_session=False))
+    db.commit()
+    for line in (rows[at], rows[other]):
+        db.refresh(line)
+    return {"items": [_line(db, rows[other]), _line(db, rows[at])]}
 
 
 @router.delete("/rows/{row_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)

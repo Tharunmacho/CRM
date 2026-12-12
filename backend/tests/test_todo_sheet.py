@@ -681,3 +681,25 @@ def test_priority_has_a_dedicated_excel_workbook(sheet_client):
         if name != "manager":
             assert api.get(f"{URL}/register/export", params={"section": "priority"}).status_code == 403
             assert upload(api, private_file, section="priority").status_code == 403
+
+
+# ------------------------------------------------------------------------------------------------------------------- row move
+def test_rows_move_up_and_down_within_their_day_and_section(sheet_client):
+    name = column(sheet_client, name="Task")
+    first, second, third = (add(sheet_client, {name["id"]: label})["id"] for label in ("A", "B", "C"))
+    order = lambda: [r["id"] for r in sheet_client.get(URL, params={"date": TODAY.isoformat()}).json()["rows"]]
+    moved = sheet_client.post(f"{URL}/rows/{third}/move", json={"direction": "up"})
+    assert moved.status_code == 200, moved.text
+    assert len(moved.json()["items"]) == 2
+    assert order() == [first, third, second]
+    sheet_client.post(f"{URL}/rows/{first}/move", json={"direction": "down"})
+    assert order() == [third, first, second]
+    assert sheet_client.post(f"{URL}/rows/{third}/move", json={"direction": "up"}).status_code == 200    # already first: unchanged
+    assert order() == [third, first, second]
+    assert sheet_client.post(f"{URL}/rows/{third}/move", json={"direction": "sideways"}).status_code == 422
+    sheet_client.sign_in("other")
+    assert sheet_client.post(f"{URL}/rows/{third}/move", json={"direction": "down"}).status_code == 404
+    sheet_client.sign_in("admin")
+    assert sheet_client.post(f"{URL}/rows/{second}/move", json={"direction": "up"}).status_code == 200
+    sheet_client.sign_in("owner")
+    assert order() == [third, second, first]

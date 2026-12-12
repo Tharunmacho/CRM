@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '@/shared/api/client'
+import { swapRows } from '@/features/reports/custom-report-model'
 import { sheetApi, type SheetRead } from './sheet-api'
 import type { ColumnItem } from './todo-columns'
 import {
@@ -34,6 +35,8 @@ export function useSheet(date: string, userId: string | undefined) {
   const queues = useRef(new Map<string, Promise<void>>())
   const generation = useRef(0)
   const busyRef = useRef(0)
+  const movingRef = useRef(false)
+  const [moving, setMoving] = useState(false)
 
   const newKey = useCallback(() => `draft-${(counter.current += 1)}`, [])
   const commit = useCallback((next: DraftRow[]) => { rowsRef.current = next; setRows(next) }, [])
@@ -164,6 +167,22 @@ export function useSheet(date: string, userId: string | undefined) {
     try { await track(sheetApi.remove(row.id)) } catch (failure) { setError(key, message(failure)); void load(true) }
   }, [commit, load, newKey, setError, track])
 
+  /** Swaps a saved row with its neighbour in the box's order (the same as the custom report); when the neighbour is hidden by a filter the sheet is read again. */
+  const move = useCallback(async (key: string, direction: 'up' | 'down') => {
+    const row = rowsRef.current.find(entry => entry.key === key)
+    if (!row?.id || movingRef.current) return
+    // One move at a time: each answer is applied to the order on screen, so a second click must wait for the first.
+    movingRef.current = true; setMoving(true)
+    try {
+      await flushRow(key)
+      const { items } = await track(sheetApi.move(row.id, direction))
+      if (items.length < 2) return
+      const swapped = swapRows(rowsRef.current, items[0].id, items[1].id)
+      if (swapped) commit(swapped)
+      else await load(true)
+    } catch (failure) { setError(key, message(failure)) } finally { movingRef.current = false; setMoving(false) }
+  }, [commit, flushRow, load, setError, track])
+
   /* ---- columns (Admin/MD): the server first, then the page */
   /**
    * Applies what the "Customise columns" card holds, in one go: the deleted columns are hidden, the new and renamed ones are saved, then the
@@ -204,8 +223,8 @@ export function useSheet(date: string, userId: string | undefined) {
 
   const dirty = rows.some(dirtyRow)
   return {
-    rows, columns, catalog, deleted, earlier, loading, loadError, owner, errors, saving: busy > 0, dirty,
-    setCell, setStatus, addRow, removeRow, save: flushRow, saveAll: flushAll, reload: () => load(false),
+    rows, columns, catalog, deleted, earlier, loading, loadError, owner, errors, saving: busy > 0, dirty, moving,
+    setCell, setStatus, addRow, removeRow, move, save: flushRow, saveAll: flushAll, reload: () => load(false),
     applyColumns, setEarlierStatus, removeEarlier,
   }
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { AlertCircle, ArrowLeft, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
+import { AlertCircle, ArrowDown, ArrowLeft, ArrowUp, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { useStore } from '@/shared/state/crm-store'
 import { Button, IconButton } from '@/shared/ui/primitives'
@@ -11,6 +11,7 @@ import {
 import { ColumnActions, ColumnsManager, DeleteColumnsDialog, toItems } from './todo-columns'
 import type { CellKeyEvent } from './todo-cell'
 import { StatusToggle } from './status-toggle'
+import { moveLimits } from '@/features/reports/custom-report-model'
 import { TodoRow } from './todo-row'
 import { useSheet } from './use-sheet'
 
@@ -30,8 +31,9 @@ interface Props {
 
 /** How much of the width a column asks for, relative to the others (long text needs the most room, a number the least). */
 const WEIGHT: Record<SheetColumn['kind'], number> = { text: 1, longtext: 1.8, dropdown: 0.9, date: 0.85, number: 0.75 }
-const FIXED = 290 // the S.No, Status and Actions columns, px (an Admin/MD's Actions cell is 120px, to hold the three header icons)
-const FIXED_ADMIN = 326
+const ACTIONS_WIDTH = 156 // Move up, Move down, Edit, Delete (and an Admin/MD's three column icons in the heading), as on the custom report
+const FIXED = 206 + ACTIONS_WIDTH // the S.No, Status and Actions columns, px
+const FIXED_ADMIN = FIXED
 const MIN_COLUMN = 120 // below this a column would be unreadable: the grid then scrolls sideways inside its frame
 
 /** One box opened as an Excel-like sheet: header (back, title, the six hop pills), the day controls, then ONE table to write in. */
@@ -146,7 +148,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
           <colgroup>
             <col className="td-c-no" />
             {columns.map(column => <col key={column.id} style={{ width: `calc((100% - ${fixed}px) * ${(WEIGHT[column.kind] / total).toFixed(4)})` }} />)}
-            <col className="td-c-status" /><col className="td-c-do" style={management ? { width: 120 } : undefined} />
+            <col className="td-c-status" /><col className="td-c-do" style={{ width: ACTIONS_WIDTH }} />
           </colgroup>
           <thead><tr>
             <th scope="col">{box === 'priority' ? 'SL.No' : 'S.No'}</th>
@@ -165,7 +167,14 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
           <tbody>
             {rows.map((row, rowIndex) => <TodoRow key={row.key} info={info} columns={columns} row={row} number={rowIndex + 1} error={sheet.errors[row.key]}
               onKeyDown={(event, column) => keys(event, rowIndex, column, row)} onCell={typed} onStatus={sheet.setStatus}
-              onSave={key => void sheet.save(key)} onRemove={key => void sheet.removeRow(key)} />)}
+              onSave={key => void sheet.save(key)} onRemove={key => void sheet.removeRow(key)}
+              moves={(() => {
+                const limits = moveLimits(rows, rowIndex, 0, 0, show !== 'all')
+                return <>
+                  <IconButton label={`Move entry ${rowIndex + 1} up`} className="td-colmove-btn td-rowmove" disabled={!limits.up || sheet.loading || sheet.moving} onClick={() => void sheet.move(row.key, 'up')}><ArrowUp className="h-4 w-4" aria-hidden="true" /></IconButton>
+                  <IconButton label={`Move entry ${rowIndex + 1} down`} className="td-colmove-btn td-rowmove" disabled={!limits.down || sheet.loading || sheet.moving} onClick={() => void sheet.move(row.key, 'down')}><ArrowDown className="h-4 w-4" aria-hidden="true" /></IconButton>
+                </>
+              })()} />)}
           </tbody>
         </table>
       </div>
