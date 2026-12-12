@@ -1,10 +1,12 @@
 """Industry / sector of a candidate, worked out from a resume when nobody chose one.
 
-``classify`` (pure) maps the words of a resume's own "industry" line, or failing that the candidate's job title and preferred titles,
-onto one value of the ``industry_sector`` option list (migration 0080). ``install()`` registers a session ``before_flush`` hook, after
-job_title_sync's, that fills ``crm_candidates.industry_sector`` for a candidate created in the flush or whose resume output
-(``ocr_data``) or job title changed, but only while the sector is empty: a sector a person chose is never replaced. Like the other
-flush hooks it never fails a save.
+``classify`` (pure) maps the candidate's one job title, then their preferred titles, and only when those say nothing the resume's own
+"industry" line, onto one value of the ``industry_sector`` option list (migration 0080). The title comes first because a resume's industry
+line lists the industries of the employers (an electrician who worked at a refinery writes "Oil & Gas"), which filed far too many people
+under Oil & Gas. ``install()`` registers a session ``before_flush`` hook, after job_title_sync's, that works the sector out again for a
+candidate created in the flush or whose resume output (``ocr_data``), job title or preferred titles changed (the sector is always derived;
+the screens offer no way to type one). When nothing names a sector the stored one is left as it is. Like the other flush hooks it never
+fails a save.
 """
 from __future__ import annotations
 
@@ -23,7 +25,9 @@ _installed = False
 # The first rule whose word appears wins, so the specific sectors come before the broad ones (an "electrician helper" is MEP,
 # a "civil engineer" is Construction, a plain "engineer" is Engineering).
 RULES: list[tuple[str, tuple[str, ...]]] = [
-    ("Oil & Gas", ("oil", "gas", "petroleum", "petrochemical", "refinery", "offshore", "onshore", "drilling", "rig", "pipeline", "lng", "upstream", "downstream")),
+    # Only words that mean the oil and gas business itself: not "gas" alone (a gas welder or gas cutter), not "pipeline" or "onshore".
+    ("Oil & Gas", ("oil & gas", "oil and gas", "oil&gas", "oil field", "oilfield", "petroleum", "petrochemical", "refinery", "offshore", "drilling",
+                   "rig", "derrick", "roustabout", "roughneck", "lng", "well testing", "wellhead")),
     ("Healthcare", ("hospital", "healthcare", "health care", "medical", "nurse", "nursing", "doctor", "physician", "pharmacist", "pharmacy", "clinic",
                     "caregiver", "lab technician", "laboratory", "radiographer", "dental", "paramedic", "physiotherapist")),
     ("Hospitality", ("hotel", "hospitality", "restaurant", "chef", "cook", "waiter", "waitress", "steward", "housekeeping", "housekeeper", "barista",
@@ -55,12 +59,14 @@ def _sector_of(text: str) -> str | None:
 
 
 def classify(industry: Any = None, job_title: Any = None, designations: Iterable[Any] = ()) -> str | None:
-    """The sector of a candidate: the resume's own industry line first, then the job title and preferred titles; None when none says."""
-    stated = industry if isinstance(industry, str) else " ".join(str(item) for item in industry) if isinstance(industry, list) else ""
-    if stated.strip() and (sector := _sector_of(stated)):
-        return sector
-    titles = " ; ".join(str(item) for item in [job_title, *(designations or [])] if isinstance(item, str) and item.strip())
-    return _sector_of(titles) if titles else None
+    """The sector of a candidate: the job title and preferred titles. The resume's own industry line counts only for a candidate
+    with no title at all: it lists the employers' industries, so a Safety Officer whose resume says "Oil & Gas, Construction" stays empty
+    rather than being filed under Oil & Gas. None when nothing names a sector."""
+    titles = [title for title in [job_title, *(designations or [])] if isinstance(title, str) and title.strip()]
+    if titles:   # all titles together, by rule order: the catalogue title can be shorter ("Operator") than a preferred one ("Drilling Rig Operator")
+        return _sector_of(" ; ".join(titles))
+    stated = industry if isinstance(industry, str) else " ".join(str(item) for item in industry if isinstance(item, str)) if isinstance(industry, list) else ""
+    return _sector_of(stated) if stated.strip() else None
 
 
 def _resume(ocr_data: Any) -> dict:
@@ -70,11 +76,9 @@ def _resume(ocr_data: Any) -> dict:
 
 def _wanted(candidate) -> bool:
     state = sa_inspect(candidate)
-    if state.dict.get("industry_sector"):
-        return False
-    if state.key is None:   # new: an attribute never set is "unloaded" on a pending object, and empty
+    if state.key is None:
         return True
-    if "industry_sector" in state.unloaded:   # not loaded: the stored sector is unknown, so it is left alone
+    if state.unloaded & {"job_title", "designations"}:   # the titles are not in memory: leave the stored sector
         return False
     return any(get_history(candidate, name, passive=PASSIVE_NO_INITIALIZE).has_changes() for name in ("ocr_data", "job_title", "designations"))
 
@@ -85,7 +89,7 @@ def _before_flush(session: Session, flush_context, instances) -> None:
             if getattr(candidate, "__tablename__", None) != "crm_candidates" or candidate in session.deleted or not _wanted(candidate):
                 continue
             state = sa_inspect(candidate).dict
-            resume = _resume(state.get("ocr_data"))
+            resume = _resume(state.get("ocr_data"))   # not loaded (deferred): the titles alone decide; nothing found keeps the stored one
             sector = classify(resume.get("industry"), state.get("job_title") or resume.get("designation"), state.get("designations") or [])
             if sector:
                 candidate.industry_sector = sector

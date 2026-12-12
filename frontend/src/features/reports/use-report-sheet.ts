@@ -139,6 +139,24 @@ export function useReportSheet(store: EntryStore, columns: SheetColumn[], filter
     if (!isEmptyRow(row, columnsRef.current)) void flushRow(key) // an empty row keeps the choice until something is typed
   }, [editable, flushRow, patch])
 
+  /** Sets a saved row's "Date & time" (ISO with offset), in the row's save queue so it never races a cell or status save. */
+  const setEntryAt = useCallback((key: string, iso: string) => {
+    const row = rowsRef.current.find(entry => entry.key === key)
+    if (!editable || !row?.id) return Promise.resolve()
+    const id = row.id
+    const run = async () => {
+      try {
+        const entry = await track(store.edit(id, { entryAt: iso }))
+        patch(key, current => ({ ...current, line: entryLine(entry) }))
+        setError(key, '')
+        savedRef.current()
+      } catch (failure) { setError(key, message(failure)) }
+    }
+    const next = (queues.current.get(key) ?? Promise.resolve()).then(run, run)
+    queues.current.set(key, next)
+    return next
+  }, [editable, patch, store, setError, track])
+
   /** One new empty row at the end (or the empty one already there); returns the row to put the cursor in. */
   const addRow = useCallback(() => {
     const existing = trailingBlank(rowsRef.current, 'recruitment')
@@ -179,6 +197,6 @@ export function useReportSheet(store: EntryStore, columns: SheetColumn[], filter
 
   return {
     rows, total, page, lastPage: lastPageOf(total, pageSize), loading, moving, loadError, errors, saving: busy > 0, dirty: rows.some(dirtyRow),
-    setCell, setStatus, addRow, removeRow, move, save: flushRow, saveAll: flushAll, reload: () => load(false), refresh: () => load(true),
+    setCell, setStatus, setEntryAt, addRow, removeRow, move, save: flushRow, saveAll: flushAll, reload: () => load(false), refresh: () => load(true),
   }
 }

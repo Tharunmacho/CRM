@@ -927,6 +927,7 @@ class CustomReportRow(Base, PkMixin, TimestampMixin):
     cells: Mapped[dict] = mapped_column(JSONB, nullable=False)
     status: Mapped[str] = mapped_column(String(12), nullable=False)
     position: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"), comment="Manual order of the entry inside its report page (0 first).")
+    entry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), comment="Date & time of the entry as its owner set it; NULL means when the entry was made (created_at).")
 
     __table_args__ = (
         CheckConstraint("status IN ('pending', 'completed')", name="ck_custom_report_rows_status"),

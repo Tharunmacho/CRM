@@ -13,7 +13,7 @@ import { enterAction, isEmptyRow, shownValue, type DraftRow, type SectionInfo, t
 import type { CellKeyEvent } from '@/screens/todos/todo-cell'
 import { TodoRow } from '@/screens/todos/todo-row'
 import { ReportColumnsDialog, type ColumnEditorMode, asSheetColumn } from './custom-report-dialogs'
-import { entryStamp, moveLimits, sheetLayout } from './custom-report-model'
+import { entryStamp, entryTime, isoFromZonedInput, moveLimits, sheetLayout, zonedInputValue } from './custom-report-model'
 import type { CustomColumn, CustomEntry, CustomPage, EntryFilters, EntryStore, SheetPerson } from './custom-reports-api'
 import { useReportSheet } from './use-report-sheet'
 
@@ -158,7 +158,7 @@ export function CustomReportSheet({ title, subtitle, columns: own, showUpdated, 
   async function excel() {
     await sheet.saveAll() // the file is read from the server: what was just typed must be saved first
     const byKey = new Map<string, Column<CustomEntry>>([
-      ['createdAt', { key: 'createdAt', header: 'Date & time', value: row => stamp(row.createdAt) }],
+      ['createdAt', { key: 'createdAt', header: 'Date & time', value: row => stamp(row.entryAt || row.createdAt) }],
       ...columns.map((column): [string, Column<CustomEntry>] => [column.id, {
         key: column.id, header: column.name,
         value: row => shownValue(column, row.cells[column.id] ?? ''),
@@ -252,7 +252,10 @@ export function CustomReportSheet({ title, subtitle, columns: own, showUpdated, 
               return <TodoRow key={row.key} info={info} columns={columns} row={row} number={number} error={sheet.errors[row.key]} readOnly={!editable} span={span}
                 onKeyDown={(event, column) => keys(event, rowIndex, column, row)} onCell={typed} onStatus={sheet.setStatus}
                 onSave={key => void sheet.save(key)} onRemove={key => void sheet.removeRow(key)}
-                lead={<td className="td-stamp" data-label="Date & time">{row.line ? <time dateTime={row.line.createdAt}>{stamp(row.line.createdAt)}</time> : <span className="td-sr">Not saved yet</span>}</td>}
+                lead={<td className="td-stamp" data-label="Date & time">{row.line
+                  ? <EntryTime iso={entryTime(row.line)} timeZone={timeZone} label={`Date and time of entry ${number}`}
+                      onSave={editable ? iso => sheet.setEntryAt(row.key, iso) : undefined} />
+                  : <span className="td-sr">Not saved yet</span>}</td>}
                 trail={showUpdated ? <td className="td-stamp" data-label="Updated">{row.line && <time dateTime={row.line.updatedAt}>{stamp(row.line.updatedAt)}</time>}</td> : undefined}
                 moves={<>
                   <IconButton label={`Move entry ${number} up`} className="td-colmove-btn td-rowmove" disabled={!limits.up || sheet.loading || sheet.moving} onClick={() => void sheet.move(row.key, 'up')}><ArrowUp className="h-4 w-4" aria-hidden="true" /></IconButton>
@@ -278,4 +281,51 @@ export function CustomReportSheet({ title, subtitle, columns: own, showUpdated, 
     {design && columnEditor && <ReportColumnsDialog key={columnEditor} page={design.page} mode={columnEditor}
       onSaved={saved => { design.onSaved(saved); void sheet.refresh() }} onClose={() => setColumnEditor(null)} />}
   </div></div></div>
+}
+
+/**
+ * A row's "Date & time". Read-only it is the stamp; for the owner the stamp is a button that opens a date and a time input (stacked, so they
+ * fit the column) in the agency time zone. Leaving both inputs or Enter saves, Esc cancels; the new time shows while it is being saved.
+ */
+function EntryTime({ iso, timeZone, label, onSave }: { iso: string; timeZone: string; label: string; onSave?: (iso: string) => Promise<void> }) {
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState({ date: '', time: '' })
+  const [pending, setPending] = useState<string | null>(null)
+  const done = useRef(false)
+  const boxRef = useRef<HTMLDivElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const shown = pending ?? iso
+  const text = <time dateTime={shown}>{entryStamp(shown, timeZone)}</time>
+  if (!onSave) return text
+
+  function open() {
+    const [date = '', time = ''] = zonedInputValue(iso, timeZone).split('T')
+    setDraft({ date, time })
+    done.current = false
+    setEditing(true)
+  }
+  function close(save: boolean, refocus = false) {
+    if (done.current) return
+    done.current = true
+    setEditing(false)
+    if (refocus) window.requestAnimationFrame(() => buttonRef.current?.focus())
+    if (!save || !onSave) return
+    const next = isoFromZonedInput(`${draft.date}T${draft.time}`, timeZone)
+    if (!next || new Date(next).getTime() === new Date(iso).getTime()) return
+    setPending(next)
+    void onSave(next).finally(() => setPending(null))
+  }
+
+  if (!editing) return <button ref={buttonRef} type="button" className="td-stamp-btn" aria-label={`${label}: ${entryStamp(shown, timeZone)}. Change`} onClick={open}>{text}</button>
+  return <div ref={boxRef} className="td-stamp-edit" role="group" aria-label={label}
+    onBlur={event => { if (!boxRef.current?.contains(event.relatedTarget as Node | null)) close(true) }}
+    onKeyDown={event => {
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(false, true) }
+      else if (event.key === 'Enter') { event.preventDefault(); close(true, true) }
+    }}>
+    <input type="date" className="td-stamp-input" aria-label="Date" autoFocus required min="2000-01-01" max="2100-12-31"
+      value={draft.date} onChange={event => setDraft(current => ({ ...current, date: event.target.value }))} />
+    <input type="time" className="td-stamp-input" aria-label="Time" required
+      value={draft.time} onChange={event => setDraft(current => ({ ...current, time: event.target.value }))} />
+  </div>
 }

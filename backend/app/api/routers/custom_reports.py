@@ -1,7 +1,7 @@
 """Custom report: each person (Recruiter, Admin, MD) keeps ONE sheet of their own, plus the read-only pages made before that rule.
 
 The owner designs their sheet's columns (add, rename, reorder, delete) and writes its entries (automatic created/updated time, status,
-manual order). An Admin or MD (`is_admin_level`) monitors: they open anybody's sheet and pages read-only (and export them in the
+manual order, and an editable "Date & time", `entryAt`, that starts as the creation time). An Admin or MD (`is_admin_level`) monitors: they open anybody's sheet and pages read-only (and export them in the
 browser), and edit only their own. Camel-case JSON.
 
 GET    /api/custom-reports/sheet?userId=            a person's sheet (default: the viewer's own, made on first call), in the page shape
@@ -24,7 +24,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -84,6 +84,18 @@ class RowPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     cells: dict[str, Cell] | None = Field(default=None, max_length=30)
     status: Status | None = None
+    entryAt: datetime | None = None  # the entry's "Date & time" (it starts as when the entry was made)
+
+    @field_validator("entryAt")
+    @classmethod
+    def _aware_entry_time(cls, value: datetime | None):
+        if value is None:
+            return value
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Give the date and time with its time zone offset.")
+        if not 2000 <= value.year <= 2100:
+            raise ValueError("The date must be between the years 2000 and 2100.")
+        return value
 
 
 def _columns(report: CustomReport):
@@ -104,6 +116,7 @@ def _row_json(row: CustomReportRow, live_ids):
     return {
         "id": row.id, "cells": {key: value for key, value in row.cells.items() if key in live_ids}, "status": row.status,
         "position": row.position, "createdAt": row.created_at, "updatedAt": row.updated_at,
+        "entryAt": row.entry_at or row.created_at,
     }
 
 
@@ -322,6 +335,8 @@ def update_row(report_id: str, row_id: str, body: RowPatch, db: Db, viewer: View
         row.cells = _merged_cells(report, body.cells, row.cells)
     if body.status is not None:
         row.status = body.status
+    if body.entryAt is not None and body.entryAt != (row.entry_at or row.created_at):
+        row.entry_at = body.entryAt
     if db.is_modified(row):
         report.updated_at = func.now()
     db.commit()

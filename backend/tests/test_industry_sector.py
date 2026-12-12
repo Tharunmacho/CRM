@@ -12,7 +12,14 @@ def test_every_sector_is_a_seeded_option():
 
 
 def test_the_resume_industry_line_comes_first_then_the_titles():
-    assert classify("Oil and Gas / Petrochemical", "Electrician") == "Oil & Gas"
+    assert classify("Oil and Gas / Petrochemical", "Electrician") == "MEP"         # the title wins over the employers' industry line
+    assert classify("Oil and Gas / Petrochemical", None) == "Oil & Gas"
+    assert classify("Oil & Gas, Construction", "Safety Officer") is None           # a title naming no sector: empty, not the industry line
+    assert classify("Oil & Gas, Construction", None, []) == "Oil & Gas"            # no title at all: the industry line
+    assert classify(None, "Gas Welder") == "Engineering"                          # "gas" alone is not the oil and gas business
+    assert classify(None, "Pipeline Fitter") == "Engineering"
+    assert classify(None, "Drilling Rig Operator") == "Oil & Gas"
+    assert classify(None, "Offshore Rigger") == "Oil & Gas"
     assert classify(None, "Electrician") == "MEP"
     assert classify("", "Electrician Helper") == "MEP"
     assert classify(None, "Civil Engineer") == "Construction"
@@ -29,15 +36,19 @@ def test_the_resume_industry_line_comes_first_then_the_titles():
     assert classify(None, "Gasket maker") is None                                 # a word inside another word is not that word
 
 
-def test_a_new_resume_fills_an_empty_sector_but_never_replaces_a_chosen_one(bank):
+def test_a_resume_sets_the_sector_and_a_title_change_works_it_out_again(bank):
     from app.services import industry_sector
     industry_sector.install()   # app.db.session installs it in the app; this test builds its own session
     add(bank, 'read', ocr_data={"resume": {"industry": "Hotel & Restaurant"}})
-    add(bank, 'chosen', industry_sector='Construction', ocr_data={"resume": {"industry": "Oil & Gas"}})
+    add(bank, 'titled', designations=['Electrician'], ocr_data={"resume": {"industry": "Oil & Gas"}})
     add(bank, 'plain')
     bank.commit()
     assert bank.get(m.Candidate, 'read').industry_sector == 'Hospitality'
-    assert bank.get(m.Candidate, 'chosen').industry_sector == 'Construction'
+    titled = bank.get(m.Candidate, 'titled')
+    assert titled.industry_sector == 'MEP'                    # the job title, not the employers' industry line
+    titled.designations = ['Rig Operator']   # (the job title itself follows the profile: job_title_sync)
+    bank.commit()
+    assert bank.get(m.Candidate, 'titled').industry_sector == 'Oil & Gas'
     plain = bank.get(m.Candidate, 'plain')
     assert plain.industry_sector is None
     plain.ocr_data = {"resume": {"industry": "Logistics"}}     # a resume read later
@@ -49,10 +60,10 @@ def test_the_migration_backfill_uses_the_same_rules_as_the_service():
     import importlib.util
     from pathlib import Path
     from app.services import industry_sector
-    path = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "0080_candidate_industry_sector.py"
+    path = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "0082_industry_sector_title_first.py"
     spec = importlib.util.spec_from_file_location("industry_migration", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     assert module.RULES == industry_sector.RULES
-    for text in ("Oil and Gas", "Electrician Helper", "Civil Engineer", "Software Developer"):
-        assert module.classify(None, text, []) == industry_sector.classify(None, text)
+    for industry, title in ((None, "Oil and Gas"), (None, "Electrician Helper"), ("Oil & Gas", "Electrician"), ("Oil & Gas", None), (None, "Software Developer")):
+        assert module.classify(industry, title, []) == industry_sector.classify(industry, title)

@@ -284,3 +284,40 @@ def test_one_sheet_per_person_made_once_and_admins_monitor_read_only(reports_cli
     assert [page["id"] for page in request("GET", "")] == [old["id"]]
     assert client.delete(URL + "/" + old["id"]).status_code == 204
     assert request("GET", "") == []
+
+
+def test_owner_edits_the_entry_date_and_time(reports_client, workspace):
+    client, identity = reports_client
+
+    def request(method, path, status=200, **kwargs):
+        result = client.request(method, URL + path, **kwargs)
+        assert result.status_code == status, result.text
+        return result.json()
+
+    sheet = request("GET", "/sheet")
+    path = "/" + sheet["id"]
+    work = str(uuid4())
+    request("PATCH", path, json={"columns": [{"id": work, "name": "Work"}]})
+    rows_path = path + "/rows"
+    made = request("POST", rows_path, 201, json={"cells": {work: "Called"}})
+    assert made["entryAt"] == made["createdAt"]  # starts as when the entry was made
+    assert request("GET", rows_path)["items"][0]["entryAt"] == made["createdAt"]
+
+    row_path = rows_path + "/" + made["id"]
+    changed = request("PATCH", row_path, json={"entryAt": "2026-12-12T11:00:00+05:30"})
+    assert datetime.fromisoformat(changed["entryAt"]) == datetime(2026, 12, 12, 5, 30, tzinfo=timezone.utc)
+    assert changed["createdAt"] == made["createdAt"] and changed["cells"] == {work: "Called"}
+    listed = request("GET", rows_path)["items"][0]
+    assert datetime.fromisoformat(listed["entryAt"]) == datetime(2026, 12, 12, 5, 30, tzinfo=timezone.utc)
+    assert listed["createdAt"] == made["createdAt"]
+
+    request("PATCH", row_path, 422, json={"entryAt": "2026-12-12T11:00:00"})  # no offset: whose eleven o'clock?
+    request("PATCH", row_path, 422, json={"entryAt": "1999-12-31T23:00:00+00:00"})
+    request("PATCH", row_path, 422, json={"entryAt": "2101-01-01T00:00:00+00:00"})
+
+    identity[0] = "other"  # not the owner (a staff member): the sheet is not even visible
+    request("PATCH", row_path, 404, json={"entryAt": "2026-12-01T09:00:00+00:00"})
+    identity[0] = "admin"
+    request("PATCH", row_path, 403, json={"entryAt": "2026-12-01T09:00:00+00:00"})  # Admin/MD monitor read-only
+    identity[0] = "owner"
+    assert datetime.fromisoformat(request("GET", rows_path)["items"][0]["entryAt"]) == datetime(2026, 12, 12, 5, 30, tzinfo=timezone.utc)

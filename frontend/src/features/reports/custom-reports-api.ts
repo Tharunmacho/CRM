@@ -43,7 +43,12 @@ export interface CustomEntry extends EntryDraft {
   position?: number
   createdAt: string
   updatedAt: string
+  /** The entry's "Date & time": when it was made unless its owner changed it (older servers leave it out: use createdAt). */
+  entryAt?: string
 }
+
+/** What a saved entry's PATCH may change: cells, status and its "Date & time" (an ISO time with offset). */
+export type EntryEdit = Partial<EntryDraft> & { entryAt?: string }
 
 export interface EntryPage {
   items: CustomEntry[]
@@ -111,7 +116,7 @@ export const customReportsApi = {
     return api.get<EntryPage>(rowsPath(id) + '?' + params, { fresh: true, signal })
   },
   addEntry: (id: string, draft: EntryDraft) => api.post<CustomEntry>(rowsPath(id), draft),
-  editEntry: (id: string, rowId: string, draft: Partial<EntryDraft>) => api.patch<CustomEntry>(rowPath(id, rowId), draft),
+  editEntry: (id: string, rowId: string, draft: EntryEdit) => api.patch<CustomEntry>(rowPath(id, rowId), draft),
   /** Swaps the entry with its neighbour in the sheet's full order; returns [moved, neighbour], or only the entry when it is already at that end. */
   moveEntry: (id: string, rowId: string, direction: 'up' | 'down') =>
     api.post<{ items: CustomEntry[] }>(rowPath(id, rowId) + '/move', { direction }),
@@ -121,7 +126,7 @@ export const customReportsApi = {
 export interface EntryStore {
   rows: (filters: EntryFilters, page: number, pageSize: number, signal?: AbortSignal) => Promise<EntryPage>
   add: (draft: EntryDraft) => Promise<CustomEntry>
-  edit: (rowId: string, draft: Partial<EntryDraft>) => Promise<CustomEntry>
+  edit: (rowId: string, draft: EntryEdit) => Promise<CustomEntry>
   remove: (rowId: string) => Promise<void>
   move: (rowId: string, direction: 'up' | 'down') => Promise<{ items: CustomEntry[] }>
 }
