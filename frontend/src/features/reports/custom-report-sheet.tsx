@@ -22,10 +22,10 @@ const EXPORT_PAGE_SIZE = 100
 const EMPTY_FILTERS: EntryFilters = { q: '', status: '', from: '', to: '' }
 /** As in the To Do sheet: how much width a column asks for, relative to the others. */
 const WEIGHT: Record<SheetColumn['kind'], number> = { text: 1, longtext: 1.8, dropdown: 0.9, date: 0.85, number: 0.75 }
-const MIN_COLUMN = 120
+const MIN_COLUMN = 110
 const NO_WIDTH = 56
-const STAMP_WIDTH = 150
-const STATUS_WIDTH = 150
+const STAMP_WIDTH = 124 // the date and time wrap onto two lines
+const STATUS_WIDTH = 104 // narrower than the To Do sheet's: a report page sits beside its page list, and the switch needs no more
 const ACTIONS_WIDTH = 156 // Move up, Move down, Edit, Delete (and the three column icons in the heading)
 
 /**
@@ -205,7 +205,7 @@ export function CustomReportSheet({ report, timeZone, editable, onPageSaved, onP
             <col className="td-c-no" />
             <col style={{ width: STAMP_WIDTH }} />
             {columns.map(column => <col key={column.id} style={{ width: `calc((100% - ${fixed}px) * ${(WEIGHT[column.kind] / weights).toFixed(4)})` }} />)}
-            <col className="td-c-status" />
+            <col style={{ width: STATUS_WIDTH }} />
             {showUpdated && <col style={{ width: STAMP_WIDTH }} />}
             {editable && <col style={{ width: ACTIONS_WIDTH }} />}
           </colgroup>
