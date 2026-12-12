@@ -114,16 +114,12 @@ def test_custom_pages_fields_entries_filters_and_permissions(reports_client, wor
     for supervisor in ("admin", "manager"):
         identity[0] = supervisor
         assert [page["id"] for page in request("GET", "", params={"owner": "owner"})] == [singapore["id"]]
-        assert all(not page["editable"] for page in request("GET", ""))
         monitored = request("GET", "/sheet", params={"userId": "owner"})
-        assert monitored["id"] == malaysia["id"] and not monitored["canDesign"] and not monitored["editable"]
+        # every access: an Admin or MD changes a recruiter's sheet as its owner can
+        assert monitored["id"] == malaysia["id"] and monitored["canDesign"] and monitored["editable"]
         assert monitored["ownerName"] == "Owner" and monitored["columns"] == changed["columns"]
         assert request("GET", rows_path)["total"] == 2
-        request("POST", rows_path, 403, json={"cells": {work_col: "No"}})
-        request("PATCH", path, 403, json={"title": "No"})
-        request("DELETE", path, 403)
-        request("DELETE", rows_path + "/" + row["id"], 403)
-        request("DELETE", path + "/columns/" + work_col, 403)
+        request("DELETE", path, 409)   # the sheet itself is never deleted, by anybody
 
     identity[0] = "owner"
     removed = request("DELETE", path + "/columns/" + work_col)
@@ -209,14 +205,15 @@ def test_entries_keep_a_manual_order_and_move_up_and_down(reports_client, worksp
 
     request("POST", rows_path + "/" + ids[0] + "/move", 422, json={"direction": "left"})
     request("POST", rows_path + "/" + str(uuid4()) + "/move", 404, json={"direction": "up"})
-    for supervisor in ("admin", "manager"):
+    for supervisor in ("admin", "manager"):   # Admin and MD move a recruiter's entries too (down and back up: the order is unchanged)
         identity[0] = supervisor
-        request("POST", rows_path + "/" + ids[0] + "/move", 403, json={"direction": "up"})
+        request("POST", rows_path + "/" + ids[0] + "/move", json={"direction": "down"})
+        request("POST", rows_path + "/" + ids[0] + "/move", json={"direction": "up"})
     identity[0] = "other"
     request("POST", rows_path + "/" + ids[0] + "/move", 404, json={"direction": "up"})
 
 
-def test_one_sheet_per_person_made_once_and_admins_monitor_read_only(reports_client, workspace, monkeypatch):
+def test_one_sheet_per_person_made_once_and_admins_have_every_access(reports_client, workspace, monkeypatch):
     client, identity = reports_client
 
     def request(method, path, status=200, **kwargs):
@@ -228,12 +225,12 @@ def test_one_sheet_per_person_made_once_and_admins_monitor_read_only(reports_cli
         with workspace() as db:
             return db.query(CustomReport).filter_by(owner_id=owner, is_primary=True).count()
 
-    # an Admin looking at somebody who never opened their sheet sees it empty, and nothing is made for them
+    # an Admin opening somebody's sheet for the first time makes it for them (empty), ready to work in
     identity[0] = "admin"
     empty = request("GET", "/sheet", params={"userId": "other"})
-    assert empty["id"] is None and empty["columns"] == [] and not empty["canDesign"] and empty["ownerName"] == "Other"
+    assert empty["id"] and empty["columns"] == [] and empty["canDesign"] and empty["editable"] and empty["ownerName"] == "Other"
     assert [person["id"] for person in empty["people"]] == ["admin", "manager", "other", "owner"]  # Admin, MD, then Recruiters by name
-    assert sheets("other") == 0
+    assert sheets("other") == 1
     request("GET", "/sheet", 404, params={"userId": "nobody"})
     own = request("GET", "/sheet")
     assert own["canDesign"] and own["ownerId"] == "admin" and sheets("admin") == 1
@@ -258,7 +255,7 @@ def test_one_sheet_per_person_made_once_and_admins_monitor_read_only(reports_cli
     monkeypatch.undo()
     request("POST", "", 409, json={"title": "Another"})
 
-    # Admin and MD read anybody's sheet but write only their own
+    # Admin and MD have every access to anybody's sheet: columns, entries, status, order
     sheet_id = ids.pop()
     request("PATCH", "/" + sheet_id, json={"columns": [{"id": column, "name": "Task"}]})
     entry = request("POST", "/" + sheet_id + "/rows", 201, json={"cells": {column: "Recruiter work"}})
@@ -266,12 +263,16 @@ def test_one_sheet_per_person_made_once_and_admins_monitor_read_only(reports_cli
     for supervisor in ("admin", "manager"):
         identity[0] = supervisor
         seen = request("GET", "/sheet", params={"userId": "other"})
-        assert seen["id"] == sheet_id and not seen["canDesign"] and seen["columns"][0]["name"] == "Task"
+        assert seen["id"] == sheet_id and seen["canDesign"] and seen["columns"][0]["name"] == "Task"
         assert request("GET", "/" + sheet_id + "/rows")["items"][0]["cells"] == {column: "Recruiter work"}
-        request("PATCH", "/" + sheet_id, 403, json={"title": "No"})
-        request("POST", "/" + sheet_id + "/rows", 403, json={"cells": {column: "No"}})
-        request("PATCH", "/" + sheet_id + "/rows/" + entry["id"], 403, json={"status": "completed"})
-        request("POST", "/" + sheet_id + "/rows/" + entry["id"] + "/move", 403, json={"direction": "up"})
+        extra = str(uuid4())
+        changed = request("PATCH", "/" + sheet_id, json={"columns": [{"id": column, "name": "Task"}, {"id": extra, "name": f"Note {supervisor}"}]})
+        assert [item["name"] for item in changed["columns"]] == ["Task", f"Note {supervisor}"]
+        typed = request("POST", "/" + sheet_id + "/rows", 201, json={"cells": {column: f"Typed by {supervisor}"}})
+        assert request("PATCH", "/" + sheet_id + "/rows/" + typed["id"], json={"status": "completed"})["status"] == "completed"
+        request("POST", "/" + sheet_id + "/rows/" + typed["id"] + "/move", json={"direction": "up"})
+        assert client.delete(URL + "/" + sheet_id + "/rows/" + typed["id"]).status_code == 204
+        request("DELETE", "/" + sheet_id + "/columns/" + extra)
     identity[0] = "admin"
     request("DELETE", "/" + own["id"], 409)
     assert request("GET", "") == []  # the sheets are not "earlier pages"
@@ -318,6 +319,6 @@ def test_owner_edits_the_entry_date_and_time(reports_client, workspace):
     identity[0] = "other"  # not the owner (a staff member): the sheet is not even visible
     request("PATCH", row_path, 404, json={"entryAt": "2026-12-01T09:00:00+00:00"})
     identity[0] = "admin"
-    request("PATCH", row_path, 403, json={"entryAt": "2026-12-01T09:00:00+00:00"})  # Admin/MD monitor read-only
+    request("PATCH", row_path, json={"entryAt": "2026-12-01T09:00:00+00:00"})  # Admin/MD have every access to a recruiter's sheet
     identity[0] = "owner"
-    assert datetime.fromisoformat(request("GET", rows_path)["items"][0]["entryAt"]) == datetime(2026, 12, 12, 5, 30, tzinfo=timezone.utc)
+    assert datetime.fromisoformat(request("GET", rows_path)["items"][0]["entryAt"]) == datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc)

@@ -24,7 +24,7 @@ const failureText = (failure: unknown, fallback: string) => failure instanceof E
 
 /**
  * Reports → Custom Reports: each person has ONE custom report of their own. They make its columns and type its rows (the To Do sheet's
- * way). An Admin/MD also picks any person in the Person select to monitor that person's sheet, read-only, with Excel. Pages made before
+ * way). An Admin/MD also picks any person in the Person select and has every access to that person's sheet (columns, entries, Excel), as its owner has. Pages made before
  * this (several per person) are kept read-only under "Earlier pages".
  */
 export default function CustomReports() {
@@ -62,7 +62,7 @@ export default function CustomReports() {
 
   return <div className="grid min-w-0 gap-4">
     {sheet ? <CustomReportSheet key={`${person}:${sheetId ?? 'none'}`} title={TITLE}
-      subtitle={own ? undefined : sheet.ownerName || people.find(entry => entry.id === person)?.name} columns={sheet.columns} showUpdated={sheet.displayFields?.includes('updatedAt') ?? false}
+      subtitle={person === me.id ? undefined : sheet.ownerName || people.find(entry => entry.id === person)?.name} columns={sheet.columns} showUpdated={sheet.displayFields?.includes('updatedAt') ?? false}
       timeZone={timeZone} store={entries} people={picker} emptyNote="No entries yet"
       design={own && sheetId ? { page: { ...sheet, id: sheetId }, onSaved: saved => setLoaded(current => current && { ...current, sheet: { ...current.sheet, ...saved } }) } : undefined} />
       : <Panel flush className="self-start">
