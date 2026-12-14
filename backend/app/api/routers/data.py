@@ -1691,3 +1691,75 @@ def unassign(body: UnassignIn, db: Session = Depends(get_db), user: User = Depen
         raise HTTPException(409, refused[0]["reason"] if len(refused) == 1 else f"{len(refused)} candidates cannot be unassigned. {refused[0]['reason']}")
     db.commit()
     return {"count": len(todo), "unassigned": len(todo), "alreadyUnassigned": already, "refused": refused}
+
+
+# ------------------------------------------------------------- industry / sector, set by a person
+
+class IndustrySectorIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    candidateIds: list[str] = Field(min_length=1, max_length=500)
+    sector: str | None = Field(default=None, max_length=60)
+
+
+@router.post("/candidates/industry-sector")
+def set_industry_sector(body: IndustrySectorIn, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict:
+    """Set (or clear, with sector null) the Industry / sector of the selected candidates, for resumes the automatic sorting got wrong
+    or could not place. The value must be an ACTIVE option of the "industry_sector" list. Every recruiter may use it, with the same
+    per-candidate rule as a profile edit (`candidate_edit_refusal`): candidates the user may not edit are left as they are and listed
+    in `refused`; when none may be edited the answer is 403. The choice is marked field_sources["industrySector"] = "manual", so the
+    automatic save hook (services/industry_sector.py) never overwrites it later.
+
+    Answer: {"updated": n, "sector": value | null, "refused": [{"id", "name", "reason"}]}."""
+    from sqlalchemy.orm import undefer
+    from app.core.deps import candidate_work_refusal
+    from app.db.models import FormOption
+    from app.services.industry_sector import CATEGORY, MANUAL_KEY
+
+    sector = (body.sector or "").strip() or None
+    label = None
+    if sector is not None:
+        option = db.scalar(select(FormOption).where(FormOption.category == CATEGORY, FormOption.value == sector))
+        if option is None or not option.is_active:
+            raise HTTPException(422, "Industry / sector: choose one of the available options.")
+        label = option.label
+    ids = sorted({candidate_id for candidate_id in body.candidateIds if candidate_id})
+    if not ids:
+        raise HTTPException(422, "Select at least one candidate")
+    candidates = list(db.scalars(select(Candidate).options(undefer(Candidate.field_sources))
+                                 .where(Candidate.id.in_(ids)).order_by(Candidate.id).with_for_update()))
+    if len(candidates) != len(ids):
+        raise HTTPException(404, "One or more candidates no longer exist")
+
+    # The edit rule of `candidate_edit_refusal`, read for the whole selection in one query instead of one per candidate:
+    # Admin / MD edit anyone, a recruiter their own candidates and any candidate in the Data Bank (no active or deployed placement).
+    placed: set[str] = set()
+    if not is_admin_level(user):
+        placed = set(db.scalars(select(Application.candidate_id).where(
+            Application.candidate_id.in_(ids), Application.status.in_((ApplicationStatus.active, ApplicationStatus.deployed))).distinct()))
+    allowed, refused = [], []
+    for c in candidates:
+        if is_admin_level(user) or c.owner_id == user.id or c.id not in placed:
+            allowed.append(c)
+        else:
+            refused.append({"id": c.id, "name": c.name, "reason": candidate_work_refusal(db, c, user) or "You cannot edit this candidate."})
+    if not allowed:
+        raise HTTPException(403, refused[0]["reason"] if len(refused) == 1 else f"You cannot edit these {len(refused)} candidates. {refused[0]['reason']}")
+
+    now = datetime.now(timezone.utc)
+    changed = []
+    for c in allowed:
+        previous = c.industry_sector
+        sources = dict(c.field_sources or {})
+        sources[MANUAL_KEY] = "manual"
+        c.field_sources = sources
+        c.industry_sector = sector
+        if previous != sector:
+            changed.append(c.id)
+            db.add(AuditEntry(actor_id=user.id, action="Industry / sector set", target=c.name, entity_type="candidate", entity_id=c.id, at=now,
+                              meta={"from": previous, "to": sector}))
+    allowed_ids = [c.id for c in allowed]
+    db.add(AuditEntry(actor_id=user.id, action="Set industry / sector", entity_type="candidate", at=now,
+                      target=f"{len(allowed_ids)} to {label or 'no industry'}",
+                      meta={"candidateIds": allowed_ids, "sector": sector, "changed": len(changed), "refused": [row["id"] for row in refused]}))
+    db.commit()
+    return {"updated": len(allowed_ids), "changed": len(changed), "sector": sector, "refused": refused}

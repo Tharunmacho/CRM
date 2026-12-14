@@ -8,7 +8,9 @@ import '@/styles/todo-boxes.css'
  * (styles/todo-boxes.css) and opens that module's sheet. The link's name is the two lines together, e.g. "Recruitment Follow-up".
  */
 export function TodoBoxes({ hrefFor, sections }: { hrefFor: (box: SectionKey) => string; sections: SectionInfo[] }) {
-  return <nav className={sections.some(section => section.key === 'priority') ? 'tb-grid tb-grid-md' : 'tb-grid'} aria-label="Daily Management Organizer">
+  // Seven tiles (everybody): four above three on wide screens; eight (the MD, with Priority): four above four.
+  const grid = sections.length >= 8 ? 'tb-grid tb-grid-md tb-grid-8' : sections.length === 7 ? 'tb-grid tb-grid-md' : 'tb-grid'
+  return <nav className={grid} aria-label="Daily Management Organizer">
     {sections.map((section, index) => {
       const style = boxStyleOf(section.key)
       const Icon = style.icon

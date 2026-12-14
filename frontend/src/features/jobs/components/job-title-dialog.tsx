@@ -22,7 +22,7 @@ export function JobTitleDialog({ value, error, choices, onChange, onCancel, onCo
   const box = useRef<HTMLInputElement>(null)
   // It opens on the title box, also when Change in the details popup brings it back.
   useEffect(() => { box.current?.focus() }, [])
-  return <Dialog open onClose={onCancel} width="md" title="New job" description="Start with the job title. The client and the requirements come next."
+  return <Dialog open onClose={onCancel} width="md" title="New job"
     footer={<><Button variant="ghost" onClick={onCancel}>Cancel</Button><Button variant="primary" type="submit" form="new-job-title">Continue</Button></>}>
     <form id="new-job-title" className="form-stack jv-form jobs-simple" noValidate autoComplete="off" onSubmit={(event) => { event.preventDefault(); onContinue() }}>
       <fieldset className="js-fields">

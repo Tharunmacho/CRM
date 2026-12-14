@@ -47,7 +47,7 @@ export const SHOW_LEGACY_REPORTS = false
 export const SHOW_ACCOUNTS_TAB = false
 
 /** The tabs of the Reports page. `legacy` exists only while SHOW_LEGACY_REPORTS is on; `accounts` is the admin's alone. */
-export type PageTab = 'daily' | 'lead' | 'todo' | 'custom' | 'attendance' | 'tracker' | 'statement' | 'accounts' | 'legacy'
+export type PageTab = 'daily' | 'lead' | 'todo' | 'custom' | 'attendance' | 'tracker' | 'client-status' | 'statement' | 'accounts' | 'legacy'
 /** The reports inside Accounts. */
 export const ACCOUNT_TABS: readonly ReportKey[] = ['collections', 'advance']
 
@@ -55,7 +55,7 @@ export function pageTabs(accounts: boolean, legacy: boolean = SHOW_LEGACY_REPORT
   return [
     { key: 'daily', label: 'Task report' }, { key: 'lead', label: 'Lead sheet report' }, { key: 'todo', label: 'To Do report' },
     { key: 'custom', label: 'Custom Reports' }, { key: 'attendance', label: 'Attendance' },
-    { key: 'tracker', label: 'Client tracker' },
+    { key: 'tracker', label: 'Client tracker' }, { key: 'client-status', label: 'Client status' },
     ...(accounts && showAccounts ? [{ key: 'accounts' as const, label: 'Accounts' }] : []),
     ...(legacy ? [{ key: 'legacy' as const, label: 'Legacy' }] : []),
   ]
@@ -78,7 +78,7 @@ export function withStatementTab(tabs: { key: PageTab; label: string }[], adminL
  */
 export function pageTabFromParams(params: URLSearchParams, accounts: boolean, legacy: boolean = SHOW_LEGACY_REPORTS, statement = false): PageTab {
   const tab = params.get('tab')
-  if (tab === 'lead' || tab === 'todo' || tab === 'custom' || tab === 'attendance' || tab === 'tracker') return tab
+  if (tab === 'lead' || tab === 'todo' || tab === 'custom' || tab === 'attendance' || tab === 'tracker' || tab === 'client-status') return tab
   if (tab === 'statement') return statement ? 'statement' : 'daily'   // the Admin's and the MD's alone
   if (tab === 'accounts' || tab === 'collections' || tab === 'advance') return accounts ? 'accounts' : 'daily'
   if (legacy && (isReportTab(tab) || (tab == null && params.get('staff')))) return 'legacy'

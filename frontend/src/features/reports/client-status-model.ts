@@ -1,0 +1,89 @@
+/**
+ * Client status on the Reports screen (?tab=client-status): per client (and job) the candidates the client approved and where each one is
+ * with their papers, in the recruiter's own sheet. The server (GET /api/reports/client-status) derives every cell from the 13 stages; this
+ * file is the screen's side: the columns, the query string, the count cards and the text search. Pure (no imports), so it can be tested alone.
+ */
+export interface ClientStatusRow {
+  sNo: number
+  applicationId: string; candidateId: string; orderId: string; clientId: string; client: string; orderRef: string
+  ownerId: string | null; owner: string
+  name: string; position: string; passportNo: string; passportExpiry: string; dob: string; contact: string; ref: string
+  originalPassport: string; offer: string; signedOffer: string; visa: string
+  stageNo: number; travelled: boolean
+}
+export interface ClientStatusCounts { selected: number; offers: number; signedOffers: number; passports: number; visas: number }
+export interface ClientStatusResult {
+  columns: string[]; rows: ClientStatusRow[]; total: number; counts: ClientStatusCounts
+  clients: { id: string; name: string }[]
+  orders: { id: string; label: string; clientId: string }[]
+  recruiters: { id: string; name: string }[]
+}
+export interface ClientStatusFilters { clientId: string; orderId: string; ownerId: string }
+export const EMPTY_CLIENT_STATUS_FILTERS: ClientStatusFilters = { clientId: '', orderId: '', ownerId: '' }
+
+/** The sheet's columns after S.No (the table and the Excel file add S.No themselves), in the recruiter's order. */
+export const CLIENT_STATUS_COLUMNS: readonly { key: keyof ClientStatusRow; label: string }[] = [
+  { key: 'name', label: 'Name of the Candidate' }, { key: 'position', label: 'Position approved for' },
+  { key: 'passportNo', label: 'Passport No.' }, { key: 'passportExpiry', label: 'PP Exp Dt' }, { key: 'dob', label: 'D.O.B' },
+  { key: 'contact', label: 'Contact No' }, { key: 'ref', label: 'Ref' }, { key: 'originalPassport', label: 'Original PP' },
+  { key: 'offer', label: 'Offer' }, { key: 'signedOffer', label: 'Signed offer' }, { key: 'visa', label: 'Visa' },
+]
+export const CLIENT_STATUS_HEADER: readonly string[] = ['S.No', ...CLIENT_STATUS_COLUMNS.map(column => column.label)]
+
+/** A count card: its label, the row field it counts (non-blank cells) and the count's key. `selected` counts every row. */
+export type CardKey = keyof ClientStatusCounts
+export const CLIENT_STATUS_CARDS: readonly { key: CardKey; label: string; field: keyof ClientStatusRow | null }[] = [
+  { key: 'selected', label: 'Selected', field: null }, { key: 'offers', label: 'Offers', field: 'offer' },
+  { key: 'signedOffers', label: 'Signed offers', field: 'signedOffer' }, { key: 'passports', label: 'Passports', field: 'originalPassport' },
+  { key: 'visas', label: 'Visas', field: 'visa' },
+]
+
+export function cellText(row: ClientStatusRow, key: keyof ClientStatusRow): string {
+  const value = row[key]
+  return value === null || value === undefined ? '' : String(value)
+}
+
+/** The query string: a choice left at "all" is not sent. */
+export function clientStatusPath(filters: ClientStatusFilters): string {
+  const query = new URLSearchParams()
+  if (filters.clientId) query.set('clientId', filters.clientId)
+  if (filters.orderId) query.set('orderId', filters.orderId)
+  if (filters.ownerId) query.set('ownerId', filters.ownerId)
+  const text = query.toString()
+  return `/reports/client-status${text ? `?${text}` : ''}`
+}
+
+/** The jobs the Job picker offers: the chosen client's orders (every order while no client is chosen). */
+export function ordersFor(orders: ClientStatusResult['orders'], clientId: string): ClientStatusResult['orders'] {
+  return clientId ? orders.filter(order => order.clientId === clientId) : orders
+}
+
+const digits = (value: string) => value.replace(/\D/g, '')
+
+/** The text search: name, position, passport, contact, ref or client; four or more digits also find a phone typed with spaces. */
+export function searchRows(rows: ClientStatusRow[], query: string): ClientStatusRow[] {
+  const wanted = query.replace(/\s+/g, ' ').trim().toLowerCase()
+  if (!wanted) return rows
+  const number = digits(wanted)
+  return rows.filter(row => {
+    const haystack = [row.name, row.position, row.passportNo, row.contact, row.ref, row.client].join(' ').toLowerCase()
+    return haystack.includes(wanted) || (number.length >= 4 && digits(row.contact).includes(number))
+  })
+}
+
+/** The cards' numbers for these rows: every row is selected, the others count the cells that are filled. */
+export function countRows(rows: ClientStatusRow[]): ClientStatusCounts {
+  const filled = (field: keyof ClientStatusRow) => rows.filter(row => cellText(row, field) !== '').length
+  return { selected: rows.length, offers: filled('offer'), signedOffers: filled('signedOffer'), passports: filled('originalPassport'), visas: filled('visa') }
+}
+
+/** A clicked card keeps the rows that HAVE that item; Selected (or no card) keeps them all. */
+export function rowsForCard(rows: ClientStatusRow[], card: CardKey | null): ClientStatusRow[] {
+  const field = CLIENT_STATUS_CARDS.find(item => item.key === card)?.field
+  return field ? rows.filter(row => cellText(row, field) !== '') : rows
+}
+
+/** Clicking the chosen card again clears it. */
+export function toggleCard(current: CardKey | null, clicked: CardKey): CardKey | null {
+  return current === clicked || clicked === 'selected' ? null : clicked
+}

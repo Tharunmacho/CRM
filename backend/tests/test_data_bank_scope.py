@@ -362,3 +362,5 @@ def test_industry_sector_filter_matches_the_exact_sector_in_any_case(bank):
     assert bank_ids(bank, column_filters=json.dumps({'industry': 'Construction'})) == {'build'}
     assert bank_ids(bank, column_filters=json.dumps({'industry': 'Gas'})) == set()          # a part of a sector is not that sector
     assert {'oil', 'build', 'none'} <= bank_ids(bank, column_filters=json.dumps({'industry': ''}))
+    assert 'none' in bank_ids(bank, column_filters=json.dumps({'industry': '__none__'}))     # "No industry": not filed yet
+    assert not {'oil', 'build'} & bank_ids(bank, column_filters=json.dumps({'industry': '__none__'}))

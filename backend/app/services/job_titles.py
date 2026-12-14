@@ -16,6 +16,9 @@ module freely, never that copy.
   titles and verified preferences. A profile without that evidence stays available for review.
 * Other profiles use the job preferred, work history, the job applied for and the resume headline. Resume text and skills
   can supply the title when those fields are empty.
+* ``last_resort_title``: only when all of the above find nothing, the trade the whole resume mentions most, then the job applied
+  for, the orders applied to and the job preferred. The save hook and the refresh store it; ``derive_title`` (and
+  migration 0072's frozen copy) report the strict rules unless asked for it.
 * ``clean_typed_title``: a title a person typed. Their wording is kept; only the spacing is tidied, the catalogue's (or an
   existing title's) spelling is used when it is the same title ignoring case, and all-lower or all-upper text is Title Cased.
 """
@@ -587,6 +590,7 @@ class Evidence:
     candidate_source: Any = None      # crm_candidates.source survives changes to the receipt pointer
     additional_headlines: Any = None
     resume_page_texts: Any = None
+    applied_orders: Any = None        # the job titles of the orders the candidate was put forward for, newest first (last resort)
 
 
 def resume_fields(primary, additional) -> dict:
@@ -833,9 +837,44 @@ def text_title(evidence: Evidence, today: date | None = None) -> tuple[str, str]
     return None
 
 
-def derive_title(evidence: Evidence, today: date | None = None) -> tuple[str | None, str | None]:
-    """(title, source) for a candidate, or (None, None) when nothing on the profile names a job."""
+def _mentioned_most(texts: Iterable[Any]) -> str | None:
+    """The trade the resume text names most often, anywhere in it (ties: the one named first). Generic words ("engineer",
+    "helper", "supervisor") are not trades and never count."""
+    seen = dict.fromkeys(t[:RESUME_CHARS] for t in texts if isinstance(t, str) and t.strip())
+    counts: dict[str, list[int]] = {}
+    for match in _TRADES.finditer(_normal(_ascii("\n".join(seen)))):
+        entry = counts.setdefault(_TRADE_OF[match.lastgroup], [0, match.start()])
+        entry[0] += 1
+    if not counts:
+        return None
+    return min(counts.items(), key=lambda item: (-item[1][0], item[1][1]))[0]
+
+
+def last_resort_title(evidence: Evidence) -> tuple[str, str] | None:
+    """Used only when every rule above found nothing (the owner's rule: no candidate with any usable evidence is left without
+    a title). In order: the trade the whole resume text mentions most (even once); the job applied for; the orders the
+    candidate was put forward for; the job preferred however it was filled (the intake form's). Skills alone stay a rule of
+    their own (``text_title``): an e-mail or WhatsApp profile with nothing but skills is left for review."""
+    texts = [evidence.resume_text]
+    if isinstance(evidence.resume_page_texts, list):
+        texts.extend(evidence.resume_page_texts[:MAX_ADDITIONAL_DOCUMENTS + 1])
+    title = _mentioned_most(texts)
+    if title:
+        return title, "resume"
+    for raw, source in ((_text(evidence.job_applied, 300), "resume"), *((value, "resume") for value in _strings(evidence.applied_orders)),
+                        *((value, "preferred") for value in _strings(evidence.designations))):
+        title = canonical_title(raw) if raw else None
+        if title:
+            return title, source
+    return None
+
+
+def derive_title(evidence: Evidence, today: date | None = None, *, last_resort: bool = False) -> tuple[str | None, str | None]:
+    """(title, source) for a candidate, or (None, None) when nothing on the profile names a job. With ``last_resort`` (what the
+    save hook and the refresh store) a profile the rules leave empty is given ``last_resort_title``."""
     found = profile_title(evidence, today, resume_text_pending=True) or text_title(evidence, today)
+    if not found and last_resort:
+        found = last_resort_title(evidence)
     return found if found else (None, None)
 
 

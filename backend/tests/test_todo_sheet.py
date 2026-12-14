@@ -22,12 +22,12 @@ URL = "/api/todo-sheet"
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
-@pytest.fixture
-def sheet_client(workspace):
+def _client(workspace, keep_passport=False):
     from app.api.routers import todo_sheet as router
     from app.db.session import get_db
     with workspace() as db:
-        db.execute(delete(TodoSheetColumn))                                   # Start regular boxes empty
+        wipe = delete(TodoSheetColumn)
+        db.execute(wipe.where(TodoSheetColumn.section != "passport") if keep_passport else wipe)   # Start the boxes empty (Passport: as migrated)
         db.add_all([LoginSession(id="sheet-" + uid, user_id=uid, expires_at=datetime.now(timezone.utc) + timedelta(days=1))
                     for uid in ("admin", "manager", "owner", "other")])
         db.commit()
@@ -42,6 +42,17 @@ def sheet_client(workspace):
         client.sign_in = lambda uid: client.cookies.set(SESSION_COOKIE, "sheet-" + uid)
         client.sign_in("owner")
         yield client
+
+
+@pytest.fixture
+def sheet_client(workspace):
+    yield from _client(workspace)
+
+
+@pytest.fixture
+def passport_client(workspace):
+    """Like sheet_client, but the Passport box keeps the columns migration 0083 preset."""
+    yield from _client(workspace, keep_passport=True)
 
 
 def column(api, section="recruitment", name="Client", kind="text", options=None, who="admin"):
@@ -173,7 +184,7 @@ def test_entries_persist_and_are_stamped(sheet_client, workspace):
     assert add(sheet_client, {who["id"]: "Anand"}, section="admin")["position"] == 1
     sheet = sheet_client.get(URL, params={"date": TODAY.isoformat()}).json()
     assert [r["id"] for r in sheet["rows"]][0] == line["id"] and sheet["summary"]["total"] == 2
-    assert [s["key"] for s in sheet["sections"]] == ["recruitment", "admin", "meetings", "interviews", "receivables", "payables"]
+    assert [s["key"] for s in sheet["sections"]] == ["recruitment", "admin", "passport", "meetings", "interviews", "receivables", "payables"]
     changed = sheet_client.patch(f"{URL}/rows/{line['id']}", json={"cells": {note["id"]: "Done", who["id"]: ""}, "status": "completed"}).json()
     assert changed["cells"] == {note["id"]: "Done"} and changed["status"] == "completed"       # an empty value clears a cell, the others stay
     assert changed["completedByName"] == "Owner" and changed["completedAt"] and changed["updatedByName"] == "Owner"
@@ -441,11 +452,11 @@ def test_report_workbook_has_one_sheet_per_box_with_that_boxes_columns(sheet_cli
     assert response.status_code == 200 and response.headers["content-type"].startswith(XLSX_TYPE)
     assert f"daily-organizer-{TODAY.isoformat()}.xlsx" in response.headers["content-disposition"]
     with ZipFile(BytesIO(response.content)) as book:
-        assert sum(n.startswith("xl/worksheets/sheet") for n in book.namelist()) == 8
-        assert "<f>" not in book.read("xl/worksheets/sheet8.xml").decode()        # text, never a formula
+        assert sum(n.startswith("xl/worksheets/sheet") for n in book.namelist()) == 9
+        assert "<f>" not in book.read("xl/worksheets/sheet9.xml").decode()        # text, never a formula
     sheets = load_book(response.content)
     assert sheets.sheetnames[:2] == ["By employee", "By section"] and sheets.sheetnames[2:] == [f"{i} {s['label']}" for i, s in enumerate(todo_sheet.SECTIONS, 1)]
-    payables = sheets["6 Payables"]
+    payables = sheets["7 Payables"]
     assert [c.value for c in payables[1]][:5] == ["Employee", "Date", "Vendor", "Amount", "Status"]
     assert payables["C2"].value == '=HYPERLINK("http://x")' and payables["D2"].value == 1250.5 and payables["E2"].value == "Pending"
     admin = sheets["2 Admin Follow-up"]
@@ -506,7 +517,7 @@ def test_import_the_clients_real_file_creating_the_missing_columns(sheet_client,
     assert {(m["label"], m["name"]) for m in plain["missingColumns"]} >= {("Recruitment Follow-up", "Client / Vendor"), ("Receivables", "Remarks")}
     preview = upload(sheet_client, data, create=True).json()
     assert (preview["total"], preview["importable"], preview["skipped"], preview["unplaced"], preview["imported"]) == (5, 5, 0, 0, 0)
-    assert {m["key"]: m["count"] for m in preview["byModule"]} == {"recruitment": 3, "admin": 0, "meetings": 0, "interviews": 0, "receivables": 2, "payables": 0}
+    assert {m["key"]: m["count"] for m in preview["byModule"]} == {"recruitment": 3, "admin": 0, "passport": 0, "meetings": 0, "interviews": 0, "receivables": 2, "payables": 0}
     assert any("Receivables / Payables" in note for note in preview["notes"]) and any("only lists activities" in note for note in preview["notes"])
     assert {m["name"] for m in preview["missingColumns"]} == {"Client / Vendor", "Purpose / Task", "To Whom to Contact", "Remarks"}
     with workspace() as db:
@@ -600,7 +611,7 @@ def test_priority_columns_and_rows_are_private_to_each_md(sheet_client, workspac
 
     api.sign_in("manager")
     initial = api.get(URL).json()
-    assert [s["key"] for s in initial["sections"]] == ["recruitment", "admin", "priority", "meetings", "interviews", "receivables", "payables"]
+    assert [s["key"] for s in initial["sections"]] == ["recruitment", "admin", "priority", "passport", "meetings", "interviews", "receivables", "payables"]
     mine = initial["columns"]["priority"]
     assert [c["name"] for c in mine] == PRIORITY_COLUMNS
     custom = api.post(f"{URL}/columns", json={"section": "priority", "name": "Private reference"}).json()
@@ -703,3 +714,59 @@ def test_rows_move_up_and_down_within_their_day_and_section(sheet_client):
     assert sheet_client.post(f"{URL}/rows/{second}/move", json={"direction": "up"}).status_code == 200
     sheet_client.sign_in("owner")
     assert order() == [third, second, first]
+
+
+# ---------------------------------------------------------------------------------------------------------------------- passport
+
+PASSPORT_COLUMNS = [("DOR", "date", []), ("Name", "text", []), ("PP No", "text", []), ("PP Exp Dt", "date", []), ("PP Type", "dropdown", ["ECR", "ECNR"]),
+                    ("Company Name", "text", []), ("Country", "text", []), ("Ref", "text", []), ("DOS", "date", []), ("Remarks", "longtext", [])]
+
+
+def test_passport_box_sits_after_admin_for_everybody_and_after_priority_for_the_md(passport_client):
+    assert [s["key"] for s in todo_sheet.SECTIONS][:3] == ["recruitment", "admin", "passport"]
+    assert todo_sheet.LABELS["passport"] == "Passport"
+    for who in ("owner", "admin"):
+        passport_client.sign_in(who)
+        keys = [s["key"] for s in passport_client.get(URL).json()["sections"]]
+        assert keys == ["recruitment", "admin", "passport", "meetings", "interviews", "receivables", "payables"], who
+    passport_client.sign_in("manager")
+    assert [s["key"] for s in passport_client.get(URL).json()["sections"]][:4] == ["recruitment", "admin", "priority", "passport"]
+
+
+def test_passport_box_comes_with_the_register_headings_as_shared_columns(passport_client, workspace):
+    columns = passport_client.get(URL).json()["columns"]["passport"]
+    assert [(c["name"], c["kind"], c["options"]) for c in columns] == PASSPORT_COLUMNS        # S.No is the sheet's own serial, not a column
+    assert [c["position"] for c in columns] == list(range(10))
+    with workspace() as db:
+        stored = db.scalars(select(TodoSheetColumn).where(TodoSheetColumn.section == "passport")).all()
+        assert len(stored) == 10 and all(c.owner_id is None and c.created_by_id is None and not c.deleted for c in stored)
+    passport_client.sign_in("other")                                          # every recruiter sees the same columns
+    assert [c["id"] for c in passport_client.get(URL).json()["columns"]["passport"]] == [c["id"] for c in columns]
+    assert passport_client.post(f"{URL}/columns", json={"section": "passport", "name": "Visa"}).status_code == 403
+    extra = column(passport_client, "passport", "Visa No")                    # the Admin/MD shapes it like any other box
+    passport_client.sign_in("admin")
+    assert passport_client.patch(f"{URL}/columns/{columns[1]['id']}", json={"name": "Candidate Name"}).status_code == 200
+    order = [extra["id"], *(c["id"] for c in columns)]
+    assert passport_client.put(f"{URL}/columns/order", json={"section": "passport", "ids": order}).status_code == 200
+    assert passport_client.delete(f"{URL}/columns/{columns[-1]['id']}").status_code == 204
+    names = [c["name"] for c in passport_client.get(URL).json()["columns"]["passport"]]
+    assert names == ["Visa No", "DOR", "Candidate Name", "PP No", "PP Exp Dt", "PP Type", "Company Name", "Country", "Ref", "DOS"]
+
+
+def test_a_recruiter_writes_a_passport_line_and_it_counts_in_the_report(passport_client):
+    ids = {c["name"]: c["id"] for c in passport_client.get(URL).json()["columns"]["passport"]}
+    line = add(passport_client, {ids["DOR"]: "2023-04-04", ids["Name"]: "S.SAKTHIVEL", ids["PP No"]: "N4924754", ids["PP Type"]: "ecnr",
+                                 ids["Company Name"]: "SRI MURUGAN STORES", ids["Country"]: "MALAYSIA", ids["Ref"]: "NK"}, section="passport")
+    assert line["section"] == "passport" and line["cells"][ids["PP Type"]] == "ECNR" and line["cells"][ids["DOR"]] == "2023-04-04"
+    assert ids["PP Exp Dt"] not in line["cells"]                               # a blank heading stays empty
+    bad = {"workDate": TODAY.isoformat(), "section": "passport", "status": "pending"}
+    assert passport_client.post(f"{URL}/rows", json={**bad, "cells": {ids["PP Type"]: "Diplomatic"}}).status_code == 422
+    assert passport_client.post(f"{URL}/rows", json={**bad, "cells": {ids["DOS"]: "04.04.2023"}}).status_code == 422
+    assert passport_client.patch(f"{URL}/rows/{line['id']}", json={"status": "completed"}).json()["status"] == "completed"
+    passport_client.sign_in("manager")
+    report = passport_client.get(f"{URL}/report").json()
+    by_section = {s["key"]: s for s in report["summary"]["bySection"]}
+    assert [s["key"] for s in report["summary"]["bySection"]][:3] == ["recruitment", "admin", "passport"] and by_section["passport"]["label"] == "Passport"
+    assert (by_section["passport"]["total"], by_section["passport"]["completed"], by_section["passport"]["rate"]) == (1, 1, 100)
+    assert {e["id"]: e for e in report["summary"]["byEmployee"]}["owner"]["sections"]["passport"]["total"] == 1
+    assert [c["name"] for c in report["columns"]["passport"]] == [name for name, _, _ in PASSPORT_COLUMNS]

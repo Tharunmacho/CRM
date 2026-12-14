@@ -224,6 +224,10 @@ def job_title_key():
     return func.nullif(normalized(Candidate.job_title), "")
 
 
+# The Data Bank's "No industry" choice of the Industry filter.
+NO_INDUSTRY = "__none__"
+
+
 def exact_job_title(term: str) -> str | None:
     """The title of an exact job title filter: one written in double quotes ('"Chef"', as a summary row opens the list), and '""'
     for no title (the summary's Others). None for an ordinary filter, which matches part of the title."""
@@ -431,8 +435,8 @@ def search_statement(filters: Search, lead=(), *, include_last_placement=False):
             query = query.where(job_title_key() == normalized(exact) if exact else job_title_key().is_(None))
             continue
         expression = expressions[key]
-        if key == "industry":
-            query = query.where(expression == term.strip().lower())
+        if key == "industry":   # NO_INDUSTRY lists the candidates not filed under any industry yet
+            query = query.where(Candidate.industry_sector.is_(None) if term.strip() == NO_INDUSTRY else expression == term.strip().lower())
             continue
         if key == "status":
             query = query.where(or_(*status_matches(term.strip().lower())))

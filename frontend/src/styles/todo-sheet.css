@@ -63,7 +63,7 @@
 .td-toolbar .ui-button:disabled { opacity: .6; }
 
 /* ---------- the sheet: one table, a real grid ---------- */
-.td-gridwrap { min-width: 0; border: 1px solid var(--td-line); border-radius: 8px; overflow-x: auto; overflow-y: hidden; background: var(--bg-card); } /* a box with many columns scrolls sideways INSIDE its frame (each column keeps 130px), the heading stays over its cells */
+.td-gridwrap { position: relative; min-width: 0; border: 1px solid var(--td-line); border-radius: 8px; overflow-x: auto; overflow-y: hidden; background: var(--bg-card); } /* a box with many columns scrolls sideways INSIDE its frame (each column keeps 130px), the heading stays over its cells */
 .td-gridwrap.is-loading { opacity: .55; pointer-events: none; transition: opacity .15s; }
 .td-grid { width: 100%; min-width: var(--td-min, 0); table-layout: fixed; border-collapse: separate; border-spacing: 0; }
 .td-c-no { width: 56px; } .td-c-status { width: 150px; } .td-c-do { width: 84px; } /* the three fixed columns; the custom ones share the rest by weight (todo-sheet-view.tsx) */

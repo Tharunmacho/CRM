@@ -1,4 +1,4 @@
-import { CalendarClock, ClipboardCheck, CreditCard, Flag, UserSearch, Video, Wallet, type LucideIcon } from 'lucide-react'
+import { BookUser, CalendarClock, ClipboardCheck, CreditCard, Flag, UserSearch, Video, Wallet, type LucideIcon } from 'lucide-react'
 import type { SectionKey } from './sheet-model'
 
 /**
@@ -15,13 +15,14 @@ export interface BoxStyle {
   /** Second line of the tile, smaller. */
   titleSub: string
   icon: LucideIcon
-  /** Hue angle (0-359) of the colour family: blue, teal, violet, amber, emerald, rose. Six different families. */
+  /** Hue angle (0-359) of the colour family: blue, teal, olive, violet, amber, emerald, rose, magenta. Every box its own family. */
   hue: number
 }
 
 export const BOX_STYLE: Record<SectionKey, BoxStyle> = {
   recruitment: { title: 'Recruitment Follow-up', titleMain: 'Recruitment', titleSub: 'Follow-up', icon: UserSearch, hue: 218 },
   admin: { title: 'Admin Follow-up', titleMain: 'Admin', titleSub: 'Follow-up', icon: ClipboardCheck, hue: 186 },
+  passport: { title: 'Passport', titleMain: 'Passport', titleSub: 'Register', icon: BookUser, hue: 82 },
   meetings: { title: 'Meetings & Appointments', titleMain: 'Meetings', titleSub: '& Appointments', icon: CalendarClock, hue: 258 },
   interviews: { title: 'Interviews', titleMain: 'Interviews', titleSub: 'Follow-up', icon: Video, hue: 36 },
   receivables: { title: 'Receivables', titleMain: 'Receivables', titleSub: 'Collection', icon: Wallet, hue: 154 },

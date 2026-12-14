@@ -293,16 +293,14 @@ test('every place a status is chosen offers the same list with "+ Add a status" 
   assert.match(await code('../src/features/leads/components/lead-filters.tsx'), /statusChoices\(filters\.status, facets\)/)
   assert.match(await code('../src/features/leads/components/lead-columns.tsx'), /leadStatus\(lead\.status, lead\.statusLabel\)/)
   assert.match(await code('../src/features/leads/lead-fields.ts'), /leadStatus\(l\.status, l\.statusLabel\)/)
-  assert.match(await code('../src/screens/leads/leads.tsx'), /StatusManageDialog/)
+  assert.doesNotMatch(await code('../src/screens/leads/leads.tsx'), /StatusManageDialog|Manage statuses/, 'the owner removed Manage statuses from the Lead sheet')
 })
 
-test('the manage list is for admin and MD and never offers rename or delete for a built-in status', async () => {
+test('the manage list (no longer opened from the Lead sheet) never offers rename or delete for a built-in status', async () => {
   const manage = await code('../src/features/leads/components/status-manage-dialog.tsx')
   assert.match(manage, /!item\.builtin && \(confirmDelete/)
   assert.match(manage, /!item\.builtin && <button type="button" disabled=\{Boolean\(busyId\)\} onClick=\{\(\) => setEditing/)
   assert.match(manage, /Delete for everyone/)
-  assert.match(await code('../src/screens/leads/leads.tsx'), /canAssign && <StatusManageDialog/)
-  assert.match(await code('../src/screens/leads/leads.tsx'), /canAssign && <Button variant="secondary" icon=\{<ListChecks/)
 })
 
 test('phone width: the add box becomes one column', async () => {

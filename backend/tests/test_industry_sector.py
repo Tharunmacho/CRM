@@ -11,29 +11,56 @@ def test_every_sector_is_a_seeded_option():
     assert set(SECTORS) == seeded
 
 
-def test_the_resume_industry_line_comes_first_then_the_titles():
+def test_the_titles_come_first_then_the_jobs_the_industry_line_skills_and_resume_words():
     assert classify("Oil and Gas / Petrochemical", "Electrician") == "MEP"         # the title wins over the employers' industry line
     assert classify("Oil and Gas / Petrochemical", None) == "Oil & Gas"
-    assert classify("Oil & Gas, Construction", "Safety Officer") is None           # a title naming no sector: empty, not the industry line
     assert classify("Oil & Gas, Construction", None, []) == "Oil & Gas"            # no title at all: the industry line
-    assert classify(None, "Gas Welder") == "Engineering"                          # "gas" alone is not the oil and gas business
-    assert classify(None, "Pipeline Fitter") == "Engineering"
+    assert classify(None, "Gas Welder") == "Welders"                              # "gas" alone is not the oil and gas business
+    assert classify(None, "Pipeline Fitter") == "Fitters"
     assert classify(None, "Drilling Rig Operator") == "Oil & Gas"
     assert classify(None, "Offshore Rigger") == "Oil & Gas"
-    assert classify(None, "Electrician") == "MEP"
     assert classify("", "Electrician Helper") == "MEP"
     assert classify(None, "Civil Engineer") == "Construction"
     assert classify(None, "Mechanical Engineer") == "Engineering"
     assert classify(None, "Staff Nurse") == "Healthcare"
     assert classify(None, "Commis Chef") == "Hospitality"
+    assert classify(None, "Bar Captain - bar exp") == "Hospitality"
     assert classify(None, "Heavy Truck Driver") == "Drivers & Operators"
     assert classify(None, "Accountant") == "Finance & Accounts"
     assert classify(None, "Salesman") == "Sales & Marketing"
     assert classify(None, "Storekeeper") == "Logistics & Warehouse"
     assert classify(None, "General Helper") == "Mechanical Helpers"
-    assert classify(None, None, ["Welder"]) == "Engineering"
-    assert classify("Information Technology", "Software Developer") is None      # nothing to say: left empty
+    # the owner's further categories
+    assert classify(None, "HR Executive") == "Admin & HR"
+    assert classify(None, "CNC Operator") == "Precision Industry"
+    assert classify(None, "Boiler Operator") == "Power plant"
+    assert classify(None, "Wtp Incharge") == "Power plant"
+    assert classify("Information Technology", "Software Developer") == "IT & Software"
+    assert classify(None, "Structural Fabricator") == "Fabricator"
+    assert classify(None, None, ["Welder"]) == "Welders"
+    assert classify(None, "Welding Supervisor") == "Welders"
+    assert classify(None, "Pipe Fitter") == "Fitters"
+    assert classify(None, "Spray Painter") == "Spray painters"
+    assert classify(None, "Sand Blaster") == "Sand blaster"
+    # titles that name no trade still land somewhere
+    assert classify("Oil & Gas, Construction", "Safety Officer") == "Safety & Security"
+    assert classify(None, "DCS Operator") == "Chemical & Process"
+    assert classify(None, "Shift Incharge") == "Management"
+    # no title: the most recent job, then every job, then skills, then the resume's words
+    assert classify(None, None, [], history=["CNC Operator", "Helper"]) == "Precision Industry"
+    assert classify(None, None, [], history=["Data", "Helper"]) == "Mechanical Helpers"
+    assert classify(None, None, [], skills=["MIG welding"]) == "Welders"
+    assert classify(None, None, [], text="Worked at a hotel kitchen. Hotel experience, cooking.") == "Hospitality"
     assert classify(None, "Gasket maker") is None                                 # a word inside another word is not that word
+    # an administrator's own category collects resumes by its words, before the built-in rules
+    assert classify(None, "Marine Engineer", custom=[("Marine", "Marine")]) == "Marine"
+    assert classify(None, "Electricians lead", custom=[("Electricians", "Electricians")]) == "Electricians"
+
+
+def test_the_most_recent_job_comes_first():
+    from app.services.industry_sector import job_titles
+    rows = [{"designation": "Helper", "period": "2015 - 2017"}, {"designation": "CNC Operator", "period": "2019 - Present"}]
+    assert job_titles(rows)[0] == "CNC Operator"
 
 
 def test_a_resume_sets_the_sector_and_a_title_change_works_it_out_again(bank):
@@ -54,16 +81,26 @@ def test_a_resume_sets_the_sector_and_a_title_change_works_it_out_again(bank):
     plain.ocr_data = {"resume": {"industry": "Logistics"}}     # a resume read later
     bank.commit()
     assert bank.get(m.Candidate, 'plain').industry_sector == 'Logistics & Warehouse'
+    plain.field_sources = {**(plain.field_sources or {}), "industrySector": "manual"}   # a person set it: never replaced
+    plain.industry_sector = 'Hospitality'
+    bank.commit()
+    plain.designations = ['Electrician']
+    bank.commit()
+    assert bank.get(m.Candidate, 'plain').industry_sector == 'Hospitality'
 
 
 def test_the_migration_backfill_uses_the_same_rules_as_the_service():
     import importlib.util
     from pathlib import Path
     from app.services import industry_sector
-    path = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "0082_industry_sector_title_first.py"
+    path = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "0084_industry_sector_more.py"
     spec = importlib.util.spec_from_file_location("industry_migration", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     assert module.RULES == industry_sector.RULES
     for industry, title in ((None, "Oil and Gas"), (None, "Electrician Helper"), ("Oil & Gas", "Electrician"), ("Oil & Gas", None), (None, "Software Developer")):
         assert module.classify(industry, title, []) == industry_sector.classify(industry, title)
+    assert module.classify(None, None, [], history=["Welder"], custom=[("Marine", "Marine")]) == "Welders"
+    assert module._most_named("hotel hotel cook", []) == industry_sector._most_named("hotel hotel cook", [])
+    assert set(module.NEW_VALUES) | {"Oil & Gas", "Construction", "MEP", "Engineering", "Hospitality", "Healthcare", "Drivers & Operators",
+                                     "Sales & Marketing", "Finance & Accounts", "Logistics & Warehouse", "Mechanical Helpers"} == set(industry_sector.SECTORS)

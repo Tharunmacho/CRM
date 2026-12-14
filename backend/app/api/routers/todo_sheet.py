@@ -42,7 +42,7 @@ from app.services import lead_parsing, todo_register
 from app.services import todo_sheet as sheet
 
 router = APIRouter(prefix="/api/todo-sheet", tags=["todo-sheet"])
-Section = Literal["recruitment", "admin", "meetings", "interviews", "receivables", "payables", "priority"]
+Section = Literal["recruitment", "admin", "passport", "meetings", "interviews", "receivables", "payables", "priority"]
 PriorityScope = Literal["priority"]
 Status = Literal["pending", "completed"]
 Kind = Literal["text", "longtext", "dropdown", "date", "number"]

@@ -36,7 +36,7 @@ const FIXED = 206 + ACTIONS_WIDTH // the S.No, Status and Actions columns, px
 const FIXED_ADMIN = FIXED
 const MIN_COLUMN = 120 // below this a column would be unreadable: the grid then scrolls sideways inside its frame
 
-/** One box opened as an Excel-like sheet: header (back, title, the six hop pills), the day controls, then ONE table to write in. */
+/** One box opened as an Excel-like sheet: header (back, title, the hop pills), the day controls, then ONE table to write in. */
 export function TodoSheetView({ box, sections, show, date, person, timeZone, onBox, onBack, toolbar }: Props) {
   const store = useStore()
   const management = store.can('all_reports') // only Admin and MD shape the columns

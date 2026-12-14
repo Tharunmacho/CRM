@@ -12,7 +12,7 @@ import {
 const message = (failure: unknown) => failure instanceof ApiError || failure instanceof Error ? failure.message : 'Could not save. Try again.'
 
 /**
- * One person's sheet for one day, kept as editable rows, plus the columns of the six boxes. Typing is local; a row is saved when the cell loses focus
+ * One person's sheet for one day, kept as editable rows, plus the columns of every box. Typing is local; a row is saved when the cell loses focus
  * (Tab, Enter, a click elsewhere), the status control saves at once, and one row never has two saves in flight (they queue), so a quick second edit
  * cannot race the first. A row that fails to save keeps what was typed, shows its error and is retried by `saveAll()`. Columns are changed on the
  * server first (Admin/MD only) and then in the page. The sheet is read when it opens and when asked; it does not poll.

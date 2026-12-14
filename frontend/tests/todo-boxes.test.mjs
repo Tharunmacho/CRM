@@ -3,19 +3,19 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 
 const read = relative => readFile(new URL(relative, import.meta.url), 'utf8')
-const KEYS = ['recruitment', 'admin', 'meetings', 'interviews', 'receivables', 'payables', 'priority']
+const KEYS = ['recruitment', 'admin', 'passport', 'meetings', 'interviews', 'receivables', 'payables', 'priority']
 
-test('the style module holds all seven keys in order with title, two title lines, icon and a distinct hue', async () => {
+test('the style module holds all eight keys in order with title, two title lines, icon and a distinct hue', async () => {
   const src = await read('../src/screens/todos/todo-box-style.ts')
   assert.match(src, /export const BOX_STYLE/)
   assert.match(src, /export const boxStyleOf/)
   const found = [...src.matchAll(/^  (\w+): \{ title: '([^']+)', titleMain: '([^']+)', titleSub: '([^']+)', icon: (\w+), hue: (\d+) \}/gm)]
   assert.deepEqual(found.map(match => match[1]), KEYS)
   assert.deepEqual(found.map(match => `${match[3]} | ${match[4]}`), [
-    'Recruitment | Follow-up', 'Admin | Follow-up', 'Meetings | & Appointments', 'Interviews | Follow-up', 'Receivables | Collection', 'Payables | Payments', 'Priority | Private'])
-  assert.deepEqual(found.map(match => match[2]), ['Recruitment Follow-up', 'Admin Follow-up', 'Meetings & Appointments', 'Interviews', 'Receivables', 'Payables', 'Priority'])
-  assert.equal(new Set(found.map(match => match[6])).size, 7, 'seven different hues')
-  assert.equal(new Set(found.map(match => match[5])).size, 7, 'seven different icons')
+    'Recruitment | Follow-up', 'Admin | Follow-up', 'Passport | Register', 'Meetings | & Appointments', 'Interviews | Follow-up', 'Receivables | Collection', 'Payables | Payments', 'Priority | Private'])
+  assert.deepEqual(found.map(match => match[2]), ['Recruitment Follow-up', 'Admin Follow-up', 'Passport', 'Meetings & Appointments', 'Interviews', 'Receivables', 'Payables', 'Priority'])
+  assert.equal(new Set(found.map(match => match[6])).size, 8, 'eight different hues')
+  assert.equal(new Set(found.map(match => match[5])).size, 8, 'eight different icons')
 })
 
 test('the titles match the sheet model, so the sheet header and the tile never drift apart', async () => {
@@ -48,7 +48,7 @@ test('the stylesheet exposes the colour contract per box in light and dark, with
     assert.ok(rule(`:root[data-theme='dark'] [data-box='${key}']`), `${key} dark`)
   }
   const light = KEYS.map(key => rule(`[data-box='${key}']`)[1])
-  assert.equal(new Set(light).size, 7, 'seven different colours')
+  assert.equal(new Set(light).size, 8, 'eight different colours')
   for (const name of ['--box-soft', '--box-line', '--box-on']) assert.ok(css.includes(`${name}:`), name)
   assert.match(css, /\.tb-grid \{ --tb-gap: 30px;/)
   assert.match(css, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/)
@@ -58,8 +58,11 @@ test('the stylesheet exposes the colour contract per box in light and dark, with
   assert.match(css, /prefers-reduced-motion: reduce/)
 })
 
-test('the MD layout fits four tiles above three on wide screens', async () => {
+test('seven tiles sit four above three on wide screens, the MD\'s eight four above four', async () => {
   const css = await read('../src/styles/todo-boxes.css')
+  const tsx = await read('../src/screens/todos/todo-boxes.tsx')
+  assert.match(tsx, /sections\.length >= 8 \? 'tb-grid tb-grid-md tb-grid-8' : sections\.length === 7 \? 'tb-grid tb-grid-md' : 'tb-grid'/)
+  assert.match(css, /\.tb-grid-8 \.tb-box:nth-child\(n \+ 5\) \{ grid-column: span 3; \}/)
   assert.match(css, /\.tb-grid-md \{ grid-template-columns: repeat\(12,/)
   assert.match(css, /\.tb-grid-md \.tb-box \{ grid-column: span 3;/)
   assert.match(css, /\.tb-grid-md \.tb-box:nth-child\(n \+ 5\) \{ grid-column: span 4;/)

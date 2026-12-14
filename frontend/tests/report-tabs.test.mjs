@@ -57,16 +57,16 @@ test('the sidebar has one Reports item and /staff-report only redirects', async 
   assert.doesNotMatch(page, /Weekly staff report|navigate\('\/staff-report'\)/)
 })
 
-test('the page tabs are Task report, Lead sheet report, To Do report, Custom Reports, Attendance and the Client tracker, in that order; Accounts and the legacy reports are behind constants', () => {
-  const three = ['Task report', 'Lead sheet report', 'To Do report', 'Custom Reports', 'Attendance', 'Client tracker']
+test('the page tabs are Task report, Lead sheet report, To Do report, Custom Reports, Attendance, the Client tracker and Client status, in that order; Accounts and the legacy reports are behind constants', () => {
+  const three = ['Task report', 'Lead sheet report', 'To Do report', 'Custom Reports', 'Attendance', 'Client tracker', 'Client status']
   assert.deepEqual(t.pageTabs(false).map(x => x.label), three)
   assert.deepEqual(t.pageTabs(true).map(x => x.label), three) // even for the admin: Accounts is not a visible tab
   assert.equal(t.SHOW_ACCOUNTS_TAB, false)
   assert.equal(t.SHOW_LEGACY_REPORTS, false)
   // switched on, they come back
-  assert.deepEqual(t.pageTabs(true, false, true).map(x => x.key), ['daily', 'lead', 'todo', 'custom', 'attendance', 'tracker', 'accounts'])
-  assert.deepEqual(t.pageTabs(true, true, true).map(x => x.key), ['daily', 'lead', 'todo', 'custom', 'attendance', 'tracker', 'accounts', 'legacy'])
-  assert.deepEqual(t.pageTabs(false, false, true).map(x => x.key), ['daily', 'lead', 'todo', 'custom', 'attendance', 'tracker']) // never for a non-admin
+  assert.deepEqual(t.pageTabs(true, false, true).map(x => x.key), ['daily', 'lead', 'todo', 'custom', 'attendance', 'tracker', 'client-status', 'accounts'])
+  assert.deepEqual(t.pageTabs(true, true, true).map(x => x.key), ['daily', 'lead', 'todo', 'custom', 'attendance', 'tracker', 'client-status', 'accounts', 'legacy'])
+  assert.deepEqual(t.pageTabs(false, false, true).map(x => x.key), ['daily', 'lead', 'todo', 'custom', 'attendance', 'tracker', 'client-status']) // never for a non-admin
 })
 
 test('which tab an address opens: no tab is the Task report (so is the old Candidate monitoring link); old Fee/Advance collections links still open for the admin; old report keys fall back', () => {
@@ -78,6 +78,7 @@ test('which tab an address opens: no tab is the Task report (so is the old Candi
   assert.equal(t.pageTabFromParams(q('tab=stages'), false, false), 'daily') // the removed Candidate monitoring tab opens the Task report
   assert.equal(t.pageTabFromParams(q('from=2026-11-20&to=2026-11-20'), true, false), 'daily') // the end-of-day notification link
   assert.equal(t.pageTabFromParams(q('tab=tracker'), false, false), 'tracker') // every signed-in person; the server limits what a recruiter sees
+  assert.equal(t.pageTabFromParams(q('tab=client-status'), false, false), 'client-status') // likewise: a recruiter sees their own candidates
   for (const tab of ['accounts', 'collections', 'advance']) {
     assert.equal(t.pageTabFromParams(q(`tab=${tab}`), true, false), 'accounts', tab)
     assert.equal(t.pageTabFromParams(q(`tab=${tab}`), false, false), 'daily', tab)

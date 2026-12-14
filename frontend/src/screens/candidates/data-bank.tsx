@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { cn } from '@/shared/lib/cn'
-import { Download, ListOrdered, RefreshCw, Search, UserCog, UserMinus, UserPlus } from 'lucide-react'
+import { Download, Factory, ListOrdered, RefreshCw, Search, UserCog, UserMinus, UserPlus } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
 import { liveInterval } from '@/shared/state/live'
 import { withoutDeleted } from '@/shared/state/candidate-removal'
@@ -13,6 +13,7 @@ import { Button, Select } from '@/shared/ui/primitives'
 import { useSkillFacets } from '@/features/candidates/use-skill-facets'
 import { ReassignCandidatesDialog } from '@/features/staff/reassign-candidates-dialog'
 import { UnassignCandidatesDialog } from '@/features/staff/unassign-candidates-dialog'
+import { SetIndustryDialog } from '@/features/candidates/components/set-industry-dialog'
 import { bankColumnChoices, candidateSearchMarker, dataBankColumns, formOrderId } from '@/features/candidates/components/data-bank-columns'
 import { applicationFormHref } from '@/features/application-form/form-model'
 import { JobTitleSummaryDrawer } from '@/features/candidates/components/job-title-summary-drawer'
@@ -51,6 +52,8 @@ const SORT_OPTIONS: [string, string][] = [
 ]
 
 /** Short, so results follow the typing. Only typing (search text, column filters) waits; page, sort, pool and the first load go at once. */
+/** The Industry filter's "No industry" choice: candidates not filed under any industry yet (the server's candidate_search.NO_INDUSTRY). */
+const NO_INDUSTRY = '__none__'
 const SEARCH_DELAY_MS = 180
 /** A candidate or staff change is fetched once, this long after the last event of a burst. */
 const LIVE_RELOAD_DEBOUNCE_MS = 500
@@ -83,6 +86,7 @@ function DataBankPage() {
   const [selected, setSelected] = useState<string[]>([])
   const [reassigning, setReassigning] = useState<string[] | null>(null)
   const [unassigning, setUnassigning] = useState<string[] | null>(null)
+  const [settingIndustry, setSettingIndustry] = useState<string[] | null>(null)
   const [skills, setSkills] = useState<string[]>([])
   const [skillMode, setSkillMode] = useState<'all' | 'any'>('all')
   const [skillStatus, setSkillStatus] = useState('all')
@@ -158,7 +162,7 @@ function DataBankPage() {
   // Keep showing the previous page while a new search loads, so the list never blinks empty and the filters keep their place.
   const result = snapshot
   const stale = !!snapshot && snapshot.scope !== filterQuery
-  useEffect(() => { setPage(0); setSelected([]); setReassigning(null); setUnassigning(null) }, [filterQuery, pageSize])
+  useEffect(() => { setPage(0); setSelected([]); setReassigning(null); setUnassigning(null); setSettingIndustry(null) }, [filterQuery, pageSize])
   // Typing waits a moment so results follow it; everything else (first load, page, sort, pool, page size, live reloads) goes at once.
   const searchSignature = `${searched}\u0000${JSON.stringify(columnFilters)}`
   const loadMeta = useRef({ key: `${filterQuery}|${pageSize}`, search: searchSignature, typing: false, reloadN: 0, refreshToken })
@@ -209,7 +213,8 @@ function DataBankPage() {
     () => dataBankColumns({ store, onOpen: openCandidate, onReassign: reassignOne, onEdit: setEditing, options: formOptions, directoryPending, mark }),
     [store, openCandidate, reassignOne, formOptions, directoryPending, mark],
   )
-  const selectable = store.can('reassign')
+  // Everyone selects rows: Admin and MD for reassigning, and every role for "Set industry" (the server checks each candidate).
+  const selectable = true
   // Reserve the leading serial column. Selection is included in the Actions width.
   const reserved = leadingWidth({ serial: true })
   const fit = useMemo(() => fitColumns(allColumns, boxWidth, { ...columnChoices, source: true }, reserved), [allColumns, boxWidth, columnChoices, reserved])
@@ -296,6 +301,11 @@ function DataBankPage() {
                 Reassign {selected.length}
               </Button>
             )}
+            {selected.length > 0 && (
+              <Button variant="secondary" disabled={loading || !!loadError} icon={<Factory className="h-4 w-4" />} onClick={() => { setMutationError(''); setSettingIndustry(selected.filter(id => rows.some(row => row.id === id))) }}>
+                Set industry {selected.length}
+              </Button>
+            )}
             {isAdminLevel(store.me.role) && selectedOwned.length > 0 && (
               <Button variant="secondary" disabled={loading || !!loadError} icon={<UserMinus className="h-4 w-4" />} onClick={() => { setMutationError(''); setUnassigning(selectedOwned) }}>
                 Make {selectedOwned.length} unassigned
@@ -341,7 +351,7 @@ function DataBankPage() {
 
         <DataBankFilters
           me={store.me}
-          sectors={(formOptions.industry_sector ?? []).filter((option) => option.active || option.value === columnFilters.industry).map((option): [string, string] => [option.value, option.label])}
+          sectors={[...(formOptions.industry_sector ?? []).filter((option) => option.active || option.value === columnFilters.industry).map((option): [string, string] => [option.value, option.label]), [NO_INDUSTRY, 'No industry']]}
           filters={columnFilters}
           onFilter={setColumnFilter}
           pool={pool}
@@ -396,6 +406,7 @@ function DataBankPage() {
 
       {reassigning && <ReassignCandidatesDialog candidateIds={reassigning} onClose={() => setReassigning(null)} onSaved={() => { setSelected([]); reloadPage() }} />}
       {unassigning && <UnassignCandidatesDialog candidateIds={unassigning} onClose={() => setUnassigning(null)} onSaved={() => { setSelected([]); setRefreshToken(value => value + 1) }} />}
+      {settingIndustry && <SetIndustryDialog candidateIds={settingIndustry} current={settingIndustry.length === 1 ? rows.find(row => row.id === settingIndustry[0])?.industrySector : undefined} onClose={() => setSettingIndustry(null)} onSaved={() => { setSelected([]); reloadPage() }} />}
       {editing && <CandidateEditDialog candidate={editing} onClose={() => setEditing(null)} onSaved={() => reloadPage()} />}
       <JobTitleSummaryDrawer open={summaryOpen} query={summaryQuery(filterQuery)} version={`${refreshToken}:${reload.n}`} current={columnFilters.job_title}
         onPick={pickJobTitle} onClose={() => setSummaryOpen(false)} />

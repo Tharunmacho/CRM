@@ -1,4 +1,4 @@
-"""The Daily Management Organizer: six boxes (sections), each with the columns the Admin/MD defined for it, plus Status, per person and day.
+"""The Daily Management Organizer: seven boxes (sections), each with the columns the Admin/MD defined for it, plus Status, per person and day.
 
 COLUMNS: An Admin/MD can customize the shared columns. Each MD has a private Priority box with its own editable default columns. A line keeps its
 values in `cells`, keyed by column id. Deleting a column only hides it: the values stay on the lines. The fixed fields older lines were written with
@@ -35,6 +35,7 @@ from app.services import lead_parsing, lead_xlsx
 SECTIONS: tuple[dict, ...] = (
     {"key": "recruitment", "label": "Recruitment Follow-up"},
     {"key": "admin", "label": "Admin Follow-up"},
+    {"key": "passport", "label": "Passport"},              # the agency's passport register; its columns are preset (migration 0083)
     {"key": "meetings", "label": "Meetings & Appointments"},
     {"key": "interviews", "label": "Interviews"},
     {"key": "receivables", "label": "Receivables"},

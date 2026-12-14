@@ -71,18 +71,18 @@ test('Last job and Outcome show the last placement and how it ended; never mappe
 test('the row buttons stay in the last column with room for bulk selection', () => {
   const columns = dataBankColumns({ store, ...handlers })
   const actions = columns.at(-1)
-  // A recruiter's four places (form, Request, Delete, menu) take 156px: no wider than an admin's three buttons and checkbox.
+  // A recruiter's four places (form, Request, Delete, menu) take 156px, plus the bulk-selection checkbox ("Set industry" is for everyone).
   const recruiter = dataBankColumns({ store: { ...store, me: { id: 'me', role: 'staff' } }, ...handlers }).at(-1)
-  assert.equal(recruiter.width, 4 * 32 + 3 * 4 + 2 * 8)
+  assert.equal(recruiter.width, 4 * 32 + 3 * 4 + 2 * 8 + 40)
   const adminWithSelection = dataBankColumns({ store: { ...store, can: permission => permission === 'reassign' }, ...handlers }).at(-1)
-  assert.ok(recruiter.width <= adminWithSelection.width)
+  assert.equal(adminWithSelection.width, 3 * 32 + 2 * 4 + 2 * 8 + 40)
   assert.equal(actions.key, 'actions')
   assert.equal(actions.align, 'center')
   assert.equal(actions.optional, undefined)
   assert.equal(actions.sortKey, undefined)
   assert.equal(actions.fixed, true)
-  const withSelection = dataBankColumns({ store: { ...store, can: permission => permission === 'reassign' }, ...handlers }).at(-1)
-  assert.ok(withSelection.width > actions.width)
+  // The checkbox is there whatever the permissions (everyone may select rows for "Set industry").
+  assert.equal(actions.width, adminWithSelection.width)
   assert.equal(columns.filter(column => column.key === 'actions').length, 1)
 })
 

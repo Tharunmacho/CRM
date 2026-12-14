@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { ClipboardList, FileSearch, Footprints, Link2, Mail, MessageCircle, Pencil, Trash2, UserCheck, UserMinus, UserPlus, type LucideIcon } from 'lucide-react'
+import { ClipboardList, Factory, FileSearch, Footprints, Link2, Mail, MessageCircle, Pencil, Trash2, UserCheck, UserMinus, UserPlus, type LucideIcon } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { countryCode } from '@/shared/lib/country-flag'
 import { homeDigits } from '@/shared/lib/agency'
@@ -18,6 +18,7 @@ import { canDeleteCandidate } from '@/features/candidates/profile-actions'
 import { DeleteCandidateDialog } from '@/features/candidates/components/delete-candidate-dialog'
 import { RequestAllocationButton } from '@/features/candidates/components/request-allocation-button'
 import { UnassignCandidatesDialog } from '@/features/staff/unassign-candidates-dialog'
+import { SetIndustryDialog } from '@/features/candidates/components/set-industry-dialog'
 import type { useStore } from '@/shared/state/crm-store'
 import { BANK_FIELD_DEFS, DEFAULT_COLUMN_FIELDS, FIELD_PREFIX, type BankCandidate, type BankContext, type BankFieldDef } from '@/features/candidates/data-bank-fields'
 import { bankFormApplication, inDataBank } from '@/features/candidates/data-bank-assignment'
@@ -149,12 +150,14 @@ export function RowActions({ candidate, store, onOpen, onReassign, onEdit }: Han
   const navigate = useNavigate()
   const [deleting, setDeleting] = useState(false)
   const [unassigning, setUnassigning] = useState(false)
+  const [settingIndustry, setSettingIndustry] = useState(false)
   const items: RowMenuItem[] = [
     { label: 'Open profile', icon: FileSearch, onSelect: () => navigate(`/candidates/${candidate.id}`) },
   ]
   if (store.can('reassign')) items.push({ label: candidate.ownerId ? 'Reassign recruiter' : 'Assign recruiter', icon: UserCheck, onSelect: () => onReassign(candidate) })
   if (canUnassignCandidate(store.me.role, candidate.ownerId)) items.push({ label: 'Make unassigned', icon: UserMinus, onSelect: () => setUnassigning(true) })
   items.push({ label: 'Edit profile', icon: Pencil, onSelect: () => onEdit(candidate) })
+  items.push({ label: 'Set industry', icon: Factory, onSelect: () => setSettingIndustry(true) })
   const recruiter = !isAdminLevel(store.me.role)
   // The Data Bank list holds only Data Bank candidates; the loaded placements are checked as well, and the server decides in the end.
   const canDelete = canDeleteCandidate(store.me.role, inDataBank(store.applicationsFor(candidate.id)))
@@ -170,6 +173,7 @@ export function RowActions({ candidate, store, onOpen, onReassign, onEdit }: Han
       <RowMenu label={`More actions for ${candidate.name}`} items={items} />
       {deleting && <DeleteCandidateDialog open candidateId={candidate.id} name={candidate.name} onClose={() => setDeleting(false)} onDeleted={() => setDeleting(false)} />}
       {unassigning && <UnassignCandidatesDialog candidateIds={[candidate.id]} onClose={() => setUnassigning(false)} />}
+      {settingIndustry && <SetIndustryDialog candidateIds={[candidate.id]} current={candidate.industrySector} onClose={() => setSettingIndustry(false)} />}
     </div>
   )
 }
@@ -282,9 +286,10 @@ export const ROW_BUTTONS_WIDTH = rowButtonsWidth(3)
  */
 export const STAFF_ROW_BUTTONS_WIDTH = rowButtonsWidth(4)
 const SELECTION_WIDTH = 40
-/** Beyond the three buttons: the admin's bulk-selection checkbox, or a recruiter's fourth place (Request and Delete side by side). */
+/** Beyond the three buttons: the bulk-selection checkbox (everyone: recruiters use it for "Set industry"), plus a recruiter's fourth
+ * place (Request and Delete side by side). */
 const actionsExtraWidth = (store: Store) =>
-  store.can('reassign') ? SELECTION_WIDTH : isAdminLevel(store.me.role) ? 0 : STAFF_ROW_BUTTONS_WIDTH - ROW_BUTTONS_WIDTH
+  SELECTION_WIDTH + (isAdminLevel(store.me.role) ? 0 : STAFF_ROW_BUTTONS_WIDTH - ROW_BUTTONS_WIDTH)
 /** Least width (px) of the text columns: the longest usual word (a recruiter's first name, an agency word) and the heading with its sort caret. */
 const BANK_COLUMN_LEAST: Record<string, number> = { candidate: 176, contact: 168, source: 96, agent: 112, owner: 150, status: 116 }
 /** Fits the heading and sort caret. Longer titles wrap at spaces. */

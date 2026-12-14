@@ -1,13 +1,14 @@
 /*
- * To Do: the six landing tiles. Each tile is one link on a soft pastel card: a line icon top-left, a two-line title (the first line large and
- * bold, the second smaller) and a number chip bottom-left. Six different colour families (blue, teal, violet, amber, emerald, rose) of equal
+ * To Do: the landing tiles. Each tile is one link on a soft pastel card: a line icon top-left, a two-line title (the first line large and
+ * bold, the second smaller) and a number chip bottom-left. Each box its own colour family (blue, teal, olive, violet, amber, emerald, rose, magenta) of equal
  * weight. The colours are custom properties on any element with data-box="<key>", so the module sheet can reuse them:
  *   --box (the colour), --box-on (what sits on it), --box-ink (the darker shade for text and the chip), --box-soft (the pastel surface), --box-line (its border).
- * Two columns, three from 1200px; tiles of a row are equally tall.
+ * Two columns, three from 1200px (seven tiles: four above three; the MD's eight: four above four); tiles of a row are equally tall.
  */
 [data-box] { --box-on: #fff; --box-soft: color-mix(in srgb, var(--box) 13%, var(--bg-card, #fff)); --box-line: color-mix(in srgb, var(--box) 26%, var(--bg-card, #fff)); }
 [data-box='recruitment'] { --box: #2d6cdf; --box-ink: #1b3f93; }
 [data-box='admin'] { --box: #0b8f9c; --box-ink: #0a5961; }
+[data-box='passport'] { --box: #5f7f0e; --box-ink: #3b5008; }
 [data-box='meetings'] { --box: #7c5cdb; --box-ink: #4a2ea5; }
 [data-box='interviews'] { --box: #cf6f06; --box-ink: #7d4003; }
 [data-box='receivables'] { --box: #0c9560; --box-ink: #0a6141; }
@@ -16,6 +17,7 @@
 :root[data-theme='dark'] [data-box] { --box-on: #0e1522; --box-soft: color-mix(in srgb, var(--box) 16%, var(--bg-card, #151a22)); --box-line: color-mix(in srgb, var(--box) 38%, var(--bg-card, #151a22)); }
 :root[data-theme='dark'] [data-box='recruitment'] { --box: #6f9bff; --box-ink: #d3e0ff; }
 :root[data-theme='dark'] [data-box='admin'] { --box: #35c4d0; --box-ink: #c2f0f4; }
+:root[data-theme='dark'] [data-box='passport'] { --box: #a9d448; --box-ink: #e7f5c6; }
 :root[data-theme='dark'] [data-box='meetings'] { --box: #a58bff; --box-ink: #e3dcff; }
 :root[data-theme='dark'] [data-box='interviews'] { --box: #f5a93a; --box-ink: #ffe3b6; }
 :root[data-theme='dark'] [data-box='receivables'] { --box: #3fd093; --box-ink: #c8f4e0; }
@@ -44,6 +46,7 @@
   .tb-grid-md { grid-template-columns: repeat(12, minmax(0, 1fr)); }
   .tb-grid-md .tb-box { grid-column: span 3; }
   .tb-grid-md .tb-box:nth-child(n + 5) { grid-column: span 4; }
+  .tb-grid-8 .tb-box:nth-child(n + 5) { grid-column: span 3; }
 }
 @media (max-width: 1023px) { .tb-grid { --tb-gap: 24px; } .tb-box { min-height: 220px; } }
 @media (max-width: 640px) {

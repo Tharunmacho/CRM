@@ -88,10 +88,14 @@ DEFAULT_OPTIONS: list[dict] = [
         "Punjabi", "Nepali", "Sinhala")]),
     *_rows("industry_sector", [(name, name) for name in (
         "Oil & Gas", "Construction", "MEP", "Engineering", "Hospitality", "Healthcare", "Drivers & Operators",
-        "Sales & Marketing", "Finance & Accounts", "Logistics & Warehouse", "Mechanical Helpers")]),
+        "Sales & Marketing", "Finance & Accounts", "Logistics & Warehouse", "Mechanical Helpers",
+        # 0084: the owner's further categories, and three that file the resumes no trade names (safety, process plants, managers)
+        "Admin & HR", "Precision Industry", "Power plant", "IT & Software", "Fabricator", "Welders", "Fitters", "Spray painters",
+        "Sand blaster", "Safety & Security", "Chemical & Process", "Management")]),
 ]
 # Categories seeded by a later migration than 0022, with the migration that seeds them.
-LATER_SEEDS = {"industry_sector": "0080_candidate_industry_sector"}
+# Their rows are those migrations' SEEDS, in order.
+LATER_SEEDS = {"industry_sector": ("0080_candidate_industry_sector", "0084_industry_sector_more")}
 
 
 # ------------------------------------------------------------------ reading

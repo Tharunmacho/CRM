@@ -13,6 +13,9 @@ The rules are in ``app.services.job_titles`` (pure). This module is the database
   row lock a moment later anyway): a reader that loaded the candidate before a person typed a title cannot overwrite it when
   it saves minutes later, and nobody can type one between that read and the UPDATE. ``refresh_all`` (CLI
   ``refresh-job-titles``) and migration 0072 skip manual titles in their UPDATE's WHERE.
+* When every rule finds nothing, the hook and ``refresh_all`` store ``job_titles.last_resort_title`` (the trade the whole resume
+  mentions most, the job applied for, the orders applied to, ...), reading the applied orders only for those rows. The
+  start-up fill (``only_missing``) therefore gives it to every existing candidate still without a title.
 * ``set_title`` is how an API saves a typed title ("" or None returns the candidate to the automatic title in the same save).
 * ``title_options`` lists the catalogue titles and the titles in use, for the type-ahead.
 
@@ -91,6 +94,15 @@ SELECT c.id, c.updated_at, c.job_title, c.job_title_source, c.designations, c.sk
 # The save hook's read: the rows it decides on stay locked until the save commits.
 LOCKED_SQL = PROFILE_SQL + " WHERE c.id = ANY(:ids) ORDER BY c.id FOR UPDATE OF c"
 RESUME_SQL = f"SELECT id, left(resume_text, {RESUME_CHARS}) AS resume_text FROM crm_candidates WHERE id = ANY(:ids)"
+# The last resort's read, only for the candidates every rule left without a title: the job titles of the orders they were put
+# forward for, newest first (at most 20 each).
+APPLIED_SQL = """
+SELECT candidate_id, title FROM (
+  SELECT a.candidate_id, d.title, row_number() OVER (PARTITION BY a.candidate_id ORDER BY a.created_at DESC, a.id) AS n
+    FROM crm_applications a JOIN crm_job_orders o ON o.id = a.order_id JOIN crm_job_designations d ON d.id = o.designation_id
+   WHERE a.candidate_id = ANY(:ids)) AS applied
+ WHERE n <= 20 ORDER BY candidate_id, n
+"""
 # One UPDATE per batch; a manual title is never written over, and an unchanged row is not touched.
 UPDATE_SQL = """
 UPDATE crm_candidates AS c SET job_title = v.title, job_title_source = v.source
@@ -104,6 +116,14 @@ REFRESH_SQL = UPDATE_SQL.replace(
     "CAST(:sources AS varchar[])) AS v(id, title, source)",
     "CAST(:sources AS varchar[]), CAST(:seen AS timestamptz[])) AS v(id, title, source, seen)",
 ).replace("WHERE c.id = v.id AND", "WHERE c.id = v.id AND c.updated_at = v.seen AND")
+
+
+def _applied_orders(db: Session, ids: list) -> dict[str, list[str]]:
+    applied: dict[str, list[str]] = {}
+    if ids:
+        for candidate_id, title in db.execute(text(APPLIED_SQL), {"ids": ids}).all():
+            applied.setdefault(candidate_id, []).append(title)
+    return applied
 
 
 def _key(value: Any, key: str) -> Any:
@@ -259,6 +279,7 @@ def recompute(session: Session, plans: list[tuple[Any, str]], today: date | None
     unread_text = [_ident(candidate) for candidate, _, _ in waiting if "resume_text" in sa_inspect(candidate).unloaded
                    and sa_inspect(candidate).persistent]
     texts = dict(session.execute(text(RESUME_SQL), {"ids": unread_text}).all()) if postgres and unread_text else {}
+    empty = []   # every rule found nothing: the last resort decides
     for candidate, row, evidence in waiting:
         state = sa_inspect(candidate)
         if state.key is not None and "resume_text" in state.unloaded:
@@ -267,7 +288,19 @@ def recompute(session: Session, plans: list[tuple[Any, str]], today: date | None
             evidence.resume_text = state.dict.get("resume_text")
         if isinstance(evidence.resume_text, str):
             evidence.resume_text = evidence.resume_text[:RESUME_CHARS]
-        title, source = job_titles.text_title(evidence, today) or (None, None)
+        found = job_titles.text_title(evidence, today)
+        if found:
+            _write(candidate, *found, row)
+        else:
+            empty.append((candidate, row, evidence))
+    if not empty:
+        return
+    # A candidate created in this save has no applications yet.
+    stored = [_ident(candidate) for candidate, _, _ in empty if sa_inspect(candidate).persistent]
+    applied = _applied_orders(session, stored) if postgres else {}
+    for candidate, row, evidence in empty:
+        evidence.applied_orders = applied.get(_ident(candidate)) if sa_inspect(candidate).persistent else None
+        title, source = job_titles.last_resort_title(evidence) or (None, None)
         _write(candidate, title, source, row)
 
 
@@ -365,10 +398,24 @@ def refresh_all(db: Session, *, batch_size: int = DEFAULT_BATCH_SIZE, today: dat
                 log.warning("Job title not worked out for one candidate", exc_info=True)
         if waiting:
             texts = dict(db.execute(text(RESUME_SQL), {"ids": list(waiting)}).all())
+            empty = {}
             for candidate_id, (evidence, row) in waiting.items():
                 try:
                     evidence.resume_text = texts.get(candidate_id)
-                    results[candidate_id] = (job_titles.text_title(evidence, today) or (None, None), row)
+                    found = job_titles.text_title(evidence, today)
+                    if found:
+                        results[candidate_id] = (found, row)
+                    else:
+                        empty[candidate_id] = evidence
+                except Exception:
+                    counts["skipped"] += 1
+                    log.warning("Job title not worked out for one candidate", exc_info=True)
+            # Every rule found nothing: the last resort decides (one more narrow read, for these rows only).
+            applied = _applied_orders(db, list(empty)) if empty else {}
+            for candidate_id, evidence in empty.items():
+                try:
+                    evidence.applied_orders = applied.get(candidate_id)
+                    results[candidate_id] = (job_titles.last_resort_title(evidence) or (None, None), waiting[candidate_id][1])
                 except Exception:
                     counts["skipped"] += 1
                     log.warning("Job title not worked out for one candidate", exc_info=True)

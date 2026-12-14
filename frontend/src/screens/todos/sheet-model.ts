@@ -4,16 +4,17 @@
  * The rules behind "carried" and "overdue" live on the server (backend/app/services/todo_sheet.py); the page only displays them.
  */
 
-export type SectionKey = 'recruitment' | 'admin' | 'meetings' | 'interviews' | 'receivables' | 'payables' | 'priority'
+export type SectionKey = 'recruitment' | 'admin' | 'passport' | 'meetings' | 'interviews' | 'receivables' | 'payables' | 'priority'
 export type SheetStatus = 'pending' | 'completed'
 export type ColumnKind = 'text' | 'longtext' | 'dropdown' | 'date' | 'number'
 
 export interface SectionInfo { key: SectionKey; label: string }
 
-/** The client's six boxes, in the order of their template. The server holds the same list (backend/app/services/todo_sheet.py). */
+/** The client's boxes, in the order of their template (Passport, the agency's passport register, right after Admin). The server holds the same list (backend/app/services/todo_sheet.py). */
 export const SECTIONS: SectionInfo[] = [
   { key: 'recruitment', label: 'Recruitment Follow-up' },
   { key: 'admin', label: 'Admin Follow-up' },
+  { key: 'passport', label: 'Passport' },
   { key: 'meetings', label: 'Meetings & Appointments' },
   { key: 'interviews', label: 'Interviews' },
   { key: 'receivables', label: 'Receivables' },

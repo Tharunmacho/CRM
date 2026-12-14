@@ -24,13 +24,13 @@ const line = (over = {}) => ({
 })
 const A = col('a'), B = col('b')
 
-test('the six boxes follow the client template, in order, and carry no preset activities or columns', () => {
-  assert.deepEqual(SECTIONS.map(s => s.key), ['recruitment', 'admin', 'meetings', 'interviews', 'receivables', 'payables'])
-  assert.deepEqual(SECTIONS.map(s => s.label), ['Recruitment Follow-up', 'Admin Follow-up', 'Meetings & Appointments', 'Interviews', 'Receivables', 'Payables'])
+test('the boxes follow the client template, in order (Passport after Admin), and carry no preset activities or columns', () => {
+  assert.deepEqual(SECTIONS.map(s => s.key), ['recruitment', 'admin', 'passport', 'meetings', 'interviews', 'receivables', 'payables'])
+  assert.deepEqual(SECTIONS.map(s => s.label), ['Recruitment Follow-up', 'Admin Follow-up', 'Passport', 'Meetings & Appointments', 'Interviews', 'Receivables', 'Payables'])
   assert.ok(SECTIONS.every(s => Object.keys(s).sort().join() === 'key,label'))
-  assert.deepEqual(Object.values(emptyColumns()), [[], [], [], [], [], [], []])
+  assert.deepEqual(Object.values(emptyColumns()), [[], [], [], [], [], [], [], []])
   assert.deepEqual(sectionsFor(false), SECTIONS)
-  assert.deepEqual(sectionsFor(true).map(section => section.key), ['recruitment', 'admin', 'priority', 'meetings', 'interviews', 'receivables', 'payables'])
+  assert.deepEqual(sectionsFor(true).map(section => section.key), ['recruitment', 'admin', 'priority', 'passport', 'meetings', 'interviews', 'receivables', 'payables'])
   assert.deepEqual(KINDS.map(k => k.key), ['text', 'longtext', 'dropdown', 'date', 'number'])
 })
 

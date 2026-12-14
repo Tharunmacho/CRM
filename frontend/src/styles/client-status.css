@@ -1,0 +1,16 @@
+/*
+ * Client status (Reports, ?tab=client-status). The frame, cards, panel, head and filter row are report-mgmt-tabs.css (.rm-*); the table is the
+ * shared DataTable (S.No, grid look, light and dark from the theme tokens), which scrolls sideways inside its own frame on a phone, so the page
+ * never does.
+ */
+.cs, .cs > *, .cs-panel, .cs-table { min-width: 0; max-width: 100%; }
+.cs-filters .ui-search { width: 100%; }
+.cs-filters .ui-search input { height: 36px; }
+.cs-alert { margin: 12px 16px; }
+.cs-table { padding: 12px 16px 0; }
+.cs-name { font-weight: 700; color: var(--text-main); }
+.cs-panel .rm-foot { padding: 10px 16px 12px; }
+@media (max-width: 700px) {
+  .cs-table { padding: 8px 8px 0; }
+  .cs-filters .ui-input:not(textarea), .cs-filters .custom-select-trigger, .cs-filters .ui-search input { min-height: 44px; }
+}

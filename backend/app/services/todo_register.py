@@ -21,6 +21,7 @@ from app.services.todo_sheet import (
 ALIASES: dict[str, str] = {
     "recruitment": "recruitment", "recruitment follow up": "recruitment", "recruitment followup": "recruitment",
     "admin": "admin", "admin follow up": "admin", "admin followup": "admin", "administration": "admin",
+    "passport": "passport", "passports": "passport", "passport register": "passport",
     "meeting": "meetings", "meetings": "meetings", "meetings and appointments": "meetings", "meeting and appointment": "meetings",
     "appointments": "meetings", "meetings appointments": "meetings",
     "interview": "interviews", "interviews": "interviews",

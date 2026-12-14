@@ -944,7 +944,7 @@ class TodoSheetRow(Base, PkMixin):
     __table_args__ = (
         Index("ix_todo_sheet_rows_owner_day", "owner_id", "work_date"),
         Index("ix_todo_sheet_rows_day", "work_date"),
-        CheckConstraint("section IN ('recruitment','admin','meetings','interviews','receivables','payables','priority')", name="ck_todo_sheet_rows_section"),
+        CheckConstraint("section IN ('recruitment','admin','passport','meetings','interviews','receivables','payables','priority')", name="ck_todo_sheet_rows_section"),
         CheckConstraint("status IN ('pending','completed')", name="ck_todo_sheet_rows_status"),
         {"comment": "Daily Management Organizer lines: client or vendor, task, contact and remarks per person, day and section, with Pending or Completed."},
     )
@@ -974,7 +974,7 @@ class TodoSheetColumn(Base, PkMixin):
     __tablename__ = "todo_sheet_columns"
     __table_args__ = (
         Index("ix_todo_sheet_columns_section", "section", "position"),
-        CheckConstraint("section IN ('recruitment','admin','meetings','interviews','receivables','payables','priority')", name="ck_todo_sheet_columns_section"),
+        CheckConstraint("section IN ('recruitment','admin','passport','meetings','interviews','receivables','payables','priority')", name="ck_todo_sheet_columns_section"),
         CheckConstraint("(section = 'priority') = (owner_id IS NOT NULL)", name="ck_todo_sheet_columns_priority_owner"),
         Index("ix_todo_sheet_columns_owner", "owner_id"),
         CheckConstraint("kind IN ('text','longtext','dropdown','date','number')", name="ck_todo_sheet_columns_kind"),
