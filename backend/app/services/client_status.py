@@ -134,7 +134,7 @@ def _scope(user: User, include_early: bool) -> list:
     if not include_early:
         clauses.append(Application.current_stage >= SELECTED_FROM_STAGE)
     if not is_admin_level(user):
-        clauses.append(Application.owner_id == user.id)
+        clauses.append(Candidate.owner_id == user.id)
     return clauses
 
 
@@ -153,7 +153,7 @@ def _read_rows(db: Session, user: User, zone: str, include_early: bool) -> list[
                      .order_by(Remark.created_at.desc(), Remark.id.desc()).limit(1)
                      .correlate(Application).scalar_subquery())
     placements = (
-        select(Application.id, Application.candidate_id, Application.order_id, Application.owner_id, owner.name,
+        select(Application.id, Application.candidate_id, Application.order_id, Candidate.owner_id, owner.name,
                Application.current_stage, Application.status, Candidate.name, Candidate.phone, Candidate.dob, Candidate.passport_no,
                Candidate.passport_expiry, agency_display_expression(require_assignment=True).label("agency"), Company.id, Company.name,
                Designation.title, Order.ref, Application.created_at, current_stage_task_start(), Application.commencement_date, latest_remark)
@@ -162,7 +162,7 @@ def _read_rows(db: Session, user: User, zone: str, include_early: bool) -> list[
         .join(Order, Order.id == Application.order_id)
         .join(Company, Company.id == Order.company_id)
         .join(Designation, Designation.id == Order.designation_id)
-        .outerjoin(owner, owner.id == Application.owner_id)
+        .outerjoin(owner, owner.id == Candidate.owner_id)
         .where(*scope))
     app_ids = select(Application.id).join(Candidate, Candidate.id == Application.candidate_id).where(*scope)
     stages = (select(ApplicationStage.application_id, ApplicationStage.stage, ApplicationStage.attempt, ApplicationStage.completed_at,

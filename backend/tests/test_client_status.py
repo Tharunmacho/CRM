@@ -181,3 +181,16 @@ def test_a_recruiter_sees_only_their_own_placements(env):
     assert get(env, ownerId="staff")["total"] == 2
     env.actor = SimpleNamespace(id="manager", role=Role.manager)    # the MD has the admin's view
     assert get(env)["total"] == 4
+
+
+def test_reassigned_placement_follows_the_candidates_current_recruiter(env):
+    with env.sessions() as db:
+        db.get(Candidate, "c-jaya").owner_id = "admin"
+        db.commit()
+        assert db.get(Application, "a-jaya").owner_id == "staff"
+
+    assert [row["name"] for row in get(env, ownerId="admin")["rows"]] == ["Jayaprakash Test"]
+    assert [row["name"] for row in get(env, ownerId="staff")["rows"]] == ["Fresh Selection"]
+
+    env.actor.id, env.actor.role = "staff", Role.staff
+    assert list(by_name(get(env))) == ["Fresh Selection"]
