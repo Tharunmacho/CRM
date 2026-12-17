@@ -118,7 +118,7 @@ export function ClientStatusReport() {
         </label>
         <label className="rm-filter rm-filter-wide">
           <span>Search</span>
-          <SearchInput value={query} onChange={setQuery} placeholder="Name, passport, phone, ref" />
+          <SearchInput value={query} onChange={setQuery} placeholder="Name, passport, phone, agency" />
         </label>
         {narrowed && <div className="rm-filters-end"><Button size="sm" variant="ghost" onClick={clearAll}>Clear filters</Button></div>}
       </div>

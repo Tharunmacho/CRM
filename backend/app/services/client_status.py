@@ -53,7 +53,6 @@ OFFER_STAGE = 5
 SELECTED_FROM_STAGE = OFFER_STAGE    # stage 4 answered "Selected" moves the placement on to the offer letter
 COLUMNS = ("S.No", "DOC", "Client", "Candidate", "Passport", "Job title", "Agency", "Status", "Remarks")
 RECEIVED = "Recd"
-SOURCE_WORDS = {"email": "Email", "whatsapp": "WhatsApp", "walk_in": "Walk-in", "referral": "Referral", "other": "Other"}
 COUNT_KEYS = (("offers", "offer"), ("signedOffers", "signedOffer"), ("passports", "originalPassport"), ("visas", "visa"))
 
 TOPICS = ("applications", "candidates", "orders", "companies", "designations", "reference_agencies", "users", "tasks", "remarks")
@@ -156,7 +155,7 @@ def _read_rows(db: Session, user: User, zone: str, include_early: bool) -> list[
     placements = (
         select(Application.id, Application.candidate_id, Application.order_id, Application.owner_id, owner.name,
                Application.current_stage, Application.status, Candidate.name, Candidate.phone, Candidate.dob, Candidate.passport_no,
-               Candidate.passport_expiry, Candidate.source, agency_display_expression().label("agency"), Company.id, Company.name,
+               Candidate.passport_expiry, agency_display_expression(require_assignment=True).label("agency"), Company.id, Company.name,
                Designation.title, Order.ref, Application.created_at, current_stage_task_start(), Application.commencement_date, latest_remark)
         .select_from(Application)
         .join(Candidate, Candidate.id == Application.candidate_id)
@@ -191,7 +190,7 @@ def assemble(found, stage_rows, zone: str) -> list[dict]:
             latest[(application_id, stage)] = (attempt, completed_at, outcome, data or {}, amount)
     rows = []
     for (app_id, candidate_id, order_id, owner_id, owner_name, stage_no, status, name, phone, dob, passport_no, passport_expiry,
-         source, agency, company_id, company, job, order_ref, mapped_at, task_start, doc, remarks) in found:
+         agency, company_id, company, job, order_ref, mapped_at, task_start, doc, remarks) in found:
         travelled = getattr(status, "value", status) == "deployed"
 
         def done(stage: int) -> bool:
@@ -212,13 +211,12 @@ def assemble(found, stage_rows, zone: str) -> list[dict]:
         elif done(OFFER_STAGE):
             offer_day = RECEIVED
         signed = (offer is not None and _signed(offer[2], offer[3])) or (offer is None and done(OFFER_STAGE))
-        source_value = getattr(source, "value", source)
         rows.append({
             "applicationId": app_id, "candidateId": candidate_id, "orderId": order_id, "clientId": company_id,
             "client": _text(company), "orderRef": _text(order_ref), "ownerId": owner_id, "owner": _text(owner_name),
             "name": _text(name), "position": _text(job), "passportNo": _text(passport_no).upper(),
             "passportExpiry": sheet_date(passport_expiry), "dob": sheet_date(dob), "contact": _text(phone),
-            "ref": _text(agency) or SOURCE_WORDS.get(source_value, _text(source_value).replace("_", " ").title()),
+            "ref": _text(agency),
             "originalPassport": RECEIVED if done(PASSPORT_STAGE) else "",
             "offer": offer_day, "signedOffer": RECEIVED if signed else "",
             "visa": RECEIVED if done(VISA_STAGE) else "",

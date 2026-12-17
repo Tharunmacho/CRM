@@ -117,10 +117,10 @@ def test_selected_candidates_appear_with_their_papers_read_from_the_stages(env):
         "client": "Acme Test"}
     offer = by_name(body)["Offer Only Person"]
     # the offer day is the agency's day (Asia/Kolkata); a record without the agreement or the signed file is no signed offer;
-    # no passport or visa yet; no agency -> the source
-    assert (offer["offer"], offer["signedOffer"], offer["originalPassport"], offer["visa"], offer["ref"]) == ("04.11.26", "", "", "", "Email")
+    # No passport, visa, or recorded agency yet.
+    assert (offer["offer"], offer["signedOffer"], offer["originalPassport"], offer["visa"], offer["ref"]) == ("04.11.26", "", "", "", "")
     fresh = by_name(body)["Fresh Selection"]
-    assert (fresh["offer"], fresh["signedOffer"], fresh["originalPassport"], fresh["visa"], fresh["ref"]) == ("", "", "", "", "Walk-in")
+    assert (fresh["offer"], fresh["signedOffer"], fresh["originalPassport"], fresh["visa"], fresh["ref"]) == ("", "", "", "", "")
     flown = by_name(body)["Flown Person"]
     assert (flown["offer"], flown["originalPassport"], flown["visa"], flown["travelled"]) == ("15.08.26", "Recd", "Recd", True)
 
