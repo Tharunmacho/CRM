@@ -6,6 +6,7 @@ import { FileSpreadsheet, ListChecks, Loader2, RefreshCw, TriangleAlert, Users }
 import { useStore } from '@/shared/state/crm-store'
 import { Button, SearchInput, Select } from '@/shared/ui/primitives'
 import { EmptyState, PageHeader } from '@/shared/ui/display'
+import { ReassignAgencyDialog } from '@/features/staff/reassign-candidates-dialog'
 import { ReminderBanner } from '@/features/daily-report/reminder-banner'
 import { StageModal } from '@/features/workflow/components/stage-modal'
 import { applicationFormHref } from '@/features/application-form/form-model'
@@ -64,6 +65,7 @@ export function DailyWork({ onOpenAll }: { onOpenAll: () => void }) {
   if (boardNow) keptBoard.current = boardNow
   const currentSeen = useRef<{ staff?: string; q: string; count: number } | null>(null)
   const [idleOnly, setIdleOnly] = useState(false)
+  const [reassignAgency, setReassignAgency] = useState(false)
   const [openApp, setOpenApp] = useState<{ id: string; stage?: number } | null>(null)
   const zone = store.agencyTimezone || 'Asia/Kolkata'
   const [exporting, setExporting] = useState(false)
@@ -155,6 +157,7 @@ export function DailyWork({ onOpenAll }: { onOpenAll: () => void }) {
       <ReminderBanner />
       <PageHeader title="Tasks"
         actions={<>
+          {store.can('reassign') && <Button onClick={() => setReassignAgency(true)}>Reassign by agency</Button>}
           <Button onClick={onOpenAll}><ListChecks size={15} aria-hidden="true" />All 48-hour tasks</Button>
           <Button onClick={() => void refreshAll()}><RefreshCw size={15} aria-hidden="true" />Refresh</Button>
           <Button onClick={() => void exportList(mine ? store.me.name : person)} disabled={exporting} aria-busy={exporting}>
@@ -207,6 +210,7 @@ export function DailyWork({ onOpenAll }: { onOpenAll: () => void }) {
             canDeleteNote={(row, note) => canDeleteNote(note, row, store.me)} onDeleteNote={(_row, note) => deleteNote(note.id)} />
         )}
       </section>
+      {reassignAgency && <ReassignAgencyDialog onClose={() => setReassignAgency(false)} onSaved={() => void refreshAll().catch(() => undefined)} />}
       <StageModal applicationId={openApp?.id ?? null} open={!!openApp} focusStage={openApp?.stage} dailyNotes={noteRow && (
         <NotesCell key={noteRow.applicationId} row={noteRow} zone={zone} canAdd={canWorkRow(noteRow)}
           authorName={store.me?.name} onAdd={addNote} />

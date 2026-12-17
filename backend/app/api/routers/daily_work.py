@@ -29,7 +29,7 @@ def _who(user: User, staff: str | None):
     """Whose candidates the caller may read: (supervisor, owner ids or a select of them for the rows, select of every recruiter or None)."""
     supervisor = is_admin_level(user)
     if supervisor:
-        everyone = daily_work.recruiter_ids()
+        everyone = daily_work.recruiter_ids(include_admin=True)
         return supervisor, [staff] if staff not in (None, "all") else everyone, everyone
     if staff not in (None, "all", user.id):
         raise HTTPException(403, "You can only see your own candidates.")
@@ -37,7 +37,7 @@ def _who(user: User, staff: str | None):
 
 
 def _roster(session):
-    return list(session.execute(select(User.id, User.name, User.active).where(User.role == Role.staff, not_deleted_user())
+    return list(session.execute(select(User.id, User.name, User.active).where(User.role.in_((Role.staff, Role.admin)), not_deleted_user())
                                 .order_by(User.name, User.id)).all())
 
 
@@ -69,7 +69,7 @@ def daily_work_current_count(staff: str | None = None, q: str = "", db: Session 
     supervisor, selector, _everyone = _who(user, staff)
 
     def read():
-        if supervisor and isinstance(selector, list) and not db.scalar(daily_work.recruiter_ids(selector[0])):
+        if supervisor and isinstance(selector, list) and not db.scalar(daily_work.recruiter_ids(selector[0], include_admin=True)):
             raise HTTPException(404, "Recruiter not found")
         total = daily_work.current_process_count(db, selector, *_search_predicates(q), now=datetime.now(timezone.utc)) if supervisor or selector else 0
         return {"total": total}

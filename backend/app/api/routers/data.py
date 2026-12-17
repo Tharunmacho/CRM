@@ -1561,6 +1561,18 @@ def delete_todo(todo_id: str, db: Session = Depends(get_db), user: User = Depend
 
 # ------------------------------------------------------------- reassignment
 
+@router.get("/candidates/reassign/by-agency")
+def candidates_to_reassign_by_agency(agency: str = Query(min_length=1, max_length=200),
+                                     db: Session = Depends(get_db), user: User = Depends(require_admin_level())) -> dict:
+    from app.services.agency_display import agency_display_expression
+    agency_name = " ".join(agency.split())
+    if not agency_name:
+        raise HTTPException(422, "Enter the agency name.")
+    recorded = func.regexp_replace(agency_display_expression(require_assignment=True), r"\s+", " ", "g")
+    ids = db.scalars(select(Candidate.id).where(func.lower(recorded) == func.lower(agency_name)).order_by(Candidate.id))
+    return {"candidateIds": list(ids)}
+
+
 class ReassignIn(BaseModel):
     candidateIds: list[str]
     toUserId: str
@@ -1583,7 +1595,7 @@ def reassign(body: ReassignIn, db: Session = Depends(get_db), user: User = Depen
             raise HTTPException(422, "Give a reason for restarting the 48-hour timer")
     from app.api.routers.candidates import ensure_assignable, lock_assignment_cursor
     lock_assignment_cursor(db)
-    target = ensure_assignable(db, body.toUserId)
+    target = ensure_assignable(db, body.toUserId, allow_admin=True)
     ids = sorted(set(body.candidateIds))
     if not ids:
         raise HTTPException(422, "Select at least one candidate")

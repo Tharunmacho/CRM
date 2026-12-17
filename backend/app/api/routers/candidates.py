@@ -553,12 +553,14 @@ def duplicate_match(db: Session, existing: Candidate, fields: list[str], user: U
     ).model_dump(by_alias=True, mode="json")
 
 
-def ensure_assignable(db: Session, user_id: str | None) -> User:
+def ensure_assignable(db: Session, user_id: str | None, *, allow_admin: bool = False) -> User:
     """The person a supervisor hands a candidate to: an active recruiter, or the MD (who may also hold candidates by hand), not on leave."""
     from app.services.attendance_availability import unavailable_staff_ids
     target = db.get(User, user_id) if user_id else None
-    if target is None or target.role not in (Role.staff, Role.manager) or not target.active or target.on_leave or target.id in unavailable_staff_ids(db):
-        raise HTTPException(422, "Choose an active recruiter or the MD who is not on leave")
+    roles = (Role.staff, Role.manager, Role.admin) if allow_admin else (Role.staff, Role.manager)
+    if target is None or target.role not in roles or not target.active or target.on_leave or target.id in unavailable_staff_ids(db):
+        message = "Choose an active recruiter, Administrator, or MD who is not on leave" if allow_admin else "Choose an active recruiter or the MD who is not on leave"
+        raise HTTPException(422, message)
     return target
 
 

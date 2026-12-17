@@ -408,3 +408,24 @@ def test_a_recruiter_cannot_reassign_or_sweep_candidates_but_an_md_can(env):
     act_as(env, "manager")
     assert reassign(env, [candidate.id], "b").status_code == 200
     assert env.client.post("/api/candidates/assign-waiting").status_code == 200
+
+
+def test_supervisor_can_move_an_exact_agency_from_multiple_recruiters_to_admin(env):
+    env.db.add_all([
+        m.Candidate(id="agency-a", ref="AG-1", name="First", phone="9000001901", owner_id="a", source=m.Source.referral, source_detail="Example Agency"),
+        m.Candidate(id="agency-b", ref="AG-2", name="Second", phone="9000001902", owner_id="b", source=m.Source.referral, source_detail="EXAMPLE  AGENCY"),
+        m.Candidate(id="other-agency", ref="AG-3", name="Third", phone="9000001903", owner_id="b", source=m.Source.referral, source_detail="Example Agency Two"),
+    ])
+    env.db.commit()
+    url = "/api/candidates/reassign/by-agency"
+    params = {"agency": "example agency"}
+    act_as(env, "a")
+    assert env.client.get(url, params=params).status_code == 403
+    act_as(env, "admin")
+    matched = env.client.get(url, params=params)
+    assert matched.status_code == 200, matched.text
+    assert matched.json() == {"candidateIds": ["agency-a", "agency-b"]}
+    moved = env.client.post("/api/candidates/reassign", json={**matched.json(), "toUserId": "admin", "reason": "Agency handover"})
+    assert moved.status_code == 200, moved.text
+    env.db.expire_all()
+    assert [env.db.get(m.Candidate, key).owner_id for key in ("agency-a", "agency-b", "other-agency")] == ["admin", "admin", "b"]

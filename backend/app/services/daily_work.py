@@ -843,8 +843,9 @@ def current_process_count(db, owner_ids, *predicates, now):
     return db.scalar(statement) or 0
 
 
-def recruiter_ids(staff_id=None):
-    owners = select(User.id).where(User.role == Role.staff, not_deleted_user())
+def recruiter_ids(staff_id=None, *, include_admin: bool = False):
+    roles = (Role.staff, Role.admin) if include_admin else (Role.staff,)
+    owners = select(User.id).where(User.role.in_(roles), not_deleted_user())
     return owners.where(User.id == staff_id) if staff_id else owners
 
 
