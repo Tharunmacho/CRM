@@ -135,17 +135,17 @@ export function ClientStatusReport() {
       </div>
 
       {error && <div role="alert" className="rm-alert cs-alert"><span><AlertCircle size={15} aria-hidden="true" />{error}</span><button type="button" onClick={refresh}>Try again</button></div>}
+      {data && <div className="rm-foot" aria-live="polite"><span>
+        {shown.length.toLocaleString()} of {all.length.toLocaleString()} {all.length === 1 ? 'placement' : 'placements'} across {candidates.toLocaleString()} {candidates === 1 ? 'candidate' : 'candidates'}
+        {', '}{(shown.length - travelled).toLocaleString()} active and {travelled.toLocaleString()} travelled
+      </span></div>}
       <div className="cs-table">
-        <DataTable compact gridLines sticky maxHeight="72vh" pageSize={100} loading={!data && !error} rows={shown} columns={COLUMNS}
+        <DataTable compact gridLines sticky maxHeight="72vh" pageSize={100} paginationPosition="top" loading={!data && !error} rows={shown} columns={COLUMNS}
           rowKey={row => row.applicationId} onView={view.onView} resetPageKey={`${filters.clientId}:${filters.orderId}:${filters.ownerId}:${filters.stage ?? ''}:${filters.from ?? ''}:${filters.to ?? ''}:${filters.missing ?? ''}:${query}:${card ?? ''}`}
           empty={<EmptyState icon={<UserCheck size={20} strokeWidth={1.6} />} title={narrowed ? 'No candidates match these filters' : 'No approved candidates yet'}
             description={narrowed ? 'Clear a filter to see more.' : 'Candidates the client selects at the interview appear here, with their passport, offer and visa.'}
             action={narrowed ? <Button size="sm" onClick={clearAll}>Clear filters</Button> : undefined} />} />
       </div>
-      {data && <footer className="rm-foot"><span>
-        {shown.length.toLocaleString()} {shown.length === 1 ? 'placement' : 'placements'} across {candidates.toLocaleString()} {candidates === 1 ? 'candidate' : 'candidates'}
-        {' ? '}{(shown.length - travelled).toLocaleString()} active ? {travelled.toLocaleString()} travelled
-      </span></footer>}
     </section>
   </div>
 }

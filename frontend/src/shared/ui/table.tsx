@@ -55,6 +55,7 @@ interface DataTableProps<T> {
   selected?: string[]
   onSelectedChange?: (ids: string[]) => void
   pageSize?: number
+  paginationPosition?: 'top' | 'bottom'
   empty?: ReactNode
   /** Extra class on a row, e.g. to tint overdue rows. */
   rowClassName?: (row: T) => string | undefined
@@ -127,6 +128,7 @@ export function DataTable<T>({
   selected = [],
   onSelectedChange,
   pageSize = 25,
+  paginationPosition = 'bottom',
   empty,
   rowClassName,
   dense,
@@ -270,8 +272,39 @@ export function DataTable<T>({
     return <>{empty ?? <EmptyState title="Nothing here yet" />}</>
   }
 
+  const pagination = !loading && sorted.length > 0 && (
+    <div className={cn('ui-table-pagination flex items-center justify-between border-rule-soft px-4 py-3 text-[13px] text-ink-500', paginationPosition === 'top' ? 'border-b' : 'border-t')}>
+      <span className="tnum" aria-live="polite">
+        {safePage * pageSize + 1}–{Math.min(total, (safePage + 1) * pageSize)} of{' '}
+        {total}
+      </span>
+      <div className="flex items-center gap-2">
+        <button
+          onClick={() => changePage(Math.max(0, safePage - 1))}
+          disabled={safePage === 0}
+          className="ui-page-button flex h-8 w-8 items-center justify-center rounded-control border border-rule bg-white hover:bg-field disabled:opacity-40"
+          aria-label="Previous page"
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+        <span className="tnum px-1">
+          {safePage + 1} / {pageCount}
+        </span>
+        <button
+          onClick={() => changePage(Math.min(pageCount - 1, safePage + 1))}
+          disabled={safePage >= pageCount - 1}
+          className="ui-page-button flex h-8 w-8 items-center justify-center rounded-control border border-rule bg-white hover:bg-field disabled:opacity-40"
+          aria-label="Next page"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </button>
+      </div>
+    </div>
+  )
+
   return (
     <div className={cn('ui-data-table min-w-0 max-w-full', compact && 'is-compact', dense && 'is-dense', grid ? 'is-grid' : 'is-plain', grid && zebra && 'is-zebra', loading && 'is-loading')}>
+      {paginationPosition === 'top' && pagination}
       <div ref={scrollRef} tabIndex={0} data-edge-start="false" data-edge-end="false" className={cn('ui-table-scroll scrollbar-thin max-w-full overflow-x-auto', sticky && 'is-sticky overflow-y-auto')} style={sticky ? { maxHeight } : undefined}>
         <table className={cn('w-full border-collapse', compact ? 'text-[13px]' : 'text-[14px]', fixedLayout && 'is-fixed')} style={tableVars} aria-busy={loading || undefined}>
           <thead>
@@ -506,35 +539,7 @@ export function DataTable<T>({
         empty ?? <EmptyState title="Nothing matches your filters" />
       )}
 
-      {!loading && sorted.length > 0 && (
-        <div className="ui-table-pagination flex items-center justify-between border-t border-rule-soft px-4 py-3 text-[13px] text-ink-500">
-          <span className="tnum" aria-live="polite">
-            {safePage * pageSize + 1}–{Math.min(total, (safePage + 1) * pageSize)} of{' '}
-            {total}
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => changePage(Math.max(0, safePage - 1))}
-              disabled={safePage === 0}
-              className="ui-page-button flex h-8 w-8 items-center justify-center rounded-control border border-rule bg-white hover:bg-field disabled:opacity-40"
-              aria-label="Previous page"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <span className="tnum px-1">
-              {safePage + 1} / {pageCount}
-            </span>
-            <button
-              onClick={() => changePage(Math.min(pageCount - 1, safePage + 1))}
-              disabled={safePage >= pageCount - 1}
-              className="ui-page-button flex h-8 w-8 items-center justify-center rounded-control border border-rule bg-white hover:bg-field disabled:opacity-40"
-              aria-label="Next page"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      )}
+      {paginationPosition === 'bottom' && pagination}
     </div>
   )
 }
