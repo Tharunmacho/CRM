@@ -12,7 +12,7 @@ from datetime import date
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, case, or_, select
 from sqlalchemy import text as sql_text
 from sqlalchemy.orm import Session
 
@@ -27,7 +27,7 @@ SOURCE_LABELS = {"email": "Email", "whatsapp": "WhatsApp", "walk_in": "Walk-in",
 SOURCE_ORDER = ("whatsapp", "email", "walk_in", "referral", "other")
 # source_detail holds a typed agent / referrer, but automatic intake stores a machine pointer there (see candidate_search).
 MACHINE_SOURCE_DETAIL = re.compile(MACHINE_SOURCE_DETAIL_PATTERN)
-RECRUITER_ROLES = (Role.staff, Role.manager)
+RECRUITER_ROLES = (Role.admin, Role.manager, Role.staff)
 SOURCE_DETAIL_LIMIT = 255
 PENDING_COMMENCEMENT = "_pendingCommencementDate"
 
@@ -80,7 +80,7 @@ def read_agencies(session: Session) -> list:
 def read_recruiters(session: Session) -> list:
     return list(session.execute(
         select(User.id, User.name, User.role).where(User.active.is_(True), User.on_leave.is_(False), User.role.in_(RECRUITER_ROLES))
-        .order_by(User.name, User.id)).all())
+        .order_by(case((User.role == Role.admin, 0), else_=1), User.name, User.id)).all())
 
 
 # ------------------------------------------------------------------ the payload block
@@ -142,9 +142,9 @@ def _recruiter(db: Session, user_id: str) -> User:
     from app.services.attendance_availability import unavailable_staff_ids
     target = db.get(User, user_id) if user_id else None
     if target is None or not target.active or target.role not in RECRUITER_ROLES or target.on_leave:
-        raise HTTPException(422, "Choose an active recruiter or MD who is not on leave.")
+        raise HTTPException(422, "Choose an active Administrator, MD, or recruiter who is not on leave.")
     if target.role == Role.staff and target.id in unavailable_staff_ids(db):
-        raise HTTPException(422, "Choose an active recruiter or MD who is not on leave.")
+        raise HTTPException(422, "Choose an active Administrator, MD, or recruiter who is not on leave.")
     return target
 
 

@@ -327,7 +327,8 @@ def test_assignment_block_shape_and_what_each_role_may_change(desk):
     as_user(desk, "admin", Role.admin)
     block = assignment(desk)
     assert block["can"] == {"job": True, "source": True, "agency": True, "recruiter": True}
-    assert {r["id"]: r["role"] for r in block["options"]["recruiters"]} == {"staff": "staff", "other": "staff", "manager": "manager"}
+    assert {r["id"]: r["role"] for r in block["options"]["recruiters"]} == {"admin": "admin", "staff": "staff", "other": "staff", "manager": "manager"}
+    assert block["options"]["recruiters"][0]["id"] == "admin"
 
 
 def test_a_candidate_without_a_job_is_mapped_from_the_form(desk):
@@ -544,9 +545,11 @@ def test_recruiter_changes_are_for_admin_level_roles_only(desk):
         db.add(User(id="gone", name="Gone", email="gone@example.test", role=Role.staff, active=False))
         db.add(User(id="leave", name="Leave", email="leave@example.test", role=Role.staff, active=True, on_leave=True))
         db.commit()
-    for bad in ("admin", "gone", "leave", "nobody"):
+    assert put_assignment(desk, {"recruiterId": "admin"}).status_code == 200
+    assert assignment(desk)["recruiter"]["id"] == "admin"
+    for bad in ("gone", "leave", "nobody"):
         assert put_assignment(desk, {"recruiterId": bad}).status_code == 422, bad
-    assert assignment(desk)["recruiter"]["id"] == "staff"  # every refusal left the owner as it was
+    assert assignment(desk)["recruiter"]["id"] == "admin"  # every refusal left the owner as it was
 
 
 def test_the_client_staff_routing_rule_still_applies_when_mapping_from_the_form(desk):

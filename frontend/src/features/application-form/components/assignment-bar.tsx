@@ -1,3 +1,4 @@
+import { compareStaffOrder } from '@/shared/model/staff-order'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Loader2, Lock, Unlink } from 'lucide-react'
@@ -239,7 +240,7 @@ export function AssignmentBar({
             {assignment.recruiter && !options.recruiters.some((item) => item.id === assignment.recruiter?.id) && (
               <option value={assignment.recruiter.id} disabled>{assignment.recruiter.name}</option>
             )}
-            {options.recruiters.map((item) => <option key={item.id} value={item.id}>{item.name}{item.role ? ` (${roleWord(item.role)})` : ''}</option>)}
+            {[...options.recruiters].sort((a, b) => Number(b.role === 'admin') - Number(a.role === 'admin') || compareStaffOrder(a, b)).map((item) => <option key={item.id} value={item.id}>{item.name}{item.role ? ` (${roleWord(item.role)})` : ''}</option>)}
           </Select>
         ) : (
           <p className="af-assign-value" id="af-assign-recruiter">{assignment.recruiter?.name || NOT_ASSIGNED_TEXT}</p>
