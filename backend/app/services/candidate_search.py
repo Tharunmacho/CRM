@@ -226,6 +226,8 @@ def job_title_key():
 
 # The Data Bank's "No industry" choice of the Industry filter.
 NO_INDUSTRY = "__none__"
+OIL_GAS_LABELS = ("oil & gas", "oil and gas", "oil/gas", "oil / gas", "oil&gas")
+
 
 
 def exact_job_title(term: str) -> str | None:
@@ -254,7 +256,8 @@ def search_statement(filters: Search, lead=(), *, include_last_placement=False):
         # The one job title: a filter matches part of it in any case; sorting ignores case, candidates without one last.
         "job_title": func.lower(Candidate.job_title),
         # Industry / sector: an exact choice of the option list (any case), never a part of another sector.
-        "industry": func.lower(Candidate.industry_sector),
+        "industry": normalized(Candidate.industry_sector),
+        "sector": normalized(Candidate.sector),
     }
     last = last_placement() if filters.bank else None
     if last is not None:
@@ -297,9 +300,11 @@ def search_statement(filters: Search, lead=(), *, include_last_placement=False):
         lowered = term.lower()
         identity_fields = [Candidate.name, Candidate.phone, Candidate.whatsapp, Candidate.email, Candidate.passport_no]
         text_fields = [Candidate.nationality, Candidate.current_city, Candidate.country_preference, cast(Candidate.skills, String), cast(Candidate.designations, String),
-                       Candidate.job_title, agent, User.name, intake.name, Designation.title, Company.name, client_name, Order.country, Order.city]
+                       Candidate.job_title, Candidate.industry_sector, Candidate.sector, agent, User.name, intake.name, Designation.title, Company.name, client_name, Order.country, Order.city]
         identity = [literal_contains(field, term) for field in identity_fields]
         clauses = [literal_contains(field, term) for field in text_fields]
+        if lowered in OIL_GAS_LABELS:
+            clauses.append(normalized(Candidate.industry_sector).in_(OIL_GAS_LABELS))
         resume = Candidate.resume_tsv.op("@@")(func.websearch_to_tsquery("simple", term))
         squeezed = term.replace(" ", "")
         if len(squeezed) >= 3:  # "sureshagent" still finds "Suresh Agent": names and agents are also compared without spaces
@@ -435,8 +440,13 @@ def search_statement(filters: Search, lead=(), *, include_last_placement=False):
             query = query.where(job_title_key() == normalized(exact) if exact else job_title_key().is_(None))
             continue
         expression = expressions[key]
-        if key == "industry":   # NO_INDUSTRY lists the candidates not filed under any industry yet
-            query = query.where(Candidate.industry_sector.is_(None) if term.strip() == NO_INDUSTRY else expression == term.strip().lower())
+        if key in ("industry", "sector"):
+            if term.strip() == NO_INDUSTRY:
+                query = query.where(func.nullif(expression, "").is_(None))
+            elif key == "industry" and " ".join(term.lower().split()) in OIL_GAS_LABELS:
+                query = query.where(expression.in_(OIL_GAS_LABELS))
+            else:
+                query = query.where(expression == normalized(term))
             continue
         if key == "status":
             query = query.where(or_(*status_matches(term.strip().lower())))
@@ -488,16 +498,41 @@ def summary_search(filters: Search) -> Search:
     return replace(filters, sort="new_first", direction="desc", rank=False)
 
 
+def classification_options(db, filters: Search) -> dict:
+    pool = search_statement(summary_search(filters)).order_by(None).with_only_columns(
+        Candidate.industry_sector.label("industry"), Candidate.sector.label("sector"),
+    ).subquery()
+    result = {}
+    for field, key_name in (("industry", "industries"), ("sector", "sectors")):
+        value = pool.c[field]
+        key = normalized(value)
+        label = func.mode().within_group(normalized_label(value))
+        result[key_name] = list(db.scalars(
+            select(label).where(key != "").group_by(key).order_by(key)
+        ))
+    return result
+
+
 def job_title_summary(db, filters: Search) -> dict:
     """The Job Title-wise Resume Summary: how many candidates the search finds per job title, most first then A to Z; Others (no
     title) and the total apart. ONE grouped statement over the list's own predicates (see summary_search). A title stored in two
     spellings is one row, in the spelling most of its candidates have."""
+    from app.services.industry_sector import title_category
+
     pool = (search_statement(summary_search(filters)).order_by(None)
-            .with_only_columns(job_title_key().label("key"), normalized_label(Candidate.job_title).label("title")).subquery("title_pool"))
+            .with_only_columns(job_title_key().label("key"), normalized_label(Candidate.job_title).label("title"),
+                               Candidate.industry_sector.label("industry"), Candidate.sector.label("sector")).subquery("title_pool"))
     resumes = func.count()
-    groups = db.execute(select(pool.c.key, func.mode().within_group(pool.c.title).label("title"), resumes.label("resumes"))
+    groups = db.execute(select(
+        pool.c.key, func.mode().within_group(pool.c.title).label("title"), resumes.label("resumes"),
+        func.array_agg(func.distinct(pool.c.industry)).filter(pool.c.industry.is_not(None)).label("industries"),
+        func.array_agg(func.distinct(pool.c.sector)).filter(pool.c.sector.is_not(None)).label("sectors"),
+    )
                         .group_by(pool.c.key).order_by(resumes.desc(), pool.c.key)).all()
-    rows = [{"title": group.title, "count": group.resumes} for group in groups if group.key is not None]
+    rows = [{
+        "title": group.title, "count": group.resumes, "category": title_category(group.title),
+        "industries": sorted(group.industries or [], key=str.casefold), "sectors": sorted(group.sectors or [], key=str.casefold),
+    } for group in groups if group.key is not None]
     others = sum(group.resumes for group in groups if group.key is None)
     return {"rows": rows, "others": others, "total": others + sum(row["count"] for row in rows)}
 

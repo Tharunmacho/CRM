@@ -139,6 +139,7 @@ export interface Candidate {
   jobDurationPreference?: string | null
   /** Industry / sector: a value of the admin-managed industry_sector list (migration 0080). */
   industrySector?: string | null
+  sector?: string | null
   bestTimeToContact?: string | null
   nextFollowUpDate?: string | null
   /** Application-form screening answers (migration 0021). Free text; may hold several countries. */

@@ -27,7 +27,7 @@ def test_software_developer_then_welder_is_a_welder():
     assert title(work_history=list(reversed(history))) == ("Welder", "experience")
     # The same jobs read from a resume (start / end keys) give the same title.
     resume = [{"title": "Software Developer", "start": "Jan 2008", "end": "Dec 2018"}, {"title": "TIG Welder", "start": "2022", "end": "Till date"}]
-    assert title(resume_experience=resume) == ("Welder", "experience")
+    assert title(resume_experience=resume) == ("TIG Welder", "experience")
 
 
 @pytest.mark.parametrize("ongoing", ["Present", "current", "Till Date", "now", "ongoing", "to date"])
@@ -137,17 +137,56 @@ def test_same_october_employment_preserves_designation_on_save_and_refresh(sourc
     ("Software Test Engineer", "Software Developer", "Software Developer"), ("Safety Engineer", "Safety Officer", "Safety Officer"),
     ("TIG Welder", "Welder", "Welder"), ("Tandoor Chef", "Chef", "Chef"), ("Sewing Machine Operator", "Tailor", "Tailor"),
 ])
-def test_only_automatic_intake_preserves_qualified_designations(raw, expected, legacy):
+def test_catalogue_mapping_remains_available_for_preferences_and_inference(raw, expected, legacy):
     assert canonical_title(raw, intake=True) == expected
     assert canonical_title(expected, intake=True) == expected
-    history = [{"designation": raw, "period": "Oct 2024 - Present"}]
-    assert title(candidate_source="email", work_history=history) == (expected, "experience")
-    assert title(channel="whatsapp", resume_text=f"Work history\nDesignation: {raw} | Oct 2024 - Present") == (expected, "experience")
     if legacy:
-        assert title(candidate_source="walk_in", work_history=history) == (legacy, "experience")
         assert title(candidate_source="email", designations=[raw], preference_mark="manual") == (legacy, "preferred")
         if legacy != expected:
             assert legacy in INTAKE_SPECIALTY_REPAIR_TITLES
+
+
+@pytest.mark.parametrize("source", ["email", "whatsapp", "walk_in"])
+@pytest.mark.parametrize(("designation", "expected"), [
+    ("TIG Welder", "TIG Welder"),
+    ("Senior Pipe Welder (6G)", "Senior Pipe Welder (6G)"),
+    ("ELETRICAL DESGIN ENGINER", "Electrical Design Engineer"),
+    ("Senior Pipe Fitter", "Senior Pipe Fitter"),
+    ("Tandoor Chef", "Tandoor Chef"),
+    ("Software Test Engineer", "Software Test Engineer"),
+    ("CNC Operator", "CNC Operator"),
+    ("Sr. Electrical Design Engineer", "Sr. Electrical Design Engineer"),
+    ("QA/QC Engineer", "QA/QC Engineer"),
+])
+def test_recent_work_preserves_designation_independently_of_category(source, designation, expected):
+    history = [
+        {"designation": "Painter", "period": "2017 - 2020"},
+        {"designation": designation, "category": "Construction", "period": "2021 - Present"},
+    ]
+    assert title(candidate_source=source, work_history=history) == (expected, "experience")
+    if source != "walk_in":
+        assert title(channel=source, resume_text=f"Work history\nDesignation: {designation} | 2021 - Present") == (expected, "experience")
+
+
+def test_recent_designation_refines_a_generic_automatic_preference():
+    evidence = dict(designations=["Manager"], work_history=[{"designation": "Operations Manager"}])
+    assert title(**evidence) == ("Operations Manager", "experience")
+    assert title(**evidence, preference_mark="manual") == ("Manager", "preferred")
+
+
+def test_dated_specific_work_can_replace_an_unrelated_generic_automatic_preference():
+    assert title(designations=["Manager"], work_history=[
+        {"designation": "Pipe Fitter", "period": "2024 - Present"},
+    ]) == ("Pipe Fitter", "experience")
+    assert title(designations=["Manager"], work_history=[{"designation": "Pipe Fitter"}]) == ("Manager", "preferred")
+
+
+def test_recent_job_title_ignores_category_only_work_history():
+    history = [
+        {"category": "Construction", "period": "2022 - Present"},
+        {"designation": "TIG Welder", "period": "2020 - 2021"},
+    ]
+    assert title(candidate_source="email", work_history=history) == ("TIG Welder", "experience")
 
 
 def test_repair_covers_only_old_catalogue_groups_with_new_intake_specialties():
@@ -194,10 +233,11 @@ def test_undated_and_malformed_additional_documents_leave_the_primary_fallback()
 def test_first_usable_undated_primary_role_beats_an_older_resume_headline(source):
     frozen = run_path(str(Path(__file__).resolve().parents[1] / "alembic/versions/0072_candidate_job_title.py"))
     roles = [{"title": "N/A"}, {"title": "TIG Welder", "duration": "6 months"}, {"title": "Driver", "period": "12 years"}]
-    for evidence, derive in ((Evidence, derive_title), (frozen["Evidence"], frozen["derive_title"])):
+    for evidence, derive, latest_title in ((Evidence, derive_title, "TIG Welder"),
+                                          (frozen["Evidence"], frozen["derive_title"], "Welder")):
         for history in ("work_history", "resume_experience"):
             profile = evidence(candidate_source=source, headline="Mason", **{history: roles})
-            assert derive(profile, TODAY) == ("Welder", "experience")
+            assert derive(profile, TODAY) == (latest_title, "experience")
             profile.additional_resume_histories = [[{"title": "Painter", "end": "2018"}]]
             assert derive(profile, TODAY) == ("Painter", "experience")
 
@@ -281,29 +321,32 @@ def test_a_merged_raw_cv_with_only_pages_can_supply_the_latest_job():
         "additional_documents": [{"passport": {"pages": [{"text": "Role: Chef"}]}}, {"resume": {"pages": [
             {"text": "Work Experience\nPipe Fitter\nJan 2020 - Mar 2024"}]}}],
     })
-    assert derive_title(job_title_sync._evidence(candidate, None), TODAY) == ("Fitter", "experience")
+    assert derive_title(job_title_sync._evidence(candidate, None), TODAY) == ("Pipe Fitter", "experience")
 
 
-def test_migration_and_refresh_derive_the_same_intake_titles_from_projected_rows():
+def test_refresh_preserves_designation_from_the_same_projected_rows_as_the_frozen_migration():
     from app.services import job_title_sync
 
     frozen = run_path(str(Path(__file__).resolve().parents[1] / "alembic/versions/0072_candidate_job_title.py"))
-    # Only the live projection needs employer identity to reconcile two versions of the same dated job.
+    # The live projection also carries intake origin and the employer used to reconcile dated jobs.
     employer_keys = {f"'{key}'," for key in ("company", "employer", "organization", "organisation", "company_name")}
     tokens = job_title_sync.PROFILE_SQL.split()
     assert all(tokens.count(key) == 2 for key in employer_keys)  # primary and additional resumes
-    assert [token for token in tokens if token not in employer_keys] == frozen["PROFILE_SQL"].split()
+    assert [token for token in tokens if token not in (*employer_keys, "c.intake_origin,")] == frozen["PROFILE_SQL"].split()
     row = dict(source_detail="person_review:old", designations=["Chef"], skills=["Welding"], preference_mark=None,
                work_history=[], job_applied="Driver", primary_resume={}, additional_resumes=[])
     for source in ("email", "whatsapp"):
-        for read, derive in ((job_title_sync.row_evidence, derive_title), (frozen["_row_evidence"], frozen["derive_title"])):
+        for read, derive, latest_title in (
+            (job_title_sync.row_evidence, derive_title, "TIG Welder"),
+            (frozen["_row_evidence"], frozen["derive_title"], "Welder"),
+        ):
             profile = dict(row, source=source)
             assert derive(read(profile), TODAY) == (None, None)
             assert derive(read(dict(profile, preference_mark="manual")), TODAY) == ("Chef", "preferred")
             profile["primary_resume"] = {"designation": "Painter"}
             assert derive(read(profile), TODAY) == ("Painter", "resume")
             profile["additional_resumes"] = [{"page_text": "Work experience: Driver (2018 - 2020); TIG Welder (2022 - Present)"}]
-            assert derive(read(profile), TODAY) == ("Welder", "experience")
+            assert derive(read(profile), TODAY) == (latest_title, "experience")
 
 
 def test_resume_text_labelled_line_headline_then_a_clear_most_frequent_trade():

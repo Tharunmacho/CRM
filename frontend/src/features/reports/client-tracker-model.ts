@@ -10,12 +10,16 @@ export interface TrackerRow {
   advance: string; stage: string; remarks: string
   stageNo: number; travelled: boolean; travelDate: string | null
 }
-export interface TrackerOptions { clients: string[]; countries: string[]; agencies: string[]; stages: { no: number; label: string }[] }
-export interface TrackerResult { columns: string[]; rows: TrackerRow[]; total: number; options: TrackerOptions }
-export interface TrackerFilters { client: string; country: string; agency: string; stage: string; includeTravelled: boolean }
+export interface TrackerOptions {
+  clients: string[]; countries: string[]; agencies: string[]; months: string[]
+  recruiters: { id: string; label: string }[]
+  stages: { no: number; label: string; count: number }[]
+}
+export interface TrackerResult { columns: string[]; rows: TrackerRow[]; total: number; prescreened: number; options: TrackerOptions }
+export interface TrackerFilters { client: string; country: string; agency: string; stage: string; month: string; recruiterId: string; includeTravelled: boolean }
 
-export const EMPTY_TRACKER_FILTERS: TrackerFilters = { client: '', country: '', agency: '', stage: '', includeTravelled: true }
-export const NO_TRACKER_OPTIONS: TrackerOptions = { clients: [], countries: [], agencies: [], stages: [] }
+export const EMPTY_TRACKER_FILTERS: TrackerFilters = { client: '', country: '', agency: '', stage: '', month: '', recruiterId: '', includeTravelled: true }
+export const NO_TRACKER_OPTIONS: TrackerOptions = { clients: [], countries: [], agencies: [], months: [], recruiters: [], stages: [] }
 
 /** The columns of the sheet, in order: the header the client reads and the row field each one shows. */
 export const TRACKER_COLUMNS: readonly { key: keyof TrackerRow; label: string; numeric?: boolean }[] = [
@@ -35,6 +39,8 @@ export function trackerQuery(filters: TrackerFilters, format?: 'xlsx' | 'csv'): 
   const query = new URLSearchParams()
   const text = (key: string, value: string) => { const clean = value.replace(/\s+/g, ' ').trim(); if (clean) query.set(key, clean) }
   text('client', filters.client); text('country', filters.country); text('agency', filters.agency)
+  if (filters.month) query.set('month', filters.month)
+  if (filters.recruiterId) query.set('recruiter_id', filters.recruiterId)
   if (/^\d{1,2}$/.test(filters.stage.trim())) query.set('stage', String(Number(filters.stage)))
   if (!filters.includeTravelled) query.set('include_travelled', 'false')
   if (format) query.set('format', format)
@@ -48,7 +54,7 @@ export function trackerPath(filters: TrackerFilters, format?: 'xlsx' | 'csv'): s
 
 /** How many choices narrow the sheet (the travelled switch counts when it is off). */
 export function activeTrackerFilters(filters: TrackerFilters): number {
-  return [filters.client, filters.country, filters.agency, filters.stage].filter(value => value.trim()).length + (filters.stage || filters.includeTravelled ? 0 : 1)
+  return [filters.client, filters.country, filters.agency, filters.stage, filters.month, filters.recruiterId].filter(value => value.trim()).length + (filters.stage || filters.includeTravelled ? 0 : 1)
 }
 
 /** The picker's list, with a chosen value kept in it even when the current data no longer offers it. */

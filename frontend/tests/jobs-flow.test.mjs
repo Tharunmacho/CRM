@@ -41,7 +41,7 @@ test('New job is two separate popups from one button: the title alone, then ever
   assert.doesNotMatch(await read('app/routes.tsx'), /orders\/new/)
 })
 
-test('the details popup: the New agency look, one tab per group with Requirements (the Client checklist) first; Create job waits for a client', async () => {
+test('the details popup: the New agency look, one tab per group with Requirements (the Client dropdown) first; Create job waits for a client', async () => {
   const panel = await read('features/jobs/components/job-details-panel.tsx')
   assert.match(panel, /\? <div className=\{`jd-pane jd-card is-\$\{key\}`\} role="tabpanel" aria-label=\{label\} hidden=\{tab !== key\}>\{content\}<\/div>/,
     'one card per tab in the popup, the job page keeps its own tabs')
@@ -80,8 +80,10 @@ test('the details popup: the New agency look, one tab per group with Requirement
   const list = await read('features/jobs/components/client-checklist.tsx')
   assert.match(list, /disabled=\{state !== 'free'\}/)
   assert.match(list, /Already has this job/)
-  assert.match(list, /<div className="js-client-head">\s*\{label\}\s*<div className="js-client-tools">\s*\{choices\.length > 6 && <label className="cs-picker-search">[\s\S]*?<\/label>\}\s*\{action\}\s*<\/div>\s*<\/div>/,
-    'Client on the left, the search and New client on the right')
+  assert.match(list, /<details ref=\{dropdown\} className="js-client-dropdown">\s*<summary/)
+  assert.match(list, /if \(\(invalid \|\| hasFailures\) && dropdown\.current\) dropdown\.current\.open = true/)
+  assert.match(list, /\{action\}[\s\S]*?<details[\s\S]*?<\/summary>[\s\S]*?aria-label="Search clients"/)
+  assert.match(panel, /useState<'title' \| 'details'>\('title'\)/, 'a preselected title still opens the title step')
   assert.match(list, /<span className="js-opt-text" title=\{sub \? `\$\{option\.company\} · \$\{sub\}` : option\.company\}>\s*<span className="js-opt-line">\s*<b>\{option\.company\}<\/b>/,
     'one line per client, the whole text as its tooltip')
   assert.match(list, /'Tick one or more clients'/)

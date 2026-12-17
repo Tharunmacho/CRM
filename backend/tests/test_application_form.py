@@ -214,6 +214,22 @@ def test_unplaced_intake_can_save_and_reopen_a_staff_title_without_assigning_a_j
         assert (data["screening"]["jobTitle"], data["screening"]["jobTitleSource"]) == ("Steel Fixer", "manual")
 
 
+def test_recruiter_can_save_and_clear_custom_industry_and_sector(desk):
+    saved = desk.client.put(url(), json={"screening": {"industrySector": "Marine Services", "sector": "Port Operations"}})
+    assert saved.status_code == 200, saved.text
+    assert form(desk)["screening"]["industrySector"] == "Marine Services"
+    assert form(desk)["screening"]["sector"] == "Port Operations"
+    with desk.sessions() as db:
+        candidate = db.get(Candidate, "candidate")
+        candidate.ocr_data = {"resume": {"industry": "Oil & Gas"}}
+        db.commit()
+        assert candidate.industry_sector == "Marine Services"
+    cleared = desk.client.put(url(), json={"screening": {"industrySector": None, "sector": None}})
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["screening"]["industrySector"] is None
+    assert cleared.json()["screening"]["sector"] is None
+
+
 def test_manual_save_marks_manual_audits_and_survives_a_later_reading(desk):
     body = {"personal": {"fatherName": "Suresh Example", "dateOfBirth": "1990-01-01", "maritalStatus": "married", "languagesKnown": ["English", "english", "Hindi"]},
             "passport": {"passportNumber": "p1234567", "issueDate": "2020-01-06", "expiryDate": "2030-01-05", "placeOfIssue": "Cochin"},

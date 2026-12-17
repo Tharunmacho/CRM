@@ -209,9 +209,24 @@ def test_whatsapp_caption_fills_agency_without_changing_source_or_title(setup):
 def test_whatsapp_persists_the_latest_dated_role_in_the_resume_text(setup):
     sessions, settings = setup
     message_id = whatsapp_receipt(sessions, settings, message_id="wamid.dated", file_name="Electrician CV.pdf")
-    _, title, source = read(sessions, message_id, settings, {**NO_JOB, "phone": "9000000203", "email": "dated@example.test"},
-                            page_text="Designation: Chef\nWork history\nTIG Welder | 2021 - Present\nPainter | 2017 - 2019")
-    assert (title, source) == ("Welder", "experience")
+    fields = {**NO_JOB, "phone": "9000000203", "email": "dated@example.test"}
+    page = "Designation: Chef\nWork history\nTIG Welder | 2021 - Present\nPainter | 2017 - 2019"
+    candidate_id, title, source = read(sessions, message_id, settings, fields, page_text=page)
+    assert (title, source) == ("TIG Welder", "experience")
+    with sessions() as db:
+        # Simulate a title stored by the previous catalogue-based parser.
+        db.execute(update(Candidate).where(Candidate.id == candidate_id).values(job_title="Welder"))
+        db.commit()
+        assert job_title_sync.refresh_all(db)["updated"] >= 1
+        candidate = db.get(Candidate, candidate_id)
+        assert (candidate.job_title, candidate.job_title_source) == ("TIG Welder", "experience")
+        assert job_title_sync.refresh_all(db)["updated"] == 0
+
+        assert job_title_sync.set_title(db, candidate, "Welder")
+        db.commit()
+        job_title_sync.refresh_all(db)
+        candidate = db.get(Candidate, candidate_id)
+        assert (candidate.job_title, candidate.job_title_source) == ("Welder", "manual")
 
 
 @pytest.mark.parametrize("channel", ["email", "whatsapp"])

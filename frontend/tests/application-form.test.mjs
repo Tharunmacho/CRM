@@ -581,3 +581,26 @@ test('an entry the server sends without a link or without a destination is ignor
   assert.deepEqual(model.normalizeForm(server()).documents.resume.refiled, [])
   assert.equal(model.refiledNote({ uploaded: false, refiled: undefined }), '')
 })
+
+test('classification saves only edited screening fields and clears blank values with null', () => {
+  const { INDUSTRY_PATH, SECTOR_PATH } = model
+  const from = (screening) => model.toDraft(model.normalizeForm(server({ screening })))
+  const base = from({ industrySector: 'Engineering' })
+  const draft = from({ industrySector: 'Engineering' })
+  assert.equal(draft.extras[SECTOR_PATH], '')
+  assert.deepEqual(model.buildSavePayload(base, draft), {})
+
+  draft.extras[SECTOR_PATH] = '  Marine  '
+  assert.deepEqual(model.buildSavePayload(base, draft), { screening: { sector: 'Marine' } })
+
+  const refreshed = from({ industrySector: 'Construction' })
+  const rebased = model.rebaseDraft(base, draft, refreshed)
+  assert.equal(rebased.extras[INDUSTRY_PATH], 'Construction')
+  assert.deepEqual(model.buildSavePayload(refreshed, rebased), { screening: { sector: 'Marine' } })
+
+  const saved = from({ industrySector: 'Construction', sector: 'Marine' })
+  const cleared = model.toDraft(saved)
+  cleared.extras[INDUSTRY_PATH] = ''
+  cleared.extras[SECTOR_PATH] = ' '
+  assert.deepEqual(model.buildSavePayload(saved, cleared), { screening: { industrySector: null, sector: null } })
+})

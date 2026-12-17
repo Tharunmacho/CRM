@@ -28,6 +28,7 @@ import { FormErrorCard, FormSkeleton } from '@/features/application-form/compone
 import { SectionHeader } from '@/features/application-form/components/section-header'
 import { AssignmentBar } from '@/features/application-form/components/assignment-bar'
 import { CandidateJobTitleField } from '@/features/application-form/components/candidate-job-title-field'
+import { CandidateClassificationFields } from '@/features/application-form/components/candidate-classification-fields'
 import { CommencementField } from '@/features/application-form/components/commencement-field'
 import { DocumentsSection } from '@/features/application-form/components/documents-section'
 import { MergeIntoPicker } from '@/features/application-form/components/candidate-merge'
@@ -337,6 +338,7 @@ export default function ApplicationFormPage() {
                     vacancyClientId={vacancyClientId} onChooseClient={setVacancyClientId}
                     jobTitleControl={<CandidateJobTitleField key={form.candidate.id} candidate={form.candidate} onSave={state.saveJobTitle} />}
                     stageControl={<><StageControl form={form} canOpen={Boolean(application) && !stageBusy} onOpen={selectStage} /><CommencementField ctx={ctx.fill} canWork={canWork} /></>} />
+                  <CandidateClassificationFields ctx={ctx.fill} saving={saving} />
                   <div className="af-stage-workbench">
                   <RecruitmentStages form={form} canOpen={Boolean(application) && !stageBusy} selectedStage={selectedStage} onOpen={selectStage} prescreenOpen={!application} prescreenState={prescreenState} />
                   {application && selectedStage && <div className="af-stage-feedback" id="af-stage-feedback">

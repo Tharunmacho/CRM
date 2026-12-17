@@ -6,7 +6,7 @@ import json
 from app.db import models as m
 from app.db.models import Candidate, Source
 from app.services import response_cache as cache
-from app.services.candidate_search import Search, export_candidates, job_title_summary, search_candidates
+from app.services.candidate_search import Search, classification_options, export_candidates, job_title_summary, search_candidates
 from test_bootstrap_performance import assert_select_budget
 from test_candidate_exports import bank_records
 from test_data_bank_search import add, bank, map_to  # noqa: F401  (bank is a fixture)
@@ -33,8 +33,12 @@ def seed(db):
     db.commit()
 
 
+def counts_only(summary):
+    return {**summary, "rows": [{"title": row["title"], "count": row["count"]} for row in summary["rows"]]}
+
+
 def summary(db, **filters):
-    return job_title_summary(db, Search(bank=True, **filters))
+    return counts_only(job_title_summary(db, Search(bank=True, **filters)))
 
 
 def listed(db, **filters):
@@ -50,7 +54,7 @@ def test_resumes_are_counted_per_title_within_the_bank_most_first_then_a_to_z(ba
     assert summary(bank) == BANK_SUMMARY
     # The total is the list's own total; outside the bank (the Tasks search) the Chef on a job and the Welder who travelled count too.
     assert search_candidates(bank, Search(bank=True), 0, 50)['total'] == BANK_SUMMARY['total']
-    everyone = job_title_summary(bank, Search())
+    everyone = counts_only(job_title_summary(bank, Search()))
     assert everyone['rows'][0] == {'title': 'Chef', 'count': 4} and {'title': 'Welder', 'count': 2} in everyone['rows'] and everyone['total'] == 11
 
 
@@ -102,7 +106,7 @@ def test_the_endpoint_is_one_statement_kept_briefly_and_follows_candidate_change
     monkeypatch.setenv('CRM_RESPONSE_CACHE', '0')
     response, statements = statements_for(intake, api, path, params=bank_only)
     assert response.status_code == 200, response.text
-    assert response.json() == {'rows': [{'title': 'Cook', 'count': 3}], 'others': 3, 'total': 6}
+    assert counts_only(response.json()) == {'rows': [{'title': 'Cook', 'count': 3}], 'others': 3, 'total': 6}
     assert response.headers['cache-control'] == 'private, no-store'
     assert_select_budget(statements, 2)  # sign-in check + the one grouped statement
     bad = api.get(path, params={'column_filters': 'not json'})
@@ -115,11 +119,26 @@ def test_the_endpoint_is_one_statement_kept_briefly_and_follows_candidate_change
     assert kept.json() == first
     assert_select_budget(statements, 1)
     filtered = {**bank_only, 'column_filters': by_title('"Cook"')}
-    assert api.get(path, params=filtered).json() == {'rows': [{'title': 'Cook', 'count': 3}], 'others': 0, 'total': 3}
+    assert counts_only(api.get(path, params=filtered).json()) == {'rows': [{'title': 'Cook', 'count': 3}], 'others': 0, 'total': 3}
     kept, statements = statements_for(intake, api, path, params=filtered)
     assert kept.json()['total'] == 3
     assert_select_budget(statements, 1)
     with intake.sessions() as db:
         db.add(Candidate(id='c-new', ref='CND-N', name='New', phone='9000099999', source=Source.walk_in, job_title='Cook', job_title_source='manual'))
         db.commit()
-    assert api.get(path, params=bank_only).json()['rows'] == [{'title': 'Cook', 'count': 4}]
+    assert counts_only(api.get(path, params=bank_only).json())['rows'] == [{'title': 'Cook', 'count': 4}]
+
+
+def test_manual_classification_matches_search_options_and_summary(bank):
+    add(bank, "software", job_title="Software Engineer", job_title_source="manual",
+        industry_sector="Enterprise Apps", sector="Cloud Platforms", field_sources={"industrySector": "manual"})
+    bank.commit()
+    scope = dict(column_filters=json.dumps({"industry": "enterprise apps", "sector": "cloud platforms"}))
+    assert listed(bank, **scope) == {"software"}
+    assert listed(bank, q="Enterprise Apps, Cloud Platforms") == {"software"}
+    assert classification_options(bank, Search(bank=True)) == {
+        "industries": ["Enterprise Apps"], "sectors": ["Cloud Platforms"],
+    }
+    counts = job_title_summary(bank, Search(bank=True, **scope))
+    assert counts["rows"] == [{"title": "Software Engineer", "count": 1, "category": "Engineering",
+                                "industries": ["Enterprise Apps"], "sectors": ["Cloud Platforms"]}]

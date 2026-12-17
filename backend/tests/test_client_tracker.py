@@ -226,6 +226,53 @@ def test_the_pickers_list_what_exists(env):
     assert [s["no"] for s in options["stages"]] == list(range(1, 14))
 
 
+def test_movement_month_recruiter_stage_counts_and_excel_agree(env, monkeypatch):
+    monkeypatch.setattr(tracker.config, "get_settings", lambda: SETTINGS)
+    october = datetime(2026, 10, 15, tzinfo=timezone.utc)
+    november_in_agency = datetime(2026, 10, 31, 20, tzinfo=timezone.utc)
+    with env.sessions.begin() as db:
+        db.get(Application, "a-call").created_at = november_in_agency
+        db.get(Candidate, "c-mahmood").owner_id = "other"
+        db.add_all([
+            ApplicationStage(application_id="a-mahmood", stage=1, attempt=1, outcome="Passed", completed_at=october),
+            ApplicationStage(application_id="a-mahmood", stage=9, attempt=1, completed_at=october),
+            ApplicationStage(application_id="a-benny", stage=1, attempt=1, outcome="Passed", completed_at=november_in_agency),
+            ApplicationStage(application_id="a-benny", stage=11, attempt=1, completed_at=november_in_agency),
+            ApplicationStage(application_id="a-benny", stage=11, attempt=2, reopened_reason="Corrected", completed_at=october),
+            Task(id="t-mahmood-visa", kind=TaskKind.stage, title="Visa", candidate_id="c-mahmood", application_id="a-mahmood",
+                 stage=10, owner_id="other", created_at=november_in_agency),
+        ])
+
+    filters = {"month": "2026-11", "recruiter_id": "staff"}
+    body = get(env, **filters)
+    assert set(by_name(body)) == {"Call Stage Person", "Mahmood Sample", "Benny Test", "Vikram Invented"}
+    assert body["total"] == 4 and body["prescreened"] == 1
+    assert body["options"]["recruiters"] == [{"id": "other", "label": "Other"}, {"id": "staff", "label": "Staff"}]
+
+    selected = get(env, **filters, stage=1)
+    assert list(by_name(selected)) == ["Call Stage Person"]
+    assert selected["total"] == 1 and selected["prescreened"] == 1
+    assert {stage["no"]: stage["count"] for stage in selected["options"]["stages"] if stage["count"]} == {1: 1, 10: 1, 12: 1}
+    assert get(env, recruiter_id="other")["total"] == 5
+    october_report = get(env, month="2026-10", recruiter_id="staff", stage=1)
+    assert october_report["total"] == 0 and october_report["prescreened"] == 1
+    assert "2026-10" in october_report["options"]["months"]
+    assert "Late Traveller" in by_name(get(env))
+    assert env.client.get("/api/reports/client-tracker", params={"month": "2026-13"}).status_code == 422
+
+    response = env.client.get("/api/reports/client-tracker", params={**filters, "stage": 1, "format": "xlsx"})
+    assert response.status_code == 200
+    with ZipFile(BytesIO(response.content)) as book:
+        sheet = book.read("xl/worksheets/sheet1.xml").decode()
+    assert sheet.count("<row ") == selected["total"] + 1
+    assert "Call Stage Person" in sheet and "Mahmood Sample" not in sheet
+
+    env.actor = SimpleNamespace(id="staff", role=Role.staff)
+    forbidden = get(env, recruiter_id="other")
+    assert forbidden["total"] == 0
+    assert forbidden["options"]["recruiters"] == [{"id": "staff", "label": "Staff"}]
+
+
 def test_the_excel_download_is_the_clients_sheet(env):
     response = env.client.get("/api/reports/client-tracker", params={"format": "xlsx", "country": "Kuwait"})
     assert response.status_code == 200

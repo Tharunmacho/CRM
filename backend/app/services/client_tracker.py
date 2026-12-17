@@ -28,14 +28,16 @@ import csv
 import re
 from datetime import date
 from io import StringIO
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core import config
 from app.core.roles import is_admin_level
 from app.db.models import (
-    Application, ApplicationStage, ApplicationStatus, Candidate, CandidateStatus, Company, Designation, Order, Remark, Task, User,
+    Application, ApplicationStage, ApplicationStatus, Candidate, CandidateStatus, Company, Designation, Order, Remark, Task, TaskKind, User,
 )
 from app.domain.stages import ADVANCE_STAGE, TOTAL_STAGES
 from app.services import agency_settings
@@ -68,10 +70,11 @@ STAGE_WORDS = {
     13: "Waiting for air ticket",
 }
 _DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_MONTH = re.compile(r"[0-9]{4}-(?:0[1-9]|1[0-2])")
 _MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
 
 # What the rows are built from; a change to any of them drops the kept answer at once.
-TOPICS = ("applications", "candidates", "orders", "companies", "designations", "reference_agencies", "tasks", "settings")
+TOPICS = ("applications", "candidates", "orders", "companies", "designations", "reference_agencies", "tasks", "settings", "users")
 SECONDS = 30
 
 
@@ -99,27 +102,34 @@ class Filters:
     """The query string, checked once so the list and the downloads read it the same way."""
 
     def __init__(self, client: str | None = None, country: str | None = None, agency: str | None = None, stage: int | None = None,
-                 include_travelled: bool = True):
+                 include_travelled: bool = True, month: str | None = None, recruiter_id: str | None = None):
         if stage is not None and not 1 <= stage <= TOTAL_STAGES:
             raise HTTPException(422, f"The stage must be between 1 and {TOTAL_STAGES}.")
+        if month is not None and (not _MONTH.fullmatch(month) or month.startswith("0000-")):
+            raise HTTPException(422, "The month must be a valid YYYY-MM value.")
         self.client, self.country, self.agency = (_text(client) or None, _text(country) or None, _text(agency) or None)
         self.stage = stage
         self.include_travelled = bool(include_travelled)
+        self.month = month
+        self.recruiter_id = recruiter_id
 
-    def keeps(self, row: dict) -> bool:
-        if row["travelled"] and (not self.include_travelled or self.stage is not None):
-            return False    # a stage filter is about placements still in progress
-        if self.stage is not None and row["stageNo"] != self.stage:
+    def matches_scope(self, row: dict) -> bool:
+        if self.recruiter_id and row["recruiterId"] != self.recruiter_id:
             return False
         for wanted, have in ((self.client, row["client"]), (self.country, row["country"]), (self.agency, row["referral"])):
             if wanted and (have or "").lower() != wanted.lower():
                 return False
         return True
 
+    def keeps_stage(self, row: dict) -> bool:
+        if self.stage is not None:
+            return not row["travelled"] and row["stageNo"] == self.stage
+        return self.include_travelled or not row["travelled"]
+
 
 def query_filters(client: str | None = None, country: str | None = None, agency: str | None = None, stage: int | None = None,
-                  include_travelled: bool = True) -> Filters:
-    return Filters(client, country, agency, stage, include_travelled)
+                  include_travelled: bool = True, month: str | None = None, recruiter_id: str | None = None) -> Filters:
+    return Filters(client, country, agency, stage, include_travelled, month, recruiter_id)
 
 
 # ------------------------------------------------------------------------------------------------ reading
@@ -139,22 +149,33 @@ def _scope(user: User) -> list:
 
 
 def _read_rows(db: Session, user: User) -> list[dict]:
+    current_task_start = (select(func.max(Task.created_at))
+                          .where(Task.application_id == Application.id, Task.stage == Application.current_stage,
+                                 Task.kind.in_((TaskKind.stage, TaskKind.remedical)),
+                                 Task.completed_at.is_(None), Task.cancelled_at.is_(None))
+                          .correlate(Application).scalar_subquery())
     placements = (
         select(Application.id, Application.candidate_id, Application.current_stage, Application.status, Candidate.name,
                agency_display_expression().label("agency"), Company.name, Company.country, Order.id, Order.country,
-               Designation.title)
+               Designation.title, Application.owner_id, User.name, Application.created_at, current_task_start)
         .select_from(Application)
         .join(Candidate, Candidate.id == Application.candidate_id)
         .join(Order, Order.id == Application.order_id)
         .join(Company, Company.id == Order.company_id)
         .join(Designation, Designation.id == Order.designation_id)
+        .outerjoin(User, User.id == Application.owner_id)
         .where(*_scope(user)))
     app_ids = select(Application.id).join(Candidate, Candidate.id == Application.candidate_id).where(*_scope(user))
     candidate_ids = select(Application.candidate_id).join(Candidate, Candidate.id == Application.candidate_id).where(*_scope(user))
-    # Stage 6 (the advance) and stage 13 (the ticket and travel date) records, never a reopened one.
+    # Keep the existing advance and ticket attempt rules. For movement, read the latest valid
+    # prescreen and previous-stage attempts alongside those records.
     stages = (select(ApplicationStage.application_id, ApplicationStage.stage, ApplicationStage.attempt, ApplicationStage.completed_at,
-                     ApplicationStage.amount, ApplicationStage.amount_currency, ApplicationStage.data)
-              .where(ApplicationStage.stage.in_((ADVANCE_STAGE, TOTAL_STAGES)), ApplicationStage.reopened_reason.is_(None),
+                     ApplicationStage.amount, ApplicationStage.amount_currency, ApplicationStage.data, ApplicationStage.outcome,
+                     ApplicationStage.reopened_reason)
+              .join(Application, Application.id == ApplicationStage.application_id)
+              .where(or_(ApplicationStage.stage.in_((1, ADVANCE_STAGE, TOTAL_STAGES)),
+                         ApplicationStage.stage == Application.current_stage - 1),
+                     or_(ApplicationStage.reopened_reason.is_(None), ApplicationStage.reopened_reason == ""),
                      ApplicationStage.application_id.in_(app_ids)))
     # The newest remark of every placement's tasks (a deleted or cleared one is not shown); tasks with no placement (the initial call) give one per candidate.
     remarks = (select(Task.application_id, Task.candidate_id, Remark.body)
@@ -167,27 +188,46 @@ def _read_rows(db: Session, user: User) -> list[dict]:
     reads = [lambda s: s.execute(placements).all(), lambda s: s.execute(stages).all(), lambda s: s.execute(remarks).all(),
              lambda s: agency_settings.default_advance_currency(s)]
     found, stage_rows, remark_rows, default_currency = parallel_reads(db, *reads)
-    return _assemble(found, stage_rows, remark_rows, default_currency)
+    return _assemble(found, stage_rows, remark_rows, default_currency, ZoneInfo(config.get_settings().agency_timezone))
 
 
-def _assemble(found, stage_rows, remark_rows, default_currency: str) -> list[dict]:
+def _assemble(found, stage_rows, remark_rows, default_currency: str, zone: ZoneInfo) -> list[dict]:
     from app.services.daily_work import stage_facts   # the stage-9 advance rule of the Tasks screen
-    advance_records = [row for row in stage_rows if row[1] == ADVANCE_STAGE]
-    advances = stage_facts(advance_records)
+    advance_records = []
     travel: dict[str, tuple] = {}
-    for application_id, stage, attempt, completed_at, _amount, _currency, data in stage_rows:
-        if stage == TOTAL_STAGES and (application_id not in travel or (attempt, completed_at) > travel[application_id][0]):
-            travel[application_id] = ((attempt, completed_at), (data or {}).get("travelDate"))
+    latest: dict[tuple[str, int], tuple] = {}
+    for application_id, stage, attempt, completed_at, _amount, _currency, data, outcome, reopened_reason in stage_rows:
+        version = (attempt, completed_at)
+        key = (application_id, stage)
+        if key not in latest or version > latest[key][0]:
+            latest[key] = (version, outcome == "Passed" or (data or {}).get("result") == "passed")
+        if stage == ADVANCE_STAGE and reopened_reason is None:
+            advance_records.append((application_id, stage, attempt, completed_at, _amount, _currency, data))
+        if stage == TOTAL_STAGES and reopened_reason is None and (application_id not in travel or version > travel[application_id][0]):
+            travel[application_id] = (version, (data or {}).get("travelDate"))
+    advances = stage_facts(advance_records)
     by_application: dict[str, str] = {}
     by_candidate: dict[str, str] = {}
     for application_id, candidate_id, body in remark_rows:
         (by_application if application_id else by_candidate)[application_id or candidate_id] = _text(body)
     rows = []
     for (app_id, candidate_id, stage_no, status, name, agency, company, company_country, order_id, order_country,
-         job) in found:
+         job, recruiter_id, recruiter_name, mapped_at, task_start) in found:
         deployed = getattr(status, "value", status) == "deployed"
         raw_date = travel.get(app_id, (None, None))[1]
         day = raw_date if isinstance(raw_date, str) and _DAY.fullmatch(raw_date) and _valid_day(raw_date) else None
+        previous = latest.get((app_id, stage_no - 1))
+        movement = task_start
+        if movement is None:
+            if stage_no == 1:
+                movement = mapped_at
+            elif previous:
+                movement = previous[0][1]
+        movement_month = day[:7] if day else None
+        if not deployed and movement is not None:
+            movement_month = movement.astimezone(zone).date().isoformat()[:7]
+        prescreen = latest.get((app_id, 1))
+        prescreen_month = prescreen[0][1].astimezone(zone).date().isoformat()[:7] if prescreen and prescreen[1] else None
         remark = by_application.get(app_id) or (by_candidate.get(candidate_id) if stage_no == 1 and not deployed else None)
         rows.append({
             "applicationId": app_id, "candidateId": candidate_id, "orderId": order_id,
@@ -197,6 +237,8 @@ def _assemble(found, stage_rows, remark_rows, default_currency: str) -> list[dic
             "stage": travel_words(day) if deployed else STAGE_WORDS.get(stage_no, ""),
             "remarks": remark or ("Travelled" if deployed else ""),
             "stageNo": stage_no, "travelled": deployed, "travelDate": day if deployed else None,
+            "recruiterId": recruiter_id, "recruiterName": recruiter_name, "movementMonth": movement_month,
+            "prescreenMonth": prescreen_month,
         })
     rows.sort(key=lambda r: (r["client"].lower(), (r["position"] or "").lower(), r["name"].lower(), r["applicationId"]))
     return rows
@@ -214,14 +256,27 @@ def _valid_day(raw: str) -> bool:
 
 def build(rows: list[dict], wanted: Filters) -> dict:
     """The filtered rows numbered 1..N down the sheet (the numbers follow the filter), and the lists the screen's pickers offer."""
-    kept = [{"sNo": number, **row} for number, row in enumerate((row for row in rows if wanted.keeps(row)), 1)]
+    matching = [row for row in rows if wanted.matches_scope(row)]
+    scoped = [row for row in matching if not wanted.month or row["movementMonth"] == wanted.month]
+    kept = [{"sNo": number, **row} for number, row in enumerate((row for row in scoped if wanted.keeps_stage(row)), 1)]
+    stage_counts = dict.fromkeys(STAGE_WORDS, 0)
+    for row in scoped:
+        if not row["travelled"] and row["stageNo"] in stage_counts:
+            stage_counts[row["stageNo"]] += 1
+    recruiters = {row["recruiterId"]: row["recruiterName"] for row in rows if row["recruiterId"] and row["recruiterName"]}
+    prescreened = sum(row["prescreenMonth"] is not None and (not wanted.month or row["prescreenMonth"] == wanted.month)
+                      for row in matching)
 
     def names(key: str) -> list[str]:
         return sorted({row[key] for row in rows if row[key]}, key=str.lower)
 
-    return {"columns": list(COLUMNS), "rows": kept, "total": len(kept),
+    return {"columns": list(COLUMNS), "rows": kept, "total": len(kept), "prescreened": prescreened,
             "options": {"clients": names("client"), "countries": names("country"), "agencies": names("referral"),
-                        "stages": [{"no": no, "label": label} for no, label in STAGE_WORDS.items()]}}
+                        "months": sorted({row[key] for row in rows for key in ("movementMonth", "prescreenMonth") if row[key]},
+                                         reverse=True),
+                        "recruiters": [{"id": key, "label": label} for key, label in
+                                       sorted(recruiters.items(), key=lambda item: (item[1].casefold(), item[0]))],
+                        "stages": [{"no": no, "label": label, "count": stage_counts[no]} for no, label in STAGE_WORDS.items()]}}
 
 
 def export_table(rows: list[dict], *, for_csv: bool = False) -> list[list]:

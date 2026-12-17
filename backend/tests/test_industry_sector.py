@@ -72,7 +72,7 @@ def test_a_resume_sets_the_sector_and_a_title_change_works_it_out_again(bank):
     bank.commit()
     assert bank.get(m.Candidate, 'read').industry_sector == 'Hospitality'
     titled = bank.get(m.Candidate, 'titled')
-    assert titled.industry_sector == 'MEP'                    # the job title, not the employers' industry line
+    assert titled.industry_sector == 'Oil & Gas'              # industry is independent of the electrician's job title
     titled.designations = ['Rig Operator']   # (the job title itself follows the profile: job_title_sync)
     bank.commit()
     assert bank.get(m.Candidate, 'titled').industry_sector == 'Oil & Gas'
@@ -104,3 +104,10 @@ def test_the_migration_backfill_uses_the_same_rules_as_the_service():
     assert module._most_named("hotel hotel cook", []) == industry_sector._most_named("hotel hotel cook", [])
     assert set(module.NEW_VALUES) | {"Oil & Gas", "Construction", "MEP", "Engineering", "Hospitality", "Healthcare", "Drivers & Operators",
                                      "Sales & Marketing", "Finance & Accounts", "Logistics & Warehouse", "Mechanical Helpers"} == set(industry_sector.SECTORS)
+
+
+def test_oil_gas_needs_industry_evidence_not_a_trade_word():
+    from app.services.industry_sector import oil_gas_evidence
+    assert oil_gas_evidence(None, [{"company": "Saudi Aramco"}], None)
+    assert oil_gas_evidence(None, [], "Operations at a petroleum refinery")
+    assert not oil_gas_evidence(None, [{"designation": "Gas Welder"}], "Pipeline fitter and gas cutter")

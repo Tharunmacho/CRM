@@ -79,6 +79,8 @@ SPECS: dict[str, Spec] = {s.column: s for s in (
     Spec("screening.nativePlace", "native_place", "text"),
     Spec("screening.familyMemberNumber", "family_member_number", "text"),
     Spec("screening.jobDurationPreference", "job_duration_preference", "text"),
+    Spec("screening.industrySector", "industry_sector", "text"),
+    Spec("screening.sector", "sector", "text"),
     Spec("screening.countryPreference", "country_preference", "text"),
     Spec("screening.bestTimeToContact", "best_time_to_contact", "text"),
     Spec("screening.serviceChargesStatus", "service_charges_status", "text"),

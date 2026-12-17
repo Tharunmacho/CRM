@@ -12,7 +12,8 @@ order, stopping at the first that names a sector:
 5. the words of the resume text itself (the most named sector), for a resume that gave no title, job or skill.
 
 Categories an administrator adds to the list (Users > Agency settings) are matched first, by the words of their label ("Marine" files a
-"Marine Engineer"), so a new category starts collecting resumes at once. A sector a person set (``field_sources['industrySector'] ==
+"Marine Engineer"), so a new category starts collecting resumes at once. Explicit Oil & Gas employer or industry evidence can identify the industry independently of the job title.
+A sector a person set (``field_sources['industrySector'] ==
 'manual'``, the Data Bank's "Set industry") is never replaced.
 
 ``install()`` registers a session ``before_flush`` hook, after job_title_sync's, that works the sector out again for a candidate created in
@@ -21,6 +22,7 @@ other flush hooks it never fails a save.
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 import time
@@ -81,6 +83,10 @@ RULES: list[tuple[str, tuple[str, ...]]] = [
     ("Management", ("manager", "management", "incharge", "in-charge", "in charge", "head", "director", "coordinator", "executive", "officer",
                     "lead", "gm", "general manager")),
 ]
+# Phrases that identify the business, independently of the person's trade.
+OIL_GAS_EVIDENCE = r"(^|[^a-z0-9])(oil[[:space:]]*(&|and|/)[[:space:]]*gas|oil[ -]?fields?|petroleum|petrochemicals?|refiner(y|ies)|lng|wellheads?|offshore drilling|drilling rigs?|saudi aramco|adnoc|qatarenergy)([^a-z0-9]|$)"
+_oil_gas = re.compile(OIL_GAS_EVIDENCE.replace("[[:space:]]", r"\s"), re.I)
+
 SECTORS = tuple(sector for sector, _ in RULES)
 _PATTERNS = [(sector, re.compile(r"(?<![a-z])(?:" + "|".join(re.escape(word) for word in words) + r")(?![a-z])")) for sector, words in RULES]
 _STOP = {"and", "or", "the", "of", "&", "industry", "industries", "sector", "others", "other", "general"}
@@ -170,6 +176,22 @@ def _most_named(text: str, custom: Iterable[tuple[str, str]] = ()) -> str | None
     return best[0] if best[1] else None
 
 
+def oil_gas_evidence(industry: Any, history: Any, text: Any) -> bool:
+    """Use explicit employer or industry evidence without turning trade words into industry labels."""
+    return any(_oil_gas.search(value) for value in (
+        " ".join(_texts(industry)),
+        json.dumps(history or [], ensure_ascii=False),
+        text[:100000] if isinstance(text, str) else "",
+    ))
+
+
+def title_category(title: str) -> str | None:
+    """Group related titles in the summary while preserving the full designation."""
+    if re.search(r"\bengineer(?:ing|s)?\b", title, re.I):
+        return "Engineering"
+    return _sector_of(title)
+
+
 def _resume(ocr_data: Any) -> dict:
     resume = ocr_data.get("resume") if isinstance(ocr_data, dict) else None
     return resume if isinstance(resume, dict) else {}
@@ -229,6 +251,8 @@ def _before_flush(session: Session, flush_context, instances) -> None:
                               history=job_titles(state.get("work_history") or [], resume.get("experience") or []),
                               skills=[*_texts(state.get("skills")), *_texts(resume.get("skills"))], custom=custom,
                               text=state.get("resume_text"))
+            if oil_gas_evidence(resume.get("industry"), [state.get("work_history"), resume.get("experience")], state.get("resume_text")):
+                sector = "Oil & Gas"
             if sector and sector != state.get("industry_sector"):
                 candidate.industry_sector = sector
     except Exception:  # never fail the save that carried the change

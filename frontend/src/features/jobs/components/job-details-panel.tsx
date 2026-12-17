@@ -132,7 +132,7 @@ export function JobDetailsPanel({ order, create, stats = NO_CANDIDATES, today = 
   const body = useRef<HTMLDivElement>(null)
   // Create mode: the ticked clients, the jobs made so far (company id -> job id) and why the others failed, so Try again only retries those.
   // With the title chosen already the popup opens on the details; Change still brings the title step back.
-  const [step, setStep] = useState<'title' | 'details'>(preset ? 'details' : 'title')
+  const [step, setStep] = useState<'title' | 'details'>('title')
   const [tab, setTab] = useState(CREATE_TABS[0].key)
   const [picked, setPicked] = useState<string[]>(() => create?.companyId ? [create.companyId] : [])
   const [made, setMade] = useState<Record<string, string>>({})

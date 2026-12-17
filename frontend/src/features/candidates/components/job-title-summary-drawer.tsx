@@ -23,7 +23,14 @@ const ROW_HINT: Partial<Record<SummaryRow['kind'], string>> = {
 
 /** Job title: a usual title on one line, longer ones wrap at spaces. Total resumes: its heading in full, fixed, so the title takes the rest. */
 export const SUMMARY_COLUMNS: DbColumn<SummaryRow>[] = [
-  { key: 'title', header: 'Job title', width: 150, align: 'center', render: (row) => <span className={cn('jts-title', row.kind === 'title' && 'is-link')} title={ROW_HINT[row.kind]}>{row.title}</span> },
+  { key: 'title', header: 'Job title', width: 150, align: 'center', render: (row) => (
+    <>
+      <span className={cn('jts-title', row.kind === 'title' && 'is-link')} title={ROW_HINT[row.kind]}>{row.title}</span>
+      {row.category && <small className="jts-category">{row.category}</small>}
+      {row.industries?.length ? <small className="jts-category">Industry ? {row.industries.join(', ')}</small> : null}
+      {row.sectors?.length ? <small className="jts-category">Sector ? {row.sectors.join(', ')}</small> : null}
+    </>
+  ) },
   { key: 'count', header: 'Total resumes', width: 112, align: 'center', fixed: true, render: (row) => <span className="jts-count tnum">{row.count.toLocaleString()}</span> },
 ]
 
@@ -85,7 +92,7 @@ export function JobTitleSummaryDrawer({ open, query, version, current, onPick, o
   if (error && !data) body = <EmptyState title="We could not load the job title summary" description={error} action={<Button variant="primary" onClick={() => setAttempt(value => value + 1)}>Try again</Button>} />
   else if (!data) body = <LeadsSkeleton rows={6} columns={3} label="Counting job titles…" />
   else if (data.total === 0) body = <EmptyState title="No candidates to count" description="Nobody in the Data Bank matches the current search and filters." />
-  else if (!rows.length) body = <EmptyState title="No matching job titles" action={<Button onClick={() => setSearch('')}>Clear search</Button>} />
+  else if (!rows.length) body = <EmptyState title="No matching job titles or categories" action={<Button onClick={() => setSearch('')}>Clear search</Button>} />
   else body = <JobTitleSummaryTable rows={rows} current={current} searchActive={searchActive} onPick={pick} />
 
   const titles = rows.filter(row => row.kind === 'title').length
@@ -103,7 +110,7 @@ export function JobTitleSummaryDrawer({ open, query, version, current, onPick, o
       <div className={cn('jts', loading && data && 'is-busy')} aria-busy={loading || undefined}>
         <label className="db-search jts-search">
           <Search size={15} aria-hidden="true" />
-          <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search job titles" aria-label="Search job titles" />
+          <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search job titles or categories" aria-label="Search job titles or categories" />
         </label>
         {error && data && <p role="alert" className="db-alert">{error} Showing the last figures.</p>}
         {body}

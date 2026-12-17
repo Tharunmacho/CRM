@@ -34,7 +34,7 @@
 .dbt-toolbar .custom-select, .dbt-bar .custom-select { display: block; width: 100%; }
 :is(.dbt-toolbar, .dbt-bar) .custom-select-trigger { width: 100%; height: 44px; min-height: 44px; padding-inline: 12px; border: 1px solid var(--border-control); border-radius: 10px; background: var(--bg-card); font-size: 13.5px; box-shadow: none; }
 
-/* ---------- Filter row: five equal selects (scope, source, status, industry, recruiter), then Clear and More filters ---------- */
+/* ---------- Filter row with scope, source, status, industry, sector and recruiter ---------- */
 .dbt-filters { padding: 0 22px 14px; border-bottom: 1px solid var(--border-main); }
 .dbt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .dbt-bar > .custom-select { flex: 1 1 140px; min-width: 130px; max-width: 260px; }

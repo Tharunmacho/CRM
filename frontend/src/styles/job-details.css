@@ -106,6 +106,12 @@
 .js-client-tools .cs-picker-search { flex: 1 1 auto; min-width: 0; max-width: 360px; }
 .js-client-tools .cs-picker-search input { height: 38px; }
 .js-client-tools > .ui-button { flex: none; }
+.js-client-dropdown summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; list-style: none; cursor: pointer; }
+.js-client-dropdown summary::-webkit-details-marker { display: none; }
+.js-client-dropdown summary span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.js-client-dropdown summary svg { flex: none; }
+.js-client-dropdown[open] summary svg { transform: rotate(180deg); }
+.js-client-dropdown > :not(summary) { margin-top: 8px; }
 .jd-client-field .js-client-list { grid-template-columns: minmax(0, 1fr); max-height: calc(5 * 40px + 4 * 4px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
 .jd-client-field .js-client-list > li { min-width: 0; }
 .jd-client-field .cs-rec { min-width: 0; min-height: 40px; padding: 4px 12px; }

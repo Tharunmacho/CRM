@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from xml.etree import ElementTree
 from zipfile import ZipFile
+from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -41,14 +42,14 @@ def _rows() -> list[dict]:
         n = len(found) + 1
         app_id, candidate = f"a{n:03d}", f"c{n:03d}"
         found.append((app_id, candidate, stage, Status("deployed" if deployed else "active"), name, agency, client, country, f"o{client}",
-                      country, job))
+                      country, job, None, None, None, None))
         if status or amount or total:    # the placement's advance-stage record: advance status, amount, total service charge
             data = {k: v for k, v in (("advanceStatus", status), ("amount", amount), ("serviceChargeTotal", total)) if v is not None}
-            stages.append((app_id, tracker.ADVANCE_STAGE, 1, None, amount, "INR" if amount else None, data))
+            stages.append((app_id, tracker.ADVANCE_STAGE, 1, None, amount, "INR" if amount else None, data, None, None))
         if remark:
             remarks.append((app_id, candidate, remark))
         if travel:
-            stages.append((app_id, 13, 1, None, None, None, {"travelDate": travel}))
+            stages.append((app_id, 13, 1, None, None, None, {"travelDate": travel}, None, None))
 
     add("Aldhow", "Kabil", "Rigger", "Asian tech", 13, True, travel="2026-11-11", remark="Travelled")
     add("Aldhow", "Elumalai", "Helper", "Admire", 13, True, travel="2026-11-22")
@@ -68,7 +69,7 @@ def _rows() -> list[dict]:
     add("Finesco", "Pending Person", "Safety sup", "Care", 8, status="pending", amount=10000, total=45000)
     for i in range(40 - len(found)):
         add("Tawseel", f"Candidate {i}", "Driver", "Jothi", 6)
-    rows = tracker._assemble(found, stages, remarks, "INR")
+    rows = tracker._assemble(found, stages, remarks, "INR", ZoneInfo(SETTINGS.agency_timezone))
     return tracker.build(rows, tracker.Filters())["rows"]
 
 

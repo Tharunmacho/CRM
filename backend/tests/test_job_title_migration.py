@@ -208,12 +208,13 @@ def test_a_failing_statement_or_the_time_limit_stops_the_backfill_without_failin
     _migrate(engine, BEFORE, downgrade=True)
     with engine.begin() as connection:
         connection.execute(text("ALTER TABLE crm_candidates RENAME COLUMN ocr_data TO ocr_data_hidden"))
-    _migrate(engine, "head")
+    _migrate(engine, "0072_candidate_job_title")
     title, source, indexed, checked = schema(engine)
     assert title and source and indexed and checked
     assert set(titles(engine).values()) == {(None, None)}
     with engine.begin() as connection:
         connection.execute(text("ALTER TABLE crm_candidates RENAME COLUMN ocr_data_hidden TO ocr_data"))
+    _migrate(engine, "head")
     from app.services.job_title_sync import refresh_all     # the CLI's refresh fills them afterwards
     with engine.begin() as connection:
         connection.execute(text("UPDATE crm_candidates SET job_title = 'Welder', job_title_source = 'email' WHERE id = 'email-subject'"))

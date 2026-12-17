@@ -154,14 +154,18 @@ export const ALL_EDITABLE_FIELDS: FieldDef[] = [...PERSONAL_FIELDS, ...PASSPORT_
  * It is optional and excluded from form completeness.
  */
 export const COMMENCEMENT_PATH = 'application.commencementDate'
+export const INDUSTRY_PATH = 'screening.industrySector'
+export const SECTOR_PATH = 'screening.sector'
+export const CLASSIFICATION_MAX_LENGTH = 60
 
 /**
- * The screening details the telemarketer's intake form collects, beyond the paper form (contract section 11).
- * Shown only when the server sends `screening` (`extrasSupported`). Lists (`jobPreference`, `skills`) are kept as
+ * Optional details outside the paper form, including screening answers from the initial call. Lists (`jobPreference`, `skills`) are kept as
  * comma-separated text in the draft and sent as arrays. `interestLevel` is graded; the call result and the call notes
  * stay what the initial call recorded and are shown read only.
  */
 export const EXTRA_FIELDS: FieldDef[] = [
+  field({ path: INDUSTRY_PATH, label: 'Industry', section: 6, kind: 'text', required: false }),
+  field({ path: SECTOR_PATH, label: 'Sector', section: 6, kind: 'text', required: false }),
   field({ path: COMMENCEMENT_PATH, label: 'Date of commencement (DOC)', section: 6, kind: 'date', required: false }),
   field({ path: 'screening.nativePlace', label: 'Native place', section: 1, kind: 'text', required: false }),
   field({ path: 'screening.familyMemberNumber', label: 'Contact number of a family member', section: 1, kind: 'tel', required: false }),
@@ -631,7 +635,7 @@ export function normalizeForm(raw: unknown): ApplicationFormData {
   return form
 }
 
-/** The screening values the server sent, flattened to dotted paths. Lists become comma-separated text. */
+/** Optional values flattened to dotted paths. Lists become comma-separated text. */
 function readExtras(root: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {}
   for (const def of EXTRA_FIELDS) {
@@ -1149,6 +1153,13 @@ export function buildSavePayload(base: FormDraft, draft: FormDraft): Record<stri
     const target = (body[section] ?? {}) as Record<string, unknown>
     const value = valueAt(draft, path)
     const def = [...ALL_EDITABLE_FIELDS, ...EXTRA_FIELDS].find((item) => item.path === path)
+    if (path === INDUSTRY_PATH || path === SECTOR_PATH) {
+      const text = String(value ?? '').trim()
+      if (text === String(valueAt(base, path) ?? '').trim()) continue
+      target[key] = text || null
+      body[section] = target
+      continue
+    }
     target[key] = def?.kind === 'years' ? toInt(value as string) : def?.kind === 'date' ? (value || null) : def?.kind === 'list' ? languageList(value) : value
     body[section] = target
   }

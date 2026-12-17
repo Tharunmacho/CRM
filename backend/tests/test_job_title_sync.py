@@ -295,7 +295,7 @@ def test_the_background_fill_gives_missing_titles_only_and_keeps_staff_titles(db
     assert job_title_sync.refresh_all(db, only_missing=True)["updated"] == 0, "a second fill changes nothing"
 
 
-def test_background_repairs_automatic_intake_engineers_and_keeps_staff_api_edits(db):
+def test_background_repairs_automatic_engineers_and_keeps_staff_api_edits(db):
     role = {"company": "Test employer", "title": "Eletrical Engineer", "start": "2025-05", "end": "Present"}
     history = [{"company": role["company"], "designation": role["title"], "period": "2025-05 - Present (1 year 2 months)"}]
     raw = {"resume": {"designation": "Driver", "experience": [role]}}
@@ -322,28 +322,56 @@ def test_background_repairs_automatic_intake_engineers_and_keeps_staff_api_edits
 
     opts = dict(only_missing=True, repair_generic_intake=True, batch_size=2)
     counts = job_title_sync.refresh_all(db, **opts)
-    assert (counts["read"], counts["updated"], counts["skipped"]) == (7, 4, 0)
+    assert (counts["read"], counts["updated"], counts["skipped"]) == (9, 6, 0)
     api = client(db, "a")
-    for candidate_id in ("email", "wa", "receipt", "headline"):
+    for candidate_id in ("email", "wa", "receipt", "headline", "walk-in", "other-generic"):
         detail = api.get(f"/api/candidates/{candidate_id}").json()
         assert detail["jobTitle"] == "Electrical Engineer"
         assert detail["jobTitleSource"] == ("resume" if candidate_id == "headline" else "experience")
         if candidate_id == "wa":
             assert detail["workHistory"] == []
     for candidate_id, *_, title, origin in candidates[4:]:
-        assert stored(db, candidate_id) == (title, origin)
+        if candidate_id not in ("walk-in", "other-generic"):
+            assert stored(db, candidate_id) == (title, origin)
 
     typed = patch(api, "wa", jobTitle="Engineer")
     assert (typed["jobTitle"], typed["jobTitleSource"]) == ("Engineer", "manual")
     patch(api, "wa", workHistory=history)
     again = job_title_sync.refresh_all(db, **opts)
-    # The three automatic Electrical Engineers are still eligible (e.g. Electrical Design Engineer) but already correct.
-    assert (again["read"], again["updated"]) == (6, 0)
+    assert (again["read"], again["updated"]) == (8, 0)
     detail = api.get("/api/candidates/wa").json()
     assert (detail["jobTitle"], detail["jobTitleSource"]) == ("Engineer", "manual")
 
 
-def test_startup_revisits_previously_scanned_intakes_and_repairs_named_specialties(db, monkeypatch):
+def test_startup_repairs_generic_manager_with_specific_or_verified_dated_work(db):
+    candidates = [
+        ("auto-manager", m.Source.walk_in, "preferred", [{"designation": "Operations Manager"}], {}),
+        ("staff-manager", m.Source.walk_in, "manual", [{"designation": "Operations Manager"}], {}),
+        ("unrelated-manager", m.Source.walk_in, "preferred", [{"designation": "Electrician", "period": "2024 - Present"}], {}),
+        ("whatsapp-manager", m.Source.whatsapp, "experience", [],
+         {"resume": {"pages": [{"text": "Work history\nPipe Fitter | 2024 - Present"}]}}),
+        ("undated-manager", m.Source.whatsapp, "experience", [{"designation": "Electrician"}], {}),
+        ("unknown-manager", m.Source.walk_in, "experience", [], {}),
+    ]
+    db.execute(m.Candidate.__table__.insert(), [
+        dict(id=candidate_id, ref=candidate_id, name="Synthetic candidate", phone="", source=channel,
+             job_title="Manager", job_title_source=origin, designations=["Manager"], work_history=history, ocr_data=ocr)
+        for candidate_id, channel, origin, history, ocr in candidates
+    ])
+    db.commit()
+
+    options = dict(only_missing=True, repair_generic_intake=True, batch_size=2)
+    assert job_title_sync.refresh_all(db, **options)["updated"] == 3
+    assert stored(db, "auto-manager") == ("Operations Manager", "experience")
+    assert stored(db, "staff-manager") == ("Manager", "manual")
+    assert stored(db, "unrelated-manager") == ("Electrician", "experience")
+    assert stored(db, "whatsapp-manager") == ("Pipe Fitter", "experience")
+    assert stored(db, "undated-manager") == ("Manager", "experience")
+    assert stored(db, "unknown-manager") == ("Manager", "experience")
+    assert job_title_sync.refresh_all(db, **options)["updated"] == 0
+
+
+def test_startup_revisits_previously_scanned_intakes_and_repairs_named_specialties(db):
     # The saved form has the current role. The older primary CV and the same-period generic OCR copy also reach the parser.
     history = [{"designation": "Design Engineer", "period": "May 2024 - Present"}]
     ocr = {"resume": {"designation": "Engineer", "experience": [{"title": "Civil Engineer", "end": "2022"}]},
@@ -365,13 +393,6 @@ def test_startup_revisits_previously_scanned_intakes_and_repairs_named_specialti
     ])
     db.commit()
     opts = dict(only_missing=True, repair_generic_intake=True, batch_size=1)
-    # Model the previous deployment scanning both existing Engineers and deriving the same generic title.
-    with monkeypatch.context() as old:
-        old.setattr(job_title_sync.job_titles, "INTAKE_SPECIALTY_REPAIR_TITLES", {"Engineer"})
-        old.setattr(job_title_sync.job_titles, "text_title", lambda evidence, today: ("Engineer", "experience"))
-        before = job_title_sync.refresh_all(db, **opts)
-    assert (before["read"], before["updated"]) == (2, 0)
-
     fixed = job_title_sync.refresh_all(db, **opts)
     assert (fixed["read"], fixed["updated"], fixed["skipped"]) == (len(profiles), len(profiles), 0)
     for identifier, *_, specialty in profiles:

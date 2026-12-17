@@ -12,6 +12,7 @@ module freely, never that copy.
   "Welding Inspector" an Inspector, "Senior Pipe Welder (6G)" a Welder); seniority words and grades never matter. With
   ``fallback`` an unknown title that reads like one ("Pipe Insulator", "Ward Clerk") is kept in the person's own words, tidied;
   never a sentence, a date, a phone number, a person's greeting or a document word.
+* Work history keeps the stated designation, including specialties that share a catalogue group.
 * Email and WhatsApp intake uses dated work from the candidate's history and stored CVs, followed by explicit resume
   titles and verified preferences. A profile without that evidence stays available for review.
 * Other profiles use the job preferred, work history, the job applied for and the resume headline. Resume text and skills
@@ -525,21 +526,43 @@ def by_recency(entries: Any, today: date, *other_histories: Any, additional_resu
     return [entry for _when, entry in ranked]
 
 
-def _refines_title(broad: str, specific: str) -> bool:
-    if broad == specific or not specific.endswith((" Engineer", " Operator")):
-        return False
-    return (canonical_title(specific) == broad or
-            (broad.split()[-1] == specific.split()[-1] and set(broad.split()) < set(specific.split())))
+_WORK_TITLE_NOISE = (_NON_QUALIFIERS - _SMALL - {"staff", "worker", "workers"}) | {"discussed"}
+_WORK_TITLE_SUFFIX = re.compile(r"\s+(?:at|with|[-\u2013\u2014])\s+|[|,;]|\s+/\s+", re.I)
 
 
-def _entry_title(entry: Any, intake: bool) -> str | None:
-    if not intake or not isinstance(entry, dict):
-        return canonical_title(job_title_of(entry), intake=intake)
-    # Some readers put the broad role and its precise designation in different fields on the same row.
+def _work_designation(value: Any) -> str | None:
+    """Clean an explicit work designation while retaining its qualifiers and grade."""
+    raw = _text(value, 300)
+    phrase = _WORK_TITLE_SUFFIX.split(raw, maxsplit=1)[0].strip().rstrip(".:(").rstrip()
+    if not phrase or len(phrase) > MAX_LENGTH or not re.fullmatch(r"[\w][\w ./&()'\u2019-]*", phrase):
+        return None
+    words = _normal(_ascii(phrase)).split()
+    if (len(words) > 10 or any(word in _WORK_TITLE_NOISE for word in words)
+            or not any(len(word) >= 3 and word.isalpha() and word not in _SENIORITY for word in words)):
+        return None
+    if _INTAKE_NOUN.search(phrase):
+        phrase = re.sub(r"[A-Za-z]+", lambda match: _OCR_ROLE_WORDS.get(match[0].lower(), match[0]), phrase)
+    title = _title_case(phrase.split(), acronyms=not phrase.isupper(), uppercase=_KEEP_UPPER | _INTAKE_ACRONYMS)
+    return re.sub(r"\b(?:[1-6]g|ii|iii|iv)\b", lambda match: match[0].upper(), title, flags=re.I)
+
+
+def refines_title(broad: str, specific: str) -> bool:
+    broad_words = set(_normal(_ascii(broad)).split())
+    specific_words = set(_normal(_ascii(specific)).split())
+    group = catalogue_title(specific)
+    return (specific.casefold().endswith(" " + broad.casefold())
+            or bool(group and broad.casefold() == group.casefold() and broad_words != specific_words)
+            or broad_words < specific_words and catalogue_title(broad) == group)
+
+
+def _entry_title(entry: Any) -> str | None:
+    if not isinstance(entry, dict):
+        return _work_designation(entry)
+    # OCR can supply a broad role and a more specific designation for the same job.
     title = None
     for key in _TITLE_KEYS:
-        alternate = canonical_title(entry.get(key), intake=True)
-        if alternate and (title is None or _refines_title(title, alternate)):
+        alternate = _work_designation(entry.get(key))
+        if alternate and (title is None or refines_title(title, alternate)):
             title = alternate
     return title
 
@@ -552,17 +575,15 @@ def most_recent_title(entries: Any, today: date, *other_histories: Any, addition
         dates = job_dates(entry, today)
         if (dated_only and dates is None) or (best and dates != best_dates):
             break
-        title = _entry_title(entry, intake)
+        title = _entry_title(entry)
         if not title:
             continue
         if not intake or dates is None:
             return title
-        if best is None and title not in INTAKE_SPECIALTY_REPAIR_TITLES and not title.endswith((" Engineer", " Operator")):
-            return title
         employer = _first(entry, ("company", "employer", "organization", "organisation", "company_name")).casefold()
         if best is None:
             best, best_dates, best_employer = title, dates, employer
-        elif _refines_title(best, title):
+        elif refines_title(best, title):
             # Without both employer names, only reconcile a full shared period, not an isolated start or end.
             same_employment = best_employer == employer if best_employer and employer else 0 <= dates[1] < dates[0]
             if same_employment:
@@ -658,12 +679,15 @@ def profile_title(evidence: Evidence, today: date | None = None, *, resume_text_
             preferred = canonical_title(value)
             if preferred:
                 break
-    if preferred:
+    if preferred and (preferred not in GENERIC or evidence.preference_mark == MANUAL):
         return preferred, "preferred"
     latest = most_recent_title(evidence.work_history, today, evidence.resume_experience,
                                additional_resume_histories=evidence.additional_resume_histories)
-    if latest:
+    if latest and (not preferred or refines_title(preferred, latest)
+                   or (latest not in GENERIC and dated_experience_title(evidence, today) == latest)):
         return latest, "experience"
+    if preferred:
+        return preferred, "preferred"
     for value in (_text(evidence.job_applied, 300), *(designations if from_document else ()), _text(evidence.headline, 300)):
         title = canonical_title(value) if value else None
         if title:
@@ -693,27 +717,21 @@ _CV_TITLE_LABEL = re.compile(r"^(?:(?:current|present) )?(?:role|title|job title
 
 def _role_phrase(value: str) -> str | None:
     """A role in a dated CV row, such as 'Welder at Gulf Steel' or 'Role: Glass Glazier'."""
-    value = value.strip(" \t•|:()[],;-–—")
+    value = value.strip(" \t•|:[],;-–—").lstrip(") ").strip()
     if not value:
         return None
     label = _ROLE_LABEL.match(value)
     phrase = value[label.end():] if label else value
-    if label and ":" in label[0] and _INTAKE_NOUN.search(phrase):
-        return canonical_title(phrase, intake=True)
-    phrase = re.split(r"\s+(?:at|with|for|[-–—])\s+|\t+|\s{2,}|[|,;(]", phrase, maxsplit=1, flags=re.I)[0].strip()
-    if label and not _INTAKE_NOUN.search(phrase):
-        return canonical_title(phrase)
-    words = _normal(_ascii(phrase)).split()
-    while words and words[0] in _SENIORITY:
-        words.pop(0)
-    normal = " ".join(words)
-    specialty = _CV_SPECIALTIES.get(normal)
-    if specialty:
-        return specialty
-    for title, pattern in _RULES:
-        # Also accept a trade and its role noun together, as in "TIG Welder".
-        if pattern.fullmatch(normal) or (normal.endswith(" " + title.lower()) and pattern.fullmatch(normal[:-(len(title) + 1)])):
-            return title
+    phrase = re.split(r"\t+|\s{2,}", phrase, maxsplit=1)[0]
+    role = _work_designation(phrase)
+    if not role or label:
+        return role
+    # A dated line without a label must end in a recognized role.
+    normal = _normal(_GRADE.sub(" ", _ascii(role)))
+    if normal in _CV_SPECIALTIES or any(
+        match.end() == len(normal) for _, pattern in _RULES for match in pattern.finditer(normal)
+    ):
+        return role
     return None
 
 
@@ -765,7 +783,7 @@ def _cv_roles(text: str) -> tuple[list, str | None]:
     return roles, headline
 
 
-def _intake_title(evidence: Evidence, today: date) -> tuple[str, str] | None:
+def _intake_title(evidence: Evidence, today: date, *, dated_only: bool = False) -> tuple[str, str] | None:
     texts = [evidence.resume_text]
     if isinstance(evidence.resume_page_texts, list):
         texts.extend(evidence.resume_page_texts[:MAX_ADDITIONAL_DOCUMENTS + 1])
@@ -774,6 +792,8 @@ def _intake_title(evidence: Evidence, today: date) -> tuple[str, str] | None:
     histories = [h for h in extras[-MAX_ADDITIONAL_DOCUMENTS:] if isinstance(h, list)] if isinstance(extras, list) else []
     latest = most_recent_title(evidence.work_history, today, evidence.resume_experience, *histories,
                                *(rows for rows, _ in parsed), dated_only=True, intake=True)
+    if dated_only:
+        return (latest, "experience") if latest else None
     if not latest:
         # Without a dated role, use the saved history and primary CV in their listed order.
         latest = most_recent_title(evidence.work_history, today, evidence.resume_experience, intake=True)
@@ -794,6 +814,15 @@ def _intake_title(evidence: Evidence, today: date) -> tuple[str, str] | None:
             if title:
                 return title, "preferred" if mark == "manual" else "resume"
     return None
+
+
+def dated_experience_title(evidence: Evidence, today: date) -> str | None:
+    """Return the actual designation selected from dated work evidence."""
+    if _intake(evidence):
+        result = _intake_title(evidence, today, dated_only=True)
+        return result[0] if result else None
+    return most_recent_title(evidence.work_history, today, evidence.resume_experience,
+                             additional_resume_histories=evidence.additional_resume_histories, dated_only=True)
 
 
 def _resume_text_title(text: str) -> str | None:

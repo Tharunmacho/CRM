@@ -9,7 +9,7 @@ export const JOB_TITLE_SUMMARY_PATH = '/candidates/job-title-summary'
 
 export interface JobTitleSummary {
   /** Most resumes first, then A to Z. */
-  rows: { title: string; count: number }[]
+  rows: { title: string; count: number; category?: string | null; industries?: string[]; sectors?: string[] }[]
   others: number
   total: number
 }
@@ -20,6 +20,9 @@ export interface SummaryRow {
   key: string
   kind: SummaryRowKind
   title: string
+  category?: string
+  industries?: string[]
+  sectors?: string[]
   count: number
   /** The job title filter a click on the row sets: the title in quotes, "" in quotes for Others, and none for Total (every title). */
   filter: string
@@ -41,10 +44,19 @@ export function exactJobTitle(filter: string | undefined): string | null {
 export function summaryRows(summary: JobTitleSummary, search = ''): SummaryRow[] {
   const term = search.trim().toLowerCase()
   const groups: SummaryRow[] = [
-    ...summary.rows.map((row): SummaryRow => ({ key: `title:${row.title.toLowerCase()}`, kind: 'title', title: row.title, count: row.count, filter: exactJobTitleFilter(row.title) })),
+    ...summary.rows.map((row): SummaryRow => ({
+      key: `title:${row.title.toLowerCase()}`,
+      kind: 'title',
+      title: row.title,
+      category: row.category?.trim() || undefined,
+      ...(row.industries?.length ? { industries: row.industries } : {}),
+      ...(row.sectors?.length ? { sectors: row.sectors } : {}),
+      count: row.count,
+      filter: exactJobTitleFilter(row.title),
+    })),
     { key: 'others', kind: 'others', title: OTHERS_LABEL, count: summary.others, filter: exactJobTitleFilter('') },
   ]
-  const matches = term ? groups.filter(row => row.count > 0 && row.title.toLowerCase().includes(term)) : groups
+  const matches = term ? groups.filter(row => row.count > 0 && (row.title.toLowerCase().includes(term) || row.category?.toLowerCase().includes(term))) : groups
   if (matches.length === 0) return []
   const count = term ? matches.reduce((total, row) => total + row.count, 0) : summary.total
   return [...matches, { key: 'total', kind: 'total', title: TOTAL_LABEL, count, filter: '' }]
@@ -72,7 +84,13 @@ export const SUMMARY_EXCEL_COLUMNS: ExcelColumn<SummaryRow>[] = [
 
 /** The rows as on screen: S.No numbers the titles and Others, the closing Total row takes none (as on screen). */
 export function summaryExcel(rows: SummaryRow[], day?: Date): ExcelTable {
-  const table = excelTable(excelFileName('Job title summary', day), SUMMARY_EXCEL_COLUMNS, rows, 'Job titles')
+  const columns = [...SUMMARY_EXCEL_COLUMNS]
+  if (rows.some(row => row.category)) columns.splice(1, 0, { header: 'Category', value: row => row.category ?? '' })
+  const detailColumns: ExcelColumn<SummaryRow>[] = []
+  if (rows.some(row => row.industries?.length)) detailColumns.push({ header: 'Industry', value: row => row.industries?.join(', ') ?? '' })
+  if (rows.some(row => row.sectors?.length)) detailColumns.push({ header: 'Sector', value: row => row.sectors?.join(', ') ?? '' })
+  columns.splice(columns.length - 1, 0, ...detailColumns)
+  const table = excelTable(excelFileName('Job title summary', day), columns, rows, 'Job titles')
   let number = 0
   return {
     ...table,

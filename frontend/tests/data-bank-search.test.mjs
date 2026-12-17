@@ -11,6 +11,21 @@ async function load(path) {
 
 const search = await load('../src/features/candidates/data-bank-search.ts')
 
+test('classification choices follow the list scope and allow either classification to be switched', () => {
+  const list = new URLSearchParams({ bank: 'true', bank_context: 'true', staff: 'asha', pool: 'declined', q: 'welder', sort: 'name', direction: 'asc',
+    column_filters: JSON.stringify({ industry: 'Manufacturing', sector: 'Fabrication', job_title: '"Welder"' }) })
+  list.append('skills', 'mig welding')
+  const options = new URL(search.classificationOptionsPath(list.toString()), 'http://localhost')
+  assert.equal(options.pathname, '/candidates/classification-options')
+  assert.deepEqual(Object.fromEntries(options.searchParams), {
+    bank: 'true', bank_context: 'true', staff: 'asha', pool: 'declined', q: 'welder', skills: 'mig welding',
+    column_filters: JSON.stringify({ job_title: '"Welder"' }),
+  })
+  assert.deepEqual(search.classificationChoices(['Fabrication', 'Fabrication'], 'Construction'), [
+    ['Construction', 'Construction'], ['Fabrication', 'Fabrication'],
+  ])
+})
+
 test('comma separated terms are trimmed, collapsed and de-duplicated like the server does', () => {
   assert.deepEqual(search.searchTerms(' Ravi ,, agent   kumar , RAVI,'), ['Ravi', 'agent kumar'])
   assert.deepEqual(search.searchTerms(''), [])

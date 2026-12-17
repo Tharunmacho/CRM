@@ -71,6 +71,19 @@ test('search narrows the titles, total and Excel rows together', () => {
   assert.match(html, /<tr class="jts-total">/)
 })
 
+test('a category is searchable and shown alongside the exact title', () => {
+  const classified = { ...summary, rows: [{ title: 'Chef', count: 12, category: 'Hospitality' }, ...summary.rows.slice(1)] }
+  const rows = summaryRows(classified, 'hospitality')
+  assert.deepEqual(rows.map(row => [row.title, row.category, row.filter]), [
+    ['Chef', 'Hospitality', '"Chef"'], ['Total', undefined, ''],
+  ])
+  const html = renderToStaticMarkup(React.createElement(JobTitleSummaryTable, { rows, onPick() {} }))
+  assert.match(html, />Chef<\/span><small class="jts-category">Hospitality<\/small>/)
+  const sheet = summaryExcel(rows)
+  assert.deepEqual(sheet.columns, ['S.No', 'Job title', 'Category', 'Total resumes'])
+  assert.deepEqual(sheet.rows, [[1, 'Chef', 'Hospitality', 12], ['', 'Total', '', 12]])
+})
+
 test('the summary asks with the list\'s own search and filters, including the job title filter and ignoring sort', () => {
   const list = new URLSearchParams({ bank: 'true', bank_context: 'true', q: 'kerala', pool: 'unassigned', skill_mode: 'all', missing_skills: 'false',
     column_filters: JSON.stringify({ job_title: '"Chef"', source: 'Email' }), sort: 'name', direction: 'asc', staff: 'asha' })
@@ -124,7 +137,7 @@ test('the drawer follows the Data Bank: its toolbar opens it, a row sets the job
   const drawer = await read('features/candidates/components/job-title-summary-drawer.tsx')
   assert.match(drawer, /<ExcelButton table=\{\(\) => summaryExcel\(rows\)\} disabled=\{total === 0\} \/>/)
   assert.match(drawer, /<Sheet open=\{open\} onClose=\{close\} title="Job title summary"/)
-  assert.match(drawer, /type="search"[^\n]*aria-label="Search job titles"/)
+  assert.match(drawer, /type="search"[^\n]*aria-label="Search job titles or categories"/)
   assert.doesNotMatch(drawer, /description="Resumes per job title/)
   const filters = await read('features/candidates/components/data-bank-filters.tsx')
   assert.match(filters, /const exactTitle = exactJobTitle\(filters\.job_title\)/)

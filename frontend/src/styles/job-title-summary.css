@@ -13,6 +13,7 @@
 /* a title opens the list on it, so it reads as a link; Others and Total are plain words */
 .jts-title { display: inline-block; max-width: 100%; font-size: 13px; line-height: 18px; overflow-wrap: break-word; color: var(--text-main); }
 .jts-title.is-link { color: var(--primary); }
+.jts-category { display: block; color: var(--text-muted); overflow-wrap: anywhere; }
 :root:root:root .db-tbl.is-grid tbody tr:not(.db-xrow):hover .jts-title.is-link { text-decoration: underline; text-underline-offset: 2px; }
 .jts-count { font-size: 13px; font-weight: 600; line-height: 18px; color: var(--text-main); }
 

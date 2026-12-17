@@ -29,7 +29,7 @@ import { DbTable, leadingWidth, useElementWidth } from '@/features/candidates/co
 import { fitColumns } from '@/features/candidates/components/column-fit'
 import { ColumnMenu, useColumnChoices } from '@/features/candidates/components/column-menu'
 import { Pager } from '@/features/candidates/components/db-parts'
-import { bankQueries, searchTerms } from '@/features/candidates/data-bank-search'
+import { bankQueries, classificationChoices, classificationOptionsPath, searchTerms } from '@/features/candidates/data-bank-search'
 import { ALL_CANDIDATES_LABEL, MY_NEW_LABEL, SHOW_ALL_LABEL, bankFiltersFromLink, bankScopeParams, countLine, myNewEmptyCopy, startsOnMyNew, withoutBankLinkFilters } from '@/features/candidates/data-bank-scope'
 import {
   activeFilterCount, assignWaitingLabel, assignWaitingMessage, canAssignWaiting, canUnassignCandidate, emptyPoolCopy, poolCountsPath, poolFromLink, travelLinkTarget,
@@ -52,8 +52,8 @@ const SORT_OPTIONS: [string, string][] = [
 ]
 
 /** Short, so results follow the typing. Only typing (search text, column filters) waits; page, sort, pool and the first load go at once. */
-/** The Industry filter's "No industry" choice: candidates not filed under any industry yet (the server's candidate_search.NO_INDUSTRY). */
-const NO_INDUSTRY = '__none__'
+/** The server's value for an empty industry or sector. */
+const NO_CLASSIFICATION = '__none__'
 const SEARCH_DELAY_MS = 180
 /** A candidate or staff change is fetched once, this long after the last event of a burst. */
 const LIVE_RELOAD_DEBOUNCE_MS = 500
@@ -154,6 +154,20 @@ function DataBankPage() {
   })
   const mark = useMemo(() => candidateSearchMarker(searchTerms(searched)), [searched])
   const coverage = useSkillFacets(facetParams, `${refreshToken}:${reload.n}`, moreOpen || skills.length > 0, SEARCH_DELAY_MS)
+  const optionsPath = classificationOptionsPath(filterQuery)
+  const [classification, setClassification] = useState<{ path: string; industries: string[]; sectors: string[] } | null>(null)
+  const [classificationError, setClassificationError] = useState('')
+  useEffect(() => {
+    const controller = new AbortController()
+    setClassificationError('')
+    const timer = window.setTimeout(() => {
+      api.get<{ industries: string[]; sectors: string[] }>(optionsPath, { signal: controller.signal })
+        .then(data => { if (!controller.signal.aborted) setClassification({ ...data, path: optionsPath }) })
+        .catch(() => { if (!controller.signal.aborted) setClassificationError('Industry and sector choices could not be loaded.') })
+    }, SEARCH_DELAY_MS)
+    return () => { window.clearTimeout(timer); controller.abort() }
+  }, [optionsPath, refreshToken, reload.n])
+  const classificationOptions = classification?.path === optionsPath ? classification : null
   // The total opens the entire current selection. A title narrows it to that row.
   const pickJobTitle = (row: SummaryRow) => {
     if (row.kind !== 'total') setColumnFilters(previous => ({ ...previous, job_title: row.filter }))
@@ -338,7 +352,7 @@ function DataBankPage() {
         <div className="dbt-toolbar">
           <label className="db-search">
             <Search size={15} aria-hidden="true" />
-            <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search candidates, phone, email… (commas combine words)" aria-label="Search candidates by name, job title, phone, email, agency, recruiter, skills or resume content. Separate words with commas to match all of them." />
+            <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search candidates, phone, email… (commas combine words)" aria-label="Search candidates by name, job title, industry, sector, phone, email, agency, recruiter, skills or resume content. Separate words with commas to match all of them." />
           </label>
           <span className="dbt-sort">
             <Select aria-label="Sort candidates by" value={`${sort.key}:${sort.dir}`} onChange={event => { const [key, dir] = event.target.value.split(':'); setSort({ key, dir: dir as 'asc' | 'desc' }) }}>
@@ -351,7 +365,8 @@ function DataBankPage() {
 
         <DataBankFilters
           me={store.me}
-          sectors={[...(formOptions.industry_sector ?? []).filter((option) => option.active || option.value === columnFilters.industry).map((option): [string, string] => [option.value, option.label]), [NO_INDUSTRY, 'No industry']]}
+          industries={[...classificationChoices(classificationOptions?.industries ?? [], columnFilters.industry === NO_CLASSIFICATION ? undefined : columnFilters.industry), [NO_CLASSIFICATION, 'No industry']]}
+          sectors={[...classificationChoices(classificationOptions?.sectors ?? [], columnFilters.sector === NO_CLASSIFICATION ? undefined : columnFilters.sector), [NO_CLASSIFICATION, 'No sector']]}
           filters={columnFilters}
           onFilter={setColumnFilter}
           pool={pool}
@@ -371,6 +386,7 @@ function DataBankPage() {
           canClear={hasFilters}
           onClear={resetFilters}
         />
+        {classificationError && <p className="db-alert" role="status">{classificationError}</p>}
 
         <div className="dbt-subbar">
           <p className="dbt-count tnum" role="status">{searching && !loaded ? 'Searching…' : `${countLine(mineNew, total, onFile)}${busy ? ' · updating…' : ''}`}</p>

@@ -33,11 +33,12 @@ export function PlacementSheet({ switcher }: { switcher: ReactNode }) {
     const stage = stageFromAddress(params)
     return stage ? { ...EMPTY_TRACKER_FILTERS, stage } : EMPTY_TRACKER_FILTERS
   })
-  const { data: fresh, error, refresh, refreshing } = useClientTracker(filters, `${store.me.id}:${store.me.role}`)
+  const sessionId = `${store.me.id}:${store.me.role}`
+  const { data: fresh, error, refresh, refreshing } = useClientTracker(filters, sessionId)
   // Keep the previous sheet on screen (dimmed) while a new choice loads, so the page does not jump.
   const [last, setLast] = useState<{ user: string; data: TrackerResult } | null>(null)
-  if (fresh && last?.data !== fresh) setLast({ user: store.me.id, data: fresh })
-  const data = fresh ?? (last?.user === store.me.id ? last.data : null)
+  if (fresh && last?.data !== fresh) setLast({ user: sessionId, data: fresh })
+  const data = fresh ?? (last?.user === sessionId ? last.data : null)
   const stale = !fresh && !!data
   const options = data?.options ?? NO_TRACKER_OPTIONS
   const [exporting, setExporting] = useState(false)
@@ -72,8 +73,20 @@ export function PlacementSheet({ switcher }: { switcher: ReactNode }) {
         <Select compact aria-label="Referral agency" value={filters.agency} onChange={event => choose({ agency: event.target.value })}><option value="">All agencies</option>{withChosen(options.agencies, filters.agency).map(name => <option key={name} value={name}>{name}</option>)}</Select>
       </label>
       <label className="rm-filter">
+        <span>Month</span>
+        <Select compact aria-label="Month" value={filters.month} onChange={event => choose({ month: event.target.value })}><option value="">All months</option>{withChosen(options.months, filters.month).map(month => <option key={month} value={month}>{month}</option>)}</Select>
+      </label>
+      <label className="rm-filter">
+        <span>Recruiter</span>
+        <Select compact aria-label="Recruiter" value={filters.recruiterId} onChange={event => choose({ recruiterId: event.target.value })}>
+          <option value="">All recruiters</option>
+          {filters.recruiterId && !options.recruiters.some(item => item.id === filters.recruiterId) && <option value={filters.recruiterId}>Previously selected recruiter</option>}
+          {options.recruiters.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </Select>
+      </label>
+      <label className="rm-filter">
         <span>Stage</span>
-        <Select compact aria-label="Stage" value={filters.stage} onChange={event => choose({ stage: event.target.value })}><option value="">All stages</option>{options.stages.map(item => <option key={item.no} value={String(item.no)}>{item.label}</option>)}</Select>
+        <Select compact aria-label="Stage" value={filters.stage} onChange={event => choose({ stage: event.target.value })}><option value="">All stages</option>{options.stages.map(item => <option key={item.no} value={String(item.no)}>{item.label}{fresh ? ` (${item.count.toLocaleString()})` : ''}</option>)}</Select>
       </label>
       <label className="ct-check"><input type="checkbox" aria-label="Include travelled" checked={!filters.stage && filters.includeTravelled} disabled={!!filters.stage} onChange={event => choose({ includeTravelled: event.target.checked })} /><span>Include travelled</span></label>
       <div className="rm-filters-end">
@@ -82,6 +95,15 @@ export function PlacementSheet({ switcher }: { switcher: ReactNode }) {
         <Button size="sm" variant="secondary" disabled={!fresh || exporting} icon={exporting ? <Loader2 size={14} className="rm-spin" /> : <FileSpreadsheet size={14} />} onClick={() => void exportFile()}>{exporting ? 'Preparing Excel…' : 'Export Excel'}</Button>
       </div>
     </div>
+    <p className="ct-filter-note">
+      The sheet and Excel use the month the current stage started or the recorded travel month.
+      Rows without these dates appear under All months. Recruiter is the placement owner recorded when mapped.
+      Stage menu counts show placements in progress across the other filters. The report uses the agency time zone.
+    </p>
+    {fresh && <p className="ct-filter-note">
+      <strong>Prescreened{filters.month ? ` in ${filters.month}` : ''}: {fresh.prescreened.toLocaleString()}</strong>.
+      Counts active and travelled placements by recorded prescreening pass date, across all current stages.
+    </p>}
 
     {(error || exportError) && <div role="alert" className="rm-alert ct-alert"><span><AlertCircle size={15} aria-hidden="true" />{error || exportError}{error && data && ' Showing the last loaded sheet.'}</span>{error ? <button type="button" onClick={refresh}>Try again</button> : <button type="button" disabled={exporting} onClick={() => void exportFile()}>Try again</button>}</div>}
     {!data && !error && <p className="ct-loading" role="status">Loading the client tracker…</p>}

@@ -347,11 +347,32 @@ def title_options(db: Session, owner: str | None = None) -> list[str]:
 
 # ------------------------------------------------------------------------------------------------------- batch refresh
 
-# Prior parser versions could collapse a named specialty to a broader title. Recheck these on every startup,
-# including rows an earlier pass saw. Historical intakes may have either a source or a receipt pointer.
-_GENERIC_INTAKE = """(c.job_title = ANY(CAST(:repair_titles AS varchar[])) AND c.job_title_source <> 'manual'
-    AND (c.source IN ('email', 'whatsapp')
-         OR c.source_detail ~ '^[[:space:]]*(email|whatsapp)_message:[[:space:]]*[^[:space:]]'))"""
+# The startup pass repairs older catalogue titles in bounded batches alongside the missing-title fill.
+_TITLE_REPAIR = """(c.job_title_source <> 'manual' AND (
+    c.job_title = ANY(CAST(:generic_titles AS varchar[]))
+    OR (c.job_title_source = 'experience' AND c.job_title = ANY(CAST(:catalogue_titles AS varchar[])))
+    OR (c.job_title = ANY(CAST(:intake_repair_titles AS varchar[]))
+        AND (c.source IN ('email', 'whatsapp')
+             OR coalesce(c.intake_origin, c.source_detail) ~ '^[[:space:]]*(email|whatsapp)_message:[[:space:]]*[^[:space:]]'))
+))"""
+
+
+def _repair_title(row, title: str, source: str, today: date, resume_text: str | None) -> bool:
+    previous = row["job_title"]
+    if title == previous or title in job_titles.GENERIC:
+        return False
+    if previous and source == "experience":
+        if job_titles.refines_title(previous, title):
+            return True
+        if previous in job_titles.GENERIC:
+            evidence = row_evidence(row)
+            evidence.resume_text = resume_text
+            if job_titles.dated_experience_title(evidence, today) == title:
+                return True
+    # Keep the existing intake repair for evidence recovered from older OCR.
+    return (previous in job_titles.INTAKE_SPECIALTY_REPAIR_TITLES
+            and (row["source"] in ("email", "whatsapp")
+                 or job_titles.channel_of(row["intake_origin"] or row["source_detail"])[0] is not None))
 
 
 def refresh_all(db: Session, *, batch_size: int = DEFAULT_BATCH_SIZE, today: date | None = None, only_missing: bool = False,
@@ -361,8 +382,8 @@ def refresh_all(db: Session, *, batch_size: int = DEFAULT_BATCH_SIZE, today: dat
     counted. Idempotent: a second run changes nothing.
 
     `only_missing` reads only candidates that have never had a title worked out (no source yet: rows the migration did not
-    reach, or nothing to go on). The background fill also revisits generic automatic intake titles and replaces them
-    only when the parser finds a specific title. `pause` waits that many seconds between batches."""
+    reach, or nothing to go on). The background fill also revisits catalogue titles and recovers more specific work
+    designations, alongside the older intake repair. `pause` waits that many seconds between batches."""
     today = today or date.today()
     counts = {"read": 0, "updated": 0, "manual": 0, "unchanged": 0, "skipped": 0}
     after = ""
@@ -371,8 +392,9 @@ def refresh_all(db: Session, *, batch_size: int = DEFAULT_BATCH_SIZE, today: dat
     if only_missing:
         eligible = "c.job_title_source IS NULL"
         if repair_generic_intake:
-            eligible += " OR " + _GENERIC_INTAKE
-            params["repair_titles"] = sorted(job_titles.INTAKE_SPECIALTY_REPAIR_TITLES)
+            eligible += " OR " + _TITLE_REPAIR
+            params.update(generic_titles=sorted(job_titles.GENERIC), catalogue_titles=list(job_titles.TITLES),
+                          intake_repair_titles=sorted(job_titles.INTAKE_SPECIALTY_REPAIR_TITLES))
         selection = f" AND ({eligible})"
     while True:
         rows = db.execute(text(PROFILE_SQL + " WHERE c.id > :after" + selection + " ORDER BY c.id LIMIT :limit"),
@@ -396,6 +418,7 @@ def refresh_all(db: Session, *, batch_size: int = DEFAULT_BATCH_SIZE, today: dat
             except Exception:
                 counts["skipped"] += 1
                 log.warning("Job title not worked out for one candidate", exc_info=True)
+        texts = {}
         if waiting:
             texts = dict(db.execute(text(RESUME_SQL), {"ids": list(waiting)}).all())
             empty = {}
@@ -424,8 +447,7 @@ def refresh_all(db: Session, *, batch_size: int = DEFAULT_BATCH_SIZE, today: dat
             if only_missing:
                 if title is None:
                     continue
-                # Keep an established intake title when the evidence adds no specialty, even if its source label differs.
-                if row["job_title_source"] is not None and (title == row["job_title"] or title in job_titles.GENERIC):
+                if row["job_title_source"] is not None and not _repair_title(row, title, source, today, texts.get(candidate_id)):
                     continue
             if (title, source) != (row["job_title"], row["job_title_source"]):
                 changes.append((candidate_id, title, source, row["updated_at"]))
@@ -444,7 +466,7 @@ def refresh_all(db: Session, *, batch_size: int = DEFAULT_BATCH_SIZE, today: dat
 # starts: a batch per transaction (row locks only), by one process at a time, never blocking start-up.
 FILL_LOCK_KEY = 72_000_072
 # Elect one current worker even if a previous deployment still holds the shared fill lock.
-SPECIALTY_FILL_LOCK_KEY = 72_000_073
+SPECIALTY_FILL_LOCK_KEY = 72_000_074
 
 
 def fill_missing_in_background(engine=None, session_factory=None) -> threading.Thread:

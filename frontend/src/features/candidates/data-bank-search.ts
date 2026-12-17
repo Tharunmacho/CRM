@@ -76,6 +76,24 @@ function bankParams(filters: string | Record<string, string>): URLSearchParams {
   return params
 }
 
+/** Keep the current search and scope while allowing either classification filter to be switched. */
+export function classificationOptionsPath(listQuery: string): string {
+  const params = new URLSearchParams(listQuery)
+  const filters = JSON.parse(params.get('column_filters') ?? '{}') as Record<string, string>
+  delete filters.industry
+  delete filters.sector
+  params.set('column_filters', JSON.stringify(filters))
+  params.delete('sort')
+  params.delete('direction')
+  return `/candidates/classification-options?${params}`
+}
+
+export function classificationChoices(values: string[], selected?: string): [string, string][] {
+  return [...new Set(selected ? [...values, selected] : values)]
+    .sort((a, b) => a.localeCompare(b))
+    .map(value => [value, value])
+}
+
 /** The list and workbook share all filters. Skill choices count the same pool before applying the skill picker. */
 export function bankQueries({ query, pool, staff, mineNew, columnFilters, skills, skillMode, missingSkills, sort }: {
   query: string; pool: string; staff: string; mineNew: boolean; columnFilters: Record<string, string>

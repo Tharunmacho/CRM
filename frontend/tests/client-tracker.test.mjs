@@ -38,18 +38,22 @@ test('a missing value is an empty cell, a number is its digits', () => {
 
 test('the query sends only what narrows the sheet', () => {
   assert.equal(m.trackerQuery(m.EMPTY_TRACKER_FILTERS), '')
-  assert.equal(m.trackerQuery({ client: ' Tawseel  Test ', country: 'Kuwait', agency: 'Sigma', stage: '10', includeTravelled: false }),
+  assert.equal(m.trackerQuery({ ...m.EMPTY_TRACKER_FILTERS, client: ' Tawseel  Test ', country: 'Kuwait', agency: 'Sigma', stage: '10', includeTravelled: false }),
     'client=Tawseel+Test&country=Kuwait&agency=Sigma&stage=10&include_travelled=false')
   assert.equal(m.trackerQuery({ ...m.EMPTY_TRACKER_FILTERS, stage: 'x' }), '')
   assert.equal(m.trackerQuery({ ...m.EMPTY_TRACKER_FILTERS, stage: '07' }), 'stage=7')
   assert.equal(m.trackerQuery({ ...m.EMPTY_TRACKER_FILTERS, country: 'UAE' }, 'xlsx'), 'country=UAE&format=xlsx')
   assert.equal(m.trackerPath(m.EMPTY_TRACKER_FILTERS), '/reports/client-tracker')
   assert.equal(m.trackerPath({ ...m.EMPTY_TRACKER_FILTERS, client: 'A' }, 'csv'), '/reports/client-tracker?client=A&format=csv')
+  const filtered = { ...m.EMPTY_TRACKER_FILTERS, month: '2026-11', recruiterId: 'staff-1', stage: '1' }
+  assert.equal(m.trackerQuery(filtered), 'month=2026-11&recruiter_id=staff-1&stage=1')
+  assert.equal(m.trackerQuery(filtered, 'xlsx'), 'month=2026-11&recruiter_id=staff-1&stage=1&format=xlsx')
 })
 
 test('how many filters are in use, and the picker keeps a chosen value', () => {
   assert.equal(m.activeTrackerFilters(m.EMPTY_TRACKER_FILTERS), 0)
-  assert.equal(m.activeTrackerFilters({ client: 'A', country: '', agency: 'B', stage: '', includeTravelled: false }), 3)
+  assert.equal(m.activeTrackerFilters({ ...m.EMPTY_TRACKER_FILTERS, client: 'A', agency: 'B', includeTravelled: false }), 3)
+  assert.equal(m.activeTrackerFilters({ ...m.EMPTY_TRACKER_FILTERS, month: '2026-11', recruiterId: 'staff-1' }), 2)
   assert.deepEqual(m.withChosen(['A', 'B'], 'C'), ['C', 'A', 'B'])
   assert.deepEqual(m.withChosen(['A', 'B'], 'B'), ['A', 'B'])
   assert.deepEqual(m.withChosen(['A'], ''), ['A'])
@@ -68,7 +72,7 @@ test('the Reports screen has a Client tracker entry with an Export Excel button 
   assert.match(screen, /ClientTrackerReport/)
   const view = await readFile(new URL('../src/features/reports/client-placement-sheet.tsx', import.meta.url), 'utf8')
   assert.match(view, /Export Excel/)
-  for (const label of ['"Client"', '"Country"', '"Referral agency"']) assert.ok(view.includes(`aria-label=${label}`), label)
+  for (const label of ['"Client"', '"Country"', '"Referral agency"', '"Month"', '"Recruiter"', '"Stage"']) assert.ok(view.includes(`aria-label=${label}`), label)
   const api = await readFile(new URL('../src/features/reports/client-tracker-api.ts', import.meta.url), 'utf8')
   assert.match(api, /downloadClientTracker/)
 })
