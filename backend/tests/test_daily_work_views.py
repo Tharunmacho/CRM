@@ -60,6 +60,25 @@ def test_dashboard_task_count_combines_both_current_lists_without_duplicates(des
     assert desk.client.get("/api/daily-work/current-count?staff=ravi").status_code == 403
 
 
+def test_reassignment_to_administrator_keeps_the_tasks_total_and_changes_the_owner_tally(desk):
+    apps, _ = ended_desk(desk)
+    as_user(desk, "asha")
+    advance(desk, apps["c4"], {"result": "passed"})
+    count_url = "/api/daily-work/current-count"
+    team_before = listing(desk, "admin", count_url)["total"]
+    desk.actor.name = "Administrator"
+    moved = desk.client.post("/api/candidates/reassign", json={
+        "candidateIds": ["c4"], "toUserId": "admin", "reason": "Agency handover",
+    })
+    assert moved.status_code == 200, moved.text
+    assert listing(desk, "admin", count_url)["total"] == team_before
+    assert listing(desk, "admin", f"{count_url}?staff=admin") == {"total": 1}
+    assert listing(desk, "admin", f"{count_url}?staff=asha") == {"total": team_before - 1}
+    daily = listing(desk, "admin", "/api/daily-work?staff=admin")
+    follow = listing(desk, "admin", "/api/follow-up?staff=admin")
+    assert set(ids(daily)) | set(ids(follow)) == {"c4"}
+
+
 def test_every_item_of_the_default_view_carries_a_current_outcome_and_the_default_rows_are_unchanged(desk):
     apps, _other = ended_desk(desk)
     plain = listing(desk, "asha")

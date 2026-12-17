@@ -677,7 +677,7 @@ def read_stage_now(session, staff_id, now, p, client, zone):
     pending = report_pending.placements(min(now + timedelta(microseconds=1), end), staff_id, client, STOPPED_OUTCOMES).c
     grouped = select(literal("pending"), pending.owner, pending.stage, func.count(), literal(0), literal(0.0),
                      cast(None, String), cast(None, String), cast(None, DateTime(timezone=True))).group_by(pending.owner, pending.stage)
-    owners = daily_work.recruiter_ids(staff_id).cte("task_owners")
+    owners = daily_work.recruiter_ids(staff_id, include_admin=True).cte("task_owners")
     assigned = select(daily_work.all_task_candidates(select(owners.c.id), now, zone, client)).cte("task_members")
     live = stage_now_union(staff_id, now, select(assigned.c.app) if client else None)
     counts = (select(literal("assigned"), owners.c.id, literal(0), func.count(assigned.c.cid), literal(0), literal(0.0),
@@ -1767,7 +1767,7 @@ def _task_stage_cohort(tasks, attempts, start, cutoff):
 def _task_drill(db, metric, p, staff, client, now, zone, page, size):
     kind, which, *filters = metric.split(":", 2)
     cutoff = min(now + timedelta(microseconds=1), p.end)
-    tasks = select(daily_work.all_task_candidates(daily_work.recruiter_ids(staff), now, zone, client)).cte("task_members")
+    tasks = select(daily_work.all_task_candidates(daily_work.recruiter_ids(staff, include_admin=True), now, zone, client)).cte("task_members")
     attempts = _task_attempts(tasks, cutoff)
     r = attempts.c
     done = _task_done(attempts, _task_start(p))
@@ -1823,7 +1823,7 @@ def _task_drill(db, metric, p, staff, client, now, zone, page, size):
 
 
 def _assigned_now_rows(db, staff, client, now, zone, offset, limit):
-    tasks = daily_work.all_task_candidates(daily_work.recruiter_ids(staff), now, zone, client)
+    tasks = daily_work.all_task_candidates(daily_work.recruiter_ids(staff, include_admin=True), now, zone, client)
     t = tasks.c
     rows = db.execute(select(m.Candidate.created_at, m.User.name, t.cid, m.Candidate.name, m.Company.name,
                              m.Designation.title, t.status, func.count().over())
@@ -1898,7 +1898,7 @@ def drilldown(db, viewer, metric: str, from_date, to_date, staff, client, page: 
         return {"metric": metric, "label": label, "total": total, "page": page, "pageSize": page_size, "rows": rows}
 
     if metric == "assignedNow":
-        if staff and not _is_staff(viewer) and not db.scalar(daily_work.recruiter_ids(staff)):
+        if staff and not _is_staff(viewer) and not db.scalar(daily_work.recruiter_ids(staff, include_admin=True)):
             raise HTTPException(404, "Recruiter not found.")
         return _with_task_candidate_refs(db, paged(lambda offset, limit: _assigned_now_rows(db, staff, client, now, zone, offset, limit)))
 
@@ -1941,7 +1941,7 @@ def drilldown(db, viewer, metric: str, from_date, to_date, staff, client, page: 
             return _flow_rows(db, metric[:4], metric[5:], p, staff, client, offset, limit)
         task_apps = None
         if client and (metric.startswith("stage:") or metric.startswith("stuck")):
-            members = daily_work.all_task_candidates(daily_work.recruiter_ids(staff), now, zone, client)
+            members = daily_work.all_task_candidates(daily_work.recruiter_ids(staff, include_admin=True), now, zone, client)
             task_apps = select(members.c.app)
         if metric.startswith("stage:"):
             return _stage_now_rows(db, int(metric[6:]), staff, offset, limit, zone, task_apps)

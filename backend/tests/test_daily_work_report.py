@@ -1967,7 +1967,8 @@ def test_assigned_now_matches_tasks_all_membership_scope_and_displayed_client(en
         all_items = task_items("admin")
         assert {"assigned-case-0", "c11", "u3", "c1", "u1"} <= all_items.keys()
         assert "assigned-case-4" in all_items  # inactive recruiter still owns this candidate
-        assert not {"assigned-case-1", "assigned-case-2", "assigned-case-3"} & all_items.keys()
+        assert "assigned-case-1" in all_items  # Administrator participates in Tasks
+        assert not {"assigned-case-2", "assigned-case-3"} & all_items.keys()
         assert all_items["assigned-case-0"]["outcome"]["kind"] == "rejected"
         baseline = check("admin", all_items, **PERIODS[0][1])
         assert {"id": "zed", "total": 0} in baseline["perStaff"]
@@ -1981,7 +1982,8 @@ def test_assigned_now_matches_tasks_all_membership_scope_and_displayed_client(en
         assert get(env, "admin", "/drilldown", metric="assignedNow",
                    **{"from": "2010-01-01", "to": "2026-11-05"}).json()["total"] == len(all_items)
         get(env, "asha", "/drilldown", metric="assignedNow", staff="ravi", expect=403)
-        for invalid in ("admin", "manager", "assigned-former", "missing"):
+        check("admin", task_items("admin", staff="admin"), staff="admin")
+        for invalid in ("manager", "assigned-former", "missing"):
             get(env, "admin", "/drilldown", metric="assignedNow", staff=invalid, expect=404)
     finally:
         with env.world.sessions() as db:
