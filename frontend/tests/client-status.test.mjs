@@ -18,7 +18,7 @@ const row = (over = {}) => ({
 })
 
 test('the headings are the recruiter sheet, in order, and the server writes the same ones', async () => {
-  const sheet = ['S.No', 'DOC', 'Client', 'Candidate', 'Passport', 'Job title', 'Reference', 'Status', 'Remarks']
+  const sheet = ['S.No', 'DOC', 'Client', 'Candidate', 'Passport', 'Job title', 'Agency', 'Status', 'Remarks']
   assert.deepEqual(m.CLIENT_STATUS_HEADER, sheet)
   const sample = row()
   for (const column of m.CLIENT_STATUS_COLUMNS) assert.ok(column.key in sample, column.key)

@@ -25,7 +25,7 @@ export const EMPTY_CLIENT_STATUS_FILTERS: ClientStatusFilters = { clientId: '', 
 /** The sheet's columns after S.No (the table and the Excel file add S.No themselves), in the recruiter's order. */
 export const CLIENT_STATUS_COLUMNS: readonly { key: keyof ClientStatusRow; label: string }[] = [
   { key: 'doc', label: 'DOC' }, { key: 'client', label: 'Client' }, { key: 'name', label: 'Candidate' },
-  { key: 'passportNo', label: 'Passport' }, { key: 'position', label: 'Job title' }, { key: 'ref', label: 'Reference' },
+  { key: 'passportNo', label: 'Passport' }, { key: 'position', label: 'Job title' }, { key: 'ref', label: 'Agency' },
   { key: 'status', label: 'Status' }, { key: 'remarks', label: 'Remarks' },
 ]
 export const CLIENT_STATUS_HEADER: readonly string[] = ['S.No', ...CLIENT_STATUS_COLUMNS.map(column => column.label)]

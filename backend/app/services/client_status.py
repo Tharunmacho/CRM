@@ -51,7 +51,7 @@ from app.services.response_cache import cached, scope_of
 
 OFFER_STAGE = 5
 SELECTED_FROM_STAGE = OFFER_STAGE    # stage 4 answered "Selected" moves the placement on to the offer letter
-COLUMNS = ("S.No", "DOC", "Client", "Candidate", "Passport", "Job title", "Reference", "Status", "Remarks")
+COLUMNS = ("S.No", "DOC", "Client", "Candidate", "Passport", "Job title", "Agency", "Status", "Remarks")
 RECEIVED = "Recd"
 SOURCE_WORDS = {"email": "Email", "whatsapp": "WhatsApp", "walk_in": "Walk-in", "referral": "Referral", "other": "Other"}
 COUNT_KEYS = (("offers", "offer"), ("signedOffers", "signedOffer"), ("passports", "originalPassport"), ("visas", "visa"))

@@ -22,7 +22,7 @@ SETTINGS = SimpleNamespace(database_url="postgresql+psycopg://unused@127.0.0.1:1
 with patch("app.core.config.get_settings", return_value=SETTINGS):
     from app.api.routers import reports as subject
 
-COLUMNS = ["S.No", "DOC", "Client", "Candidate", "Passport", "Job title", "Reference", "Status", "Remarks"]
+COLUMNS = ["S.No", "DOC", "Client", "Candidate", "Passport", "Job title", "Agency", "Status", "Remarks"]
 
 # key, name, company, job, owner, status, current stage, source, agency
 PLACEMENTS = [
