@@ -17,16 +17,16 @@ export interface ClientStatusResult {
   clients: { id: string; name: string }[]
   orders: { id: string; label: string; clientId: string }[]
   recruiters: { id: string; name: string }[]
+  months?: string[]
 }
-export interface ClientStatusFilters { clientId: string; orderId: string; ownerId: string }
+export interface ClientStatusFilters { clientId: string; orderId: string; ownerId: string; stage?: string; month?: string }
 export const EMPTY_CLIENT_STATUS_FILTERS: ClientStatusFilters = { clientId: '', orderId: '', ownerId: '' }
 
 /** The sheet's columns after S.No (the table and the Excel file add S.No themselves), in the recruiter's order. */
 export const CLIENT_STATUS_COLUMNS: readonly { key: keyof ClientStatusRow; label: string }[] = [
-  { key: 'name', label: 'Name of the Candidate' }, { key: 'position', label: 'Position approved for' },
+  { key: 'client', label: 'Company' }, { key: 'name', label: 'Name of the Candidate' }, { key: 'position', label: 'Position' },
   { key: 'passportNo', label: 'Passport No.' }, { key: 'passportExpiry', label: 'PP Exp Dt' }, { key: 'dob', label: 'D.O.B' },
-  { key: 'contact', label: 'Contact No' }, { key: 'ref', label: 'Ref' }, { key: 'originalPassport', label: 'Original PP' },
-  { key: 'offer', label: 'Offer' }, { key: 'signedOffer', label: 'Signed offer' }, { key: 'visa', label: 'Visa' },
+  { key: 'contact', label: 'Contact No' }, { key: 'ref', label: 'Ref' },
 ]
 export const CLIENT_STATUS_HEADER: readonly string[] = ['S.No', ...CLIENT_STATUS_COLUMNS.map(column => column.label)]
 
@@ -49,6 +49,8 @@ export function clientStatusPath(filters: ClientStatusFilters): string {
   if (filters.clientId) query.set('clientId', filters.clientId)
   if (filters.orderId) query.set('orderId', filters.orderId)
   if (filters.ownerId) query.set('ownerId', filters.ownerId)
+  if (filters.stage) query.set('stage', filters.stage)
+  if (filters.month) query.set('month', filters.month)
   const text = query.toString()
   return `/reports/client-status${text ? `?${text}` : ''}`
 }

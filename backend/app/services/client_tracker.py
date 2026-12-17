@@ -148,16 +148,30 @@ def _scope(user: User) -> list:
     return clauses
 
 
-def _read_rows(db: Session, user: User) -> list[dict]:
-    current_task_start = (select(func.max(Task.created_at))
+def current_stage_task_start():
+    return (select(func.max(Task.created_at))
                           .where(Task.application_id == Application.id, Task.stage == Application.current_stage,
                                  Task.kind.in_((TaskKind.stage, TaskKind.remedical)),
                                  Task.completed_at.is_(None), Task.cancelled_at.is_(None))
-                          .correlate(Application).scalar_subquery())
+            .correlate(Application).scalar_subquery())
+
+
+def placement_month(stage_no: int, travelled: bool, travel_date: str | None, task_start, mapped_at, previous_at, zone):
+    if travelled:
+        return travel_date[:7] if travel_date else None
+    movement = task_start or (mapped_at if stage_no == 1 else previous_at)
+    return movement.astimezone(zone).date().isoformat()[:7] if movement else None
+
+
+def recorded_travel_day(value) -> str | None:
+    return value if isinstance(value, str) and _DAY.fullmatch(value) and _valid_day(value) else None
+
+
+def _read_rows(db: Session, user: User) -> list[dict]:
     placements = (
         select(Application.id, Application.candidate_id, Application.current_stage, Application.status, Candidate.name,
                agency_display_expression().label("agency"), Company.name, Company.country, Order.id, Order.country,
-               Designation.title, Application.owner_id, User.name, Application.created_at, current_task_start)
+               Designation.title, Application.owner_id, User.name, Application.created_at, current_stage_task_start())
         .select_from(Application)
         .join(Candidate, Candidate.id == Application.candidate_id)
         .join(Order, Order.id == Application.order_id)
@@ -215,17 +229,9 @@ def _assemble(found, stage_rows, remark_rows, default_currency: str, zone: ZoneI
          job, recruiter_id, recruiter_name, mapped_at, task_start) in found:
         deployed = getattr(status, "value", status) == "deployed"
         raw_date = travel.get(app_id, (None, None))[1]
-        day = raw_date if isinstance(raw_date, str) and _DAY.fullmatch(raw_date) and _valid_day(raw_date) else None
+        day = recorded_travel_day(raw_date)
         previous = latest.get((app_id, stage_no - 1))
-        movement = task_start
-        if movement is None:
-            if stage_no == 1:
-                movement = mapped_at
-            elif previous:
-                movement = previous[0][1]
-        movement_month = day[:7] if day else None
-        if not deployed and movement is not None:
-            movement_month = movement.astimezone(zone).date().isoformat()[:7]
+        movement_month = placement_month(stage_no, deployed, day, task_start, mapped_at, previous[0][1] if previous else None, zone)
         prescreen = latest.get((app_id, 1))
         prescreen_month = prescreen[0][1].astimezone(zone).date().isoformat()[:7] if prescreen and prescreen[1] else None
         remark = by_application.get(app_id) or (by_candidate.get(candidate_id) if stage_no == 1 and not deployed else None)

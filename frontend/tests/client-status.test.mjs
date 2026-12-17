@@ -18,7 +18,7 @@ const row = (over = {}) => ({
 })
 
 test('the headings are the recruiter sheet, in order, and the server writes the same ones', async () => {
-  const sheet = ['S.No', 'Name of the Candidate', 'Position approved for', 'Passport No.', 'PP Exp Dt', 'D.O.B', 'Contact No', 'Ref', 'Original PP', 'Offer', 'Signed offer', 'Visa']
+  const sheet = ['S.No', 'Company', 'Name of the Candidate', 'Position', 'Passport No.', 'PP Exp Dt', 'D.O.B', 'Contact No', 'Ref']
   assert.deepEqual(m.CLIENT_STATUS_HEADER, sheet)
   const sample = row()
   for (const column of m.CLIENT_STATUS_COLUMNS) assert.ok(column.key in sample, column.key)
@@ -27,10 +27,10 @@ test('the headings are the recruiter sheet, in order, and the server writes the 
   assert.deepEqual(header, sheet)
 })
 
-test('the query sends only the chosen client, job and recruiter', () => {
+test('the query sends only the chosen client, job, recruiter and stage', () => {
   assert.equal(m.clientStatusPath(m.EMPTY_CLIENT_STATUS_FILTERS), '/reports/client-status')
   assert.equal(m.clientStatusPath({ clientId: 'acme', orderId: 'o 1', ownerId: '' }), '/reports/client-status?clientId=acme&orderId=o+1')
-  assert.equal(m.clientStatusPath({ clientId: '', orderId: '', ownerId: 'u2' }), '/reports/client-status?ownerId=u2')
+  assert.equal(m.clientStatusPath({ clientId: '', orderId: '', ownerId: 'u2', stage: '3' }), '/reports/client-status?ownerId=u2&stage=3')
 })
 
 test('the Job picker offers the chosen client\'s orders', () => {

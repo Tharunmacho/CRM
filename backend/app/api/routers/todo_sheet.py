@@ -384,6 +384,8 @@ def delete_row(row_id: str, user: User = Depends(current_user), db: Session = De
         return Response(status_code=204)  # already gone: deleting twice is harmless
     if not _can_edit_row(user, row):
         raise HTTPException(404, "Line not found.")
+    if row.section == "passport" and row.status == "pending":
+        raise HTTPException(409, "Complete the passport entry before deleting it.")
     if row.section != "priority":
         first = sheet.legacy_text(sheet.legacy_of(row)) or next((v for v in (row.cells or {}).values() if v), "")
         db.add(AuditEntry(actor_id=user.id, action="Deleted organizer line", entity_type="todo_sheet_row", entity_id=row.id,

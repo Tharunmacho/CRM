@@ -3,7 +3,7 @@ import { AlertCircle, Pencil, Trash2 } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { Dialog } from '@/shared/ui/overlay'
 import { Button, IconButton } from '@/shared/ui/primitives'
-import { carriedText, isEmptyRow, shownValue, subjectOf, type Cells, type DraftRow, type SectionInfo, type SheetColumn, type SheetStatus } from './sheet-model'
+import { carriedText, isEmptyRow, protectsPendingPassport, shownValue, subjectOf, type Cells, type DraftRow, type SectionInfo, type SheetColumn, type SheetStatus } from './sheet-model'
 import { CellEditor, type CellKeyEvent } from './todo-cell'
 import { StatusToggle } from './status-toggle'
 
@@ -54,6 +54,7 @@ export function TodoRow({ info, columns, row, number, error, onKeyDown, lead, tr
   const [confirming, setConfirming] = useState(false)
   const [editing, setEditing] = useState(false)
   const saved = row.id !== null
+  const canDelete = !protectsPendingPassport(row.line)
   const carried = carriedText(row.line)
   const late = !!row.line?.overdue && row.status === 'pending'
   const subject = subjectOf(row, columns)
@@ -89,12 +90,12 @@ export function TodoRow({ info, columns, row, number, error, onKeyDown, lead, tr
       {!readOnly && <td className="td-row-actions" data-label="Actions">
         {moves}
         <IconButton label={label('Edit')} className="td-edit" onClick={() => setEditing(true)}><Pencil className="h-4 w-4" aria-hidden="true" /><span className="td-act-word">Edit</span></IconButton>
-        <IconButton label={label('Delete')} className="td-delete" onClick={remove}><Trash2 className="h-4 w-4" aria-hidden="true" /><span className="td-act-word">Delete</span></IconButton>
+        {canDelete && <IconButton label={label('Delete')} className="td-delete" onClick={remove}><Trash2 className="h-4 w-4" aria-hidden="true" /><span className="td-act-word">Delete</span></IconButton>}
       </td>}
     </tr>
 
-    {(confirming || error) && <tr className="td-aux"><td colSpan={span ?? columns.length + 3}>
-      {confirming && <div className="td-confirm" role="alertdialog" aria-label={label('Confirm delete of')}>
+    {((confirming && canDelete) || error) && <tr className="td-aux"><td colSpan={span ?? columns.length + 3}>
+      {confirming && canDelete && <div className="td-confirm" role="alertdialog" aria-label={label('Confirm delete of')}>
         <span>Delete this entry?</span>
         <Button size="sm" variant="danger" autoFocus onClick={() => { setConfirming(false); on.onRemove(row.key) }}>Yes, delete</Button>
         <Button size="sm" onClick={() => setConfirming(false)}>Keep it</Button>

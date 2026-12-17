@@ -5,7 +5,7 @@ import { useStore } from '@/shared/state/crm-store'
 import { Button, IconButton } from '@/shared/ui/primitives'
 import { fitTextarea } from '@/shared/ui/use-auto-grow'
 import {
-  dayText, earlierOf, enterAction, isEmptyRow, passesShow, rowsOf, stampText,
+  protectsPendingPassport,  dayText, earlierOf, enterAction, isEmptyRow, passesShow, rowsOf, stampText,
   type DraftRow, type SectionInfo, type SectionKey, type ShowFilter, type SheetColumn, type SheetLine, type SheetStatus,
 } from './sheet-model'
 import { ColumnActions, ColumnsManager, DeleteColumnsDialog, toItems } from './todo-columns'
@@ -205,10 +205,10 @@ function EarlierEntries({ lines, timeZone, onStatus, onRemove }: {
         return <li key={line.id} className={cn(line.status === 'completed' && 'is-done')}>
           <span className="td-earlier-text"><b>{dayText(line.workDate, false)}</b> {words}<small>{stampText({ status: line.status, line }, timeZone)}</small></span>
           <StatusToggle status={line.status} subject={words} onChange={status => void onStatus(line.id, status)} />
-          {asking === line.id
+          {!protectsPendingPassport(line) && (asking === line.id
             ? <span className="td-confirm" role="alertdialog" aria-label="Confirm delete of this earlier entry"><span>Delete this entry?</span>
               <Button size="sm" variant="danger" autoFocus onClick={() => void onRemove(line.id)}>Yes, delete</Button><Button size="sm" onClick={() => setAsking('')}>Keep it</Button></span>
-            : <IconButton label={`Delete earlier entry of ${dayText(line.workDate, false)}`} className="td-delete" onClick={() => setAsking(line.id)}><Trash2 className="h-4 w-4" aria-hidden="true" /></IconButton>}
+            : <IconButton label={`Delete earlier entry of ${dayText(line.workDate, false)}`} className="td-delete" onClick={() => setAsking(line.id)}><Trash2 className="h-4 w-4" aria-hidden="true" /></IconButton>)}
         </li>
       })}
     </ul>

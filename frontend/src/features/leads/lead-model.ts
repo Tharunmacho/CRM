@@ -175,7 +175,7 @@ export const extraAnswer = (lead: Pick<Lead, 'extra'>, key: string) => {
   return value === undefined || value === null ? '' : String(value).trim()
 }
 
-export interface LeadPage { items: Lead[]; total: number; page: number; pageSize?: number }
+export interface LeadPage { items: Lead[]; total: number; page: number; pageSize?: number; cardCounts?: { newToday: number; uncontacted: number; interested: number } }
 
 /* ----------------------------------------------------------------- status */
 

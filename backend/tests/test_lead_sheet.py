@@ -388,6 +388,10 @@ def test_staff_see_only_leads_assigned_to_them_while_admin_and_md_see_every_lead
         act_as(env, who)
         listing = env.client.get("/api/leads", params={"page_size": 50}).json()
         assert listing["total"] == total, who
+        assert listing["cardCounts"] == {"newToday": total, "uncontacted": total, "interested": 0}
+        if everyone:
+            filtered = env.client.get("/api/leads", params={"owner": "a", "page_size": 1}).json()
+            assert filtered["total"] == filtered["cardCounts"]["uncontacted"] == 2
         assert all(item["ownerId"] == who for item in listing["items"]) or everyone
         assert env.client.get("/api/leads", params={"owner": "none"}).json()["total"] == (1 if everyone else 0)
         summary = env.client.get("/api/leads/summary", params={"scope": "all"}).json()

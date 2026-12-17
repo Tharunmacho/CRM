@@ -114,7 +114,7 @@ def client_status_report(wanted: client_status.Filters = Depends(client_status.q
                          user: User = Depends(current_user), db: Session = Depends(get_db)):
     if wanted.owner_id and not is_admin_level(user) and wanted.owner_id != user.id:
         raise HTTPException(403, "Only an admin or MD can choose another recruiter.")
-    return client_status.build(client_status.read_rows(db, user, get_settings().agency_timezone), wanted, user)
+    return client_status.build(client_status.read_rows(db, user, get_settings().agency_timezone, include_early=wanted.stage is not None), wanted, user)
 
 
 @router.get("")

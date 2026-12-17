@@ -6,6 +6,9 @@
 
 export type SectionKey = 'recruitment' | 'admin' | 'passport' | 'meetings' | 'interviews' | 'receivables' | 'payables' | 'priority'
 export type SheetStatus = 'pending' | 'completed'
+
+export const protectsPendingPassport = (line: Pick<SheetLine, 'section' | 'status'> | null): boolean =>
+  line?.section === 'passport' && line.status === 'pending'
 export type ColumnKind = 'text' | 'longtext' | 'dropdown' | 'date' | 'number'
 
 export interface SectionInfo { key: SectionKey; label: string }

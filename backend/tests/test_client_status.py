@@ -22,8 +22,7 @@ SETTINGS = SimpleNamespace(database_url="postgresql+psycopg://unused@127.0.0.1:1
 with patch("app.core.config.get_settings", return_value=SETTINGS):
     from app.api.routers import reports as subject
 
-COLUMNS = ["S.No", "Name of the Candidate", "Position approved for", "Passport No.", "PP Exp Dt", "D.O.B", "Contact No", "Ref",
-           "Original PP", "Offer", "Signed offer", "Visa"]
+COLUMNS = ["S.No", "Company", "Name of the Candidate", "Position", "Passport No.", "PP Exp Dt", "D.O.B", "Contact No", "Ref"]
 
 # key, name, company, job, owner, status, current stage, source, agency
 PLACEMENTS = [
@@ -129,6 +128,21 @@ def test_selected_candidates_appear_with_their_papers_read_from_the_stages(env):
 def test_before_selection_and_closed_placements_are_not_on_the_sheet(env):
     names = set(by_name(get(env)))
     assert not names & {"Interview Pending", "Closed After Offer", "Rejected Person"}
+
+
+def test_stage_filter_includes_active_candidates_before_approval(env):
+    pending = get(env, stage=4)
+    assert [row["name"] for row in pending["rows"]] == ["Interview Pending"]
+    assert pending["counts"]["selected"] == pending["total"] == 1
+    get(env, status=422, stage=14)
+
+
+def test_month_uses_the_stage_start_in_the_agency_timezone(env):
+    body = get(env, month="2026-11")
+    assert [row["name"] for row in body["rows"]] == ["Offer Only Person"]
+    assert body["counts"]["selected"] == 1
+    assert body["months"] == ["2026-11", "2026-10"]
+    get(env, status=422, month="2026-13")
 
 
 def test_counts_and_pickers(env):

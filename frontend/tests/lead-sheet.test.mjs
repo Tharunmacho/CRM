@@ -329,7 +329,7 @@ test('screen wiring: the card, the Dates panel presets and the remembered date c
   const screen = await read('../src/screens/leads/leads.tsx')
   const filters = await read('../src/features/leads/components/lead-filters.tsx')
   const css = await read('../src/styles/leads.css')
-  assert.match(screen, /label: NEW_CARD_LABEL, value: fmt\(summary\?\.newToday\)[^\n]*onSelect: \(\) => pickCard\('new_today'\)/, 'the card selects exactly its own filter')
+  assert.match(screen, /label: NEW_CARD_LABEL, value: fmt\(cardCounts\?\.newToday\)[^\n]*onSelect: \(\) => pickCard\('new_today'\)/, 'the card selects exactly its own filter')
   assert.match(screen, /sessionStorage/, 'the Uploaded / Created choice is kept while the sheet is open')
   assert.match(screen, /dateField: current\.dateField/, 'Clear and the other views keep the choice')
   assert.match(filters, /DATE_PRESETS\.map/)

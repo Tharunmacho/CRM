@@ -456,7 +456,19 @@ def search_leads(db: Session, user: User, filters: dict, page: int, page_size: i
         return session.execute(full if wanted else full.options(defer(Lead.extra))).all()  # the answers are only read for the `extra` columns
 
     from app.services.parallel_reads import parallel_reads
-    found, states = parallel_reads(db, lambda session: fetch(page, session), place_states)  # the page and the places' usual states, side by side
+    from app.services.daily_work import agency_today
+    from app.services.candidate_search import agency_midnight
+
+    since = agency_midnight(agency_today(datetime.now(timezone.utc)).isoformat(), "Today")
+    matched = query.with_only_columns(Lead.created_at, Lead.status, Lead.call_count).subquery()
+    card_counts = select(
+        func.count().filter(matched.c.created_at >= since),
+        func.count().filter(matched.c.status == "new", matched.c.call_count == 0),
+        func.count().filter(matched.c.status.in_(("interested", "resume_received"))),
+    ).select_from(matched)
+    found, states, (new_today, uncontacted, interested) = parallel_reads(
+        db, lambda session: fetch(page, session), place_states, lambda session: session.execute(card_counts).one(),
+    )
     if found:
         total = found[0].total
     elif page == 0:
@@ -471,7 +483,8 @@ def search_leads(db: Session, user: User, filters: dict, page: int, page_size: i
         for item, row in zip(items, found):
             stored = row[0].extra if isinstance(row[0].extra, dict) else {}
             item["extra"] = {str(k): str(v)[:500] for k, v in stored.items() if v not in (None, "") and (keys is None or k in keys)}
-    return {"items": items, "total": total, "page": page, "pageSize": page_size}
+    return {"items": items, "total": total, "page": page, "pageSize": page_size,
+            "cardCounts": {"newToday": new_today, "uncontacted": uncontacted, "interested": interested}}
 
 
 def get_lead_detail(db: Session, user: User, lead_id: str) -> dict:

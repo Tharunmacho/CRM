@@ -60,7 +60,7 @@ export function ClientTrackerReport() {
   </div>
 
   return <div className="rm ct">
-    <div className="rm-cards"><SummaryCards items={cards} /></div>
+    {view === 'clients' && <div className="rm-cards"><SummaryCards items={cards} /></div>}
     {view === 'clients'
       ? <ClientsPanel clients={shown} all={all} tab={tab} onTab={setTab} query={query} onQuery={setQuery} today={today} zone={zone} stalledDays={days}
         loading={!data && !error} error={error ?? ''} refreshing={refreshing} onRefresh={refresh} exporting={exporting} onExport={() => void exportFile()} switcher={switcher} />

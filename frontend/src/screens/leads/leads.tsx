@@ -231,11 +231,13 @@ function LeadSheet() {
   const assignFrom = assigning?.length === 1 ? rows.find((row) => row.id === assigning[0]) ?? (openLive?.id === assigning[0] ? openLive : undefined) : undefined
 
   const fmt = (value?: number) => (value === undefined ? '–' : value.toLocaleString())
+  const freshPage = data.stale ? null : data.page
+  const cardCounts = freshPage?.cardCounts
   const kpis = [
-    { label: 'Total leads', value: fmt(summary?.total), icon: Users, active: card === 'total', onSelect: () => pickCard('total') },
-    { label: NEW_CARD_LABEL, value: fmt(summary?.newToday), icon: CalendarPlus, active: card === 'new_today', onSelect: () => pickCard('new_today') },
-    { label: 'Not contacted', value: fmt(summary?.uncontacted), icon: PhoneOff, tone: 'warn' as const, active: card === 'not_contacted', onSelect: () => pickCard('not_contacted') },
-    { label: 'Interested', value: fmt(summary ? summary.interested + summary.resumeReceived : undefined), icon: ThumbsUp, tone: 'ok' as const, active: card === 'interested', onSelect: () => pickCard('interested') },
+    { label: 'Total leads', value: fmt(freshPage?.total), icon: Users, active: card === 'total', onSelect: () => pickCard('total') },
+    { label: NEW_CARD_LABEL, value: fmt(cardCounts?.newToday), icon: CalendarPlus, active: card === 'new_today', onSelect: () => pickCard('new_today') },
+    { label: 'Not contacted', value: fmt(cardCounts?.uncontacted), icon: PhoneOff, tone: 'warn' as const, active: card === 'not_contacted', onSelect: () => pickCard('not_contacted') },
+    { label: 'Interested', value: fmt(cardCounts?.interested), icon: ThumbsUp, tone: 'ok' as const, active: card === 'interested', onSelect: () => pickCard('interested') },
   ]
 
   const neverUploaded = !data.loading && !data.error && total === 0 && !hasFilters && (summary?.total ?? 0) === 0

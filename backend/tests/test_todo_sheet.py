@@ -757,6 +757,7 @@ def test_a_recruiter_writes_a_passport_line_and_it_counts_in_the_report(passport
     ids = {c["name"]: c["id"] for c in passport_client.get(URL).json()["columns"]["passport"]}
     line = add(passport_client, {ids["DOR"]: "2023-04-04", ids["Name"]: "S.SAKTHIVEL", ids["PP No"]: "N4924754", ids["PP Type"]: "ecnr",
                                  ids["Company Name"]: "SRI MURUGAN STORES", ids["Country"]: "MALAYSIA", ids["Ref"]: "NK"}, section="passport")
+    assert passport_client.delete(f"{URL}/rows/{line['id']}").status_code == 409
     assert line["section"] == "passport" and line["cells"][ids["PP Type"]] == "ECNR" and line["cells"][ids["DOR"]] == "2023-04-04"
     assert ids["PP Exp Dt"] not in line["cells"]                               # a blank heading stays empty
     bad = {"workDate": TODAY.isoformat(), "section": "passport", "status": "pending"}
