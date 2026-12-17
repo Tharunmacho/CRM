@@ -5,7 +5,7 @@
  */
 export interface ClientStatusRow {
   sNo: number
-  applicationId: string; candidateId: string; orderId: string; clientId: string; client: string; orderRef: string
+  applicationId: string | null; candidateId: string; orderId: string | null; clientId: string | null; client: string; orderRef: string
   ownerId: string | null; owner: string
   name: string; position: string; passportNo: string; passportExpiry: string; dob: string; contact: string; ref: string
   originalPassport: string; offer: string; signedOffer: string; visa: string
@@ -45,7 +45,7 @@ export function cellText(row: ClientStatusRow, key: keyof ClientStatusRow): stri
 
 /** The query string: a choice left at "all" is not sent. */
 export function clientStatusPath(filters: ClientStatusFilters): string {
-  const query = new URLSearchParams()
+  const query = new URLSearchParams({ process: 'current' })
   if (filters.clientId) query.set('clientId', filters.clientId)
   if (filters.orderId) query.set('orderId', filters.orderId)
   if (filters.ownerId) query.set('ownerId', filters.ownerId)

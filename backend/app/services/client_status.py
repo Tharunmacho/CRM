@@ -30,12 +30,12 @@ filters, the counts and the S.No numbering are worked out in memory.
 """
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, Query
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.core.roles import is_admin_level
@@ -44,6 +44,7 @@ from app.db.models import (
 )
 from app.domain.stages import ADVANCE_STAGE, PASSPORT_STAGE, TOTAL_STAGES, VISA_STAGE
 from app.services.agency_display import agency_display_expression
+from app.services import daily_work
 from app.services.advance_text import advance_status
 from app.services.client_tracker import STAGE_WORDS, current_stage_task_start, placement_day, recorded_travel_day
 from app.services.parallel_reads import parallel_reads
@@ -74,7 +75,7 @@ def sheet_date(value, *, short_year: bool = False) -> str:
 
 class Filters:
     def __init__(self, client_id: str | None = None, order_id: str | None = None, owner_id: str | None = None, q: str | None = None, stage: int | None = None,
-                 month: str | None = None, from_date: date | None = None, to_date: date | None = None, missing: str | None = None):
+                 month: str | None = None, from_date: date | None = None, to_date: date | None = None, missing: str | None = None, process: str | None = None):
         self.client_id = _text(client_id) or None
         self.order_id = _text(order_id) or None
         self.owner_id = _text(owner_id) or None
@@ -84,6 +85,7 @@ class Filters:
         self.from_day = from_date.isoformat() if from_date else None
         self.to_day = to_date.isoformat() if to_date else None
         self.missing = missing
+        self.process = process
 
     def keeps(self, row: dict) -> bool:
         if self.stage is not None and (row["travelled"] or row["stageNo"] != self.stage):
@@ -93,7 +95,7 @@ class Filters:
             return False
         if self.to_day and (not day or day > self.to_day):
             return False
-        if self.missing == "passport" and (row["travelled"] or row["originalPassport"]):
+        if self.missing == "passport" and (row["travelled"] or not row["applicationId"] or row["originalPassport"]):
             return False
         if self.missing == "advance" and (row["travelled"] or not row["advanceMissing"]):
             return False
@@ -118,10 +120,11 @@ def query_filters(clientId: str | None = None, orderId: str | None = None, owner
                   month: Annotated[str | None, Query(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")] = None,
                   from_date: Annotated[date | None, Query(alias="from")] = None,
                   to_date: Annotated[date | None, Query(alias="to")] = None,
-                  missing: Literal["passport", "advance"] | None = None) -> Filters:
+                  missing: Literal["passport", "advance"] | None = None,
+                  process: Literal["current"] | None = None) -> Filters:
     if from_date and to_date and from_date > to_date:
         raise HTTPException(422, "From date must be on or before To date.")
-    return Filters(clientId, orderId, ownerId, q, stage, month, from_date, to_date, missing)
+    return Filters(clientId, orderId, ownerId, q, stage, month, from_date, to_date, missing, process)
 
 
 # ------------------------------------------------------------------------------------------------ reading
@@ -138,13 +141,15 @@ def _scope(user: User, include_early: bool) -> list:
     return clauses
 
 
-def read_rows(db: Session, user: User, zone: str, *, include_early: bool = False) -> list[dict]:
+def read_rows(db: Session, user: User, zone: str, *, include_early: bool = False, current: bool = False) -> list[dict]:
     """Visible placements in sheet order, cached by visibility and whether the earlier stages are included."""
-    key = ("client-status", scope_of(db), None if is_admin_level(user) else user.id, zone, include_early)
-    return cached(key, TOPICS, SECONDS, lambda: _read_rows(db, user, zone, include_early))
+    now = datetime.now(timezone.utc)
+    key = ("client-status", scope_of(db), None if is_admin_level(user) else user.id, zone, include_early, current,
+           daily_work.agency_today(now, zone) if current else None)
+    return cached(key, TOPICS, SECONDS, lambda: _read_rows(db, user, zone, include_early, now, current))
 
 
-def _read_rows(db: Session, user: User, zone: str, include_early: bool) -> list[dict]:
+def _read_rows(db: Session, user: User, zone: str, include_early: bool, now: datetime, current: bool) -> list[dict]:
     owner = aliased(User)
     scope = _scope(user, include_early)
     latest_remark = (select(Remark.body).join(Task, Task.id == Remark.task_id)
@@ -152,19 +157,26 @@ def _read_rows(db: Session, user: User, zone: str, include_early: bool) -> list[
                             Remark.cleared_at.is_(None), Remark.kind == "remark")
                      .order_by(Remark.created_at.desc(), Remark.id.desc()).limit(1)
                      .correlate(Application).scalar_subquery())
+    if current:
+        owners = daily_work.recruiter_ids(include_admin=True) if is_admin_level(user) else [user.id]
+        members = select(daily_work.all_task_candidates(owners, now, zone, current_only=True)).cte("current_members")
+        base = (select().select_from(members).join(Candidate, Candidate.id == members.c.cid)
+                .outerjoin(Application, Application.id == members.c.app))
+        app_ids = select(members.c.app)
+    else:
+        base = select().select_from(Application).join(Candidate, Candidate.id == Application.candidate_id).where(*scope)
+        app_ids = select(Application.id).join(Candidate, Candidate.id == Application.candidate_id).where(*scope)
+
     placements = (
-        select(Application.id, Application.candidate_id, Application.order_id, Candidate.owner_id, owner.name,
+        base.add_columns(Application.id, Candidate.id, Application.order_id, Candidate.owner_id, owner.name,
                Application.current_stage, Application.status, Candidate.name, Candidate.phone, Candidate.dob, Candidate.passport_no,
                Candidate.passport_expiry, agency_display_expression(require_assignment=True).label("agency"), Company.id, Company.name,
-               Designation.title, Order.ref, Application.created_at, current_stage_task_start(), Application.commencement_date, latest_remark)
-        .select_from(Application)
-        .join(Candidate, Candidate.id == Application.candidate_id)
-        .join(Order, Order.id == Application.order_id)
-        .join(Company, Company.id == Order.company_id)
-        .join(Designation, Designation.id == Order.designation_id)
-        .outerjoin(owner, owner.id == Candidate.owner_id)
-        .where(*scope))
-    app_ids = select(Application.id).join(Candidate, Candidate.id == Application.candidate_id).where(*scope)
+               func.coalesce(Designation.title, Candidate.job_title), Order.ref, func.coalesce(Application.created_at, Candidate.created_at),
+               current_stage_task_start(), Application.commencement_date, latest_remark)
+        .outerjoin(Order, Order.id == Application.order_id)
+        .outerjoin(Company, Company.id == Order.company_id)
+        .outerjoin(Designation, Designation.id == Order.designation_id)
+        .outerjoin(owner, owner.id == Candidate.owner_id))
     stages = (select(ApplicationStage.application_id, ApplicationStage.stage, ApplicationStage.attempt, ApplicationStage.completed_at,
                      ApplicationStage.outcome, ApplicationStage.data, ApplicationStage.amount)
               .join(Application, Application.id == ApplicationStage.application_id)
@@ -191,6 +203,7 @@ def assemble(found, stage_rows, zone: str) -> list[dict]:
     rows = []
     for (app_id, candidate_id, order_id, owner_id, owner_name, stage_no, status, name, phone, dob, passport_no, passport_expiry,
          agency, company_id, company, job, order_ref, mapped_at, task_start, doc, remarks) in found:
+        stage_no = stage_no or 1
         travelled = getattr(status, "value", status) == "deployed"
 
         def done(stage: int) -> bool:
@@ -224,7 +237,7 @@ def assemble(found, stage_rows, zone: str) -> list[dict]:
             "doc": sheet_date(doc), "status": "Travelled" if travelled else STAGE_WORDS.get(stage_no, ""),
             "remarks": _text(remarks), "advanceMissing": advance_missing,
         })
-    rows.sort(key=lambda r: (r["client"].lower(), r["position"].lower(), r["name"].lower(), r["applicationId"]))
+    rows.sort(key=lambda r: (r["client"].lower(), r["position"].lower(), r["name"].lower(), r["candidateId"], r["applicationId"] or ""))
     return rows
 
 
@@ -240,9 +253,11 @@ def counts(rows: list[dict]) -> dict:
 def build(rows: list[dict], wanted: Filters, user: User) -> dict:
     """The rows the filters keep, numbered 1..N, their counts, and the clients / jobs / recruiters the pickers offer."""
     kept = [{"sNo": number, **row} for number, row in enumerate((row for row in rows if wanted.keeps(row)), 1)]
-    clients = sorted({(row["clientId"], row["client"]) for row in rows}, key=lambda pair: (pair[1].lower(), pair[0]))
+    clients = sorted({(row["clientId"], row["client"]) for row in rows if row["clientId"]}, key=lambda pair: (pair[1].lower(), pair[0]))
     orders: dict[str, dict] = {}
     for row in rows:
+        if not row["orderId"]:
+            continue
         label = row["position"] + (f" ({row['orderRef']})" if row["orderRef"] else "")
         orders.setdefault(row["orderId"], {"id": row["orderId"], "label": label, "clientId": row["clientId"]})
     recruiters = sorted({(row["ownerId"], row["owner"] or "Unassigned") for row in rows if row["ownerId"]},

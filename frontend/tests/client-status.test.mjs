@@ -28,9 +28,9 @@ test('the headings are the recruiter sheet, in order, and the server writes the 
 })
 
 test('the query sends only the chosen client, job, recruiter and stage', () => {
-  assert.equal(m.clientStatusPath(m.EMPTY_CLIENT_STATUS_FILTERS), '/reports/client-status')
-  assert.equal(m.clientStatusPath({ clientId: 'acme', orderId: 'o 1', ownerId: '' }), '/reports/client-status?clientId=acme&orderId=o+1')
-  assert.equal(m.clientStatusPath({ clientId: '', orderId: '', ownerId: 'u2', stage: '3' }), '/reports/client-status?ownerId=u2&stage=3')
+  assert.equal(m.clientStatusPath(m.EMPTY_CLIENT_STATUS_FILTERS), '/reports/client-status?process=current')
+  assert.equal(m.clientStatusPath({ clientId: 'acme', orderId: 'o 1', ownerId: '' }), '/reports/client-status?process=current&clientId=acme&orderId=o+1')
+  assert.equal(m.clientStatusPath({ clientId: '', orderId: '', ownerId: 'u2', stage: '3' }), '/reports/client-status?process=current&ownerId=u2&stage=3')
 })
 
 test('the Job picker offers the chosen client\'s orders', () => {

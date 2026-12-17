@@ -194,3 +194,22 @@ def test_reassigned_placement_follows_the_candidates_current_recruiter(env):
 
     env.actor.id, env.actor.role = "staff", Role.staff
     assert list(by_name(get(env))) == ["Fresh Selection"]
+
+
+def test_current_process_report_matches_the_tasks_owner_tally(env):
+    from app.services import daily_work
+
+    with env.sessions() as db:
+        db.add(Candidate(id="unmapped-work", ref="CND-90000", name="Unmapped Work", phone="9000739000",
+                         owner_id="staff", source=Source.walk_in, status=CandidateStatus.new))
+        db.commit()
+        owners = daily_work.recruiter_ids(include_admin=True)
+        expected = daily_work.current_process_counts(db, owners, now=datetime.now(timezone.utc))
+
+    report = get(env, process="current")
+    assert report["total"] == sum(expected.values())
+    assert len({row["candidateId"] for row in report["rows"]}) == report["total"]
+    assert all(not row["travelled"] for row in report["rows"])
+    for owner_id, total in expected.items():
+        assert get(env, process="current", ownerId=owner_id)["total"] == total
+    assert by_name(report)["Unmapped Work"]["applicationId"] is None

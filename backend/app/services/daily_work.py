@@ -849,7 +849,7 @@ def recruiter_ids(staff_id=None, *, include_admin: bool = False):
     return owners.where(User.id == staff_id) if staff_id else owners
 
 
-def all_task_candidates(owner_ids, now, zone, company_id=None):
+def all_task_candidates(owner_ids, now, zone, company_id=None, *, current_only=False):
     """Uncapped Tasks All membership. Match the screen's current, outcome, then follow-up precedence."""
     start, end = day_bounds(agency_today(now, zone), zone)
     active = aliased(Application)
@@ -870,7 +870,8 @@ def all_task_candidates(owner_ids, now, zone, company_id=None):
     follow = (select(Candidate.id, Candidate.owner_id, Application.order_id, literal("Follow-up"), literal(2), Application.id)
               .join(Application, Application.candidate_id == Candidate.id).where(*_follow_up_filter(owner_ids))
               .distinct(Candidate.id).order_by(Candidate.id, _follow_up_last_update(), Application.id))
-    combined = union_all(select(current.subquery()), outcome, select(follow.subquery())).subquery()
+    daily, follow_up = select(current.subquery()), select(follow.subquery())
+    combined = (union_all(daily, follow_up) if current_only else union_all(daily, outcome, follow_up)).subquery()
     first = select(combined).distinct(combined.c.cid).order_by(combined.c.cid, combined.c.priority).subquery()
     rows = select(first)
     if company_id:

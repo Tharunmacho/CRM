@@ -53,15 +53,13 @@ export function ClientStatusReport() {
   const counts = useMemo(() => countRows(searched), [searched])
   const shown = useMemo(() => rowsForCard(searched, card), [searched, card])
   const view = useTableView(shown)
-  const travelled = shown.filter(row => row.travelled).length
-  const candidates = new Set(shown.map(row => row.candidateId)).size
   const orders = ordersFor(data?.orders ?? [], filters.clientId)
   const choose = (patch: Partial<ClientStatusFilters>) => setFilters(previous => ({ ...previous, ...patch }))
 
   const cards = CLIENT_STATUS_CARDS.map(item => ({
-    label: item.key === 'selected' && filters.stage ? 'Candidates' : item.label, value: data ? counts[item.key] : '–', icon: ICONS[item.key], tone: item.key === 'selected' ? 'blue' as const : 'green' as const,
+    label: item.key === 'selected' ? 'Current process' : item.label, value: data ? counts[item.key] : '–', icon: ICONS[item.key], tone: item.key === 'selected' ? 'blue' as const : 'green' as const,
     onSelect: () => setCard(current => toggleCard(current, item.key)), active: item.key !== 'selected' && card === item.key,
-    title: item.key === 'selected' ? (filters.stage ? 'Candidates in this stage' : 'Candidates the client approved') : `Show only the candidates with ${item.label.toLowerCase()}`,
+    title: item.key === 'selected' ? 'Candidates in Current process' : `Show only the candidates with ${item.label.toLowerCase()}`,
   }))
 
   const narrowed = !!(filters.clientId || filters.orderId || filters.ownerId || filters.stage || filters.from || filters.to || filters.missing || query.trim() || card)
@@ -136,14 +134,13 @@ export function ClientStatusReport() {
 
       {error && <div role="alert" className="rm-alert cs-alert"><span><AlertCircle size={15} aria-hidden="true" />{error}</span><button type="button" onClick={refresh}>Try again</button></div>}
       {data && <div className="rm-foot" aria-live="polite"><span>
-        {shown.length.toLocaleString()} of {all.length.toLocaleString()} {all.length === 1 ? 'placement' : 'placements'} across {candidates.toLocaleString()} {candidates === 1 ? 'candidate' : 'candidates'}
-        {', '}{(shown.length - travelled).toLocaleString()} active and {travelled.toLocaleString()} travelled
+        {shown.length.toLocaleString()} of {all.length.toLocaleString()} {all.length === 1 ? 'candidate' : 'candidates'} in Current process
       </span></div>}
       <div className="cs-table">
         <DataTable compact gridLines sticky maxHeight="72vh" pageSize={100} paginationPosition="top" loading={!data && !error} rows={shown} columns={COLUMNS}
-          rowKey={row => row.applicationId} onView={view.onView} resetPageKey={`${filters.clientId}:${filters.orderId}:${filters.ownerId}:${filters.stage ?? ''}:${filters.from ?? ''}:${filters.to ?? ''}:${filters.missing ?? ''}:${query}:${card ?? ''}`}
-          empty={<EmptyState icon={<UserCheck size={20} strokeWidth={1.6} />} title={narrowed ? 'No candidates match these filters' : 'No approved candidates yet'}
-            description={narrowed ? 'Clear a filter to see more.' : 'Candidates the client selects at the interview appear here, with their passport, offer and visa.'}
+          rowKey={row => row.candidateId} onView={view.onView} resetPageKey={`${filters.clientId}:${filters.orderId}:${filters.ownerId}:${filters.stage ?? ''}:${filters.from ?? ''}:${filters.to ?? ''}:${filters.missing ?? ''}:${query}:${card ?? ''}`}
+          empty={<EmptyState icon={<UserCheck size={20} strokeWidth={1.6} />} title={narrowed ? 'No candidates match these filters' : 'No candidates in Current process'}
+            description={narrowed ? 'Clear a filter to see more.' : 'Candidates in Tasks ? Current process appear here.'}
             action={narrowed ? <Button size="sm" onClick={clearAll}>Clear filters</Button> : undefined} />} />
       </div>
     </section>
