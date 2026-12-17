@@ -41,13 +41,11 @@ export function CallDialog({
     try {
       const saved = await api.post<CallSaved | null>(`/candidates/${candidateId}/call`, callBody(called, interested, remarks))
       const notice = typeof saved?.notice === 'string' ? saved.notice.trim() : ''
-      try {
-        await store.refresh({ keepCurrent: true })
-        store.notify(notice || (interested === 'no' ? 'Marked not interested. The candidate is on the Declined tab of the Tasks page.' : interested === 'rejected' ? 'Rejected. The candidate is on the Rejected tab of the Tasks page.' : 'Call outcome recorded'))
-      } catch {
-        store.notify('Saved. The workspace could not refresh; reload to see the latest records.', 'warn')
-      }
+      store.notify(notice || (interested === 'no' ? 'Marked not interested. The candidate is on the Declined tab of the Tasks page.' : interested === 'rejected' ? 'Rejected. The candidate is on the Rejected tab of the Tasks page.' : 'Call outcome recorded'))
       setInterested(''); setRemarks(''); setCalled('yes'); onClose()
+      void store.refresh({ keepCurrent: true }).catch(() => {
+        store.notify('Saved. The workspace could not refresh; reload to see the latest records.', 'warn')
+      })
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'We could not save the call result. Please try again.')
     } finally { setSaving(false) }

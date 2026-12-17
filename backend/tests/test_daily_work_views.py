@@ -53,9 +53,9 @@ def test_dashboard_task_count_combines_both_current_lists_without_duplicates(des
     assert "c4" in ids(daily) and "c4" in ids(follow_up)
     expected = set(ids(daily)) | set(ids(follow_up))
     assert expected == {"c3", "c4"}
-    assert listing(desk, "asha", "/api/daily-work/current-count") == {"total": len(expected)}
-    assert listing(desk, "manager", "/api/daily-work/current-count?staff=asha") == {"total": len(expected)}
-    assert listing(desk, "ravi", "/api/daily-work/current-count") == {"total": 0}
+    assert listing(desk, "asha", "/api/daily-work/current-count") == {"total": len(expected), "byOwner": {"asha": len(expected)}}
+    assert listing(desk, "manager", "/api/daily-work/current-count?staff=asha") == {"total": len(expected), "byOwner": {"asha": len(expected)}}
+    assert listing(desk, "ravi", "/api/daily-work/current-count") == {"total": 0, "byOwner": {}}
     as_user(desk, "asha")
     assert desk.client.get("/api/daily-work/current-count?staff=ravi").status_code == 403
 
@@ -72,8 +72,8 @@ def test_reassignment_to_administrator_keeps_the_tasks_total_and_changes_the_own
     })
     assert moved.status_code == 200, moved.text
     assert listing(desk, "admin", count_url)["total"] == team_before
-    assert listing(desk, "admin", f"{count_url}?staff=admin") == {"total": 1}
-    assert listing(desk, "admin", f"{count_url}?staff=asha") == {"total": team_before - 1}
+    assert listing(desk, "admin", f"{count_url}?staff=admin") == {"total": 1, "byOwner": {"admin": 1}}
+    assert listing(desk, "admin", f"{count_url}?staff=asha") == {"total": team_before - 1, "byOwner": {"asha": team_before - 1}}
     daily = listing(desk, "admin", "/api/daily-work?staff=admin")
     follow = listing(desk, "admin", "/api/follow-up?staff=admin")
     assert set(ids(daily)) | set(ids(follow)) == {"c4"}

@@ -14,11 +14,11 @@ const m = await load('../src/features/reports/client-status-model.ts')
 const row = (over = {}) => ({
   sNo: 1, applicationId: 'a1', candidateId: 'c1', orderId: 'o1', clientId: 'acme', client: 'Acme Test', orderRef: '', ownerId: 'u1', owner: 'Staff',
   name: 'JAYAPRAKASH', position: 'ELECTRICAL FOREMAN', passportNo: 'X3565434', passportExpiry: '06.03.2034', dob: '24.12.1990', contact: '9940502762',
-  ref: 'FT', originalPassport: 'Recd', offer: '22.10.26', signedOffer: 'Recd', visa: 'Recd', stageNo: 11, travelled: false, ...over,
+  doc: '', status: '', remarks: '', ref: 'FT', originalPassport: 'Recd', offer: '22.10.26', signedOffer: 'Recd', visa: 'Recd', stageNo: 11, travelled: false, ...over,
 })
 
 test('the headings are the recruiter sheet, in order, and the server writes the same ones', async () => {
-  const sheet = ['S.No', 'Company', 'Name of the Candidate', 'Position', 'Passport No.', 'PP Exp Dt', 'D.O.B', 'Contact No', 'Ref']
+  const sheet = ['S.No', 'DOC', 'Client', 'Candidate', 'Passport', 'Job title', 'Reference', 'Status', 'Remarks']
   assert.deepEqual(m.CLIENT_STATUS_HEADER, sheet)
   const sample = row()
   for (const column of m.CLIENT_STATUS_COLUMNS) assert.ok(column.key in sample, column.key)

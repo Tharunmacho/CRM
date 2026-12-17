@@ -1,9 +1,10 @@
 import { useMemo, type ReactNode } from 'react'
 import { CircleAlert, CircleCheck, Clock, Minus, Users, X, type LucideIcon } from 'lucide-react'
+import { compareTaskOwnerOrder } from '@/shared/model/staff-order'
 import { cn } from '@/shared/lib/cn'
 import { initials } from '@/shared/lib/format'
 import {
-  NO_WORK, STATUS_LABEL, WORK_LABEL, donePercent, followUpByCount, peopleByWork, recruiterStatus, staffByAttention, workStatus,
+  NO_WORK, STATUS_LABEL, WORK_LABEL, donePercent, followUpByCount, recruiterStatus, staffByAttention, workStatus,
   type DailyStaffSummary, type RecruiterStatus, type RecruiterWork, type WorkStatus,
 } from '@/features/daily-work/daily-work-model'
 
@@ -135,7 +136,7 @@ export function WorkBoard({ people, work, selected, onSelect, idleOnly, onClearI
   /** A recruiter's own page: one card, titled "My day", with nothing to pick. */
   solo?: boolean
 }) {
-  const sorted = useMemo(() => peopleByWork(people, work), [people, work])
+  const sorted = useMemo(() => [...people].sort(compareTaskOwnerOrder), [people])
   const shown = idleOnly ? sorted.filter((p) => workStatus(work.get(p.userId) ?? NO_WORK) === 'idle') : sorted
   return (
     <section className="dw-panel dwb-board" id="recruiters" aria-label="Recruiters">

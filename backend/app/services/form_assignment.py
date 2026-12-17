@@ -79,7 +79,7 @@ def read_agencies(session: Session) -> list:
 
 def read_recruiters(session: Session) -> list:
     return list(session.execute(
-        select(User.id, User.name, User.role).where(User.active.is_(True), User.on_leave.is_(False), User.role.in_(RECRUITER_ROLES))
+        select(User.id, User.name, User.role).where(User.active.is_(True), User.on_leave.is_(False), User.role.in_((Role.admin, Role.staff)))
         .order_by(case((User.role == Role.admin, 0), else_=1), User.name, User.id)).all())
 
 

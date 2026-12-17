@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { AlertCircle, ClipboardCheck, FileSignature, FileText, IdCard, RefreshCw, Stamp, UserCheck } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
 import { isAdminLevel } from '@/shared/model/role-labels'
-import { Button, SearchInput, Select } from '@/shared/ui/primitives'
+import { Button, Input, SearchInput, Select } from '@/shared/ui/primitives'
 import { EmptyState } from '@/shared/ui/display'
 import { SummaryCards } from '@/shared/ui/workspace'
 import { DataTable, useTableView, type Column } from '@/shared/ui/table'
@@ -18,7 +18,7 @@ import {
 import '@/styles/report-mgmt-tabs.css'
 import '@/styles/client-status.css'
 
-const TOPICS = ['applications', 'candidates', 'orders', 'companies', 'designations', 'reference_agencies', 'users', 'tasks'] as const
+const TOPICS = ['applications', 'candidates', 'orders', 'companies', 'designations', 'reference_agencies', 'users', 'tasks', 'remarks'] as const
 const ICONS = { selected: UserCheck, offers: FileText, signedOffers: FileSignature, passports: IdCard, visas: Stamp } as const
 const NO_ROWS: ClientStatusRow[] = []
 /** Names and positions keep their room; the short date and status columns stay as narrow as their headings. */
@@ -58,7 +58,7 @@ export function ClientStatusReport() {
     title: item.key === 'selected' ? (filters.stage ? 'Candidates in this stage' : 'Candidates the client approved') : `Show only the candidates with ${item.label.toLowerCase()}`,
   }))
 
-  const narrowed = !!(filters.clientId || filters.orderId || filters.ownerId || filters.stage || filters.month || query.trim() || card)
+  const narrowed = !!(filters.clientId || filters.orderId || filters.ownerId || filters.stage || filters.from || filters.to || filters.missing || query.trim() || card)
   const clearAll = () => { setFilters(EMPTY_CLIENT_STATUS_FILTERS); setQuery(''); setCard(null) }
 
   return <div className="rm cs">
@@ -96,17 +96,25 @@ export function ClientStatusReport() {
         <label className="rm-filter">
           <span>Stage</span>
           <Select compact aria-label="Stage" value={filters.stage ?? ''} onChange={event => { setCard(null); choose({ stage: event.target.value }) }}>
-            <option value="">All approved candidates</option>
+            <option value="">All stages</option>
             {STAGES.map(stage => <option key={stage.no} value={stage.no}>{stage.title}</option>)}
           </Select>
         </label>
         <label className="rm-filter">
-          <span>Month</span>
-          <Select compact aria-label="Month" value={filters.month ?? ''} onChange={event => choose({ month: event.target.value })}>
-            <option value="">All months</option>
-            {[...new Set([...(data?.months ?? []), ...(filters.month ? [filters.month] : [])])].sort().reverse().map(month =>
-              <option key={month} value={month}>{month}</option>)}
+          <span>Status</span>
+          <Select compact aria-label="Status" value={filters.missing ?? ''} onChange={event => { setCard(null); choose({ missing: event.target.value }) }}>
+            <option value="">All statuses</option>
+            <option value="passport">Passport not received</option>
+            <option value="advance">Advance amount not received</option>
           </Select>
+        </label>
+        <label className="rm-filter">
+          <span>From date</span>
+          <Input type="date" aria-label="From date" max={filters.to || undefined} value={filters.from ?? ''} onChange={event => choose({ from: event.target.value })} />
+        </label>
+        <label className="rm-filter">
+          <span>To date</span>
+          <Input type="date" aria-label="To date" min={filters.from || undefined} value={filters.to ?? ''} onChange={event => choose({ to: event.target.value })} />
         </label>
         <label className="rm-filter rm-filter-wide">
           <span>Search</span>
@@ -118,7 +126,7 @@ export function ClientStatusReport() {
       {error && <div role="alert" className="rm-alert cs-alert"><span><AlertCircle size={15} aria-hidden="true" />{error}</span><button type="button" onClick={refresh}>Try again</button></div>}
       <div className="cs-table">
         <DataTable compact gridLines sticky maxHeight="72vh" pageSize={100} loading={!data && !error} rows={shown} columns={COLUMNS}
-          rowKey={row => row.applicationId} onView={view.onView} resetPageKey={`${filters.clientId}:${filters.orderId}:${filters.ownerId}:${filters.stage ?? ''}:${filters.month ?? ''}:${query}:${card ?? ''}`}
+          rowKey={row => row.applicationId} onView={view.onView} resetPageKey={`${filters.clientId}:${filters.orderId}:${filters.ownerId}:${filters.stage ?? ''}:${filters.from ?? ''}:${filters.to ?? ''}:${filters.missing ?? ''}:${query}:${card ?? ''}`}
           empty={<EmptyState icon={<UserCheck size={20} strokeWidth={1.6} />} title={narrowed ? 'No candidates match these filters' : 'No approved candidates yet'}
             description={narrowed ? 'Clear a filter to see more.' : 'Candidates the client selects at the interview appear here, with their passport, offer and visa.'}
             action={narrowed ? <Button size="sm" onClick={clearAll}>Clear filters</Button> : undefined} />} />

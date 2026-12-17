@@ -18,6 +18,11 @@ function recruiterRank(name: string): number {
   return index < 0 ? recruiterOrder.length : index
 }
 
+export function compareTaskOwnerOrder(a: StaffName, b: StaffName): number {
+  const admin = (person: StaffName) => person.role === 'admin' || person.name.trim().toLowerCase() === 'administrator'
+  return Number(admin(b)) - Number(admin(a)) || compareRecruiterOrder(a, b)
+}
+
 export function compareRecruiterOrder(a: StaffName, b: StaffName): number {
   return recruiterRank(a.name) - recruiterRank(b.name) || a.name.localeCompare(b.name)
 }

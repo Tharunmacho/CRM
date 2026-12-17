@@ -22,7 +22,7 @@ SETTINGS = SimpleNamespace(database_url="postgresql+psycopg://unused@127.0.0.1:1
 with patch("app.core.config.get_settings", return_value=SETTINGS):
     from app.api.routers import reports as subject
 
-COLUMNS = ["S.No", "Company", "Name of the Candidate", "Position", "Passport No.", "PP Exp Dt", "D.O.B", "Contact No", "Ref"]
+COLUMNS = ["S.No", "DOC", "Client", "Candidate", "Passport", "Job title", "Reference", "Status", "Remarks"]
 
 # key, name, company, job, owner, status, current stage, source, agency
 PLACEMENTS = [
@@ -143,6 +143,12 @@ def test_month_uses_the_stage_start_in_the_agency_timezone(env):
     assert body["counts"]["selected"] == 1
     assert body["months"] == ["2026-11", "2026-10"]
     get(env, status=422, month="2026-13")
+
+
+def test_client_status_date_and_missing_filters(env):
+    assert set(by_name(get(env, missing="passport"))) == {"Offer Only Person", "Fresh Selection"}
+    assert set(by_name(get(env, **{"from": "2026-11-04", "to": "2026-11-04"}, missing="advance"))) == {"Offer Only Person"}
+    get(env, status=422, **{"from": "2026-11-05", "to": "2026-11-04"})
 
 
 def test_counts_and_pickers(env):

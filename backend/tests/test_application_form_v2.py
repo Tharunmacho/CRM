@@ -327,7 +327,7 @@ def test_assignment_block_shape_and_what_each_role_may_change(desk):
     as_user(desk, "admin", Role.admin)
     block = assignment(desk)
     assert block["can"] == {"job": True, "source": True, "agency": True, "recruiter": True}
-    assert {r["id"]: r["role"] for r in block["options"]["recruiters"]} == {"admin": "admin", "staff": "staff", "other": "staff", "manager": "manager"}
+    assert {r["id"]: r["role"] for r in block["options"]["recruiters"]} == {"admin": "admin", "staff": "staff", "other": "staff"}
     assert block["options"]["recruiters"][0]["id"] == "admin"
 
 

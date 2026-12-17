@@ -319,7 +319,7 @@ test('without a way to work the candidate nothing is editable; an MD is admin-le
   assert.deepEqual(manager.can, { job: true, source: true, agency: true, recruiter: true })
   const admin = fallback.completeAssignment(form.assignment, { ...workspace(), canEdit: false, me: { id: 'u1', role: 'admin' } })
   assert.equal(admin.can.recruiter, true)
-  assert.deepEqual(manager.options.recruiters.map((item) => item.name), ['Meena', 'Ravi'])
+  assert.deepEqual(manager.options.recruiters.map((item) => item.name), ['Ravi'])
 })
 
 test('a server that sends the block keeps its own values, options and permissions', () => {

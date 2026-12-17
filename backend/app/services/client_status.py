@@ -31,31 +31,32 @@ filters, the counts and the S.No numbering are worked out in memory.
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import Query
+from fastapi import HTTPException, Query
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.core.roles import is_admin_level
 from app.db.models import (
-    Application, ApplicationStage, ApplicationStatus, Candidate, CandidateStatus, Company, Designation, Order, User,
+    Application, ApplicationStage, ApplicationStatus, Candidate, CandidateStatus, Company, Designation, Order, Remark, Task, User,
 )
-from app.domain.stages import PASSPORT_STAGE, TOTAL_STAGES, VISA_STAGE
+from app.domain.stages import ADVANCE_STAGE, PASSPORT_STAGE, TOTAL_STAGES, VISA_STAGE
 from app.services.agency_display import agency_display_expression
-from app.services.client_tracker import current_stage_task_start, placement_month, recorded_travel_day
+from app.services.advance_text import advance_status
+from app.services.client_tracker import STAGE_WORDS, current_stage_task_start, placement_day, recorded_travel_day
 from app.services.parallel_reads import parallel_reads
 from app.services.response_cache import cached, scope_of
 
 OFFER_STAGE = 5
 SELECTED_FROM_STAGE = OFFER_STAGE    # stage 4 answered "Selected" moves the placement on to the offer letter
-COLUMNS = ("S.No", "Company", "Name of the Candidate", "Position", "Passport No.", "PP Exp Dt", "D.O.B", "Contact No", "Ref")
+COLUMNS = ("S.No", "DOC", "Client", "Candidate", "Passport", "Job title", "Reference", "Status", "Remarks")
 RECEIVED = "Recd"
 SOURCE_WORDS = {"email": "Email", "whatsapp": "WhatsApp", "walk_in": "Walk-in", "referral": "Referral", "other": "Other"}
 COUNT_KEYS = (("offers", "offer"), ("signedOffers", "signedOffer"), ("passports", "originalPassport"), ("visas", "visa"))
 
-TOPICS = ("applications", "candidates", "orders", "companies", "designations", "reference_agencies", "users", "tasks")
+TOPICS = ("applications", "candidates", "orders", "companies", "designations", "reference_agencies", "users", "tasks", "remarks")
 SECONDS = 30
 
 
@@ -74,16 +75,28 @@ def sheet_date(value, *, short_year: bool = False) -> str:
 
 class Filters:
     def __init__(self, client_id: str | None = None, order_id: str | None = None, owner_id: str | None = None, q: str | None = None, stage: int | None = None,
-                 month: str | None = None):
+                 month: str | None = None, from_date: date | None = None, to_date: date | None = None, missing: str | None = None):
         self.client_id = _text(client_id) or None
         self.order_id = _text(order_id) or None
         self.owner_id = _text(owner_id) or None
         self.q = _text(q).lower() or None
         self.stage = stage
         self.month = month
+        self.from_day = from_date.isoformat() if from_date else None
+        self.to_day = to_date.isoformat() if to_date else None
+        self.missing = missing
 
     def keeps(self, row: dict) -> bool:
         if self.stage is not None and (row["travelled"] or row["stageNo"] != self.stage):
+            return False
+        day = row["movementDay"]
+        if self.from_day and (not day or day < self.from_day):
+            return False
+        if self.to_day and (not day or day > self.to_day):
+            return False
+        if self.missing == "passport" and (row["travelled"] or row["originalPassport"]):
+            return False
+        if self.missing == "advance" and (row["travelled"] or not row["advanceMissing"]):
             return False
         if self.month and row["movementMonth"] != self.month:
             return False
@@ -103,8 +116,13 @@ class Filters:
 
 def query_filters(clientId: str | None = None, orderId: str | None = None, ownerId: str | None = None, q: str | None = None,
                   stage: Annotated[int | None, Query(ge=1, le=TOTAL_STAGES)] = None,
-                  month: Annotated[str | None, Query(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")] = None) -> Filters:
-    return Filters(clientId, orderId, ownerId, q, stage, month)
+                  month: Annotated[str | None, Query(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")] = None,
+                  from_date: Annotated[date | None, Query(alias="from")] = None,
+                  to_date: Annotated[date | None, Query(alias="to")] = None,
+                  missing: Literal["passport", "advance"] | None = None) -> Filters:
+    if from_date and to_date and from_date > to_date:
+        raise HTTPException(422, "From date must be on or before To date.")
+    return Filters(clientId, orderId, ownerId, q, stage, month, from_date, to_date, missing)
 
 
 # ------------------------------------------------------------------------------------------------ reading
@@ -130,11 +148,16 @@ def read_rows(db: Session, user: User, zone: str, *, include_early: bool = False
 def _read_rows(db: Session, user: User, zone: str, include_early: bool) -> list[dict]:
     owner = aliased(User)
     scope = _scope(user, include_early)
+    latest_remark = (select(Remark.body).join(Task, Task.id == Remark.task_id)
+                     .where(Task.application_id == Application.id, Remark.deleted_at.is_(None),
+                            Remark.cleared_at.is_(None), Remark.kind == "remark")
+                     .order_by(Remark.created_at.desc(), Remark.id.desc()).limit(1)
+                     .correlate(Application).scalar_subquery())
     placements = (
         select(Application.id, Application.candidate_id, Application.order_id, Application.owner_id, owner.name,
                Application.current_stage, Application.status, Candidate.name, Candidate.phone, Candidate.dob, Candidate.passport_no,
                Candidate.passport_expiry, Candidate.source, agency_display_expression().label("agency"), Company.id, Company.name,
-               Designation.title, Order.ref, Application.created_at, current_stage_task_start())
+               Designation.title, Order.ref, Application.created_at, current_stage_task_start(), Application.commencement_date, latest_remark)
         .select_from(Application)
         .join(Candidate, Candidate.id == Application.candidate_id)
         .join(Order, Order.id == Application.order_id)
@@ -144,9 +167,9 @@ def _read_rows(db: Session, user: User, zone: str, include_early: bool) -> list[
         .where(*scope))
     app_ids = select(Application.id).join(Candidate, Candidate.id == Application.candidate_id).where(*scope)
     stages = (select(ApplicationStage.application_id, ApplicationStage.stage, ApplicationStage.attempt, ApplicationStage.completed_at,
-                     ApplicationStage.outcome, ApplicationStage.data)
+                     ApplicationStage.outcome, ApplicationStage.data, ApplicationStage.amount)
               .join(Application, Application.id == ApplicationStage.application_id)
-              .where(or_(ApplicationStage.stage.in_((OFFER_STAGE, PASSPORT_STAGE, VISA_STAGE, TOTAL_STAGES)),
+              .where(or_(ApplicationStage.stage.in_((OFFER_STAGE, ADVANCE_STAGE, PASSPORT_STAGE, VISA_STAGE, TOTAL_STAGES)),
                          ApplicationStage.stage == Application.current_stage - 1),
                      ApplicationStage.reopened_reason.is_(None),
                      ApplicationStage.application_id.in_(app_ids)))
@@ -162,13 +185,13 @@ def _signed(outcome, data: dict) -> bool:
 def assemble(found, stage_rows, zone: str) -> list[dict]:
     tz = ZoneInfo(zone)
     latest: dict[tuple[str, int], tuple] = {}   # (application, stage) -> its newest completed record
-    for application_id, stage, attempt, completed_at, outcome, data in stage_rows:
+    for application_id, stage, attempt, completed_at, outcome, data, amount in stage_rows:
         current = latest.get((application_id, stage))
         if current is None or (attempt, completed_at) > (current[0], current[1]):
-            latest[(application_id, stage)] = (attempt, completed_at, outcome, data or {})
+            latest[(application_id, stage)] = (attempt, completed_at, outcome, data or {}, amount)
     rows = []
     for (app_id, candidate_id, order_id, owner_id, owner_name, stage_no, status, name, phone, dob, passport_no, passport_expiry,
-         source, agency, company_id, company, job, order_ref, mapped_at, task_start) in found:
+         source, agency, company_id, company, job, order_ref, mapped_at, task_start, doc, remarks) in found:
         travelled = getattr(status, "value", status) == "deployed"
 
         def done(stage: int) -> bool:
@@ -177,7 +200,9 @@ def assemble(found, stage_rows, zone: str) -> list[dict]:
         previous = latest.get((app_id, stage_no - 1))
         ticket = latest.get((app_id, TOTAL_STAGES))
         travel_day = recorded_travel_day(ticket[3].get("travelDate")) if ticket else None
-        month = placement_month(stage_no, travelled, travel_day, task_start, mapped_at, previous[1] if previous else None, tz)
+        day = placement_day(stage_no, travelled, travel_day, task_start, mapped_at, previous[1] if previous else None, tz)
+        advance = latest.get((app_id, ADVANCE_STAGE))
+        advance_missing = stage_no >= ADVANCE_STAGE and (not advance or advance_status(advance[3], advance[4]) != "collected")
 
         offer = latest.get((app_id, OFFER_STAGE))
         offer_day = ""
@@ -197,7 +222,9 @@ def assemble(found, stage_rows, zone: str) -> list[dict]:
             "originalPassport": RECEIVED if done(PASSPORT_STAGE) else "",
             "offer": offer_day, "signedOffer": RECEIVED if signed else "",
             "visa": RECEIVED if done(VISA_STAGE) else "",
-            "stageNo": stage_no, "travelled": travelled, "movementMonth": month,
+            "stageNo": stage_no, "travelled": travelled, "movementDay": day, "movementMonth": day[:7] if day else None,
+            "doc": sheet_date(doc), "status": "Travelled" if travelled else STAGE_WORDS.get(stage_no, ""),
+            "remarks": _text(remarks), "advanceMissing": advance_missing,
         })
     rows.sort(key=lambda r: (r["client"].lower(), r["position"].lower(), r["name"].lower(), r["applicationId"]))
     return rows

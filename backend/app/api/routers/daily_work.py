@@ -71,8 +71,8 @@ def daily_work_current_count(staff: str | None = None, q: str = "", db: Session 
     def read():
         if supervisor and isinstance(selector, list) and not db.scalar(daily_work.recruiter_ids(selector[0], include_admin=True)):
             raise HTTPException(404, "Recruiter not found")
-        total = daily_work.current_process_count(db, selector, *_search_predicates(q), now=datetime.now(timezone.utc)) if supervisor or selector else 0
-        return {"total": total}
+        by_owner = daily_work.current_process_counts(db, selector, *_search_predicates(q), now=datetime.now(timezone.utc)) if supervisor or selector else {}
+        return {"total": sum(by_owner.values()), "byOwner": by_owner}
 
     return cached(("daily-work-current-count", scope_of(db), user.id, user.role.value, staff, q), WORK_TOPICS, WORK_SECONDS, read)
 

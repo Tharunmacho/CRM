@@ -156,11 +156,11 @@ def current_stage_task_start():
             .correlate(Application).scalar_subquery())
 
 
-def placement_month(stage_no: int, travelled: bool, travel_date: str | None, task_start, mapped_at, previous_at, zone):
+def placement_day(stage_no: int, travelled: bool, travel_date: str | None, task_start, mapped_at, previous_at, zone):
     if travelled:
-        return travel_date[:7] if travel_date else None
+        return travel_date
     movement = task_start or (mapped_at if stage_no == 1 else previous_at)
-    return movement.astimezone(zone).date().isoformat()[:7] if movement else None
+    return movement.astimezone(zone).date().isoformat() if movement else None
 
 
 def recorded_travel_day(value) -> str | None:
@@ -231,7 +231,8 @@ def _assemble(found, stage_rows, remark_rows, default_currency: str, zone: ZoneI
         raw_date = travel.get(app_id, (None, None))[1]
         day = recorded_travel_day(raw_date)
         previous = latest.get((app_id, stage_no - 1))
-        movement_month = placement_month(stage_no, deployed, day, task_start, mapped_at, previous[0][1] if previous else None, zone)
+        movement_day = placement_day(stage_no, deployed, day, task_start, mapped_at, previous[0][1] if previous else None, zone)
+        movement_month = movement_day[:7] if movement_day else None
         prescreen = latest.get((app_id, 1))
         prescreen_month = prescreen[0][1].astimezone(zone).date().isoformat()[:7] if prescreen and prescreen[1] else None
         remark = by_application.get(app_id) or (by_candidate.get(candidate_id) if stage_no == 1 and not deployed else None)

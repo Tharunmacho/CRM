@@ -1,4 +1,4 @@
-import { compareRecruiterOrder } from '@/shared/model/staff-order'
+import { compareTaskOwnerOrder } from '@/shared/model/staff-order'
 import { normalizeSearch } from '@/features/candidates/data-bank-search'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -49,6 +49,9 @@ export function DailyWork({ onOpenAll }: { onOpenAll: () => void }) {
   const capped = Boolean(daily.data?.truncated || follow.data?.truncated)
   const currentCount = useCurrentProcessCount({ staff: staffFilter, q })
   // The cards and the strip always cover everyone's CURRENT process, whichever recruiter or view the list below is on.
+  const separateCount = !!q || (supervisor && staffFilter !== 'all')
+  const allCurrentCount = useCurrentProcessCount({ staff: supervisor ? 'all' : undefined, enabled: separateCount })
+  const boardCounts = (separateCount ? allCurrentCount : currentCount).data?.byOwner
   const filtered = supervisor && staffFilter !== 'all'
   const separateFollow = filtered || !!q
   const separateBoard = separateFollow || view !== 'current'
@@ -85,7 +88,7 @@ export function DailyWork({ onOpenAll }: { onOpenAll: () => void }) {
     if (value !== 'current') next.set('view', value); else next.delete('view')
     return next
   })
-  const refreshAll = async () => { await Promise.all([daily.refresh(), follow.refresh(), currentCount.refresh(), ...(separateBoard ? [everyoneDaily.refresh()] : []), ...(separateFollow ? [everyoneFollow.refresh()] : [])]) }
+  const refreshAll = async () => { await Promise.all([daily.refresh(), follow.refresh(), currentCount.refresh(), ...(separateCount ? [allCurrentCount.refresh()] : []), ...(separateBoard ? [everyoneDaily.refresh()] : []), ...(separateFollow ? [everyoneFollow.refresh()] : [])]) }
 
   const today = shown?.data.agencyDate ?? ''
   // Follow-up placements are part of the current process (Current process and All); the closed views list only what ended.
@@ -94,7 +97,17 @@ export function DailyWork({ onOpenAll }: { onOpenAll: () => void }) {
   const boardDaily = keptBoard.current
   const boardFollow = separateFollow ? everyoneFollow.data : follow.data
   const everyoneRows = useMemo(() => taskRows(hide(boardDaily?.items ?? []), hide(boardFollow?.items ?? []), today, zone), [boardDaily, boardFollow, today, zone, hiddenNotes]) // eslint-disable-line react-hooks/exhaustive-deps
-  const work = useMemo(() => recruiterWork(everyoneRows), [everyoneRows])
+  const work = useMemo(() => {
+    const work = recruiterWork(everyoneRows)
+    if (!boardCounts) return work
+    for (const [id, assigned] of Object.entries(boardCounts)) {
+      const person = work.get(id)
+      if (person) work.set(id, { ...person, assigned, untouched: Math.max(0, assigned - (person.assigned - person.untouched)) })
+      else work.set(id, { assigned, untouched: assigned, called: 0, calledAll: 0, moved: 0, movedAll: 0, remarks: 0 })
+    }
+    for (const id of work.keys()) if (!(id in boardCounts)) work.delete(id)
+    return work
+  }, [everyoneRows, boardCounts])
 
   const forgetNote = (id: string) => setHiddenNotes((previous) => { const next = new Set(previous); next.delete(id); return next })
   const deleteNote = (id: string) => {
@@ -184,7 +197,7 @@ export function DailyWork({ onOpenAll }: { onOpenAll: () => void }) {
           <SearchInput value={query} onChange={setQuery} placeholder="Search candidates (separate terms with commas)" />
           {supervisor && <Select value={staffFilter ?? 'all'} onChange={(e) => setStaff(e.target.value)} className="tk-select" aria-label="Filter by recruiter">
             <option value="all">All recruiters</option>
-            {[...roster].sort(compareRecruiterOrder).map((s) => <option key={s.userId} value={s.userId}>{s.name}{!s.active ? ' (inactive)' : ''}</option>)}
+            {[...roster].sort(compareTaskOwnerOrder).map((s) => <option key={s.userId} value={s.userId}>{s.name}{!s.active ? ' (inactive)' : ''}</option>)}
           </Select>}
         </div>
 

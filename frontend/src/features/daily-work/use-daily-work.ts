@@ -38,7 +38,7 @@ export const useFollowUp = (options: Options = {}) => useRecruiterList<FollowUpR
 
 /** The Tasks total without loading candidate rows, including when the screen caps its list. */
 export const useCurrentProcessCount = (options: Pick<Options, 'staff' | 'q' | 'enabled'> = {}) =>
-  useRecruiterList<{ total: number }>('/daily-work/current-count', options)
+  useRecruiterList<{ total: number; byOwner?: Record<string, number> }>('/daily-work/current-count', options)
 
 const made = new Map<string, Feed<unknown>>()
 

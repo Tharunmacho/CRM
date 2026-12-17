@@ -834,13 +834,13 @@ def _follow_up_filter(owner_ids):
             Candidate.status != CandidateStatus.deployed]
 
 
-def current_process_count(db, owner_ids, *predicates, now):
+def current_process_counts(db, owner_ids, *predicates, now):
     """Count the union of the current daily and follow-up lists, once per candidate."""
     start, end = day_bounds(agency_today(now))
     following = exists().where(Application.candidate_id == Candidate.id, *_follow_up_filter(owner_ids)).correlate(Candidate)
-    statement = select(func.count()).select_from(Candidate).where(
-        Candidate.owner_id.in_(owner_ids), *predicates, or_(_on_list(start, end), following))
-    return db.scalar(statement) or 0
+    statement = select(Candidate.owner_id, func.count()).where(
+        Candidate.owner_id.in_(owner_ids), *predicates, or_(_on_list(start, end), following)).group_by(Candidate.owner_id)
+    return dict(db.execute(statement).tuples().all())
 
 
 def recruiter_ids(staff_id=None, *, include_admin: bool = False):

@@ -115,7 +115,7 @@ export function completeAssignment(assignment: AssignmentData, sources: Assignme
     agencies: (sources.agencies ?? []).map((item) => ({ id: item.id, name: (item.agencyName || item.name || '').trim() })).filter((item) => item.name),
     recruiters: isManager(sources.me.role)
       ? sources.users
-        .filter((item) => (item.active && !item.onLeave && (item.role === 'staff' || item.role === 'manager')) || item.id === next.recruiter?.id)
+        .filter((item) => (item.active && !item.onLeave && (item.role === 'staff' || item.role === 'admin')) || item.id === next.recruiter?.id)
         .map((item) => ({ id: item.id, name: item.name, role: item.role }))
         .sort((a, b) => a.name.localeCompare(b.name))
       : [],
