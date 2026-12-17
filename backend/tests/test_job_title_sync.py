@@ -154,7 +154,9 @@ def test_the_title_follows_the_profile_on_every_save_and_unrelated_saves_read_no
                  ("ocr_data", {"resume": {"designation": "Electrician"}}, ("Electrician", "resume")),
                  ("source_claims", {"jobApplied": "Driver", "age": "31"}, ("Driver", "resume")),
                  ("work_history", [{"designation": "Plumber", "period": "2019 - Present"}], ("Plumber", "experience")),
-                 ("designations", ["Head Chef"], ("Chef", "preferred"))]
+                 ("designations", ["Head Chef"], ("Plumber", "experience")),
+                 ("work_history", [{"designation": "Senior Plumbing Supervisor", "period": "2024 - Present"}],
+                  ("Senior Plumbing Supervisor", "experience"))]
         for column, value, expected in steps:
             setattr(db.get(m.Candidate, "profile"), column, value)
             db.commit()
@@ -165,7 +167,7 @@ def test_the_title_follows_the_profile_on_every_save_and_unrelated_saves_read_no
         candidate.source_claims = {**candidate.source_claims, "age": "32"}    # another key of the same JSON: not an input
         db.commit()
         assert len(reads) == before
-        assert stored(db, "profile") == ("Chef", "preferred")
+        assert stored(db, "profile") == ("Senior Plumbing Supervisor", "experience")
     finally:
         event.remove(engine, "before_cursor_execute", listener)
 
@@ -177,7 +179,7 @@ def test_intake_source_change_and_late_cv_without_a_receipt_recompute_the_title(
                             ocr_data={"additional_documents": [{"resume": {"experience": [{"title": "Rigger", "end": "2024"}]}}]})
     db.add(candidate)
     db.commit()
-    assert stored(db, candidate.id) == ("Mason", "preferred")
+    assert stored(db, candidate.id) == ("Rigger", "experience")
     candidate.source = source
     db.commit()
     assert stored(db, candidate.id) == ("Rigger", "experience")

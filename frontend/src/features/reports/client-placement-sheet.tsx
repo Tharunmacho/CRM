@@ -95,16 +95,6 @@ export function PlacementSheet({ switcher }: { switcher: ReactNode }) {
         <Button size="sm" variant="secondary" disabled={!fresh || exporting} icon={exporting ? <Loader2 size={14} className="rm-spin" /> : <FileSpreadsheet size={14} />} onClick={() => void exportFile()}>{exporting ? 'Preparing Excel…' : 'Export Excel'}</Button>
       </div>
     </div>
-    <p className="ct-filter-note">
-      The sheet and Excel use the month the current stage started or the recorded travel month.
-      Rows without these dates appear under All months. Recruiter is the placement owner recorded when mapped.
-      Stage menu counts show placements in progress across the other filters. The report uses the agency time zone.
-    </p>
-    {fresh && <p className="ct-filter-note">
-      <strong>Prescreened{filters.month ? ` in ${filters.month}` : ''}: {fresh.prescreened.toLocaleString()}</strong>.
-      Counts active and travelled placements by recorded prescreening pass date, across all current stages.
-    </p>}
-
     {(error || exportError) && <div role="alert" className="rm-alert ct-alert"><span><AlertCircle size={15} aria-hidden="true" />{error || exportError}{error && data && ' Showing the last loaded sheet.'}</span>{error ? <button type="button" onClick={refresh}>Try again</button> : <button type="button" disabled={exporting} onClick={() => void exportFile()}>Try again</button>}</div>}
     {!data && !error && <p className="ct-loading" role="status">Loading the client tracker…</p>}
 

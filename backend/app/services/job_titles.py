@@ -679,6 +679,10 @@ def profile_title(evidence: Evidence, today: date | None = None, *, resume_text_
             preferred = canonical_title(value)
             if preferred:
                 break
+    if evidence.preference_mark != MANUAL and most_recent_title(evidence.work_history, today, dated_only=True):
+        dated_title = dated_experience_title(evidence, today)
+        if dated_title:
+            return dated_title, "experience"
     if preferred and (preferred not in GENERIC or evidence.preference_mark == MANUAL):
         return preferred, "preferred"
     latest = most_recent_title(evidence.work_history, today, evidence.resume_experience,

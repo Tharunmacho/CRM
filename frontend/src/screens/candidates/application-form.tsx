@@ -337,8 +337,7 @@ export default function ApplicationFormPage() {
                   <AssignmentBar assignment={form.assignment} saving={state.assignmentSaving} errors={state.assignmentErrors} onChange={(field, change) => void changeAssignment(field, change)} applications={form.applications} activeApplicationId={form.application?.id ?? ''} canManageJobs={isAdminLevel(me.role)} pickersLocked={pickersLocked(application?.currentStage, application?.status)} onUnmap={canWork && store.can('map_candidates') && application ? () => { if (!leaveStage()) return; setVacancyClientId(null); setUnmapError(''); setUnmapOpen(true) } : undefined} onSwitchApplication={(applicationId) => { if (leaveStage()) { setVacancyClientId(null); navigate(applicationFormHref(id, null, applicationId), { replace: true }) } }}
                     vacancyClientId={vacancyClientId} onChooseClient={setVacancyClientId}
                     jobTitleControl={<CandidateJobTitleField key={form.candidate.id} candidate={form.candidate} onSave={state.saveJobTitle} />}
-                    stageControl={<><StageControl form={form} canOpen={Boolean(application) && !stageBusy} onOpen={selectStage} /><CommencementField ctx={ctx.fill} canWork={canWork} /></>} />
-                  <CandidateClassificationFields ctx={ctx.fill} saving={saving} />
+                    stageControl={<><StageControl form={form} canOpen={Boolean(application) && !stageBusy} onOpen={selectStage} /><CommencementField ctx={ctx.fill} canWork={canWork} /><CandidateClassificationFields ctx={ctx.fill} saving={saving} /></>} />
                   <div className="af-stage-workbench">
                   <RecruitmentStages form={form} canOpen={Boolean(application) && !stageBusy} selectedStage={selectedStage} onOpen={selectStage} prescreenOpen={!application} prescreenState={prescreenState} />
                   {application && selectedStage && <div className="af-stage-feedback" id="af-stage-feedback">
