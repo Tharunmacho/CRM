@@ -19,7 +19,7 @@ export function CandidateClassificationFields({ ctx, saving }: { ctx: FormContex
 
   return (
     <div className={cn('af-assign-field', ctx.updated.includes(INDUSTRY_PATH) && 'is-updated')} data-field={INDUSTRY_PATH}>
-      <div className="af-assign-label">{ctx.editing ? <label htmlFor={id}>Industry / Sector</label> : 'Industry / Sector'}</div>
+      <div className="af-assign-label">{ctx.editing ? <label htmlFor={id}>Industry</label> : 'Industry'}</div>
       {ctx.editing
         ? <SuggestInput id={id} value={value} disabled={saving} maxLength={CLASSIFICATION_MAX_LENGTH}
             options={suggestions} onChange={change} onBlur={() => {

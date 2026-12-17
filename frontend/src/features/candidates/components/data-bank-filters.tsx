@@ -48,7 +48,6 @@ interface Props {
   canClear: boolean
   onClear: () => void
   industries?: [string, string][]
-  sectors?: [string, string][]
 }
 
 /**
@@ -56,7 +55,7 @@ interface Props {
  * list, the last stage, passport, name, phone, job title, experience, the last job, date added and skills. Every PRD column stays filterable.
  */
 export function DataBankFilters(props: Props) {
-  const { me, filters, onFilter, pool, onPool, staff, onStaff, users, skills, onSkills, skillMode, onSkillMode, skillStatus, onSkillStatus, coverage, moreOpen, onMoreToggle, canClear, onClear, industries = [], sectors = [] } = props
+  const { me, filters, onFilter, pool, onPool, staff, onStaff, users, skills, onSkills, skillMode, onSkillMode, skillStatus, onSkillStatus, coverage, moreOpen, onMoreToggle, canClear, onClear, industries = [] } = props
   const facets = coverage.data?.skills ?? []
   const moreActive = hasMoreFilters(filters, skills, skillStatus, pool)
   // A title picked in the Job title summary (an exact filter) shows as a chip, so the list's narrowing is seen without opening More filters.
@@ -96,7 +95,6 @@ export function DataBankFilters(props: Props) {
         {choice('source', 'Any source', Object.values(SOURCE_LABEL).map((label) => [label, label]))}
         {choice('status', 'Any status', Object.entries(STATUS_LABEL))}
         {choice('industry', 'Any industry', industries)}
-        {choice('sector', 'Any sector', sectors)}
           <Select aria-label="Filter by assigned recruiter" value={staff} onChange={(event) => onStaff(event.target.value)}>
             <option value="">All recruiters</option>
             {users.filter((user) => user.role !== 'admin' || user.id === staff).sort(compareRecruiterOrder).map((user) => <option key={user.id} value={user.id}>{user.name}{!user.active ? ' (inactive)' : ''}</option>)}
