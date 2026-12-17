@@ -21,6 +21,10 @@ import '@/styles/client-status.css'
 const TOPICS = ['applications', 'candidates', 'orders', 'companies', 'designations', 'reference_agencies', 'users', 'tasks', 'remarks'] as const
 const ICONS = { selected: UserCheck, offers: FileText, signedOffers: FileSignature, passports: IdCard, visas: Stamp } as const
 const NO_ROWS: ClientStatusRow[] = []
+const MISSING_STATUSES = [
+  { value: 'passport', label: 'Passport not received' },
+  { value: 'advance', label: 'Advance amount not received' },
+] as const
 /** Names and positions keep their room; the short date and status columns stay as narrow as their headings. */
 const WIDE = new Set<keyof ClientStatusRow>(['name', 'position'])
 
@@ -49,6 +53,8 @@ export function ClientStatusReport() {
   const counts = useMemo(() => countRows(searched), [searched])
   const shown = useMemo(() => rowsForCard(searched, card), [searched, card])
   const view = useTableView(shown)
+  const travelled = shown.filter(row => row.travelled).length
+  const candidates = new Set(shown.map(row => row.candidateId)).size
   const orders = ordersFor(data?.orders ?? [], filters.clientId)
   const choose = (patch: Partial<ClientStatusFilters>) => setFilters(previous => ({ ...previous, ...patch }))
 
@@ -95,17 +101,22 @@ export function ClientStatusReport() {
         </label>}
         <label className="rm-filter">
           <span>Stage</span>
-          <Select compact aria-label="Stage" value={filters.stage ?? ''} onChange={event => { setCard(null); choose({ stage: event.target.value }) }}>
+          <Select compact aria-label="Stage" value={filters.stage || filters.missing || ''} onChange={event => {
+            const value = event.target.value
+            setCard(null)
+            if (MISSING_STATUSES.some(option => option.value === value)) choose({ stage: '', missing: value })
+            else choose({ stage: value, ...(value ? {} : { missing: '' }) })
+          }}>
             <option value="">All stages</option>
             {STAGES.map(stage => <option key={stage.no} value={stage.no}>{stage.title}</option>)}
+            {MISSING_STATUSES.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
           </Select>
         </label>
         <label className="rm-filter">
           <span>Status</span>
           <Select compact aria-label="Status" value={filters.missing ?? ''} onChange={event => { setCard(null); choose({ missing: event.target.value }) }}>
             <option value="">All statuses</option>
-            <option value="passport">Passport not received</option>
-            <option value="advance">Advance amount not received</option>
+            {MISSING_STATUSES.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
           </Select>
         </label>
         <label className="rm-filter">
@@ -131,7 +142,10 @@ export function ClientStatusReport() {
             description={narrowed ? 'Clear a filter to see more.' : 'Candidates the client selects at the interview appear here, with their passport, offer and visa.'}
             action={narrowed ? <Button size="sm" onClick={clearAll}>Clear filters</Button> : undefined} />} />
       </div>
-      {data && <footer className="rm-foot"><span>{shown.length.toLocaleString()} of {all.length.toLocaleString()} {filters.stage ? '' : 'approved '}{all.length === 1 ? 'candidate' : 'candidates'}</span></footer>}
+      {data && <footer className="rm-foot"><span>
+        {shown.length.toLocaleString()} {shown.length === 1 ? 'placement' : 'placements'} across {candidates.toLocaleString()} {candidates === 1 ? 'candidate' : 'candidates'}
+        {' ? '}{(shown.length - travelled).toLocaleString()} active ? {travelled.toLocaleString()} travelled
+      </span></footer>}
     </section>
   </div>
 }
