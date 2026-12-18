@@ -20,6 +20,8 @@ interface DatePickerProps {
   className?: string
   compact?: boolean
   'aria-label'?: string
+  'data-cell'?: string
+  'data-col'?: string
 }
 
 const MONTHS = Array.from({ length: 12 }, (_, index) =>
@@ -58,6 +60,8 @@ export function DatePicker({
   className,
   compact,
   'aria-label': ariaLabel,
+  'data-cell': gridCell,
+  'data-col': gridColumn,
 }: DatePickerProps) {
   const fieldLabel = useFieldLabel()
   const label = ariaLabel ?? fieldLabel ?? (withTime ? 'Choose date and time' : 'Choose date')
@@ -207,6 +211,8 @@ export function DatePicker({
           ref={triggerRef}
           id={id}
           type="button"
+          data-cell={gridCell}
+          data-col={gridColumn}
           className={cn('date-picker-trigger', !display && 'is-empty')}
           disabled={disabled || readOnly}
           aria-label={label}

@@ -48,7 +48,7 @@ export function keepVisible(event: FocusEvent<HTMLTextAreaElement | HTMLInputEle
 
 /** Clicking the empty part of a cell puts the cursor in it, like a spreadsheet cell. */
 const focusInside = (event: MouseEvent<HTMLTableCellElement>) => {
-  if (event.target === event.currentTarget) event.currentTarget.querySelector<HTMLElement>('textarea, input')?.focus()
+  if (event.target === event.currentTarget) event.currentTarget.querySelector<HTMLElement>('textarea, input, button')?.focus()
 }
 
 /** One entry of the sheet: S.No | the box's own columns | Status | Edit and Delete. */
@@ -80,7 +80,7 @@ export function TodoRow({ info, columns, row, number, error, onKeyDown, lead, tr
       {columns.map((column, index) => <td key={column.id} className={cn('td-cell', `is-${column.kind}`, readOnly && 'is-readonly')} data-label={column.name} onClick={readOnly ? undefined : focusInside}>
         {!saved && draftSerial?.index === index
           ? <span className="td-cell-text" title="Final serial number is assigned when saved">{draftSerial.value ?? 'Auto'}</span>
-          : readOnly ? <span className="td-cell-text">{shownValue(column, row.cells[column.id] ?? '')}</span> : <CellEditor column={column} value={row.cells[column.id] ?? ''} label={`${info.label}, entry ${number}, ${column.name}`} at={`${number - 1}:${index}`}
+          : readOnly ? <span className="td-cell-text">{shownValue(column, row.cells[column.id] ?? '')}</span> : <CellEditor column={column} passport={info.key === 'passport'} value={row.cells[column.id] ?? ''} label={`${info.label}, entry ${number}, ${column.name}`} at={`${number - 1}:${index}`}
           onChange={value => on.onCell(row.key, column.id, value)} onFocus={keepVisible} onKeyDown={event => onKeyDown(event, index)} />}
       </td>)}
 

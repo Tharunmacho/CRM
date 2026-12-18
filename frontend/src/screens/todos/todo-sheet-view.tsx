@@ -9,7 +9,7 @@ import {
   type DraftRow, type SectionInfo, type SectionKey, type ShowFilter, type SheetColumn, type SheetLine, type SheetStatus,
 } from './sheet-model'
 import { ColumnActions, ColumnsManager, DeleteColumnsDialog, toItems } from './todo-columns'
-import type { CellKeyEvent } from './todo-cell'
+import { nativeCellSizing, type CellKeyEvent } from './todo-cell'
 import { StatusToggle } from './status-toggle'
 import { moveLimits } from '@/features/reports/custom-report-model'
 import { TodoRow } from './todo-row'
@@ -46,7 +46,6 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
   const passportSerialIndex = box === 'passport' ? columns.findIndex(column => column.name.toLowerCase().replace(/[^a-z0-9]/g, '') === 'sno') : -1
   const editablePassportSerial = passportSerialIndex >= 0
   // the Show filter hides lines by status; a row nobody has saved yet is always visible, so typing never loses its place
-  const [passportLimit, setPassportLimit] = useState(30)
   const [passportSearch, setPassportSearch] = useState('')
   const [passportRef, setPassportRef] = useState('')
   const [passportCompany, setPassportCompany] = useState('')
@@ -77,7 +76,6 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
       && (!passportCompany || filterValue(cell(row, companyColumn)) === passportCompany)
   }
   const rows = allRows.filter(row => row.id === null || (passesShow(row.status, show) && (!filteringPassport || matchesPassport(row))))
-  const visibleRows = passport ? rows.slice(0, passportLimit) : rows
   const earlier = earlierOf(sheet.earlier, info.key).filter(line => passesShow(line.status, show))
   const failed = Object.keys(sheet.errors).length
   const idle = useRef(new Map<string, number>())
@@ -109,7 +107,6 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
     const action = enterAction({ row: rowIndex, column }, rows.length, !isEmptyRow(row, columns))
     if (action?.kind === 'add') add(action.column)
     else if (action?.kind === 'move') {
-      if (passport && action.target.row >= passportLimit) setPassportLimit(limit => limit + 30)
       focus(`[data-cell="${action.target.row}:${action.target.column}"]`)
     }
     else event.currentTarget.blur()
@@ -120,11 +117,12 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
     if (!passport) return MIN_COLUMN
     if (column.name.toLowerCase().replace(/[^a-z0-9]/g, '') === 'sno') return 64
     if (column.kind === 'date') return 132
-    const longestValue = visibleRows.reduce((longest, row) => {
+    const longestValue = rows.reduce((longest, row) => {
       const savedValue = row.line?.cells[column.id] ?? ''
       return Math.max(longest, ...savedValue.split(/\r?\n/).map(line => line.length))
     }, column.name.length)
-    const minimum = column.id === nameColumn || column.id === companyColumn ? 145 : 100
+    const roomy = [nameColumn, companyColumn, refColumn].includes(column.id) || column.kind === 'longtext'
+    const minimum = roomy ? 145 : 100
     const controls = column.kind === 'dropdown' ? 28 : 14
     return Math.max(minimum, Math.min(175, longestValue * 7 + controls))
   })
@@ -152,7 +150,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
   /* a long text is re-fitted whenever the grid changes width (the page scrollbar appearing, the menu opening), so no line is ever cut off */
   useEffect(() => {
     const wrap = wrapRef.current
-    if (!wrap || typeof ResizeObserver === 'undefined') return undefined
+    if (!wrap || (passport && nativeCellSizing) || typeof ResizeObserver === 'undefined') return undefined
     let frame = 0
     const refit = () => wrap.querySelectorAll<HTMLTextAreaElement>('textarea.td-cell-input').forEach(box => fitTextarea(box, 1, 0))
     let width = 0
@@ -165,7 +163,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
     observer.observe(wrap)
     void document.fonts?.ready.then(refit)
     return () => { cancelAnimationFrame(frame); observer.disconnect() }
-  }, [columns.length, sheet.loading, passport ? columnWidths.join() : ''])
+  }, [columns.length, sheet.loading, passport, passport ? columnWidths.join() : ''])
 
   return <div className="td-sheet" data-box={info.key} aria-busy={sheet.loading}>
     <header className="td-head">
@@ -241,7 +239,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
           </tr></thead>
           <tbody>
             {filteringPassport && !rows.length && <tr><td colSpan={columns.length + (editablePassportSerial ? 2 : 3)}>No entries match these filters.</td></tr>}
-            {visibleRows.map((row, rowIndex) => <TodoRow key={row.key} info={info} columns={columns} row={row} number={rowIndex + 1} hideSerial={editablePassportSerial} draftSerial={passportSerialIndex < 0 ? undefined : { index: passportSerialIndex, value: sheet.nextPassportSerial }} error={sheet.errors[row.key]}
+            {rows.map((row, rowIndex) => <TodoRow key={row.key} info={info} columns={columns} row={row} number={rowIndex + 1} hideSerial={editablePassportSerial} draftSerial={passportSerialIndex < 0 ? undefined : { index: passportSerialIndex, value: sheet.nextPassportSerial }} error={sheet.errors[row.key]}
               onKeyDown={(event, column) => keys(event, rowIndex, column, row)} onCell={typed} onStatus={sheet.setStatus}
               onSave={key => void sheet.save(key)} onRemove={key => void sheet.removeRow(key)}
               moves={(() => {
@@ -254,10 +252,6 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
           </tbody>
         </table>
       </div>
-      {passport && visibleRows.length < rows.length && <div className="td-passport-tools">
-        <span role="status">Showing {visibleRows.length} of {rows.length} entries</span>
-        <Button size="sm" onClick={() => setPassportLimit(limit => limit + 30)}>Show more</Button>
-      </div>}
       {box !== 'passport' && <div className="td-addbar">
         <Button className="td-add" icon={<Plus />} onClick={() => add()}>Add entry</Button>
       </div>}

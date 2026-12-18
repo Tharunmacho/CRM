@@ -375,14 +375,20 @@
   border-style: solid;
 }
 :root:root:root .td .td-sheet[data-box='passport'] .td-grid :is(textarea, input).td-cell-input { padding-inline: 7px; }
-:root:root:root .td .td-sheet[data-box='passport'] .td-grid input[type='date'].td-cell-input {
-  font-size: 11px;
-  letter-spacing: -.02em;
-  padding-inline: 3px;
+.td-sheet[data-box='passport'] .td-grid .td-passport-date { display: block; width: 100%; }
+:root:root .td .td-grid .td-passport-date .date-picker-trigger {
+  width: 100%;
+  height: auto;
+  gap: 4px;
+  padding-inline: 5px;
+  border-color: transparent;
+  background: transparent;
 }
-.td-sheet[data-box='passport'] .td-grid input[type='date']::-webkit-calendar-picker-indicator {
-  margin: 0;
-  padding: 0 2px;
+:root:root .td .td-grid .td-passport-date .date-picker-trigger > span {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 :root:root .td .td-sheet[data-box='passport'] .td-grid .custom-select-trigger {
   height: auto;
@@ -437,4 +443,11 @@
     content: attr(data-label);
   }
   .td-sheet[data-box='passport'] .td-grid tbody td[colspan] { grid-column: 1 / -1; }
+}
+
+@supports (field-sizing: content) {
+  :root:root:root .td .td-sheet[data-box='passport'] .td-grid textarea.td-cell-input {
+    field-sizing: content;
+    height: auto;
+  }
 }

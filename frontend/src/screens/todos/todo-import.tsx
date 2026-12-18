@@ -72,13 +72,15 @@ export function TodoImportDialog({ date, userId, priority, personName, onClose, 
 
   const shown = done ?? preview
   const missing = shown?.missingColumns ?? []
+  const noChanges = !!preview && !preview.importable && !preview.remarksRestored
+  const passportDuplicates = noChanges && preview.skippedRows.some(row => row.module === 'Passport')
   return <Dialog open onClose={onClose} width="lg" title="Import from Excel"
     description={priority
       ? `Lines are added to your Priority box for ${dayText(date)}. Headings are matched to the box's columns.`
       : `Lines from an Excel workbook are added to ${personName}'s boxes for ${dayText(date)}. Sheets are matched to the boxes by name, headings to the box's columns.`}
     footer={<>
-      <Button onClick={onClose}>{done ? 'Close' : 'Cancel'}</Button>
-      {!done && <Button variant="primary" onClick={() => void add()} disabled={!preview || (preview.importable === 0 && !preview.remarksRestored) || busy !== null}>
+      <Button onClick={onClose}>{done || noChanges ? 'Close' : 'Cancel'}</Button>
+      {!done && !noChanges && <Button variant="primary" onClick={() => void add()} disabled={!preview || (preview.importable === 0 && !preview.remarksRestored) || busy !== null}>
         {busy === 'adding' ? <><Loader2 size={15} className="animate-spin" aria-hidden="true" />Adding…</> : preview?.importable ? `Add ${preview.importable} ${preview.importable === 1 ? 'line' : 'lines'}` : 'Restore remarks'}
       </Button>}
     </>}>
@@ -104,6 +106,7 @@ export function TodoImportDialog({ date, userId, priority, personName, onClose, 
             ? <Checkbox checked={create} onChange={value => void toggle(value)} label="Create these columns (text) from the file's headings" disabled={busy !== null} />
             : <p className="td-import-note">Only an Admin or MD can create columns, so these headings are left out.</p>}
         </div>}
+        {passportDuplicates && !done && <p className="td-import-note" role="status">No blank Passport remarks are eligible to restore from this file.</p>}
         <p className="td-import-sum"><span>{shown.total} {shown.total === 1 ? 'row' : 'rows'} read: <b>{shown.importable}</b> to add{shown.skipped > 0 && <>, {shown.skipped} duplicates skipped</>}{!done && !!shown.remarksRestored && <>, {shown.remarksRestored} remarks to restore</>}{shown.unplaced > 0 && <>, <b className="is-late">{shown.unplaced} cannot be placed</b></>}.</span></p>
         {shown.notes.length > 0 && <ul className="td-import-notes">{shown.notes.map(note => <li key={note}>{note}</li>)}</ul>}
         {shown.unplacedRows.length > 0 && <div className="td-import-list">
