@@ -40,6 +40,7 @@ from sqlalchemy import func, select
 from app.db import models as m
 from app.domain.stages import STAGES
 from app.services import attendance_hr as hr
+from app.services.staff_activity import ATTENDANCE_REPORT_RECRUITERS
 from app.services import attendance_month_export as attendance_export
 from app.services import daily_work_report as dwr
 from app.services.daily_work import day_bounds
@@ -250,7 +251,8 @@ def build(db, actor, year: int, month: int, *, now: datetime | None = None, from
 
     rows = []
     today_text = today.isoformat()
-    for person in sorted(people, key=lambda row: (str(row["name"]).lower(), row["userId"])):
+    roster_order = {name: index for index, name in enumerate(ATTENDANCE_REPORT_RECRUITERS)}
+    for person in sorted(people, key=lambda row: (roster_order[str(row["name"]).strip().lower()], row["userId"])):
         uid = person["userId"]
         days = sorted(person["days"], key=lambda day: str(day["date"]))
         summary = person["summary"]

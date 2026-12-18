@@ -170,8 +170,11 @@ def staff_summary(user, attendance, presence, start, end, at):
             "sessions": timeline}}
 
 
+ATTENDANCE_REPORT_RECRUITERS = ("gayathri", "yuvaraj", "srivathsala", "sangeetha")
+
+
 def attendance_report_member():
-    return (User.role == Role.staff) & (func.lower(func.trim(User.name)).in_(("gayathri", "yuvaraj", "srivathsala", "sangeetha")))
+    return (User.role == Role.staff) & (func.lower(func.trim(User.name)).in_(ATTENDANCE_REPORT_RECRUITERS))
 
 
 def attendance_report(db, user, day, agency_timezone, staff_id=None, *, at=None):

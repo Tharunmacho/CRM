@@ -185,7 +185,7 @@ def people(statement):
 
 def test_one_line_per_employee_never_the_administrator(world):
     statement = build(world)
-    assert [person["name"] for person in statement["people"]] == ["Gayathri", "Sangeetha", "Srivathsala", "Yuvaraj"]
+    assert [person["name"] for person in statement["people"]] == ["Gayathri", "Yuvaraj", "Srivathsala", "Sangeetha"]
     assert {person["role"] for person in statement["people"]} == {"Recruiter"}
     assert statement["label"] == "November 2026" and statement["calendarDays"] == 30 and statement["monthComplete"] is True
     assert statement["workMinutesPerDay"] == 480 and statement["timezone"] == "Asia/Kolkata"
@@ -319,10 +319,10 @@ def column(sheet, header):
 
 def test_workbook_has_a_summary_first_then_one_sheet_per_employee(world):
     book = workbook(world)
-    assert book.sheetnames == ["Summary", "Gayathri", "Sangeetha", "Srivathsala", "Yuvaraj"]
+    assert book.sheetnames == ["Summary", "Gayathri", "Yuvaraj", "Srivathsala", "Sangeetha"]
     summary = book["Summary"]
     assert [cell.value for cell in summary[1]][:3] == ["Employee", "Role", "Days in month"]
-    assert [summary.cell(row=row, column=1).value for row in range(2, 6)] == ["Gayathri", "Sangeetha", "Srivathsala", "Yuvaraj"]
+    assert [summary.cell(row=row, column=1).value for row in range(2, 6)] == ["Gayathri", "Yuvaraj", "Srivathsala", "Sangeetha"]
     asha = {cell.value: summary.cell(row=2, column=cell.column).value for cell in summary[1]}
     assert asha["Present days"] == 21 and asha["Absent days"] == 2 and asha["Days to deduct"] == 3.19 and asha["Payable days"] == 26.81
     assert asha["Stages completed"] == 5 and asha["Candidates added"] == 2 and asha["Day reports expected"] == 21
