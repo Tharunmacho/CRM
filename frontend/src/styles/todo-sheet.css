@@ -375,7 +375,27 @@
   border-style: solid;
 }
 :root:root:root .td .td-sheet[data-box='passport'] .td-grid :is(textarea, input).td-cell-input { padding-inline: 7px; }
-:root:root:root .td .td-sheet[data-box='passport'] .td-grid input[type='date'].td-cell-input { font-size: 12px; }
+:root:root:root .td .td-sheet[data-box='passport'] .td-grid input[type='date'].td-cell-input {
+  font-size: 11px;
+  letter-spacing: -.02em;
+  padding-inline: 3px;
+}
+.td-sheet[data-box='passport'] .td-grid input[type='date']::-webkit-calendar-picker-indicator {
+  margin: 0;
+  padding: 0 2px;
+}
+:root:root .td .td-sheet[data-box='passport'] .td-grid .custom-select-trigger {
+  height: auto;
+  gap: 4px;
+  padding-inline: 5px;
+}
+.td-sheet[data-box='passport'] .td-grid .custom-select-trigger > span {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+.td-sheet[data-box='passport'] .td-grid .custom-select-trigger > svg { width: 12px; }
 
 :root:root:root .td .td-sheet[data-box='passport'] .td-grid {
   width: 100%;

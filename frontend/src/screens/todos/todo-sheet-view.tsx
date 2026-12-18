@@ -119,10 +119,14 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
   const columnWidths = columns.map(column => {
     if (!passport) return MIN_COLUMN
     if (column.name.toLowerCase().replace(/[^a-z0-9]/g, '') === 'sno') return 64
-    if (column.kind === 'date') return 122
-    if (column.kind === 'dropdown') return 90
-    if (column.id === nameColumn || column.id === companyColumn) return 145
-    return 100
+    if (column.kind === 'date') return 132
+    const longestValue = visibleRows.reduce((longest, row) => {
+      const savedValue = row.line?.cells[column.id] ?? ''
+      return Math.max(longest, ...savedValue.split(/\r?\n/).map(line => line.length))
+    }, column.name.length)
+    const minimum = column.id === nameColumn || column.id === companyColumn ? 145 : 100
+    const controls = column.kind === 'dropdown' ? 28 : 14
+    return Math.max(minimum, Math.min(175, longestValue * 7 + controls))
   })
   const passportStatusWidth = 72
   const passportActionsWidth = 112
@@ -161,7 +165,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
     observer.observe(wrap)
     void document.fonts?.ready.then(refit)
     return () => { cancelAnimationFrame(frame); observer.disconnect() }
-  }, [columns.length, sheet.loading])
+  }, [columns.length, sheet.loading, passport ? columnWidths.join() : ''])
 
   return <div className="td-sheet" data-box={info.key} aria-busy={sheet.loading}>
     <header className="td-head">
