@@ -228,9 +228,18 @@ def column_index(columns: dict[str, list[dict]]) -> dict[str, dict[str, dict]]:
     return {key: {norm(c["name"]): c for c in cols} for key, cols in columns.items()}
 
 
+def passport_identity(values: dict[str, str]) -> tuple | None:
+    fields = {norm(heading).replace(" ", ""): value for heading, value in values.items() if value}
+    name = next((fields[key] for key in ("name", "candidate", "candidatename", "nameofthecandidate") if key in fields), "")
+    number = next((fields[key] for key in ("ppno", "passportno", "passportnumber", "passport") if key in fields), "")
+    name = norm(name)
+    number = re.sub(r"[^a-z0-9]", "", number.casefold())
+    return ("passport", name, number) if name and number else None
+
+
 def row_key(section: str, values: dict[str, str]) -> tuple:
-    """What makes a line "the same" for the duplicate check: its box and its non-empty values by column name."""
-    return (section, tuple(sorted((norm(h), norm(v)) for h, v in values.items() if v)))
+    identity = passport_identity(values) if section == "passport" else None
+    return identity or (section, tuple(sorted((norm(h), norm(v)) for h, v in values.items() if v)))
 
 
 def plan(parsed: Parsed, columns: dict[str, list[dict]], existing: set[tuple], create: bool) -> dict:
@@ -269,9 +278,13 @@ def plan(parsed: Parsed, columns: dict[str, list[dict]], existing: set[tuple], c
             what = ", ".join(f"“{h}”" for h in left_out)
             unplaced.append({**base, "reason": f"No column for {what} in {LABELS[section]} yet." if what else "The row has nothing in it."})
             continue
-        key = row_key(section, row["values"] if create else {h: v for h, v in row["values"].items() if h not in left_out})
+        values = row["values"]
+        retained = values if create else {h: v for h, v in values.items() if h not in left_out}
+        identity = passport_identity(values) if section == "passport" else None
+        key = identity or row_key(section, retained)
         if key in seen:
-            skipped.append({**base, "reason": "Already on this day's sheet."})
+            reason = "This candidate and passport number are already in the register or workbook." if identity else "Already on this day's sheet."
+            skipped.append({**base, "reason": reason})
             continue
         seen.add(key)
         fresh.append({**row, "cells": cells, "extra": extra, "leftOut": left_out})

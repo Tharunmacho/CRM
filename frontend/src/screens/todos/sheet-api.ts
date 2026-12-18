@@ -2,6 +2,7 @@ import { api } from '@/shared/api/client'
 import type { Cells, ColumnKind, ColumnsBySection, SectionInfo, SectionKey, SheetColumn, SheetLine, SheetStatus, Tally } from './sheet-model'
 
 export interface SheetRead {
+  nextPassportSerial?: number
   date: string
   today: string
   userId: string
@@ -33,6 +34,7 @@ export interface ImportResult {
   skipped: number
   unplaced: number
   imported: number
+  remarksRestored?: number
   createdColumns: number
   canCreateColumns: boolean
   userId: string

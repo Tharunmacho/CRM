@@ -212,7 +212,10 @@ def read_sheet(date_: str | None = Query(None, alias="date", pattern=DAY), userI
     sheet.ensure_passport_serial(db)
     columns = sheet.live_columns(db, keys, priority_owner)
     rows = sheet.load_rows(db, [person.id], day, day, columns)
-    return {"date": day.isoformat(), "today": sheet.agency_today().isoformat(), "userId": person.id, "userName": person.name,
+    next_serial = db.scalar(sql_text(
+        "SELECT last_value + CASE WHEN is_called THEN 1 ELSE 0 END FROM todo_passport_serial"
+    ))
+    return {"nextPassportSerial": next_serial, "date": day.isoformat(), "today": sheet.agency_today().isoformat(), "userId": person.id, "userName": person.name,
             "sections": list(sections), "columns": columns, "catalog": sheet.catalog(db, keys, priority_owner) if is_admin_level(user) else [],
             "deletedColumns": sheet.deleted_columns(db, keys, priority_owner) if is_admin_level(user) else [],
             "rows": rows, "summary": sheet.tally(rows)}
@@ -534,10 +537,42 @@ def import_register(file: UploadFile = File(...), date_: str = Form(..., alias="
     names = {c["id"]: c["name"] for cols in columns.values() for c in cols}
     existing = db.scalars(select(TodoSheetRow).where(TodoSheetRow.owner_id == person.id, TodoSheetRow.work_date == day, TodoSheetRow.section.in_(columns))).all()
     taken = {todo_register.row_key(r.section, {names[k]: v for k, v in (r.cells or {}).items() if k in names}) for r in existing}
+    remarks_restored = 0
+    if any(row["section"] == "passport" for row in parsed.placed):
+        if not dryRun:
+            db.execute(sql_text("SELECT pg_advisory_xact_lock(hashtext('todo_passport_import'))"))
+        remarks = next((col for col in columns["passport"] if todo_register.norm(col["name"]) == "remarks"), None)
+        matches = {}
+        passport_rows = db.execute(select(TodoSheetRow.id, TodoSheetRow.owner_id, TodoSheetRow.cells)
+                                   .where(TodoSheetRow.section == "passport"))
+        for row_id, owner_id, cells in passport_rows:
+            identity = todo_register.passport_identity({names[key]: value for key, value in (cells or {}).items() if key in names})
+            if identity:
+                taken.add(identity)
+                if owner_id == person.id:
+                    matches.setdefault(identity, []).append(row_id)
+        if remarks:
+            for row in parsed.placed:
+                if row["section"] != "passport":
+                    continue
+                ids = matches.get(todo_register.passport_identity(row["values"]), [])
+                note = next((value for heading, value in row["values"].items() if todo_register.norm(heading) == "remarks"), "")
+                if len(ids) != 1 or not note.strip():
+                    continue
+                query = select(TodoSheetRow).where(TodoSheetRow.id == ids[0])
+                saved = db.scalar(query if dryRun else query.with_for_update())
+                if saved is not None and not (saved.cells or {}).get(remarks["id"], "").strip():
+                    if not dryRun:
+                        saved.cells = {**(saved.cells or {}), remarks["id"]: sheet.clean_cell(remarks, note)}
+                    remarks_restored += 1
+                    matches.pop(todo_register.passport_identity(row["values"]), None)
     result = todo_register.plan(parsed, columns, taken, createColumns)
     fresh = result.pop("fresh")
-    result.update(userId=person.id, userName=person.name, date=day.isoformat(), imported=0, createdColumns=0, canCreateColumns=is_admin_level(user))
+    result.update(userId=person.id, userName=person.name, date=day.isoformat(), imported=0, createdColumns=0,
+                  remarksRestored=remarks_restored, canCreateColumns=is_admin_level(user))
     if dryRun or not fresh:
+        if remarks_restored and not dryRun:
+            db.commit()
         return result
     now = datetime.now(timezone.utc)
     made: dict[tuple[str, str], dict] = {}

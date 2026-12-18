@@ -43,8 +43,10 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
   const sheet = useSheet(date, person || undefined)
   const info = sections.find(section => section.key === box) ?? sections[0]
   const columns = sheet.columns[info.key]
-  const editablePassportSerial = box === 'passport' && columns.some(column => column.name.toLowerCase().replace(/[^a-z0-9]/g, '') === 'sno')
+  const passportSerialIndex = box === 'passport' ? columns.findIndex(column => column.name.toLowerCase().replace(/[^a-z0-9]/g, '') === 'sno') : -1
+  const editablePassportSerial = passportSerialIndex >= 0
   // the Show filter hides lines by status; a row nobody has saved yet is always visible, so typing never loses its place
+  const [passportLimit, setPassportLimit] = useState(30)
   const [passportSearch, setPassportSearch] = useState('')
   const [passportRef, setPassportRef] = useState('')
   const [passportCompany, setPassportCompany] = useState('')
@@ -75,6 +77,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
       && (!passportCompany || filterValue(cell(row, companyColumn)) === passportCompany)
   }
   const rows = allRows.filter(row => row.id === null || (passesShow(row.status, show) && (!filteringPassport || matchesPassport(row))))
+  const visibleRows = passport ? rows.slice(0, passportLimit) : rows
   const earlier = earlierOf(sheet.earlier, info.key).filter(line => passesShow(line.status, show))
   const failed = Object.keys(sheet.errors).length
   const idle = useRef(new Map<string, number>())
@@ -89,8 +92,9 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
     window.requestAnimationFrame(() => window.requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus()))
   }, [])
   const add = useCallback((column = 0) => {
-    focus(`[data-row="${sheet.addRow(info.key)}"] [data-col="${column}"]`)
-  }, [focus, info.key, sheet])
+    const target = column === passportSerialIndex ? (column === 0 ? 1 : 0) : column
+    focus(`[data-row="${sheet.addRow(info.key)}"] [data-col="${target}"]`)
+  }, [focus, info.key, passportSerialIndex, sheet])
 
   function typed(key: string, columnId: string, value: string) {
     sheet.setCell(key, columnId, value)
@@ -104,7 +108,10 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
     event.preventDefault() // Enter goes down a line like a spreadsheet; Shift+Enter writes a new line inside the cell
     const action = enterAction({ row: rowIndex, column }, rows.length, !isEmptyRow(row, columns))
     if (action?.kind === 'add') add(action.column)
-    else if (action?.kind === 'move') focus(`[data-cell="${action.target.row}:${action.target.column}"]`)
+    else if (action?.kind === 'move') {
+      if (passport && action.target.row >= passportLimit) setPassportLimit(limit => limit + 30)
+      focus(`[data-cell="${action.target.row}:${action.target.column}"]`)
+    }
     else event.currentTarget.blur()
   }
 
@@ -177,7 +184,8 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
     {renameError && <p className="td-alert" role="alert"><AlertCircle size={16} aria-hidden="true" />{renameError}</p>}
     {sheet.loadError && <p className="td-alert" role="alert"><AlertCircle size={16} aria-hidden="true" />{sheet.loadError} <button type="button" onClick={() => void sheet.reload()}>Try again</button></p>}
 
-    {columns.length === 0 && !sheet.loading && (management
+    {columns.length === 0 && sheet.loading && <p className="td-empty is-note" role="status">Loading {info.label}?</p>}
+    {columns.length === 0 && !sheet.loading && !sheet.loadError && (management
       ? <div className="td-empty"><Button className="td-add" icon={<Plus />} onClick={() => setDialog('add')}>Add your first column</Button></div>
       : <p className="td-empty is-note">No columns yet</p>)}
 
@@ -229,7 +237,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
           </tr></thead>
           <tbody>
             {filteringPassport && !rows.length && <tr><td colSpan={columns.length + (editablePassportSerial ? 2 : 3)}>No entries match these filters.</td></tr>}
-            {rows.map((row, rowIndex) => <TodoRow key={row.key} info={info} columns={columns} row={row} number={rowIndex + 1} hideSerial={editablePassportSerial} error={sheet.errors[row.key]}
+            {visibleRows.map((row, rowIndex) => <TodoRow key={row.key} info={info} columns={columns} row={row} number={rowIndex + 1} hideSerial={editablePassportSerial} draftSerial={passportSerialIndex < 0 ? undefined : { index: passportSerialIndex, value: sheet.nextPassportSerial }} error={sheet.errors[row.key]}
               onKeyDown={(event, column) => keys(event, rowIndex, column, row)} onCell={typed} onStatus={sheet.setStatus}
               onSave={key => void sheet.save(key)} onRemove={key => void sheet.removeRow(key)}
               moves={(() => {
@@ -242,6 +250,10 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
           </tbody>
         </table>
       </div>
+      {passport && visibleRows.length < rows.length && <div className="td-passport-tools">
+        <span role="status">Showing {visibleRows.length} of {rows.length} entries</span>
+        <Button size="sm" onClick={() => setPassportLimit(limit => limit + 30)}>Show more</Button>
+      </div>}
       {box !== 'passport' && <div className="td-addbar">
         <Button className="td-add" icon={<Plus />} onClick={() => add()}>Add entry</Button>
       </div>}

@@ -78,8 +78,8 @@ export function TodoImportDialog({ date, userId, priority, personName, onClose, 
       : `Lines from an Excel workbook are added to ${personName}'s boxes for ${dayText(date)}. Sheets are matched to the boxes by name, headings to the box's columns.`}
     footer={<>
       <Button onClick={onClose}>{done ? 'Close' : 'Cancel'}</Button>
-      {!done && <Button variant="primary" onClick={() => void add()} disabled={!preview || preview.importable === 0 || busy !== null}>
-        {busy === 'adding' ? <><Loader2 size={15} className="animate-spin" aria-hidden="true" />Adding…</> : `Add ${preview?.importable ?? 0} ${preview?.importable === 1 ? 'line' : 'lines'}`}
+      {!done && <Button variant="primary" onClick={() => void add()} disabled={!preview || (preview.importable === 0 && !preview.remarksRestored) || busy !== null}>
+        {busy === 'adding' ? <><Loader2 size={15} className="animate-spin" aria-hidden="true" />Adding…</> : preview?.importable ? `Add ${preview.importable} ${preview.importable === 1 ? 'line' : 'lines'}` : 'Restore remarks'}
       </Button>}
     </>}>
     <div className="td-import">
@@ -92,7 +92,7 @@ export function TodoImportDialog({ date, userId, priority, personName, onClose, 
       {busy === 'reading' && <p className="td-import-note" role="status"><Loader2 size={15} className="animate-spin" aria-hidden="true" />Reading the workbook…</p>}
       {error && <p className="td-alert" role="alert"><AlertCircle size={16} aria-hidden="true" />{error}</p>}
       {done && <p className="td-import-ok" role="status"><CheckCircle2 size={16} aria-hidden="true" />{done.imported} {done.imported === 1 ? 'line was' : 'lines were'} added to {priority ? 'your Priority box' : `${done.userName}'s boxes`} for {dayText(done.date)}
-        {done.createdColumns ? `; ${done.createdColumns} ${done.createdColumns === 1 ? 'column was' : 'columns were'} created` : ''}{done.skipped ? `; ${done.skipped} already there` : ''}.</p>}
+        {done.remarksRestored ? `, ${done.remarksRestored} remarks restored` : ''}{done.createdColumns ? `; ${done.createdColumns} ${done.createdColumns === 1 ? 'column was' : 'columns were'} created` : ''}{done.skipped ? `; ${done.skipped} already there` : ''}.</p>}
       {shown && <>
         <div className="td-import-modules" role="list" aria-label="Lines per box">
           {shown.byModule.map(item => <div role="listitem" key={item.key} className={cn('td-import-module', item.count === 0 && 'is-empty')}><span>{item.label}</span><strong>{item.count}</strong></div>)}
@@ -104,7 +104,7 @@ export function TodoImportDialog({ date, userId, priority, personName, onClose, 
             ? <Checkbox checked={create} onChange={value => void toggle(value)} label="Create these columns (text) from the file's headings" disabled={busy !== null} />
             : <p className="td-import-note">Only an Admin or MD can create columns, so these headings are left out.</p>}
         </div>}
-        <p className="td-import-sum"><span>{shown.total} {shown.total === 1 ? 'row' : 'rows'} read: <b>{shown.importable}</b> to add{shown.skipped > 0 && <>, {shown.skipped} already on this day</>}{shown.unplaced > 0 && <>, <b className="is-late">{shown.unplaced} cannot be placed</b></>}.</span></p>
+        <p className="td-import-sum"><span>{shown.total} {shown.total === 1 ? 'row' : 'rows'} read: <b>{shown.importable}</b> to add{shown.skipped > 0 && <>, {shown.skipped} duplicates skipped</>}{!done && !!shown.remarksRestored && <>, {shown.remarksRestored} remarks to restore</>}{shown.unplaced > 0 && <>, <b className="is-late">{shown.unplaced} cannot be placed</b></>}.</span></p>
         {shown.notes.length > 0 && <ul className="td-import-notes">{shown.notes.map(note => <li key={note}>{note}</li>)}</ul>}
         {shown.unplacedRows.length > 0 && <div className="td-import-list">
           <h4>Rows that cannot be placed</h4>

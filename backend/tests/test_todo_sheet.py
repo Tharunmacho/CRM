@@ -792,13 +792,19 @@ def test_passport_workbook_preserves_the_editable_serial_and_template_columns(pa
     raw = lead_xlsx.build_workbook([{"name": "Sheet1", "rows": [
         list(todo_register.PASSPORT_HEADINGS),
         [42, "17.12.2026", "Example", "TEST42", "", "ECNR", "", "", "", "", ""],
+        [43, "18.12.2026", " example ", "TEST-42", "", "ECNR", "", "", "", "", "Changed remarks"],
     ]}])
     fields = {"date": TODAY.isoformat(), "dryRun": "false"}
     result = passport_client.post(f"{URL}/import", data=fields, files={"file": ("PASSPORT.xlsx", raw)})
     assert result.status_code == 200, result.text
     assert result.json()["imported"] == 1
+    assert result.json()["skipped"] == 1
+    repeated = passport_client.post(f"{URL}/import", data={**fields, "date": YESTERDAY.isoformat()}, files={"file": ("PASSPORT.xlsx", raw)})
+    assert repeated.status_code == 200, repeated.text
+    assert repeated.json()["imported"] == 0 and repeated.json()["skipped"] == 2
+    assert repeated.json()["remarksRestored"] == 1
     exported = passport_client.get(f"{URL}/passport/export", params={"date": TODAY.isoformat()})
     assert exported.status_code == 200, exported.text
     header, row = read_xlsx(exported.content, sheet_name="Sheet1")
     assert tuple(header) == todo_register.PASSPORT_HEADINGS
-    assert row[0] == "42" and row[2] == "Example"
+    assert row[0] == "42" and row[2] == "Example" and row[-1] == "Changed remarks"

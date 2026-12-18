@@ -23,6 +23,7 @@ export function useSheet(date: string, userId: string | undefined) {
   const [catalog, setCatalog] = useState<string[]>([])
   const [deleted, setDeleted] = useState<SheetRead['deletedColumns']>([])
   const [earlier, setEarlier] = useState<SheetLine[]>([])
+  const [nextPassportSerial, setNextPassportSerial] = useState<number>()
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [owner, setOwner] = useState<{ id: string; name: string } | null>(null)
@@ -72,7 +73,14 @@ export function useSheet(date: string, userId: string | undefined) {
               cells, workDate: context.current.date, section: row.section, status: row.status,
               ...(context.current.userId ? { userId: context.current.userId } : {}),
             }))
-            patch(key, entry => ({ ...entry, id: line.id, line }))
+            const serial = row.section === 'passport' ? live.find(column => column.name.toLowerCase().replace(/[^a-z0-9]/g, '') === 'sno') : undefined
+            if (serial && line.cells[serial.id]) {
+              const assigned = line.cells[serial.id]
+              patch(key, entry => ({ ...entry, id: line.id, line, cells: { ...entry.cells, [serial.id]: assigned } }))
+              setNextPassportSerial(next => Math.max(next ?? 0, Number(assigned) + 1))
+            } else {
+              patch(key, entry => ({ ...entry, id: line.id, line }))
+            }
           } else if (isEmptyRow(row, live)) {
             await track(sheetApi.remove(row.id))
             commit(ensureRows(rowsRef.current.filter(entry => entry.key !== key), newKey, columnsRef.current))
@@ -112,6 +120,7 @@ export function useSheet(date: string, userId: string | undefined) {
       const nextColumns = { ...emptyColumns(), ...read.columns }
       columnsRef.current = nextColumns
       setColumns(nextColumns)
+      setNextPassportSerial(read.nextPassportSerial)
       setCatalog(read.catalog)
       setDeleted(read.deletedColumns)
       setEarlier(read.rows.filter(isEarlier))
@@ -225,7 +234,7 @@ export function useSheet(date: string, userId: string | undefined) {
 
   const dirty = rows.some(dirtyRow)
   return {
-    rows, columns, catalog, deleted, earlier, loading, loadError, owner, errors, saving: busy > 0, dirty, moving,
+    rows, columns, catalog, deleted, earlier, loading, nextPassportSerial, loadError, owner, errors, saving: busy > 0, dirty, moving,
     setCell, setStatus, addRow, removeRow, move, save: flushRow, saveAll: flushAll, reload: () => load(false),
     applyColumns, setEarlierStatus, removeEarlier,
   }

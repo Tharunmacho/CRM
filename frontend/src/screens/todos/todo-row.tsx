@@ -36,6 +36,7 @@ interface Props extends RowHandlers {
   /** How many cells the row has, for the confirm / error line under it (default: S.No, the columns, Status, Actions). */
   span?: number
   hideSerial?: boolean
+  draftSerial?: { index: number; value?: number }
 }
 
 /** On a phone the on-screen keyboard covers the lower half of the screen: bring the cell being typed in into the middle. */
@@ -51,7 +52,7 @@ const focusInside = (event: MouseEvent<HTMLTableCellElement>) => {
 }
 
 /** One entry of the sheet: S.No | the box's own columns | Status | Edit and Delete. */
-export function TodoRow({ info, columns, row, number, error, onKeyDown, lead, trail, moves, readOnly = false, span, hideSerial = false, ...on }: Props) {
+export function TodoRow({ info, columns, row, number, error, onKeyDown, lead, trail, moves, readOnly = false, span, hideSerial = false, draftSerial, ...on }: Props) {
   const [confirming, setConfirming] = useState(false)
   const [editing, setEditing] = useState(false)
   const saved = row.id !== null
@@ -77,7 +78,9 @@ export function TodoRow({ info, columns, row, number, error, onKeyDown, lead, tr
       {lead}
 
       {columns.map((column, index) => <td key={column.id} className={cn('td-cell', `is-${column.kind}`, readOnly && 'is-readonly')} data-label={column.name} onClick={readOnly ? undefined : focusInside}>
-        {readOnly ? <span className="td-cell-text">{shownValue(column, row.cells[column.id] ?? '')}</span> : <CellEditor column={column} value={row.cells[column.id] ?? ''} label={`${info.label}, entry ${number}, ${column.name}`} at={`${number - 1}:${index}`}
+        {!saved && draftSerial?.index === index
+          ? <span className="td-cell-text" title="Final serial number is assigned when saved">{draftSerial.value ?? 'Auto'}</span>
+          : readOnly ? <span className="td-cell-text">{shownValue(column, row.cells[column.id] ?? '')}</span> : <CellEditor column={column} value={row.cells[column.id] ?? ''} label={`${info.label}, entry ${number}, ${column.name}`} at={`${number - 1}:${index}`}
           onChange={value => on.onCell(row.key, column.id, value)} onFocus={keepVisible} onKeyDown={event => onKeyDown(event, index)} />}
       </td>)}
 
