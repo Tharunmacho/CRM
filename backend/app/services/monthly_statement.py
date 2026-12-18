@@ -5,7 +5,7 @@ Nothing is typed in and nothing is stored: every figure is read from rows the CR
 ATTENDANCE comes straight from the attendance policy's month report (`attendance_hr.month_report`, the record Reports > Attendance reads), so
 "absent", "late", "unpaid minutes" and the overtime offset mean exactly what they mean there. Late days and missed check-outs are read with
 `attendance_month_export.summarize`, the same reading of a day as the Attendance Excel. Administrators are never listed (the month report
-lists recruiters and the MD only); an inactive employee is listed up to their deactivation day.
+lists the configured attendance report roster); an inactive employee is listed up to their deactivation day.
 
 WORK DONE is counted over the agency-time month (00:00 on the 1st to 00:00 on the 1st of the next month, in the agency zone):
 * Stage figures and "stages completed by stage" reuse `daily_work_report` (`read_stages`, `read_stage_flow`, `read_leads`): the same rows
@@ -202,7 +202,7 @@ def build(db, actor, year: int, month: int, *, now: datetime | None = None, from
         cursor = first.replace(day=1)
         while cursor <= last:
             month_end = hr.period(cursor.year, cursor.month)[1]
-            report = hr.month_report(db, actor, cursor.year, cursor.month, at=now, from_date=first, to_date=min(last, month_end))
+            report = hr.month_report(db, actor, cursor.year, cursor.month, at=now, from_date=first, to_date=min(last, month_end), report_roster=True)
             for person in report["staff"]:
                 if str(person["role"]) not in ROLE_WORDS:
                     continue
@@ -213,7 +213,7 @@ def build(db, actor, year: int, month: int, *, now: datetime | None = None, from
             cursor = month_end + timedelta(days=1)
         people = list(people_by_id.values())
     else:
-        report = hr.month_report(db, actor, year, month, at=now)
+        report = hr.month_report(db, actor, year, month, at=now, report_roster=True)
         people = [row for row in report["staff"] if str(row.get("role")) in ROLE_WORDS]
 
     added, assigned, todos, submitted, stages, flow, leads, stage_items, call_items, added_items = parallel_reads(

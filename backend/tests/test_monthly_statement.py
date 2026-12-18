@@ -78,8 +78,8 @@ def world():
 def seed(sessions):
     with sessions() as db:
         long_ago = datetime(2026, 1, 1, tzinfo=timezone.utc)
-        for key, name, role in (("admin", "Administrator", Role.admin), ("mdboss", "Md Boss", Role.manager), ("asha", "Asha Test", Role.staff),
-                                ("ravi", "Ravi Test", Role.staff), ("nobody", "Nobody Test", Role.staff)):
+        for key, name, role in (("admin", "Administrator", Role.admin), ("mdboss", "Md Boss", Role.manager), ("asha", "Gayathri", Role.staff),
+                                ("ravi", "Yuvaraj", Role.staff), ("nobody", "Sangeetha", Role.staff), ("sri", "Srivathsala", Role.staff), ("sudhagar", "Sudhagar", Role.staff)):
             db.add(User(id=key, name=name, email=f"{key}@example.test", role=role, active=True, created_at=long_ago, updated_at=long_ago))
         db.add(Client(id="client", name="Mr Contact"))
         db.flush()
@@ -162,7 +162,7 @@ def seed(sessions):
             db.add(TodoSheetRow(owner_id=owner, work_date=day, section="admin", purpose="Call agent", status=status))
         # day closes: the 3rd, the 30th (handed in just after midnight, on December 1st) and December 1st itself
         for day, at in (("2026-11-03", ist(nov(3), 19, 30)), ("2026-11-30", ist(date(2026, 12, 1), 0, 20)), ("2026-12-01", ist(date(2026, 12, 1), 19, 0))):
-            db.add(AuditEntry(actor_id="asha", action="Daily report submitted", target="Asha Test", entity_type="user", entity_id="asha",
+            db.add(AuditEntry(actor_id="asha", action="Daily report submitted", target="Gayathri", entity_type="user", entity_id="asha",
                               meta={"date": day}, at=at))
         db.commit()
 
@@ -185,8 +185,8 @@ def people(statement):
 
 def test_one_line_per_employee_never_the_administrator(world):
     statement = build(world)
-    assert [person["name"] for person in statement["people"]] == ["Asha Test", "Md Boss", "Nobody Test", "Ravi Test"]
-    assert {person["role"] for person in statement["people"]} == {"MD", "Recruiter"}
+    assert [person["name"] for person in statement["people"]] == ["Gayathri", "Sangeetha", "Srivathsala", "Yuvaraj"]
+    assert {person["role"] for person in statement["people"]} == {"Recruiter"}
     assert statement["label"] == "November 2026" and statement["calendarDays"] == 30 and statement["monthComplete"] is True
     assert statement["workMinutesPerDay"] == 480 and statement["timezone"] == "Asia/Kolkata"
 
@@ -227,10 +227,8 @@ def test_a_person_with_no_attendance_is_listed_with_a_warning_not_a_deduction(wo
     assert nobody["work"]["stagesCompleted"] == 0 and nobody["work"]["todosDue"] == 0 and nobody["work"]["dayReportsExpected"] == 0
 
 
-def test_the_md_is_listed_and_is_not_asked_for_a_day_report(world):
-    boss = people(build(world))["mdboss"]
-    assert boss["role"] == "MD" and boss["attendance"]["presentDays"] == 1
-    assert boss["work"]["dayReportsExpected"] is None
+def test_monthly_statement_has_only_the_attendance_report_roster(world):
+    assert set(people(build(world))) == {"asha", "ravi", "nobody", "sri"}
 
 
 def test_a_month_in_progress_is_flagged_provisional(world):
@@ -321,10 +319,10 @@ def column(sheet, header):
 
 def test_workbook_has_a_summary_first_then_one_sheet_per_employee(world):
     book = workbook(world)
-    assert book.sheetnames == ["Summary", "Asha Test", "Md Boss", "Nobody Test", "Ravi Test"]
+    assert book.sheetnames == ["Summary", "Gayathri", "Sangeetha", "Srivathsala", "Yuvaraj"]
     summary = book["Summary"]
     assert [cell.value for cell in summary[1]][:3] == ["Employee", "Role", "Days in month"]
-    assert [summary.cell(row=row, column=1).value for row in range(2, 6)] == ["Asha Test", "Md Boss", "Nobody Test", "Ravi Test"]
+    assert [summary.cell(row=row, column=1).value for row in range(2, 6)] == ["Gayathri", "Sangeetha", "Srivathsala", "Yuvaraj"]
     asha = {cell.value: summary.cell(row=2, column=cell.column).value for cell in summary[1]}
     assert asha["Present days"] == 21 and asha["Absent days"] == 2 and asha["Days to deduct"] == 3.19 and asha["Payable days"] == 26.81
     assert asha["Stages completed"] == 5 and asha["Candidates added"] == 2 and asha["Day reports expected"] == 21
@@ -371,9 +369,9 @@ def test_footnote_states_the_pay_rule(world):
 
 
 def test_detail_sheet_lists_the_days_and_the_work(world):
-    sheet = workbook(world)["Asha Test"]
+    sheet = workbook(world)["Gayathri"]
     rows = [[cell.value for cell in row] for row in sheet.iter_rows()]
-    assert rows[0][0] == "Asha Test - November 2026"
+    assert rows[0][0] == "Gayathri - November 2026"
     header = next(index for index, row in enumerate(rows) if row[0] == "Date")
     assert rows[header][:7] == ["Date", "Day", "Status", "In", "Out", "Late (minutes)", "Hours worked"]
     by_day = {row[0].date() if isinstance(row[0], datetime) else row[0]: row for row in rows[header + 1:header + 30]}
@@ -387,7 +385,7 @@ def test_detail_sheet_lists_the_days_and_the_work(world):
 
 
 def test_a_detail_sheet_for_nobody_says_so(world):
-    sheet = workbook(world)["Nobody Test"]
+    sheet = workbook(world)["Sangeetha"]
     texts = [str(row[0].value) for row in sheet.iter_rows() if row[0].value]
     assert "No attendance record for this month." in texts and "No completed work recorded for this month." in texts
 
@@ -460,7 +458,7 @@ def test_selected_period_spans_months_in_report_and_export(client):
     book = load_workbook(BytesIO(exported.content))
     header, asha, *_ = book["Summary"].values
     cells = dict(zip(header, asha))
-    assert cells["Employee"] == "Asha Test" and cells["Days in period"] == 2
+    assert cells["Employee"] == "Gayathri" and cells["Days in period"] == 2
     assert cells["Salary for period"] is None
     work = people(result)["asha"]["work"]
     assert cells["Candidates added"] == work["candidatesAdded"] == 2
