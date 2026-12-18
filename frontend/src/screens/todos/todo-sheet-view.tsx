@@ -116,12 +116,14 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
   const columnWidths = columns.map(column => {
     if (!passport) return MIN_COLUMN
     if (column.name.toLowerCase().replace(/[^a-z0-9]/g, '') === 'sno') return 64
-    if (column.kind === 'date') return 132
+    if (column.kind === 'date') return 122
+    if (column.id === passportColumn) return 160
+    if (column.id === refColumn) return 170
     const longestValue = rows.reduce((longest, row) => {
       const savedValue = row.line?.cells[column.id] ?? ''
       return Math.max(longest, ...savedValue.split(/\r?\n/).map(line => line.length))
     }, column.name.length)
-    const roomy = [nameColumn, companyColumn, refColumn].includes(column.id) || column.kind === 'longtext'
+    const roomy = [nameColumn, companyColumn].includes(column.id) || column.kind === 'longtext'
     const minimum = roomy ? 145 : 100
     const controls = column.kind === 'dropdown' ? 28 : 14
     return Math.max(minimum, Math.min(175, longestValue * 7 + controls))
@@ -239,7 +241,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
           </tr></thead>
           <tbody>
             {filteringPassport && !rows.length && <tr><td colSpan={columns.length + (editablePassportSerial ? 2 : 3)}>No entries match these filters.</td></tr>}
-            {rows.map((row, rowIndex) => <TodoRow key={row.key} info={info} columns={columns} row={row} number={rowIndex + 1} hideSerial={editablePassportSerial} draftSerial={passportSerialIndex < 0 ? undefined : { index: passportSerialIndex, value: sheet.nextPassportSerial }} error={sheet.errors[row.key]}
+            {rows.map((row, rowIndex) => <TodoRow key={row.key} info={info} columns={columns} row={row} number={rowIndex + 1} hideSerial={editablePassportSerial} compactValueColumns={passport ? [passportColumn, refColumn] : undefined} draftSerial={passportSerialIndex < 0 ? undefined : { index: passportSerialIndex, value: sheet.nextPassportSerial }} error={sheet.errors[row.key]}
               onKeyDown={(event, column) => keys(event, rowIndex, column, row)} onCell={typed} onStatus={sheet.setStatus}
               onSave={key => void sheet.save(key)} onRemove={key => void sheet.removeRow(key)}
               moves={(() => {
