@@ -25,7 +25,7 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Iterable
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, case, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.core.roles import is_admin_level
@@ -102,6 +102,33 @@ def ensure_priority_columns(db: Session, owner_id: str) -> None:
         db.add_all(TodoSheetColumn(section="priority", owner_id=owner_id, name=name, kind=kind, position=position)
                    for position, (name, kind) in enumerate(PRIORITY_STARTERS))
     db.commit()
+
+
+def ensure_passport_serial(db: Session) -> None:
+    """Initialize the editable serial and the cross-date order once for existing Passport boxes."""
+    inserted = db.execute(text("""
+        INSERT INTO todo_sheet_columns (id, section, name, kind, position, deleted)
+        SELECT '58edcc83-08fb-4290-96a9-6340604a519a', 'passport', 'S.NO.', 'number', -1, false
+        WHERE EXISTS (SELECT 1 FROM todo_sheet_columns WHERE section = 'passport')
+          AND NOT EXISTS (
+              SELECT 1 FROM todo_sheet_columns WHERE section = 'passport'
+                AND regexp_replace(lower(name), '[^a-z0-9]', '', 'g') = 'sno'
+          )
+        ON CONFLICT DO NOTHING
+        RETURNING id
+    """)).scalar()
+    if inserted:
+        db.execute(text("""
+            WITH ranked AS (
+                SELECT id, row_number() OVER (
+                    PARTITION BY owner_id ORDER BY work_date, position, created_at, id
+                ) - 1 AS position
+                FROM todo_sheet_rows WHERE section = 'passport'
+            )
+            UPDATE todo_sheet_rows AS row SET position = ranked.position
+            FROM ranked WHERE row.id = ranked.id AND row.position IS DISTINCT FROM ranked.position
+        """))
+        db.commit()
 
 
 def live_columns(db: Session, section_keys: tuple[str, ...] = SECTION_KEYS, priority_owner: str | None = None) -> dict[str, list[dict]]:
@@ -228,7 +255,8 @@ def load_rows(db: Session, owner_ids: Iterable[str] | None, start: date, end: da
     if columns is None:
         columns = live_columns(db)
     rows = list(db.scalars(select(TodoSheetRow).where(visible_filter(owner_ids, start, end), TodoSheetRow.section.in_(columns))
-                           .order_by(TodoSheetRow.work_date, TodoSheetRow.position, TodoSheetRow.created_at, TodoSheetRow.id)))
+                           .order_by(case((TodoSheetRow.section == "passport", None), else_=TodoSheetRow.work_date),
+                                     TodoSheetRow.position, TodoSheetRow.created_at, TodoSheetRow.id)))
     names = names_of(db, (i for r in rows for i in (r.owner_id, r.created_by_id, r.updated_by_id, r.completed_by_id)))
     return serialise(rows, names, start, end, columns)
 

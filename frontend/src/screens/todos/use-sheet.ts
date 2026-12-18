@@ -149,12 +149,14 @@ export function useSheet(date: string, userId: string | undefined) {
 
   /** One new empty row at the end of the section (or the empty one that is already there); returns the row to put the cursor in. */
   const addRow = useCallback((section: SectionKey) => {
-    const existing = trailingBlank(rowsRef.current, section)
+    const existing = section === 'passport'
+      ? rowsRef.current.find(row => row.section === section && row.id === null && !Object.values(row.cells).some(value => value.trim()))
+      : trailingBlank(rowsRef.current, section)
     if (existing) return existing.key
     const draft = blankRow(section, newKey())
     const at = rowsRef.current.reduce((last, row, index) => (row.section === section ? index : last), -1)
     const next = [...rowsRef.current]
-    next.splice(at + 1, 0, draft)
+    next.splice(section === 'passport' ? 0 : at + 1, 0, draft)
     commit(next)
     return draft.key
   }, [commit, newKey])
@@ -175,13 +177,13 @@ export function useSheet(date: string, userId: string | undefined) {
     movingRef.current = true; setMoving(true)
     try {
       await flushRow(key)
-      const { items } = await track(sheetApi.move(row.id, direction))
+      const { items } = await track(sheetApi.move(row.id, direction, row.section === 'passport' ? date : undefined))
       if (items.length < 2) return
       const swapped = swapRows(rowsRef.current, items[0].id, items[1].id)
       if (swapped) commit(swapped)
       else await load(true)
     } catch (failure) { setError(key, message(failure)) } finally { movingRef.current = false; setMoving(false) }
-  }, [commit, flushRow, load, setError, track])
+  }, [commit, date, flushRow, load, setError, track])
 
   /* ---- columns (Admin/MD): the server first, then the page */
   /**

@@ -78,7 +78,7 @@ export default function TodoPage() {
     return `?${next.toString()}`
   }
   const bar = (withStatus: boolean) => <TodoToolbar date={date} today={today} onDate={value => go({ date: value && value !== today ? value : null }, true)}
-    team={team} priority={priority} {...(withStatus ? { show, onShow: (value: ShowFilter) => go({ show: value === 'all' ? null : value }, true) } : {})} person={owner} onPerson={id => go({ person: id || null }, true)} onImport={() => setImporting(true)}
+    team={team} priority={priority} passport={box === 'passport'} {...(withStatus ? { show, onShow: (value: ShowFilter) => go({ show: value === 'all' ? null : value }, true) } : {})} person={owner} onPerson={id => go({ person: id || null }, true)} onImport={() => setImporting(true)}
     onReport={management ? () => go({ view: 'report', box: null }) : undefined} />
 
   return (

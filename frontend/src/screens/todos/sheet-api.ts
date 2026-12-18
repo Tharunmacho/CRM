@@ -78,7 +78,7 @@ export const sheetApi = {
   change: (id: string, body: { cells?: Cells; status?: SheetStatus }) => api.patch<SheetLine>(`/todo-sheet/rows/${encodeURIComponent(id)}`, body),
   remove: (id: string) => api.del<void>(`/todo-sheet/rows/${encodeURIComponent(id)}`),
   /** Swaps a line with its neighbour in its day and box; answers the moved line first, then the neighbour (only the line when it is already at the end). */
-  move: (id: string, direction: 'up' | 'down') => api.post<{ items: SheetLine[] }>(`/todo-sheet/rows/${encodeURIComponent(id)}/move`, { direction }),
+  move: (id: string, direction: 'up' | 'down', visibleDate?: string) => api.post<{ items: SheetLine[] }>(`/todo-sheet/rows/${encodeURIComponent(id)}/move`, { direction, visibleDate }),
   addColumn: (section: SectionKey, draft: ColumnDraft) => api.post<SheetColumn>('/todo-sheet/columns', { section, ...draft, options: draft.kind === 'dropdown' ? draft.options : [] }),
   changeColumn: (id: string, body: { name?: string; options?: string[] }) => api.patch<SheetColumn>(`/todo-sheet/columns/${encodeURIComponent(id)}`, body),
   orderColumns: (section: SectionKey, ids: string[]) => api.put<{ columns: SheetColumn[] }>('/todo-sheet/columns/order', { section, ids }),

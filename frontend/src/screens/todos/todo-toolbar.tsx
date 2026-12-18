@@ -25,6 +25,7 @@ interface Props {
   /** Every employee (management only; empty for everybody else). */
   team: ReportPerson[]
   priority: boolean
+  passport?: boolean
 }
 
 /** Every employee of the agency, for the picker (management only). */
@@ -40,7 +41,7 @@ export function useTeam(enabled: boolean, date: string) {
 }
 
 /** The one-line toolbar of the To Do: previous day, date, next day, Today; for management the employee picker; the Excel menu and the Report button. */
-export function TodoToolbar({ date, today, onDate, person, onPerson, onImport, onReport, team, priority, show, onShow }: Props) {
+export function TodoToolbar({ date, today, onDate, person, onPerson, onImport, onReport, team, priority, passport, show, onShow }: Props) {
   const store = useStore()
   const management = store.can('all_reports')
   const [busy, setBusy] = useState(false)
@@ -51,7 +52,10 @@ export function TodoToolbar({ date, today, onDate, person, onPerson, onImport, o
   async function download() {
     setBusy(true)
     setError('')
-    try { await downloadApiFile(sheetApi.sheetsPath(date, date, who, priority), `${priority ? 'priority' : 'daily-organizer-sheets'}-${date}.xlsx`) }
+    try {
+      const path = passport ? '/todo-sheet/passport/export?' + new URLSearchParams({ date, userId: who }) : sheetApi.sheetsPath(date, date, who, priority)
+      await downloadApiFile(path, passport ? 'PASSPORT.xlsx' : `${priority ? 'priority' : 'daily-organizer-sheets'}-${date}.xlsx`)
+    }
     catch (failure) { setError(failure instanceof Error ? failure.message : 'The file could not be created.') }
     finally { setBusy(false) }
   }

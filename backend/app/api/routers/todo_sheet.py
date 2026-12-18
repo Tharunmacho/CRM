@@ -88,6 +88,7 @@ class RowIn(BaseModel):
 class RowMove(BaseModel):
     model_config = ConfigDict(extra="forbid")
     direction: Literal["up", "down"]
+    visibleDate: date | None = None
 
 
 class RowPatch(BaseModel):
@@ -208,6 +209,7 @@ def read_sheet(date_: str | None = Query(None, alias="date", pattern=DAY), userI
     priority_owner = _priority_owner(db, user, "priority") if _can_use_priority(user, person.id) else None
     sections = (*sheet.SECTIONS[:2], sheet.PRIORITY, *sheet.SECTIONS[2:]) if priority_owner else sheet.SECTIONS
     keys = tuple(s["key"] for s in sections)
+    sheet.ensure_passport_serial(db)
     columns = sheet.live_columns(db, keys, priority_owner)
     rows = sheet.load_rows(db, [person.id], day, day, columns)
     return {"date": day.isoformat(), "today": sheet.agency_today().isoformat(), "userId": person.id, "userName": person.name,
@@ -316,9 +318,14 @@ def add_row(body: RowIn, user: User = Depends(current_user), db: Session = Depen
     if not cells:
         raise HTTPException(422, "Type something in the line first.")
     now = datetime.now(timezone.utc)
-    last = db.scalar(select(func.max(TodoSheetRow.position)).where(
-        TodoSheetRow.owner_id == person.id, TodoSheetRow.work_date == body.workDate, TodoSheetRow.section == body.section))
-    row = TodoSheetRow(owner_id=person.id, work_date=body.workDate, section=body.section, cells=cells, position=0 if last is None else last + 1,
+    positions = select(TodoSheetRow.position).where(TodoSheetRow.owner_id == person.id, TodoSheetRow.section == body.section)
+    if body.section == "passport":
+        first = db.scalar(select(func.min(positions.subquery().c.position)))
+        position = 0 if first is None else first - 1
+    else:
+        last = db.scalar(select(func.max(positions.where(TodoSheetRow.work_date == body.workDate).subquery().c.position)))
+        position = 0 if last is None else last + 1
+    row = TodoSheetRow(owner_id=person.id, work_date=body.workDate, section=body.section, cells=cells, position=position,
                        created_by_id=user.id, updated_by_id=user.id)
     _complete(row, body.status, user, now)
     db.add(row)
@@ -357,16 +364,20 @@ def change_row(row_id: str, body: RowPatch, user: User = Depends(current_user), 
 def move_row(row_id: str, body: RowMove, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     """Swap a line with its neighbour among the same person's lines of the same box and day (who may edit the line may move it)."""
     row = _own_row(db, user, row_id)
-    # Every line of that box and day, locked in one order, so two moves at once cannot interleave.
+    scope = (sheet.visible_filter([row.owner_id], body.visibleDate, body.visibleDate)
+             if row.section == "passport" and body.visibleDate else TodoSheetRow.work_date == row.work_date)
     rows = list(db.scalars(select(TodoSheetRow).where(
-        TodoSheetRow.owner_id == row.owner_id, TodoSheetRow.work_date == row.work_date, TodoSheetRow.section == row.section)
+        TodoSheetRow.owner_id == row.owner_id, scope, TodoSheetRow.section == row.section)
         .order_by(TodoSheetRow.position, TodoSheetRow.created_at, TodoSheetRow.id).with_for_update()))
-    at = next(index for index, line in enumerate(rows) if line.id == row.id)
+    at = next((index for index, line in enumerate(rows) if line.id == row.id), None)
+    if at is None:
+        raise HTTPException(409, "This entry is no longer visible for the selected date.")
     other = at - 1 if body.direction == "up" else at + 1
     if not 0 <= other < len(rows):
         return {"items": [_line(db, row)]}
+    positions = [line.position for line in rows] if row.section == "passport" else range(len(rows))
     rows[at], rows[other] = rows[other], rows[at]
-    for position, line in enumerate(rows):  # also repairs any tie, so the order is always strict
+    for position, line in zip(positions, rows):  # also repairs any tie, so the order is always strict
         if line.position != position:
             # updated_at is kept: a move is not an edit of the line's work.
             db.execute(update(TodoSheetRow).where(TodoSheetRow.id == line.id)
@@ -458,6 +469,19 @@ def export_report(from_: str | None = Query(None, alias="from", pattern=DAY), to
                     headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "private, no-store"})
 
 
+@router.get("/passport/export")
+def export_passport(date_: str = Query(..., alias="date", pattern=DAY), userId: str | None = None,
+                    user: User = Depends(current_user), db: Session = Depends(get_db)) -> Response:
+    day = _day(date_, "date")
+    person = _target(db, user, userId)
+    sheet.ensure_passport_serial(db)
+    columns = sheet.live_columns(db, ("passport",))
+    rows = sheet.load_rows(db, [person.id], day, day, columns)
+    body = todo_register.passport_workbook(rows, columns["passport"])
+    return Response(body, media_type=XLSX, headers={"Content-Disposition": 'attachment; filename="PASSPORT.xlsx"',
+                                                   "Cache-Control": "private, no-store"})
+
+
 @router.get("/register/export")
 def export_register(from_: str | None = Query(None, alias="from", pattern=DAY), to: str | None = Query(None, pattern=DAY),
                     userId: str | None = None, section: PriorityScope | None = None,
@@ -495,6 +519,8 @@ def import_register(file: UploadFile = File(...), date_: str = Form(..., alias="
         parsed = todo_register.parse_workbook(data, priority=section == "priority")
     except lead_parsing.LeadFileError as error:
         raise HTTPException(error.status, error.message) from None
+    if section is None and "passport" in parsed.headings:
+        sheet.ensure_passport_serial(db)
     columns = sheet.live_columns(db, (section,) if section else sheet.SECTION_KEYS, priority_owner)
     names = {c["id"]: c["name"] for cols in columns.values() for c in cols}
     existing = db.scalars(select(TodoSheetRow).where(TodoSheetRow.owner_id == person.id, TodoSheetRow.work_date == day, TodoSheetRow.section.in_(columns))).all()
@@ -517,7 +543,8 @@ def import_register(file: UploadFile = File(...), date_: str = Form(..., alias="
     positions: dict[str, int] = {}
     for key in {r["section"] for r in fresh}:
         last = db.scalar(select(func.max(TodoSheetRow.position)).where(
-            TodoSheetRow.owner_id == person.id, TodoSheetRow.work_date == day, TodoSheetRow.section == key))
+            TodoSheetRow.owner_id == person.id, TodoSheetRow.section == key,
+            *([] if key == "passport" else [TodoSheetRow.work_date == day])))
         positions[key] = 0 if last is None else last + 1
     for item in fresh:
         cells = dict(item["cells"])

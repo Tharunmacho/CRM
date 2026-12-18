@@ -35,6 +35,7 @@ interface Props extends RowHandlers {
   readOnly?: boolean
   /** How many cells the row has, for the confirm / error line under it (default: S.No, the columns, Status, Actions). */
   span?: number
+  hideSerial?: boolean
 }
 
 /** On a phone the on-screen keyboard covers the lower half of the screen: bring the cell being typed in into the middle. */
@@ -50,7 +51,7 @@ const focusInside = (event: MouseEvent<HTMLTableCellElement>) => {
 }
 
 /** One entry of the sheet: S.No | the box's own columns | Status | Edit and Delete. */
-export function TodoRow({ info, columns, row, number, error, onKeyDown, lead, trail, moves, readOnly = false, span, ...on }: Props) {
+export function TodoRow({ info, columns, row, number, error, onKeyDown, lead, trail, moves, readOnly = false, span, hideSerial = false, ...on }: Props) {
   const [confirming, setConfirming] = useState(false)
   const [editing, setEditing] = useState(false)
   const saved = row.id !== null
@@ -69,9 +70,9 @@ export function TodoRow({ info, columns, row, number, error, onKeyDown, lead, tr
     <tr data-row={row.key} aria-label={`Entry ${number} in ${info.label}`}
       className={cn(row.status === 'completed' && 'is-done', carried && 'is-carried', late && 'is-overdue', error && 'has-error')}
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) on.onSave(row.key) }}>
-      <th scope="row" className="td-no" data-label="S.No">
+      {!hideSerial && <th scope="row" className="td-no" data-label="S.No">
         <span className="td-no-word">Entry </span>{number}
-      </th>
+      </th>}
 
       {lead}
 
@@ -94,7 +95,7 @@ export function TodoRow({ info, columns, row, number, error, onKeyDown, lead, tr
       </td>}
     </tr>
 
-    {((confirming && canDelete) || error) && <tr className="td-aux"><td colSpan={span ?? columns.length + 3}>
+    {((confirming && canDelete) || error) && <tr className="td-aux"><td colSpan={span ?? columns.length + (hideSerial ? 2 : 3)}>
       {confirming && canDelete && <div className="td-confirm" role="alertdialog" aria-label={label('Confirm delete of')}>
         <span>Delete this entry?</span>
         <Button size="sm" variant="danger" autoFocus onClick={() => { setConfirming(false); on.onRemove(row.key) }}>Yes, delete</Button>

@@ -718,7 +718,7 @@ def test_rows_move_up_and_down_within_their_day_and_section(sheet_client):
 
 # ---------------------------------------------------------------------------------------------------------------------- passport
 
-PASSPORT_COLUMNS = [("DOR", "date", []), ("Name", "text", []), ("PP No", "text", []), ("PP Exp Dt", "date", []), ("PP Type", "dropdown", ["ECR", "ECNR"]),
+PASSPORT_COLUMNS = [("S.NO.", "number", []), ("DOR", "date", []), ("Name", "text", []), ("PP No", "text", []), ("PP Exp Dt", "date", []), ("PP Type", "dropdown", ["ECR", "ECNR"]),
                     ("Company Name", "text", []), ("Country", "text", []), ("Ref", "text", []), ("DOS", "date", []), ("Remarks", "longtext", [])]
 
 
@@ -736,21 +736,21 @@ def test_passport_box_sits_after_admin_for_everybody_and_after_priority_for_the_
 def test_passport_box_comes_with_the_register_headings_as_shared_columns(passport_client, workspace):
     columns = passport_client.get(URL).json()["columns"]["passport"]
     assert [(c["name"], c["kind"], c["options"]) for c in columns] == PASSPORT_COLUMNS        # S.No is the sheet's own serial, not a column
-    assert [c["position"] for c in columns] == list(range(10))
+    assert [c["position"] for c in columns] == list(range(-1, 10))
     with workspace() as db:
         stored = db.scalars(select(TodoSheetColumn).where(TodoSheetColumn.section == "passport")).all()
-        assert len(stored) == 10 and all(c.owner_id is None and c.created_by_id is None and not c.deleted for c in stored)
+        assert len(stored) == 11 and all(c.owner_id is None and c.created_by_id is None and not c.deleted for c in stored)
     passport_client.sign_in("other")                                          # every recruiter sees the same columns
     assert [c["id"] for c in passport_client.get(URL).json()["columns"]["passport"]] == [c["id"] for c in columns]
     assert passport_client.post(f"{URL}/columns", json={"section": "passport", "name": "Visa"}).status_code == 403
     extra = column(passport_client, "passport", "Visa No")                    # the Admin/MD shapes it like any other box
     passport_client.sign_in("admin")
-    assert passport_client.patch(f"{URL}/columns/{columns[1]['id']}", json={"name": "Candidate Name"}).status_code == 200
+    assert passport_client.patch(f"{URL}/columns/{columns[2]['id']}", json={"name": "Candidate Name"}).status_code == 200
     order = [extra["id"], *(c["id"] for c in columns)]
     assert passport_client.put(f"{URL}/columns/order", json={"section": "passport", "ids": order}).status_code == 200
     assert passport_client.delete(f"{URL}/columns/{columns[-1]['id']}").status_code == 204
     names = [c["name"] for c in passport_client.get(URL).json()["columns"]["passport"]]
-    assert names == ["Visa No", "DOR", "Candidate Name", "PP No", "PP Exp Dt", "PP Type", "Company Name", "Country", "Ref", "DOS"]
+    assert names == ["Visa No", "S.NO.", "DOR", "Candidate Name", "PP No", "PP Exp Dt", "PP Type", "Company Name", "Country", "Ref", "DOS"]
 
 
 def test_a_recruiter_writes_a_passport_line_and_it_counts_in_the_report(passport_client):
@@ -771,3 +771,34 @@ def test_a_recruiter_writes_a_passport_line_and_it_counts_in_the_report(passport
     assert (by_section["passport"]["total"], by_section["passport"]["completed"], by_section["passport"]["rate"]) == (1, 1, 100)
     assert {e["id"]: e for e in report["summary"]["byEmployee"]}["owner"]["sections"]["passport"]["total"] == 1
     assert [c["name"] for c in report["columns"]["passport"]] == [name for name, _, _ in PASSPORT_COLUMNS]
+
+
+def test_passport_moves_across_carried_and_new_entries(passport_client):
+    from datetime import timedelta
+
+    columns = {c["name"]: c["id"] for c in passport_client.get(URL).json()["columns"]["passport"]}
+    carried = add(passport_client, {columns["S.NO."]: "17", columns["Name"]: "Carried"}, TODAY - timedelta(days=1), "passport")
+    latest = add(passport_client, {columns["S.NO."]: "28", columns["Name"]: "New"}, TODAY, "passport")
+    move = passport_client.post(f"{URL}/rows/{carried['id']}/move", json={"direction": "up", "visibleDate": TODAY.isoformat()})
+    assert move.status_code == 200, move.text
+    rows = [row for row in passport_client.get(URL, params={"date": TODAY.isoformat()}).json()["rows"] if row["section"] == "passport"]
+    assert [row["id"] for row in rows] == [carried["id"], latest["id"]]
+    assert [row["cells"][columns["S.NO."]] for row in rows] == ["17", "28"]
+
+
+def test_passport_workbook_preserves_the_editable_serial_and_template_columns(passport_client):
+    from app.services.lead_parsing import read_xlsx
+
+    raw = lead_xlsx.build_workbook([{"name": "Sheet1", "rows": [
+        list(todo_register.PASSPORT_HEADINGS),
+        [42, "17.12.2026", "Example", "TEST42", "", "ECNR", "", "", "", "", ""],
+    ]}])
+    fields = {"date": TODAY.isoformat(), "dryRun": "false"}
+    result = passport_client.post(f"{URL}/import", data=fields, files={"file": ("PASSPORT.xlsx", raw)})
+    assert result.status_code == 200, result.text
+    assert result.json()["imported"] == 1
+    exported = passport_client.get(f"{URL}/passport/export", params={"date": TODAY.isoformat()})
+    assert exported.status_code == 200, exported.text
+    header, row = read_xlsx(exported.content, sheet_name="Sheet1")
+    assert tuple(header) == todo_register.PASSPORT_HEADINGS
+    assert row[0] == "42" and row[2] == "Example"

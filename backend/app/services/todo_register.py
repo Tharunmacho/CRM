@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from datetime import date, datetime, timedelta
 from dataclasses import dataclass, field
 
 from app.services import lead_parsing, lead_xlsx
@@ -30,7 +31,9 @@ ALIASES: dict[str, str] = {
     "priority": "priority",
 }
 # Headings that describe a line rather than hold its values: never made into columns.
-META = {"s no", "sno", "sr no", "employee", "date", "carried from", "overdue", "last changed by", "last changed at", "completed by", "completed at",
+SERIAL_HEADERS = {"s no", "sno", "sr no"}
+PASSPORT_HEADINGS = ("S.NO.", "DOR", "NAME", "PP NO.", "PP EXP DT", "PP TYPE", "COMPANY NAME", "COUNTRY", "REF", "DOS", "REMARKS")
+META = {*SERIAL_HEADERS, "employee", "date", "carried from", "overdue", "last changed by", "last changed at", "completed by", "completed at",
         "earlier entry", "module"}
 COMPLETED = {"completed", "complete", "done", "closed", "finished"}
 PENDING = {"pending", "open", "in progress", "not done", "to do"}
@@ -101,6 +104,29 @@ def _summary(values: dict[str, str]) -> str:
     return " | ".join(v for v in values.values() if v)[:120]
 
 
+def _passport_date(value: str) -> str:
+    if value.isascii() and value.isdecimal() and 20000 <= int(value) <= 80000:
+        return (date(1899, 12, 30) + timedelta(days=int(value))).isoformat()
+    for fmt in ("%d.%m.%Y", "%d.%m.%y", "%d/%m/%Y", "%d/%m/%y"):
+        try:
+            return datetime.strptime(value, fmt).date().isoformat()
+        except ValueError:
+            continue
+    return value
+
+
+def passport_workbook(rows: list[dict], columns: list[dict]) -> bytes:
+    index = column_index({"passport": columns})["passport"]
+    ordered = [index.get(norm(heading)) for heading in PASSPORT_HEADINGS]
+    body = [
+        [cell_value(column, row["cells"].get(column["id"], "")) if column else "" for column in ordered]
+        for row in rows
+    ]
+    table = [list(PASSPORT_HEADINGS), *body]
+    return lead_xlsx.build_workbook([{"name": "Sheet1", "rows": table, "header": True, "freeze": True,
+                                     "filter": True, "widths": lead_xlsx.fit_widths(table, 12, 60)}])
+
+
 def parse_workbook(data: bytes, *, priority: bool = False) -> Parsed:
     """Read a workbook. Raises LeadFileError (with a sentence for the person) when the file is not usable at all."""
     if not data:
@@ -132,6 +158,8 @@ def parse_workbook(data: bytes, *, priority: bool = False) -> Parsed:
         head_number, head = numbered[0]
         heads = [" ".join(h.split()) for h in head]
         keys = [norm(h) for h in heads]
+        if not priority and sheet_box is None and keys[:len(PASSPORT_HEADINGS)] == [norm(h) for h in PASSPORT_HEADINGS]:
+            sheet_box = "passport"
         module_at = keys.index("module") if not priority and "module" in keys else None
         if not priority and "specific activities" in keys:
             parsed.notes.append(f'Sheet "{sheet_name}" only lists activities, so it was not imported; columns are defined in the To Do itself.')
@@ -144,7 +172,7 @@ def parse_workbook(data: bytes, *, priority: bool = False) -> Parsed:
             meta = {"sl no", "slno"}
         else:
             status_at = next((i for i, k in enumerate(keys) if k.startswith("status")), None)
-            meta = META
+            meta = META - SERIAL_HEADERS if sheet_box == "passport" else META
         data_at = [i for i, k in enumerate(keys) if heads[i] and k not in meta and i != status_at]
         body = numbered[1:]
         if len(body) > MAX_IMPORT_ROWS:
@@ -170,6 +198,10 @@ def parse_workbook(data: bytes, *, priority: bool = False) -> Parsed:
             if status is None:
                 parsed.unplaced.append({**base, "reason": f"Status “{at(status_at)}” must be Pending or Completed."})
                 continue
+            if section == "passport":
+                for heading, value in values.items():
+                    if norm(heading) in {"dor", "pp exp dt", "dos"} and value:
+                        values[heading] = _passport_date(value)
             if not any(values.values()):
                 parsed.unplaced.append({**base, "reason": "The row has nothing in it."})
                 continue

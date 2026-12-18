@@ -43,6 +43,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
   const sheet = useSheet(date, person || undefined)
   const info = sections.find(section => section.key === box) ?? sections[0]
   const columns = sheet.columns[info.key]
+  const editablePassportSerial = box === 'passport' && columns.some(column => column.name.toLowerCase().replace(/[^a-z0-9]/g, '') === 'sno')
   // the Show filter hides lines by status; a row nobody has saved yet is always visible, so typing never loses its place
   const rows = rowsOf(sheet.rows, info.key).filter(row => row.id === null || passesShow(row.status, show))
   const earlier = earlierOf(sheet.earlier, info.key).filter(line => passesShow(line.status, show))
@@ -78,7 +79,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
     else event.currentTarget.blur()
   }
 
-  const fixed = management ? FIXED_ADMIN : FIXED
+  const fixed = (management ? FIXED_ADMIN : FIXED) - (editablePassportSerial ? 56 : 0)
   const minWidth = fixed + columns.length * MIN_COLUMN
   const total = columns.reduce((sum, column) => sum + WEIGHT[column.kind], 0) || 1
   /** Quick rename straight from the heading (Admin/MD): double-click, F2 or Enter; Enter saves, Esc cancels. */
@@ -143,15 +144,16 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
         <Button size="sm" icon={<Pencil />} onClick={() => setDialog('edit')}>Edit columns</Button>
         <Button size="sm" icon={<Trash2 />} onClick={() => setDialog('delete')}>Delete column</Button>
       </div>}
+      {box === 'passport' && <div className="td-addbar"><Button className="td-add" icon={<Plus />} onClick={() => add()}>Add entry</Button></div>}
       <div ref={wrapRef} className={cn('td-gridwrap', sheet.loading && 'is-loading')} role="region" aria-label={info.label} tabIndex={0}>
         <table className="td-grid" aria-label={`${info.label}, ${dayText(date)}`} style={{ '--td-min': `${minWidth}px` } as CSSProperties}>
           <colgroup>
-            <col className="td-c-no" />
+            {!editablePassportSerial && <col className="td-c-no" />}
             {columns.map(column => <col key={column.id} style={{ width: `calc((100% - ${fixed}px) * ${(WEIGHT[column.kind] / total).toFixed(4)})` }} />)}
             <col className="td-c-status" /><col className="td-c-do" style={{ width: ACTIONS_WIDTH }} />
           </colgroup>
           <thead><tr>
-            <th scope="col">{box === 'priority' ? 'SL.No' : 'S.No'}</th>
+            {!editablePassportSerial && <th scope="col">{box === 'priority' ? 'SL.No' : 'S.No'}</th>}
             {columns.map(column => <th scope="col" key={column.id} className="td-colhead" tabIndex={management ? 0 : undefined}
               title={management ? 'Double-click (or press F2) to rename' : undefined}
               onDoubleClick={management ? () => setRenaming({ id: column.id, value: column.name }) : undefined}
@@ -165,7 +167,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
             <th scope="col">Status</th><th scope="col" className={management ? 'td-toolhead' : undefined}>{management ? <><span className="td-sr">Actions</span>{tools}</> : 'Actions'}</th>
           </tr></thead>
           <tbody>
-            {rows.map((row, rowIndex) => <TodoRow key={row.key} info={info} columns={columns} row={row} number={rowIndex + 1} error={sheet.errors[row.key]}
+            {rows.map((row, rowIndex) => <TodoRow key={row.key} info={info} columns={columns} row={row} number={rowIndex + 1} hideSerial={editablePassportSerial} error={sheet.errors[row.key]}
               onKeyDown={(event, column) => keys(event, rowIndex, column, row)} onCell={typed} onStatus={sheet.setStatus}
               onSave={key => void sheet.save(key)} onRemove={key => void sheet.removeRow(key)}
               moves={(() => {
@@ -178,9 +180,9 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
           </tbody>
         </table>
       </div>
-      <div className="td-addbar">
+      {box !== 'passport' && <div className="td-addbar">
         <Button className="td-add" icon={<Plus />} onClick={() => add()}>Add entry</Button>
-      </div>
+      </div>}
     </>}
 
     {earlier.length > 0 && <EarlierEntries lines={earlier} timeZone={timeZone} onStatus={sheet.setEarlierStatus} onRemove={sheet.removeEarlier} />}
