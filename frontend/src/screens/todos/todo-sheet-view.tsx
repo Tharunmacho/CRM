@@ -117,16 +117,21 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
     if (!passport) return MIN_COLUMN
     if (column.name.toLowerCase().replace(/[^a-z0-9]/g, '') === 'sno') return 64
     if (column.kind === 'date') return 122
-    if (column.id === passportColumn) return 160
-    if (column.id === refColumn) return 170
+    const compact = column.id === passportColumn || column.id === refColumn
+    const roomy = [nameColumn, companyColumn].includes(column.id) || column.kind === 'longtext'
+    const minimum = compact ? 112 : roomy ? 124 : 86
     const longestValue = rows.reduce((longest, row) => {
       const savedValue = row.line?.cells[column.id] ?? ''
-      return Math.max(longest, ...savedValue.split(/\r?\n/).map(line => line.length))
+      for (const line of savedValue.split(/\r?\n/)) {
+        const longestWord = line.split(/\s+/).reduce((width, word) => Math.max(width, word.length), 0)
+        // Allow prose to wrap at spaces while reserving room for identifiers and individual words.
+        const preferredLength = roomy ? Math.max(longestWord, Math.min(line.length, 24)) : line.length
+        longest = Math.max(longest, preferredLength)
+      }
+      return longest
     }, column.name.length)
-    const roomy = [nameColumn, companyColumn].includes(column.id) || column.kind === 'longtext'
-    const minimum = roomy ? 145 : 100
-    const controls = column.kind === 'dropdown' ? 28 : 14
-    return Math.max(minimum, Math.min(175, longestValue * 7 + controls))
+    const controls = column.kind === 'dropdown' ? 28 : 16
+    return Math.max(minimum, Math.min(compact ? 190 : 200, longestValue * 8 + controls))
   })
   const passportStatusWidth = 72
   const passportActionsWidth = 112
