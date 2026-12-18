@@ -31,7 +31,7 @@ from typing import Any, Callable, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text as sql_text, update
 from sqlalchemy.orm import Session
 
 from app.core.deps import current_user
@@ -311,15 +311,24 @@ def delete_column(column_id: str, user: User = Depends(current_user), db: Sessio
 def add_row(body: RowIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     priority_owner = _priority_owner(db, user, body.section, body.userId)
     person = _target(db, user, body.userId)
+    if body.section == "passport":
+        sheet.ensure_passport_serial(db)
     columns = sheet.live_columns(db, (body.section,), priority_owner)[body.section]
     if not columns:
         raise HTTPException(422, "This box has no columns yet.")
     cells = _checked(lambda: sheet.merge_cells(columns, None, body.cells))
+    serial_column = next(
+        (column["id"] for column in columns if todo_register.norm(column["name"]).replace(" ", "") == "sno"), None
+    ) if body.section == "passport" else None
+    if serial_column:
+        cells.pop(serial_column, None)
     if not cells:
         raise HTTPException(422, "Type something in the line first.")
     now = datetime.now(timezone.utc)
     positions = select(TodoSheetRow.position).where(TodoSheetRow.owner_id == person.id, TodoSheetRow.section == body.section)
     if body.section == "passport":
+        if serial_column:
+            cells[serial_column] = str(db.scalar(sql_text("SELECT nextval('todo_passport_serial')")))
         first = db.scalar(select(func.min(positions.subquery().c.position)))
         position = 0 if first is None else first - 1
     else:

@@ -777,13 +777,13 @@ def test_passport_moves_across_carried_and_new_entries(passport_client):
     from datetime import timedelta
 
     columns = {c["name"]: c["id"] for c in passport_client.get(URL).json()["columns"]["passport"]}
-    carried = add(passport_client, {columns["S.NO."]: "17", columns["Name"]: "Carried"}, TODAY - timedelta(days=1), "passport")
-    latest = add(passport_client, {columns["S.NO."]: "28", columns["Name"]: "New"}, TODAY, "passport")
+    carried = add(passport_client, {columns["Name"]: "Carried"}, TODAY - timedelta(days=1), "passport")
+    latest = add(passport_client, {columns["Name"]: "New"}, TODAY, "passport")
     move = passport_client.post(f"{URL}/rows/{carried['id']}/move", json={"direction": "up", "visibleDate": TODAY.isoformat()})
     assert move.status_code == 200, move.text
     rows = [row for row in passport_client.get(URL, params={"date": TODAY.isoformat()}).json()["rows"] if row["section"] == "passport"]
     assert [row["id"] for row in rows] == [carried["id"], latest["id"]]
-    assert [row["cells"][columns["S.NO."]] for row in rows] == ["17", "28"]
+    assert [row["cells"][columns["S.NO."]] for row in rows] == ["1429", "1430"]
 
 
 def test_passport_workbook_preserves_the_editable_serial_and_template_columns(passport_client):
