@@ -63,12 +63,16 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
   const companyColumn = passport ? findColumn('companyname', 'company', 'client') : ''
   const allRows = rowsOf(sheet.rows, info.key)
   const cell = (row: DraftRow, id: string) => (row.cells[id] ?? '').trim()
-  const choices = (id: string) => Array.from(new Set(allRows.map(row => cell(row, id)).filter(Boolean))).sort((a, b) => a.localeCompare(b))
+  const filterValue = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase()
+  const choices = (id: string) => Array.from(new Map(allRows.map(row => {
+    const label = cell(row, id)
+    return [filterValue(label), label] as const
+  })).values()).filter(Boolean).sort((a, b) => a.localeCompare(b))
   const matchesPassport = (row: DraftRow) => {
     const text = [nameColumn, passportColumn, refColumn, companyColumn].map(id => cell(row, id)).join(' ').toLowerCase()
     return searchTerms.every(term => text.includes(term))
-      && (!passportRef || cell(row, refColumn) === passportRef)
-      && (!passportCompany || cell(row, companyColumn) === passportCompany)
+      && (!passportRef || filterValue(cell(row, refColumn)) === passportRef)
+      && (!passportCompany || filterValue(cell(row, companyColumn)) === passportCompany)
   }
   const rows = allRows.filter(row => row.id === null || (passesShow(row.status, show) && (!filteringPassport || matchesPassport(row))))
   const earlier = earlierOf(sheet.earlier, info.key).filter(line => passesShow(line.status, show))
@@ -184,13 +188,13 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
         <label className="td-field"><span className="td-field-label">Reference</span>
           <Select compact aria-label="Filter by reference" value={passportRef} onChange={event => setPassportRef(event.target.value)}>
             <option value="">All references</option>
-            {choices(refColumn).map(value => <option key={value} value={value}>{value}</option>)}
+            {choices(refColumn).map(value => <option key={value} value={filterValue(value)}>{value}</option>)}
           </Select>
         </label>
         <label className="td-field"><span className="td-field-label">Company</span>
           <Select compact aria-label="Filter by company" value={passportCompany} onChange={event => setPassportCompany(event.target.value)}>
             <option value="">All companies</option>
-            {choices(companyColumn).map(value => <option key={value} value={value}>{value}</option>)}
+            {choices(companyColumn).map(value => <option key={value} value={filterValue(value)}>{value}</option>)}
           </Select>
         </label>
         {filteringPassport && <Button size="sm" onClick={clearPassportFilters}>Clear filters</Button>}
@@ -200,8 +204,8 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
         <table className="td-grid" aria-label={`${info.label}, ${dayText(date)}`} style={{ '--td-min': `${minWidth}px` } as CSSProperties}>
           <colgroup>
             {!editablePassportSerial && <col className="td-c-no" />}
-            {columns.map((column, index) => <col key={column.id} style={{ width: passport ? columnWidths[index] : `calc((100% - ${fixed}px) * ${(WEIGHT[column.kind] / total).toFixed(4)})` }} />)}
-            <col className="td-c-status" /><col className="td-c-do" style={{ width: ACTIONS_WIDTH }} />
+            {columns.map((column, index) => <col key={column.id} style={{ width: passport ? `${100 * columnWidths[index] / minWidth}%` : `calc((100% - ${fixed}px) * ${(WEIGHT[column.kind] / total).toFixed(4)})` }} />)}
+            <col className="td-c-status" /><col className="td-c-do" style={{ width: passport ? undefined : ACTIONS_WIDTH }} />
           </colgroup>
           <thead><tr>
             {!editablePassportSerial && <th scope="col">{box === 'priority' ? 'SL.No' : 'S.No'}</th>}

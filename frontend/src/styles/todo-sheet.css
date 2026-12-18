@@ -376,3 +376,38 @@
 }
 :root:root:root .td .td-sheet[data-box='passport'] .td-grid :is(textarea, input).td-cell-input { padding-inline: 7px; }
 :root:root:root .td .td-sheet[data-box='passport'] .td-grid input[type='date'].td-cell-input { font-size: 12px; }
+
+.td-sheet[data-box='passport'] .td-grid { min-width: 0; }
+.td-sheet[data-box='passport'] .td-c-no { width: 4%; }
+.td-sheet[data-box='passport'] .td-c-status { width: 7%; }
+.td-sheet[data-box='passport'] .td-c-do { width: 12%; }
+.td-sheet[data-box='passport'] .td-carried { white-space: normal; }
+:root:root:root .td .td-sheet[data-box='passport'] .td-grid tbody .td-row-actions { white-space: normal; }
+:root:root:root .td .td-sheet[data-box='passport'] .td-grid .td-colname { overflow-wrap: anywhere; }
+:root:root:root .td .td-sheet[data-box='passport'] .td-grid :is(.td-rowmove, .td-edit, .td-delete) { width: 24px; }
+.td-passport-tools .td-field > :last-child { min-height: var(--td-field); }
+
+@container td-card (max-width: 1130px) {
+  .td-sheet[data-box='passport'] .td-grid,
+  .td-sheet[data-box='passport'] .td-grid :is(thead, tbody) { display: block; }
+  .td-sheet[data-box='passport'] .td-grid colgroup { display: none; }
+  .td-sheet[data-box='passport'] .td-grid thead tr { display: flex; flex-wrap: wrap; }
+  .td-sheet[data-box='passport'] .td-grid tbody tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+    border-top: 2px solid var(--td-line);
+  }
+  :root:root:root .td .td-sheet[data-box='passport'] .td-grid :is(th, td) {
+    position: static;
+    min-width: 0;
+    height: auto;
+  }
+  .td-sheet[data-box='passport'] .td-grid tbody [data-label]::before {
+    display: block;
+    padding: 5px 7px 0;
+    font-size: 11px;
+    font-weight: 700;
+    content: attr(data-label);
+  }
+  .td-sheet[data-box='passport'] .td-grid tbody td[colspan] { grid-column: 1 / -1; }
+}
