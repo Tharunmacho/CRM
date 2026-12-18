@@ -170,6 +170,10 @@ def staff_summary(user, attendance, presence, start, end, at):
             "sessions": timeline}}
 
 
+def attendance_report_member():
+    return (User.role == Role.staff) & (func.lower(func.trim(User.name)).in_(("gayathri", "yuvaraj", "srivathsala", "sangeetha")))
+
+
 def attendance_report(db, user, day, agency_timezone, staff_id=None, *, at=None):
     at = at or utcnow()
     start, end = bounds(day, agency_timezone)
@@ -178,7 +182,11 @@ def attendance_report(db, user, day, agency_timezone, staff_id=None, *, at=None)
         raise HTTPException(403, "You can view only your own attendance")
     people = select(User).where(or_(User.role.in_([Role.staff, Role.manager]), User.id.in_(select(Attendance.user_id))), not_deleted_user())
     if not team: people = people.where(User.id == user.id)
-    elif staff_id: people = people.where(User.id == staff_id)
+    else:
+        if staff_id != user.id:
+            people = people.where(attendance_report_member())
+        if staff_id:
+            people = people.where(User.id == staff_id)
     # The shift and presence reads filter on the same people query, so all three can run at once.
     ids = people.order_by(None).with_only_columns(User.id).scalar_subquery()
     users, attendance, presence = parallel_reads(

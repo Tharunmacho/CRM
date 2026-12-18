@@ -96,12 +96,17 @@ def _employee(db, actor, user_id, *, manage=False, active=False):
     return person
 
 
-def _people(db, actor, staff_id=None):
+def _people(db, actor, staff_id=None, *, report_roster=False):
     if staff_id:
-        return [_employee(db, actor, staff_id)]
+        _employee(db, actor, staff_id)
     statement = select(User).where(User.role.in_(EMPLOYEE_ROLES), not_deleted_user())
+    if staff_id:
+        statement = statement.where(User.id == staff_id)
     if actor.role == Role.staff:
         statement = statement.where(User.id == actor.id)
+    elif report_roster and staff_id != actor.id:
+        from app.services.staff_activity import attendance_report_member
+        statement = statement.where(attendance_report_member())
     return list(db.scalars(statement.order_by(User.name, User.id)))
 
 
@@ -287,11 +292,11 @@ def _day_json(row):
         "permissionWarning": row.get("permission_warning", False), "permissionExhausted": row.get("permission_exhausted", False)}
 
 
-def month_report(db, actor, year, month, staff_id=None, *, at=None, from_date=None, to_date=None):
+def month_report(db, actor, year, month, staff_id=None, *, at=None, from_date=None, to_date=None, report_roster=False):
     first, last = period(year, month)
     at, p = at or utcnow(), policy()
     end = min(to_date or last, last, local_day(at, p.timezone_name))
-    people = _people(db, actor, staff_id)
+    people = _people(db, actor, staff_id, report_roster=report_roster)
     inputs = _load_month_inputs(db, people, first, end, p)
     output = []
     for person in people:

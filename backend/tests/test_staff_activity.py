@@ -149,7 +149,10 @@ def test_staff_scope_and_admin_reasoned_correction(workspace):
         activity.check_out(db,user,first.id,'correct-out',auth_session_id='login-owner',at=START+timedelta(hours=1));db.commit()
         second=activity.check_in(db,user,'correct2',auth_session_id='login-owner',at=START+timedelta(hours=2));db.commit()
         assert len(activity.attendance_report(db,user,START.date(),'UTC',at=START+timedelta(hours=3))['staff'])==1
-        assert {row['userId'] for row in activity.attendance_report(db,manager,START.date(),'UTC',at=START+timedelta(hours=3))['staff']} == {'owner', 'other', 'manager'}
+        user.name = "Gayathri"
+        db.get(User, "other").name = "Sudhagar"
+        db.commit()
+        assert {row['userId'] for row in activity.attendance_report(db,manager,START.date(),'UTC',at=START+timedelta(hours=3))['staff']} == {'owner'}
         with pytest.raises(HTTPException) as forbidden:
             activity.attendance_report(db,user,START.date(),'UTC','other',at=START)
         assert forbidden.value.status_code==403

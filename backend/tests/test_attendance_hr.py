@@ -433,3 +433,13 @@ def test_only_admin_level_roles_can_approve_a_reasoned_emergency_permission_exce
         assert history["emergencyOverride"]
         audit = db.scalar(select(AuditEntry).where(AuditEntry.entity_id == requested["id"], AuditEntry.action == "Decided attendance request"))
         assert audit.meta["emergencyOverride"] and audit.meta["reason"] == decision["reason"]
+
+
+def test_monthly_attendance_roster_excludes_md_and_sudhagar(workspace):
+    with workspace() as db:
+        db.get(User, "owner").name = "Gayathri"
+        db.get(User, "other").name = "Sudhagar"
+        db.commit()
+        admin = db.get(User, "admin")
+        report = hr.month_report(db, admin, 2026, 10, at=NOW, report_roster=True)
+        assert {row["userId"] for row in report["staff"]} == {"owner"}

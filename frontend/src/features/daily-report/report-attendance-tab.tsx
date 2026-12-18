@@ -10,7 +10,7 @@ import { DatePicker } from '@/shared/ui/date-picker'
 import { Sheet } from '@/shared/ui/overlay'
 import { SummaryCards } from '@/shared/ui/workspace'
 import { dayLabel, monthTitle, shiftMonth, weekdayLabel } from '../attendance/format'
-import { NO_OWN_ATTENDANCE, boardFigures, boardFilter, buildAttendanceRows, hoursCardText, type BoardFilter } from './attendance-rows'
+import { boardFigures, boardFilter, buildAttendanceRows, hoursCardText, type BoardFilter } from './attendance-rows'
 import { buildMonthGrid, monthExportName, monthExportPath } from './attendance-month'
 import { useDayAttendance, useMonthAttendance } from './use-attendance-data'
 import { followDay, useAgencyToday, useNowMs } from './use-agency-today'
@@ -52,7 +52,7 @@ export function AttendanceReportTab() {
     setMonth((current) => followDay(current, previous.slice(0, 7), today.slice(0, 7)))
   }, [today])
 
-  const people = useMemo(() => store.users.filter((user) => !user.deleted && !NO_OWN_ATTENDANCE.has(user.role)).sort(compareRecruiterOrder), [store.users])
+  const people = useMemo(() => store.users.filter((user) => !user.deleted && user.role === 'staff' && ['gayathri', 'yuvaraj', 'srivathsala', 'sangeetha'].includes(user.name.trim().toLowerCase())).sort(compareRecruiterOrder), [store.users])
   const changeMonth = useCallback((value: string) => { if (MONTH_RE.test(value) && value >= '2000-01' && value <= '2100-12') setMonth(value) }, [])
 
   const monthState = useMonthAttendance(month, staff, reload)
