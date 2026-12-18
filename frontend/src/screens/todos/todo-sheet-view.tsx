@@ -117,7 +117,13 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
     if (column.id === nameColumn || column.id === companyColumn) return 145
     return 100
   })
-  const minWidth = fixed + columnWidths.reduce((sum, width) => sum + width, 0)
+  const passportStatusWidth = 72
+  const passportActionsWidth = 112
+  const passportSerialWidth = editablePassportSerial ? 0 : 48
+  const dataWidth = columnWidths.reduce((sum, width) => sum + width, 0)
+  const passportWidth = dataWidth + passportSerialWidth + passportStatusWidth + passportActionsWidth
+  const passportPercent = (width: number) => `${100 * width / passportWidth}%`
+  const minWidth = passport ? 0 : fixed + dataWidth
   const total = columns.reduce((sum, column) => sum + WEIGHT[column.kind], 0) || 1
   /** Quick rename straight from the heading (Admin/MD): double-click, F2 or Enter; Enter saves, Esc cancels. */
   async function rename() {
@@ -203,9 +209,9 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
       <div ref={wrapRef} className={cn('td-gridwrap', sheet.loading && 'is-loading')} role="region" aria-label={info.label} tabIndex={0}>
         <table className="td-grid" aria-label={`${info.label}, ${dayText(date)}`} style={{ '--td-min': `${minWidth}px` } as CSSProperties}>
           <colgroup>
-            {!editablePassportSerial && <col className="td-c-no" />}
-            {columns.map((column, index) => <col key={column.id} style={{ width: passport ? `${100 * columnWidths[index] / minWidth}%` : `calc((100% - ${fixed}px) * ${(WEIGHT[column.kind] / total).toFixed(4)})` }} />)}
-            <col className="td-c-status" /><col className="td-c-do" style={{ width: passport ? undefined : ACTIONS_WIDTH }} />
+            {!editablePassportSerial && <col className="td-c-no" style={{ width: passport ? passportPercent(passportSerialWidth) : undefined }} />}
+            {columns.map((column, index) => <col key={column.id} style={{ width: passport ? passportPercent(columnWidths[index]) : `calc((100% - ${fixed}px) * ${(WEIGHT[column.kind] / total).toFixed(4)})` }} />)}
+            <col className="td-c-status" style={{ width: passport ? passportPercent(passportStatusWidth) : undefined }} /><col className="td-c-do" style={{ width: passport ? passportPercent(passportActionsWidth) : ACTIONS_WIDTH }} />
           </colgroup>
           <thead><tr>
             {!editablePassportSerial && <th scope="col">{box === 'priority' ? 'SL.No' : 'S.No'}</th>}

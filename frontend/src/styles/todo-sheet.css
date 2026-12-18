@@ -377,10 +377,17 @@
 :root:root:root .td .td-sheet[data-box='passport'] .td-grid :is(textarea, input).td-cell-input { padding-inline: 7px; }
 :root:root:root .td .td-sheet[data-box='passport'] .td-grid input[type='date'].td-cell-input { font-size: 12px; }
 
-.td-sheet[data-box='passport'] .td-grid { min-width: 0; }
-.td-sheet[data-box='passport'] .td-c-no { width: 4%; }
-.td-sheet[data-box='passport'] .td-c-status { width: 7%; }
-.td-sheet[data-box='passport'] .td-c-do { width: 12%; }
+:root:root:root .td .td-sheet[data-box='passport'] .td-grid {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  table-layout: fixed;
+}
+:root:root:root .td .td-sheet[data-box='passport'] .td-grid :is(th, td) {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .td-sheet[data-box='passport'] .td-carried { white-space: normal; }
 :root:root:root .td .td-sheet[data-box='passport'] .td-grid tbody .td-row-actions { white-space: normal; }
 :root:root:root .td .td-sheet[data-box='passport'] .td-grid .td-colname { overflow-wrap: anywhere; }
