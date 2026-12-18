@@ -364,3 +364,8 @@
   :root:root:root .td .td-team-table thead th { height: 28px; }
 }
 @media (prefers-reduced-motion: reduce) { .td-back, .td-hop button, .td-gridwrap { transition: none; } }
+
+.td-passport-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; min-width: 0; }
+.td-passport-tools > .td-field { flex: 1 1 10rem; min-width: 0; }
+.td-passport-tools > .td-passport-search { flex: 2 1 18rem; }
+.td-passport-search .ui-search { width: 100%; }

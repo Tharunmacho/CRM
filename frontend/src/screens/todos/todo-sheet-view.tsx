@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import { AlertCircle, ArrowDown, ArrowLeft, ArrowUp, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { useStore } from '@/shared/state/crm-store'
-import { Button, IconButton } from '@/shared/ui/primitives'
+import { Button, IconButton, SearchInput, Select } from '@/shared/ui/primitives'
 import { fitTextarea } from '@/shared/ui/use-auto-grow'
 import {
   protectsPendingPassport,  dayText, earlierOf, enterAction, isEmptyRow, passesShow, rowsOf, stampText,
@@ -45,7 +45,32 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
   const columns = sheet.columns[info.key]
   const editablePassportSerial = box === 'passport' && columns.some(column => column.name.toLowerCase().replace(/[^a-z0-9]/g, '') === 'sno')
   // the Show filter hides lines by status; a row nobody has saved yet is always visible, so typing never loses its place
-  const rows = rowsOf(sheet.rows, info.key).filter(row => row.id === null || passesShow(row.status, show))
+  const [passportSearch, setPassportSearch] = useState('')
+  const [passportRef, setPassportRef] = useState('')
+  const [passportCompany, setPassportCompany] = useState('')
+  const passport = box === 'passport'
+  const clearPassportFilters = () => {
+    setPassportSearch('')
+    setPassportRef('')
+    setPassportCompany('')
+  }
+  const searchTerms = passportSearch.toLowerCase().trim().split(/[\s,]+/).filter(Boolean)
+  const filteringPassport = passport && (searchTerms.length > 0 || !!passportRef || !!passportCompany)
+  const findColumn = (...headings: string[]) => columns.find(column => headings.includes(column.name.toLowerCase().replace(/[^a-z0-9]/g, '')))?.id ?? ''
+  const nameColumn = passport ? findColumn('name', 'candidatename', 'candidate', 'nameofthecandidate') : ''
+  const passportColumn = passport ? findColumn('ppno', 'passportno', 'passportnumber', 'passport') : ''
+  const refColumn = passport ? findColumn('ref', 'reference', 'agency') : ''
+  const companyColumn = passport ? findColumn('companyname', 'company', 'client') : ''
+  const allRows = rowsOf(sheet.rows, info.key)
+  const cell = (row: DraftRow, id: string) => (row.cells[id] ?? '').trim()
+  const choices = (id: string) => Array.from(new Set(allRows.map(row => cell(row, id)).filter(Boolean))).sort((a, b) => a.localeCompare(b))
+  const matchesPassport = (row: DraftRow) => {
+    const text = [nameColumn, passportColumn, refColumn, companyColumn].map(id => cell(row, id)).join(' ').toLowerCase()
+    return searchTerms.every(term => text.includes(term))
+      && (!passportRef || cell(row, refColumn) === passportRef)
+      && (!passportCompany || cell(row, companyColumn) === passportCompany)
+  }
+  const rows = allRows.filter(row => row.id === null || (passesShow(row.status, show) && (!filteringPassport || matchesPassport(row))))
   const earlier = earlierOf(sheet.earlier, info.key).filter(line => passesShow(line.status, show))
   const failed = Object.keys(sheet.errors).length
   const idle = useRef(new Map<string, number>())
@@ -144,7 +169,25 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
         <Button size="sm" icon={<Pencil />} onClick={() => setDialog('edit')}>Edit columns</Button>
         <Button size="sm" icon={<Trash2 />} onClick={() => setDialog('delete')}>Delete column</Button>
       </div>}
-      {box === 'passport' && <div className="td-addbar"><Button className="td-add" icon={<Plus />} onClick={() => add()}>Add entry</Button></div>}
+      {passport && <div className="td-passport-tools" role="group" aria-label="Passport register controls">
+        <label className="td-field td-passport-search"><span className="td-field-label">Search</span>
+          <SearchInput value={passportSearch} onChange={setPassportSearch} placeholder="Candidate, passport, reference, company" />
+        </label>
+        <label className="td-field"><span className="td-field-label">Reference</span>
+          <Select compact aria-label="Filter by reference" value={passportRef} onChange={event => setPassportRef(event.target.value)}>
+            <option value="">All references</option>
+            {choices(refColumn).map(value => <option key={value} value={value}>{value}</option>)}
+          </Select>
+        </label>
+        <label className="td-field"><span className="td-field-label">Company</span>
+          <Select compact aria-label="Filter by company" value={passportCompany} onChange={event => setPassportCompany(event.target.value)}>
+            <option value="">All companies</option>
+            {choices(companyColumn).map(value => <option key={value} value={value}>{value}</option>)}
+          </Select>
+        </label>
+        {filteringPassport && <Button size="sm" onClick={clearPassportFilters}>Clear filters</Button>}
+        <Button size="sm" className="td-add" icon={<Plus />} onClick={() => { clearPassportFilters(); add() }}>Add entry</Button>
+      </div>}
       <div ref={wrapRef} className={cn('td-gridwrap', sheet.loading && 'is-loading')} role="region" aria-label={info.label} tabIndex={0}>
         <table className="td-grid" aria-label={`${info.label}, ${dayText(date)}`} style={{ '--td-min': `${minWidth}px` } as CSSProperties}>
           <colgroup>
@@ -167,11 +210,12 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
             <th scope="col">Status</th><th scope="col" className={management ? 'td-toolhead' : undefined}>{management ? <><span className="td-sr">Actions</span>{tools}</> : 'Actions'}</th>
           </tr></thead>
           <tbody>
+            {filteringPassport && !rows.length && <tr><td colSpan={columns.length + (editablePassportSerial ? 2 : 3)}>No entries match these filters.</td></tr>}
             {rows.map((row, rowIndex) => <TodoRow key={row.key} info={info} columns={columns} row={row} number={rowIndex + 1} hideSerial={editablePassportSerial} error={sheet.errors[row.key]}
               onKeyDown={(event, column) => keys(event, rowIndex, column, row)} onCell={typed} onStatus={sheet.setStatus}
               onSave={key => void sheet.save(key)} onRemove={key => void sheet.removeRow(key)}
               moves={(() => {
-                const limits = moveLimits(rows, rowIndex, 0, 0, show !== 'all')
+                const limits = moveLimits(rows, rowIndex, 0, 0, show !== 'all' || filteringPassport)
                 return <>
                   <IconButton label={`Move entry ${rowIndex + 1} up`} className="td-colmove-btn td-rowmove" disabled={!limits.up || sheet.loading || sheet.moving} onClick={() => void sheet.move(row.key, 'up')}><ArrowUp className="h-4 w-4" aria-hidden="true" /></IconButton>
                   <IconButton label={`Move entry ${rowIndex + 1} down`} className="td-colmove-btn td-rowmove" disabled={!limits.down || sheet.loading || sheet.moving} onClick={() => void sheet.move(row.key, 'down')}><ArrowDown className="h-4 w-4" aria-hidden="true" /></IconButton>
