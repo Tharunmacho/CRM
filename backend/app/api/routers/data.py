@@ -751,6 +751,19 @@ def _squash(value) -> str:
     return " ".join((value or "").split()).casefold()
 
 
+def _squash_column(column):
+    return func.lower(func.btrim(func.regexp_replace(func.coalesce(column, ""), r"\s+", " ", "g")))
+
+
+def _duplicate_client_company(db: Session, company: ClientCompanyIn) -> Company | None:
+    name, country = _squash(company.name), _squash(company.country)
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtext(f"client-company:{name}|{country}"))))
+    return db.scalars(select(Company).where(
+        _squash_column(Company.name) == name,
+        _squash_column(Company.country) == country,
+    ).order_by(Company.created_at, Company.id).limit(1)).first()
+
+
 def _duplicate_client(db, body):
     """The existing client this one would repeat, or None: the same name AND the same country (both read ignoring case and extra spaces; no
     country equals no country), or the same phone number, or the same e-mail address. Two real clients that share a name tell themselves apart
@@ -758,10 +771,9 @@ def _duplicate_client(db, body):
     name, country = _squash(body.name), _squash(body.country)
     digits = re.sub(r"\D", "", body.phone or "")
     email = (body.email or "").strip().casefold()
-    squash = lambda column: func.lower(func.regexp_replace(func.btrim(func.coalesce(column, "")), r"\s+", " ", "g"))  # noqa: E731
     tests = []
     if name:
-        tests.append(and_(squash(Client.name) == name, squash(Client.country) == country))
+        tests.append(and_(_squash_column(Client.name) == name, _squash_column(Client.country) == country))
     if len(digits) >= 6:
         tests.append(func.regexp_replace(func.coalesce(Client.phone, ""), r"\D", "", "g") == digits)
     if email:
@@ -777,13 +789,17 @@ def _duplicate_client(db, body):
 
 @router.post("/clients", status_code=status.HTTP_201_CREATED)
 def create_client(body: ClientIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
-    # One client per name and country (or phone, or e-mail): a double click, or two people adding the same client at the same moment, must not
-    # leave two rows that split its jobs and candidates between them.
-    existing = _duplicate_client(db, body)
-    if existing is not None:
-        where = f" in {existing.country}" if existing.country else ""
-        raise HTTPException(409, f'A client "{existing.name}"{where} already exists. Open it from the Clients list, or give this one a different country, '
-                                 "phone number or e-mail address.")
+    if body.company is not None:
+        existing_company = _duplicate_client_company(db, body.company)
+        if existing_company is not None:
+            where = f" in {existing_company.country}" if existing_company.country else ""
+            raise HTTPException(409, f'A company "{existing_company.name}"{where} already exists. Open it from the Clients list.')
+    else:
+        existing = _duplicate_client(db, body)
+        if existing is not None:
+            where = f" in {existing.country}" if existing.country else ""
+            raise HTTPException(409, f'A client "{existing.name}"{where} already exists. Open it from the Clients list, or give this one a different country, '
+                                     "phone number or e-mail address.")
     staff_ids = _checked_staff_ids(db, body.staffIds)
     # Client contact, first employer and staff allocation commit together, so a failure never leaves a
     # contact without the company the form described.

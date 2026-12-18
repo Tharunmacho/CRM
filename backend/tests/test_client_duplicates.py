@@ -70,3 +70,20 @@ def test_editing_a_client_keeps_working_with_its_own_name(desk):
     made = desk.client.post("/api/clients", json={"name": "Keep Name Ltd", "country": "UAE"}).json()
     saved = desk.client.put(f"/api/clients/{made['id']}", json={"name": "Keep Name Ltd", "country": "UAE", "notes": "edited"})
     assert saved.status_code == 200, saved.text
+
+def test_distinct_companies_can_share_contact_details(desk):
+    as_admin(desk)
+    contact = {"name": "Raj", "country": "Sri Lanka", "phone": "72000 91639", "email": "raj@example.com"}
+    company = {"name": "Climents", "country": "Sri Lanka"}
+    first = desk.client.post("/api/clients", json={**contact, "company": company})
+    second = desk.client.post("/api/clients", json={**contact, "company": {**company, "name": "Other Trading"}})
+    assert first.status_code == second.status_code == 201, (first.text, second.text)
+    assert first.json()["id"] != second.json()["id"]
+    assert first.json()["company"]["name"] == "Climents"
+    assert second.json()["company"]["name"] == "Other Trading"
+
+    repeated = desk.client.post("/api/clients", json={
+        **contact, "name": "Another Contact", "company": {"name": "  CLIMENTS ", "country": " sri lanka "},
+    })
+    assert repeated.status_code == 409, repeated.text
+    assert 'company "Climents" in Sri Lanka already exists' in repeated.json()["detail"]
