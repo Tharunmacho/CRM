@@ -105,7 +105,15 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
   }
 
   const fixed = (management ? FIXED_ADMIN : FIXED) - (editablePassportSerial ? 56 : 0)
-  const minWidth = fixed + columns.length * MIN_COLUMN
+  const columnWidths = columns.map(column => {
+    if (!passport) return MIN_COLUMN
+    if (column.name.toLowerCase().replace(/[^a-z0-9]/g, '') === 'sno') return 64
+    if (column.kind === 'date') return 122
+    if (column.kind === 'dropdown') return 90
+    if (column.id === nameColumn || column.id === companyColumn) return 145
+    return 100
+  })
+  const minWidth = fixed + columnWidths.reduce((sum, width) => sum + width, 0)
   const total = columns.reduce((sum, column) => sum + WEIGHT[column.kind], 0) || 1
   /** Quick rename straight from the heading (Admin/MD): double-click, F2 or Enter; Enter saves, Esc cancels. */
   async function rename() {
@@ -192,7 +200,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
         <table className="td-grid" aria-label={`${info.label}, ${dayText(date)}`} style={{ '--td-min': `${minWidth}px` } as CSSProperties}>
           <colgroup>
             {!editablePassportSerial && <col className="td-c-no" />}
-            {columns.map(column => <col key={column.id} style={{ width: `calc((100% - ${fixed}px) * ${(WEIGHT[column.kind] / total).toFixed(4)})` }} />)}
+            {columns.map((column, index) => <col key={column.id} style={{ width: passport ? columnWidths[index] : `calc((100% - ${fixed}px) * ${(WEIGHT[column.kind] / total).toFixed(4)})` }} />)}
             <col className="td-c-status" /><col className="td-c-do" style={{ width: ACTIONS_WIDTH }} />
           </colgroup>
           <thead><tr>

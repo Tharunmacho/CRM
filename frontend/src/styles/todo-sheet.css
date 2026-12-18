@@ -368,4 +368,11 @@
 .td-passport-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; min-width: 0; }
 .td-passport-tools > .td-field { flex: 1 1 10rem; min-width: 0; }
 .td-passport-tools > .td-passport-search { flex: 2 1 18rem; }
-.td-passport-search .ui-search { width: 100%; }
+.td-passport-tools > .td-field:not(.td-field-date) > :last-child { width: 100%; }
+:root:root .td .td-sheet[data-box='passport'] .td-passport-tools .td-add {
+  width: auto;
+  min-height: var(--td-field);
+  border-style: solid;
+}
+:root:root:root .td .td-sheet[data-box='passport'] .td-grid :is(textarea, input).td-cell-input { padding-inline: 7px; }
+:root:root:root .td .td-sheet[data-box='passport'] .td-grid input[type='date'].td-cell-input { font-size: 12px; }
