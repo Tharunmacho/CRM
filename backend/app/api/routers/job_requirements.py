@@ -715,7 +715,7 @@ def _form_workbook(row: JobRequirement) -> bytes:
     line([f"Client / Restaurant: {row.client_name or ''}     Country: {row.country or ''}"], x.BOLD, merge=True)
     profile = _s((row.details or {}).get("companyProfile"))
     if profile:
-        line([f"About the employer: {profile}"], x.GRID, merge=True)
+        line([f"Company particulars: {profile}"], x.GRID, merge=True)
     line([], x.DEFAULT)
     table("1. JOB POSITIONS", ["S.No", "Job Title", "No. of Vacancies", "Salary"],
           [[number, p["title"], p["vacancies"], p["salary"]] for number, p in enumerate(positions, 1)])
@@ -942,7 +942,7 @@ def delete_requirement(requirement_id: str, user: User = Depends(admin), db: Ses
 
 # ---------------------------------------------------------------- history
 
-_LABELS = {"companyProfile": "About the employer", "docDate": "DOC date", "clientName": "Client name", "country": "Country", "deadline": "Deadline", "positions": "Job positions",
+_LABELS = {"companyProfile": "Company particulars", "docDate": "DOC date", "clientName": "Client name", "country": "Country", "deadline": "Deadline", "positions": "Job positions",
            "general": "General employment details", **dict(DETAIL_ITEMS)}
 
 
