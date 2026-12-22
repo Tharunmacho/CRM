@@ -19,6 +19,7 @@ interface DatePickerProps {
   placeholder?: string
   className?: string
   compact?: boolean
+  numericMonth?: boolean
   'aria-label'?: string
   'data-cell'?: string
   'data-col'?: string
@@ -59,6 +60,7 @@ export function DatePicker({
   placeholder,
   className,
   compact,
+  numericMonth,
   'aria-label': ariaLabel,
   'data-cell': gridCell,
   'data-col': gridColumn,
@@ -201,7 +203,7 @@ export function DatePicker({
 
   const displayDate = parseDate(value)
   const display = displayDate
-    ? `${displayDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}${withTime && value.includes('T') ? `, ${value.split('T')[1].slice(0, 5)}` : ''}`
+    ? `${displayDate.toLocaleDateString('en-GB', { day: '2-digit', month: numericMonth ? '2-digit' : 'short', year: 'numeric' })}${withTime && value.includes('T') ? `, ${value.split('T')[1].slice(0, 5)}` : ''}`
     : ''
   return (
     <CalendarContext.Provider value={popupId}>

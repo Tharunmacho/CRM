@@ -143,7 +143,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
     return Math.max(minimum, Math.min(compact ? 190 : 200, longestValue * 8 + controls))
   })
   const passportStatusWidth = 112
-  const passportActionsWidth = 112
+  const passportActionsWidth = 132
   const passportSerialWidth = editablePassportSerial ? 0 : 48
   const dataWidth = columnWidths.reduce((sum, width) => sum + width, 0)
   const passportWidth = dataWidth + passportSerialWidth + passportStatusWidth + passportActionsWidth

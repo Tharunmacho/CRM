@@ -58,8 +58,8 @@ export function TodoRow({ info, columns, row, number, error, onKeyDown, lead, tr
   const [editing, setEditing] = useState(false)
   const saved = row.id !== null
   const canDelete = !protectsPendingPassport(row.line)
-  const carried = carriedText(row.line)
-  const late = !!row.line?.overdue && row.status === 'pending'
+  const carried = info.key === 'passport' ? null : carriedText(row.line)
+  const late = info.key !== 'passport' && !!row.line?.overdue && row.status === 'pending'
   const subject = subjectOf(row, columns)
   const label = (action: string) => `${action} entry ${number} in ${info.label}`
 

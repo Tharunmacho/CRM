@@ -40,8 +40,8 @@ export function CellEditor({ column, value, label, at, onChange, onKeyDown, onFo
   }
   if (column.kind === 'date') {
     if (passport && !boxed) {
-      return <DatePicker compact className="td-passport-date" value={value} onChange={onChange} aria-label={label}
-        placeholder="?" data-cell={at} data-col={at.split(':')[1]} />
+      return <DatePicker compact numericMonth className="td-passport-date" value={value} onChange={onChange} aria-label={label}
+        placeholder={'\u2014'} data-cell={at} data-col={at.split(':')[1]} />
     }
     return <input type="date" className={className} aria-label={label} data-cell={at} data-col={at.split(':')[1]} value={value}
       onChange={(event: ChangeEvent<HTMLInputElement>) => onChange(event.target.value)} onFocus={onFocus} onKeyDown={onKeyDown} />
