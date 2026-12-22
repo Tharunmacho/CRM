@@ -328,6 +328,9 @@ test('the filters become the same query for the list and the export', () => {
   assert.equal(m.filterCount(filters), 2)
   assert.equal(m.listQuery(filters), 'status=all&limit=200&offset=0&q=welder+kuwait&owner=u1&from=2026-11-01')
   assert.equal(m.exportQuery(filters, 'xlsx'), 'q=welder+kuwait&owner=u1&from=2026-11-01&format=xlsx')
+  for (const status of ['active', 'closed']) {
+    assert.equal(m.exportQuery(filters, 'xlsx', status), `q=welder+kuwait&owner=u1&from=2026-11-01&format=xlsx&status=${status}`)
+  }
   assert.equal(m.listQuery(m.NO_FILTERS, 200, 200), 'status=all&limit=200&offset=200')
   assert.equal(m.listQuery({ ...m.NO_FILTERS, due: 'soon' }), 'status=all&limit=200&offset=0&due=soon')
   assert.equal(m.filterCount({ ...m.NO_FILTERS, due: 'overdue' }), 0, 'a card view is not a filter chip')

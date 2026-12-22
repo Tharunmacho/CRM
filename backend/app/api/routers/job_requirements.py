@@ -662,7 +662,8 @@ def export_requirements(format: Literal["xlsx", "csv"], status: Literal["active"
         csv.writer(out, lineterminator="\r\n").writerows(table)
         payload = ("﻿" + out.getvalue()).encode("utf-8")   # a byte-order mark so Excel reads names correctly
         mime = "text/csv; charset=utf-8"
-    return Response(payload, media_type=mime, headers={"Content-Disposition": f'attachment; filename="job-requirements.{format}"',
+    suffix = "" if status == "all" else f"-{status}"
+    return Response(payload, media_type=mime, headers={"Content-Disposition": f'attachment; filename="job-requirements{suffix}.{format}"',
                                                        "Cache-Control": "private, no-store"})
 
 

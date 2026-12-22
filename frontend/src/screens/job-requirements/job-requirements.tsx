@@ -128,7 +128,7 @@ export default function JobRequirementsPage() {
 
   const exportFile = async () => {
     setExporting(true)
-    try { await downloadRequirements(sent, 'xlsx') }
+    try { await downloadRequirements(sent, 'xlsx', view === 'active' || view === 'closed' ? view : 'all') }
     catch (failure) { notify(failure instanceof Error ? failure.message : 'The file could not be created. Please try again.', 'warn') }
     finally { setExporting(false) }
   }
@@ -175,7 +175,7 @@ export default function JobRequirementsPage() {
   ]
 
   const actions = <>
-    <Button variant="secondary" icon={exporting ? <Loader2 size={16} className="jr-spin" /> : <FileSpreadsheet size={16} />} onClick={() => void exportFile()} disabled={exporting || Boolean(error && items.length === 0)}>Export Excel</Button>
+    <Button variant="secondary" icon={exporting ? <Loader2 size={16} className="jr-spin" /> : <FileSpreadsheet size={16} />} onClick={() => void exportFile()} disabled={exporting || Boolean(error && items.length === 0)}>{view === 'active' ? 'Export Active Excel' : view === 'closed' ? 'Export Closed Excel' : 'Export Excel'}</Button>
     <Button variant="primary" icon={<Plus size={16} />} onClick={() => void addRow()} disabled={creating || loading || Boolean(error)}>New requirement</Button>
   </>
 

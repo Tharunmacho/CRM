@@ -46,6 +46,8 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
   const passportSerialIndex = box === 'passport' ? columns.findIndex(column => column.name.toLowerCase().replace(/[^a-z0-9]/g, '') === 'sno') : -1
   const editablePassportSerial = passportSerialIndex >= 0
   // the Show filter hides lines by status; a row nobody has saved yet is always visible, so typing never loses its place
+  const [followUp, setFollowUp] = useState<'current' | 'unprocessed'>('current')
+  const unprocessed = box === 'recruitment' && followUp === 'unprocessed'
   const [passportSearch, setPassportSearch] = useState('')
   const [passportRef, setPassportRef] = useState('')
   const [passportCompany, setPassportCompany] = useState('')
@@ -75,12 +77,14 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
       && (!passportRef || filterValue(cell(row, refColumn)) === passportRef)
       && (!passportCompany || filterValue(cell(row, companyColumn)) === passportCompany)
   }
-  const rows = allRows.filter(row => {
-    if (row.id === null) return true
-    if (box === 'recruitment' && row.line?.status === 'completed' && row.line.workDate < date) return false
-    return passesShow(row.status, show) && (!filteringPassport || matchesPassport(row))
-  })
-  const earlier = earlierOf(sheet.earlier, info.key).filter(line => passesShow(line.status, show))
+  const matchesFollowUp = (line: SheetLine | null) => {
+    if (box !== 'recruitment') return true
+    if (unprocessed) return !!line && line.workDate < date && line.status === 'pending'
+    return !line || line.workDate === date
+  }
+  const rows = allRows.filter(row => matchesFollowUp(row.line) &&
+    (row.id === null || (passesShow(row.status, show) && (!filteringPassport || matchesPassport(row)))))
+  const earlier = earlierOf(sheet.earlier, info.key).filter(line => matchesFollowUp(line) && passesShow(line.status, show))
   const failed = Object.keys(sheet.errors).length
   const idle = useRef(new Map<string, number>())
   const [dialog, setDialog] = useState<'add' | 'edit' | 'delete' | null>(null)
@@ -109,7 +113,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
     if (event.currentTarget instanceof HTMLInputElement && event.currentTarget.type === 'date') return
     event.preventDefault() // Enter goes down a line like a spreadsheet; Shift+Enter writes a new line inside the cell
     const action = enterAction({ row: rowIndex, column }, rows.length, !isEmptyRow(row, columns))
-    if (action?.kind === 'add') add(action.column)
+    if (action?.kind === 'add' && !unprocessed) add(action.column)
     else if (action?.kind === 'move') {
       focus(`[data-cell="${action.target.row}:${action.target.column}"]`)
     }
@@ -193,6 +197,10 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
     </header>
 
     {toolbar}
+    {box === 'recruitment' && <div className="td-follow-up-filter" role="group" aria-label="Recruitment follow-up sheet">
+      <Button size="sm" variant={unprocessed ? 'secondary' : 'primary'} aria-pressed={!unprocessed} onClick={() => setFollowUp('current')}>Current</Button>
+      <Button size="sm" variant={unprocessed ? 'primary' : 'secondary'} aria-pressed={unprocessed} onClick={() => setFollowUp('unprocessed')}>Unprocessed</Button>
+    </div>}
 
     {renameError && <p className="td-alert" role="alert"><AlertCircle size={16} aria-hidden="true" />{renameError}</p>}
     {sheet.loadError && <p className="td-alert" role="alert"><AlertCircle size={16} aria-hidden="true" />{sheet.loadError} <button type="button" onClick={() => void sheet.reload()}>Try again</button></p>}
@@ -250,11 +258,14 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
           </tr></thead>
           <tbody>
             {filteringPassport && !rows.length && <tr><td colSpan={columns.length + (editablePassportSerial ? 2 : 3)}>No entries match these filters.</td></tr>}
+            {box === 'recruitment' && !sheet.loading && !rows.length && !earlier.length && <tr>
+              <td colSpan={columns.length + 3}>{unprocessed ? 'No unprocessed follow-ups match these filters.' : 'No current follow-ups match these filters.'}</td>
+            </tr>}
             {rows.map((row, rowIndex) => <TodoRow key={row.key} info={info} columns={columns} row={row} number={rowIndex + 1} hideSerial={editablePassportSerial} compactValueColumns={passport ? [passportColumn, refColumn] : undefined} draftSerial={passportSerialIndex < 0 ? undefined : { index: passportSerialIndex, value: sheet.nextPassportSerial }} error={sheet.errors[row.key]}
               onKeyDown={(event, column) => keys(event, rowIndex, column, row)} onCell={typed} onStatus={sheet.setStatus}
               onSave={key => void sheet.save(key)} onRemove={key => void sheet.removeRow(key)}
               moves={(() => {
-                const limits = moveLimits(rows, rowIndex, 0, 0, show !== 'all' || filteringPassport)
+                const limits = moveLimits(rows, rowIndex, 0, 0, show !== 'all' || filteringPassport || unprocessed)
                 return <>
                   <IconButton label={`Move entry ${rowIndex + 1} up`} className="td-colmove-btn td-rowmove" disabled={!limits.up || sheet.loading || sheet.moving} onClick={() => void sheet.move(row.key, 'up')}><ArrowUp className="h-4 w-4" aria-hidden="true" /></IconButton>
                   <IconButton label={`Move entry ${rowIndex + 1} down`} className="td-colmove-btn td-rowmove" disabled={!limits.down || sheet.loading || sheet.moving} onClick={() => void sheet.move(row.key, 'down')}><ArrowDown className="h-4 w-4" aria-hidden="true" /></IconButton>
@@ -263,7 +274,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
           </tbody>
         </table>
       </div>
-      {box !== 'passport' && <div className="td-addbar">
+      {box !== 'passport' && !unprocessed && <div className="td-addbar">
         <Button className="td-add" icon={<Plus />} onClick={() => add()}>Add entry</Button>
       </div>}
     </>}

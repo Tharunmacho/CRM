@@ -7,6 +7,7 @@
 .jrf-section { min-width: 0; border: 1px solid var(--border-control); border-radius: 10px; background: var(--bg-card); overflow: hidden; }
 
 /* a section band: the number circle sits exactly over the S.No column below it, the title starts where the S.No column ends */
+.jrf-company-box { padding: var(--jrf-pad); }
 .jrf-band { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px var(--jrf-pad); background: var(--primary); color: var(--on-primary); }
 .jrf-band h3 { min-width: 0; margin: 0; font-size: 12.5px; font-weight: 700; letter-spacing: .06em; line-height: 1.2; text-transform: none; overflow-wrap: anywhere; }
 .jrf-band-no { display: grid; flex: none; place-items: center; width: 24px; height: 24px; margin-inline: calc((var(--jrf-no) - 24px) / 2); border-radius: 50%; background: var(--on-primary); color: var(--primary); font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; }

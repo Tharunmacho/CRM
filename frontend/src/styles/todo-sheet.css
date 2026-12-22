@@ -42,6 +42,7 @@
 .td-sheet[data-box] .td-daynav > button:not(.td-today):hover { background: var(--box-soft); }
 
 /* ---------- the toolbar: one line (previous day, date, next day, Today, employee ... Excel, Report) ---------- */
+.td-follow-up-filter { display: flex; flex-wrap: wrap; gap: 8px; }
 .td-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 16px; }
 /* ONE neat strip: every field is labelled (small label above), every control is 40px, the gaps are even */
 .td-filterbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; min-width: 0; padding: 8px 14px; border: 1px solid var(--border-main); border-radius: 12px; background: var(--tint-1); }

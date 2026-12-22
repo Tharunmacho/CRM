@@ -16,10 +16,10 @@ const BUILT_IN_PARTICULARS = [...GENERAL_DEFAULTS, ...GENERAL_SUGGESTIONS]
 const createLabel = (kind: OptionKind) => (typed: string) => `+ Create "${typed}" ${kind === 'requirement' ? 'requirement field' : 'particular'}`
 
 /** A numbered band that starts a section of the form (the same primary-blue band as the table header). */
-function Band({ no, id, title }: { no: number; id: string; title: string }) {
+function Band({ no, id, title }: { no?: number; id: string; title: string }) {
   return (
     <header className="jrf-band">
-      <span className="jrf-band-no" aria-hidden="true">{no}</span>
+      {no !== undefined && <span className="jrf-band-no" aria-hidden="true">{no}</span>}
       <h3 id={id}>{title}</h3>
     </header>
   )
@@ -155,11 +155,15 @@ export function JobRequirementForm({ item, options = [], gone = false, onClose, 
       <div className="jrf" ref={root} onKeyDown={enterMoves}>
         {gone && <p role="alert" className="jr-gone">This requirement was deleted by someone else. What you typed is still here, but it can no longer be saved.</p>}
 
-        <Field label="Company particulars">
-          <Textarea data-multiline="true" rows={1} minRows={1} maxRows={6} value={form.companyProfile} maxLength={LIMITS.details}
-            placeholder="A well-established academy for classical dance and music"
-            onChange={(event) => edit((current) => ({ ...current, companyProfile: event.target.value }))} />
-        </Field>
+        <section className="jrf-section" aria-labelledby="jrf-company">
+          <Band id="jrf-company" title="Company particulars" />
+          <div className="jrf-box jrf-company-box">
+            <Textarea aria-labelledby="jrf-company" data-multiline="true" rows={1} minRows={1} maxRows={6}
+              value={form.companyProfile} maxLength={LIMITS.details}
+              placeholder="A well-established academy for classical dance and music"
+              onChange={(event) => edit((current) => ({ ...current, companyProfile: event.target.value }))} />
+          </div>
+        </section>
 
         {/* 1 ------------------------------------------------------------ job positions */}
         <section className="jrf-section" aria-labelledby="jrf-h1">

@@ -1,5 +1,5 @@
 import { api, fileHref } from '@/shared/api/client'
-import { exportQuery, formFileName, type FieldType, type HistoryEntry, type OptionKind, type RequirementOption, type ListFilters, type RequirementField, type RequirementItem, type RequirementPatch, type RequirementsPage } from './job-requirements-model'
+import { exportQuery, formFileName, type FieldType, type HistoryEntry, type OptionKind, type RequirementOption, type ListFilters, type StatusFilter, type RequirementField, type RequirementItem, type RequirementPatch, type RequirementsPage } from './job-requirements-model'
 
 /**
  * The Job requirements API (backend/app/api/routers/job_requirements.py). JSON is camelCase. A blank row is created by POSTing an empty body;
@@ -53,8 +53,8 @@ async function downloadFile(path: string, fileName: string): Promise<void> {
 }
 
 /** Download the list (with the filters of the screen) as an Excel or CSV file. */
-export const downloadRequirements = (filters: ListFilters, format: 'xlsx' | 'csv'): Promise<void> =>
-  downloadFile(`/api/job-requirements/export?${exportQuery(filters, format)}`, `job-requirements.${format}`)
+export const downloadRequirements = (filters: ListFilters, format: 'xlsx' | 'csv', status: StatusFilter = 'all'): Promise<void> =>
+  downloadFile(`/api/job-requirements/export?${exportQuery(filters, format, status)}`, `job-requirements${status === 'all' ? '' : `-${status}`}.${format}`)
 
 /** Download ONE requirement as an Excel file in the client's "Job Requirement Form" layout. */
 export const downloadRequirementForm = (id: string, clientName: string): Promise<void> =>

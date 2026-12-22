@@ -206,9 +206,10 @@ export function listQuery(filters: ListFilters, limit = PAGE_LIMIT, offset = 0):
 }
 
 /** The same filters as a file download: format=xlsx|csv. */
-export const exportQuery = (filters: ListFilters, format: 'xlsx' | 'csv'): string => {
+export const exportQuery = (filters: ListFilters, format: 'xlsx' | 'csv', status: StatusFilter = 'all'): string => {
   const query = filterParams(filters)
   query.set('format', format)
+  if (status !== 'all') query.set('status', status)
   return query.toString()
 }
 
