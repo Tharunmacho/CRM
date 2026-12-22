@@ -198,15 +198,18 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
     </header>
 
     {toolbar}
-    {isFollowUp && <div className="td-follow-up-filter" role="group" aria-label="To Do sheet filter">
-      <Button size="sm" variant={unprocessed ? 'secondary' : 'primary'} aria-pressed={!unprocessed} onClick={() => setFollowUp('current')}>Current</Button>
-      <Button size="sm" variant={unprocessed ? 'primary' : 'secondary'} aria-pressed={unprocessed} onClick={() => setFollowUp('unprocessed')}>Unprocessed</Button>
+    {isFollowUp && <div className="td-follow-up-bar">
+      <div className="td-follow-up-filter" role="group" aria-label="To Do sheet filter">
+        <Button size="sm" variant={unprocessed ? 'secondary' : 'primary'} aria-pressed={!unprocessed} onClick={() => setFollowUp('current')}>Current</Button>
+        <Button size="sm" variant={unprocessed ? 'primary' : 'secondary'} aria-pressed={unprocessed} onClick={() => setFollowUp('unprocessed')}>Unprocessed</Button>
+      </div>
+      {!unprocessed && columns.length > 0 && <Button size="sm" icon={<Plus />} onClick={() => add()} disabled={sheet.loading}>Add entry</Button>}
     </div>}
 
     {renameError && <p className="td-alert" role="alert"><AlertCircle size={16} aria-hidden="true" />{renameError}</p>}
     {sheet.loadError && <p className="td-alert" role="alert"><AlertCircle size={16} aria-hidden="true" />{sheet.loadError} <button type="button" onClick={() => void sheet.reload()}>Try again</button></p>}
 
-    {columns.length === 0 && sheet.loading && <p className="td-empty is-note" role="status">Loading {info.label}?</p>}
+    {columns.length === 0 && sheet.loading && <p className="td-empty is-note" role="status">Loading {info.label}</p>}
     {columns.length === 0 && !sheet.loading && !sheet.loadError && (management
       ? <div className="td-empty"><Button className="td-add" icon={<Plus />} onClick={() => setDialog('add')}>Add your first column</Button></div>
       : <p className="td-empty is-note">No columns yet</p>)}
@@ -260,7 +263,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
           <tbody>
             {filteringPassport && !rows.length && <tr><td colSpan={columns.length + (editablePassportSerial ? 2 : 3)}>No entries match these filters.</td></tr>}
             {isFollowUp && !sheet.loading && !rows.length && !earlier.length && <tr>
-              <td colSpan={columns.length + 3}>{unprocessed ? 'No unprocessed follow-ups match these filters.' : 'No current follow-ups match these filters.'}</td>
+              <td className="td-follow-up-empty" colSpan={columns.length + 3}>{unprocessed ? 'No unprocessed follow-ups match these filters.' : 'No current follow-ups match these filters.'}</td>
             </tr>}
             {rows.map((row, rowIndex) => <TodoRow key={row.key} info={info} columns={columns} row={row} number={rowIndex + 1} hideSerial={editablePassportSerial} compactValueColumns={passport ? [passportColumn, refColumn] : undefined} draftSerial={passportSerialIndex < 0 ? undefined : { index: passportSerialIndex, value: sheet.nextPassportSerial }} error={sheet.errors[row.key]}
               onKeyDown={(event, column) => keys(event, rowIndex, column, row)} onCell={typed} onStatus={sheet.setStatus}
@@ -275,7 +278,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
           </tbody>
         </table>
       </div>
-      {box !== 'passport' && !unprocessed && <div className="td-addbar">
+      {box !== 'passport' && !isFollowUp && <div className="td-addbar">
         <Button className="td-add" icon={<Plus />} onClick={() => add()}>Add entry</Button>
       </div>}
     </>}
