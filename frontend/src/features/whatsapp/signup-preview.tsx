@@ -52,7 +52,7 @@ export function SignupPreview() {
       if (!['https://www.facebook.com', 'https://web.facebook.com'].includes(event.origin)) return
       try {
         const result = typeof event.data === 'string' ? JSON.parse(event.data) : event.data
-        if (result?.type === 'WA_EMBEDDED_SIGNUP' && result.event === 'FINISH' && /^\d+$/.test(result.data?.waba_id)) {
+        if (result?.type === 'WA_EMBEDDED_SIGNUP' && ['FINISH', 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING'].includes(result.event) && /^\d+$/.test(result.data?.waba_id)) {
           setAccount(String(result.data.waba_id))
         }
       } catch { /* Ignore unrelated browser messages. */ }
@@ -60,14 +60,19 @@ export function SignupPreview() {
     window.addEventListener('message', receive)
     return () => { mounted = false; window.removeEventListener('message', receive) }
   }, [])
-  return <section aria-label="Care India signup preview">
-    <Button disabled={!sdk} onClick={() => {
+  function startSignup(existingBusinessApp: boolean) {
       setAccount('')
       setStatus('Opening Meta signup. If no window appears, allow pop-ups for this site and try again.')
       try { sdk?.login(result => setStatus(result.authResponse?.code ? 'Authorization returned. Test only; no channel was activated.' : 'Authorization was not completed.'), {
-        config_id: configId, response_type: 'code', override_default_response_type: true, extras: { sessionInfoVersion: '3' },
+        config_id: configId, response_type: 'code', override_default_response_type: true, extras: {
+          sessionInfoVersion: '3',
+          ...(existingBusinessApp ? { featureType: 'whatsapp_business_app_onboarding' } : {}),
+        },
       }) } catch { setStatus('Meta could not start signup. Reload this page and try again.') }
-    }}>Test Care India signup</Button>
+  }
+  return <section aria-label="Care India signup preview">
+    <Button disabled={!sdk} onClick={() => startSignup(false)}>Test Care India signup</Button>
+    <Button disabled={!sdk} onClick={() => startSignup(true)}>Connect existing WhatsApp Business app</Button>
     <p role="status">{status}{account && ` WhatsApp Business Account: ${account}`}</p>
   </section>
 }
