@@ -84,7 +84,7 @@ DETAIL_ITEMS = (("position", "Name of the Position"), ("vacancies", "No. of Requ
                 ("additionalSkills", "Additional Skills"), ("basicSalary", "Basic Salary"), ("workingHours", "Working Hours"),
                 ("overtime", "Overtime"), ("otCalculation", "OT Calculation"), ("food", "Food"), ("accommodation", "Accommodation"),
                 ("insurance", "Insurance"), ("transport", "Transport"), ("remarks", "Remarks / Special Conditions"))
-DETAIL_KEYS = tuple(key for key, _ in DETAIL_ITEMS) + ("deadline",)
+DETAIL_KEYS = tuple(key for key, _ in DETAIL_ITEMS) + ("deadline", "companyProfile")
 AD_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif", "application/pdf"}
 AD_EXTENSIONS = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".pdf": "application/pdf"}
 DUPLICATE = "A column with this name already exists."
@@ -105,6 +105,7 @@ def _as_text(value: Any) -> Any:
 
 
 class DetailsIn(BaseModel):
+    companyProfile: str | None = PField(None, max_length=MAX_VALUE)
     model_config = ConfigDict(extra="forbid")
     position: str | None = PField(None, max_length=MAX_VALUE)
     vacancies: str | None = PField(None, max_length=MAX_VALUE)
@@ -531,7 +532,7 @@ def _filters(q: str | None, owner: str | None, client: str | None, country: str 
         like = "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         conditions.append(or_(JobRequirement.client_name.ilike(like, escape="\\"), JobRequirement.country.ilike(like, escape="\\"),
                               *(JobRequirement.details[key].astext.ilike(like, escape="\\")
-                                for key in ("position", "placeOfWork", "qualification", "remarks")),
+                                for key in ("position", "placeOfWork", "qualification", "remarks", "companyProfile")),
                               _positions_match(like)))
     if owner:
         conditions.append(JobRequirement.owner_ids.contains([owner]))   # any of its owners
@@ -712,6 +713,9 @@ def _form_workbook(row: JobRequirement) -> bytes:
 
     line(["JOB REQUIREMENT FORM"], x.TITLE, merge=True, height=28)
     line([f"Client / Restaurant: {row.client_name or ''}     Country: {row.country or ''}"], x.BOLD, merge=True)
+    profile = _s((row.details or {}).get("companyProfile"))
+    if profile:
+        line([f"About the employer: {profile}"], x.GRID, merge=True)
     line([], x.DEFAULT)
     table("1. JOB POSITIONS", ["S.No", "Job Title", "No. of Vacancies", "Salary"],
           [[number, p["title"], p["vacancies"], p["salary"]] for number, p in enumerate(positions, 1)])
@@ -938,7 +942,7 @@ def delete_requirement(requirement_id: str, user: User = Depends(admin), db: Ses
 
 # ---------------------------------------------------------------- history
 
-_LABELS = {"docDate": "DOC date", "clientName": "Client name", "country": "Country", "deadline": "Deadline", "positions": "Job positions",
+_LABELS = {"companyProfile": "About the employer", "docDate": "DOC date", "clientName": "Client name", "country": "Country", "deadline": "Deadline", "positions": "Job positions",
            "general": "General employment details", **dict(DETAIL_ITEMS)}
 
 

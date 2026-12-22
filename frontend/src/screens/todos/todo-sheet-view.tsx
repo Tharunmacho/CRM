@@ -75,7 +75,11 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
       && (!passportRef || filterValue(cell(row, refColumn)) === passportRef)
       && (!passportCompany || filterValue(cell(row, companyColumn)) === passportCompany)
   }
-  const rows = allRows.filter(row => row.id === null || (passesShow(row.status, show) && (!filteringPassport || matchesPassport(row))))
+  const rows = allRows.filter(row => {
+    if (row.id === null) return true
+    if (box === 'recruitment' && row.line?.status === 'completed' && row.line.workDate < date) return false
+    return passesShow(row.status, show) && (!filteringPassport || matchesPassport(row))
+  })
   const earlier = earlierOf(sheet.earlier, info.key).filter(line => passesShow(line.status, show))
   const failed = Object.keys(sheet.errors).length
   const idle = useRef(new Map<string, number>())

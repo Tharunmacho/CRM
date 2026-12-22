@@ -217,11 +217,13 @@ def day_bounds(start: date, end: date) -> tuple[datetime, datetime]:
     return datetime.combine(start, time.min, zone), datetime.combine(end + timedelta(days=1), time.min, zone)
 
 
-def visible_filter(owner_ids: Iterable[str] | None, start: date, end: date):
+def visible_filter(owner_ids: Iterable[str] | None, start: date, end: date, *, daily: bool = False):
     """The SQL condition for the lines a period shows (see the module rules); `owner_ids` None means everybody."""
     first, after = day_bounds(start, end)
     created = and_(TodoSheetRow.work_date >= start, TodoSheetRow.work_date <= end)
     finished = and_(TodoSheetRow.status == "completed", TodoSheetRow.completed_at >= first, TodoSheetRow.completed_at < after)
+    if daily:
+        finished = and_(finished, TodoSheetRow.section != "recruitment")
     carried = and_(TodoSheetRow.work_date < start, TodoSheetRow.status == "pending") if end >= agency_today() else None
     shown = or_(created, finished) if carried is None else or_(created, finished, carried)
     return shown if owner_ids is None else and_(TodoSheetRow.owner_id.in_(list(owner_ids)), shown)
@@ -251,10 +253,10 @@ def serialise(rows: list[TodoSheetRow], names: dict[str, str], start: date, end:
     } for r in rows]
 
 
-def load_rows(db: Session, owner_ids: Iterable[str] | None, start: date, end: date, columns: dict[str, list[dict]] | None = None) -> list[dict]:
+def load_rows(db: Session, owner_ids: Iterable[str] | None, start: date, end: date, columns: dict[str, list[dict]] | None = None, *, daily: bool = False) -> list[dict]:
     if columns is None:
         columns = live_columns(db)
-    rows = list(db.scalars(select(TodoSheetRow).where(visible_filter(owner_ids, start, end), TodoSheetRow.section.in_(columns))
+    rows = list(db.scalars(select(TodoSheetRow).where(visible_filter(owner_ids, start, end, daily=daily), TodoSheetRow.section.in_(columns))
                            .order_by(case((TodoSheetRow.section == "passport", None), else_=TodoSheetRow.work_date),
                                      TodoSheetRow.position, TodoSheetRow.created_at, TodoSheetRow.id)))
     names = names_of(db, (i for r in rows for i in (r.owner_id, r.created_by_id, r.updated_by_id, r.completed_by_id)))

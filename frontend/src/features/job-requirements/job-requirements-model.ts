@@ -17,7 +17,7 @@ export type RowFilter = StatusFilter | 'dueSoon' | 'overdue'
  */
 export const DETAIL_KEYS = [
   'position', 'vacancies', 'placeOfWork', 'contractPeriod', 'qualification', 'agePreference', 'additionalSkills', 'basicSalary', 'workingHours',
-  'overtime', 'otCalculation', 'food', 'accommodation', 'insurance', 'transport', 'remarks', 'deadline',
+  'overtime', 'otCalculation', 'food', 'accommodation', 'insurance', 'transport', 'remarks', 'deadline', 'companyProfile',
 ] as const
 export type DetailKey = typeof DETAIL_KEYS[number]
 export type Details = Partial<Record<DetailKey, string>>
@@ -460,6 +460,7 @@ export interface RequirementForm {
   general: GeneralRow[]
   deadline: string
   remarks: string
+  companyProfile: string
   /** The particulars every form starts with (the built-in eight, then the catalog's standard ones): an empty one is not stored. */
   defaults: string[]
   fromLegacy: { positions: boolean; general: boolean }
@@ -479,6 +480,7 @@ export function formFor(item: Pick<RequirementItem, 'details' | 'positions' | 'g
     general: mergeGeneral(savedGeneral.length ? savedGeneral : oldGeneral, defaults),
     deadline: text(item.details?.deadline),
     remarks: item.details?.remarks ?? '',
+    companyProfile: item.details?.companyProfile ?? '',
     defaults,
     fromLegacy: { positions: old !== null, general: oldGeneral.length > 0 },
   }
@@ -524,6 +526,7 @@ export function buildPatch(start: RequirementForm, form: RequirementForm): Requi
     if (general.length === 0 && start.fromLegacy.general) for (const [key] of LEGACY_GENERAL_KEYS) details[key] = ''
   }
   if (text(form.deadline) !== text(start.deadline)) details.deadline = text(form.deadline)
+  if (text(form.companyProfile) !== text(start.companyProfile)) details.companyProfile = text(form.companyProfile)
   if (text(form.remarks) !== text(start.remarks)) details.remarks = text(form.remarks)
   if (Object.keys(details).length) patch.details = details
   return patch

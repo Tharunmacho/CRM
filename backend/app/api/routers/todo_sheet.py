@@ -211,7 +211,7 @@ def read_sheet(date_: str | None = Query(None, alias="date", pattern=DAY), userI
     keys = tuple(s["key"] for s in sections)
     sheet.ensure_passport_serial(db)
     columns = sheet.live_columns(db, keys, priority_owner)
-    rows = sheet.load_rows(db, [person.id], day, day, columns)
+    rows = sheet.load_rows(db, [person.id], day, day, columns, daily=True)
     next_serial = db.scalar(sql_text(
         "SELECT last_value + CASE WHEN is_called THEN 1 ELSE 0 END FROM todo_passport_serial"
     ))

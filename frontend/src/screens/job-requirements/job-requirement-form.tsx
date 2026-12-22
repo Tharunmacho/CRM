@@ -155,6 +155,12 @@ export function JobRequirementForm({ item, options = [], gone = false, onClose, 
       <div className="jrf" ref={root} onKeyDown={enterMoves}>
         {gone && <p role="alert" className="jr-gone">This requirement was deleted by someone else. What you typed is still here, but it can no longer be saved.</p>}
 
+        <Field label="About the employer">
+          <Textarea rows={1} minRows={1} maxRows={6} value={form.companyProfile} maxLength={LIMITS.details}
+            placeholder="A well-established academy for classical dance and music"
+            onChange={(event) => edit((current) => ({ ...current, companyProfile: event.target.value }))} />
+        </Field>
+
         {/* 1 ------------------------------------------------------------ job positions */}
         <section className="jrf-section" aria-labelledby="jrf-h1">
           <Band no={1} id="jrf-h1" title="Job positions" />

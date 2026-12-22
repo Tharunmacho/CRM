@@ -66,7 +66,8 @@ test('the suggestions and defaults are the client\'s: eight particulars in his o
   assert.ok(m.QUICK_REQUIREMENT_FIELDS.every((name) => m.REQUIREMENT_FIELD_SUGGESTIONS.includes(name)))
   assert.notEqual(m.makeId(), m.makeId())
   assert.deepEqual([...m.DETAIL_KEYS].filter((key) => key === 'deadline' || key === 'remarks'), ['remarks', 'deadline'], 'the legacy keys are still the server\'s')
-  assert.equal(m.DETAIL_KEYS.length, 17)
+  assert.equal(m.DETAIL_KEYS.length, 18)
+  assert.ok(m.DETAIL_KEYS.includes('companyProfile'))
   for (const old of ['salary', 'benefits', 'ageLimit', 'experience', 'gender', 'education', 'interviewDate', 'notes', 'text']) assert.ok(!m.DETAIL_KEYS.includes(old), old)
 })
 
@@ -414,4 +415,13 @@ test('Country and Assigned to grow for long texts, out of the spare room only, a
   const crowded = m.columnWidths(1053, 3, { client: 20, details: 30, country: 20, owner: 30 })
   assert.equal(crowded.country, m.FIXED_WIDTHS.country, 'with extra columns nothing grows: the box scrolls instead')
   assert.equal(crowded.owner, m.FIXED_WIDTHS.owner)
+})
+
+test('the employer profile can be added, edited and cleared without changing the positions', () => {
+  const profile = 'A well-established academy for classical dance and music'
+  const start = m.formFor(saved())
+  assert.deepEqual(m.buildPatch(start, { ...start, companyProfile: profile }), { details: { companyProfile: profile } })
+  const loaded = m.formFor(saved({ details: { companyProfile: profile } }))
+  assert.equal(loaded.companyProfile, profile)
+  assert.deepEqual(m.buildPatch(loaded, { ...loaded, companyProfile: '' }), { details: { companyProfile: '' } })
 })

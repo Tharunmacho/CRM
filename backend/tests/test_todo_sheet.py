@@ -297,7 +297,7 @@ def ids(api, day, user=None):
 
 
 def test_the_day_rules_created_completed_carried_reopened_and_past(sheet_client, workspace):
-    """A line shows on its creation day; on the day it is completed; every day after creation while Pending; never after the day it was completed."""
+    """Recruitment lines stay on their creation day and appear on later days only while pending."""
     tomorrow = TODAY + timedelta(days=1)
     name = column(sheet_client, "recruitment", "Client")
     pending = seed(workspace, "owner", TWO_DAYS_AGO, "recruitment")                       # created 2 days ago, still Pending
@@ -310,11 +310,11 @@ def test_the_day_rules_created_completed_carried_reopened_and_past(sheet_client,
     today = ids(sheet_client, TODAY)
     assert finished_then not in today and today[pending]["carried"] is True and today[pending]["overdue"] is True
     assert today[made_today]["carried"] is False
-    # completing the carried line: it stays today as Completed (with its carried-from date) and is gone tomorrow
+    # Completing the carried line removes it from later sheets immediately.
     done = sheet_client.patch(f"{URL}/rows/{pending}", json={"status": "completed"}).json()
     assert done["status"] == "completed" and done["completedAt"] and done["carried"] is False       # a single-line read: its own day
     today = ids(sheet_client, TODAY)
-    assert (today[pending]["carried"], today[pending]["status"], today[pending]["overdue"]) == (True, "completed", False)
+    assert pending not in today
     assert pending not in ids(sheet_client, tomorrow) and made_today in ids(sheet_client, tomorrow)   # made_today is still Pending
     assert pending not in ids(sheet_client, YESTERDAY)                                              # yesterday had neither created nor completed it
     assert pending in ids(sheet_client, TWO_DAYS_AGO)                                               # but its creation day still has it, now Completed
