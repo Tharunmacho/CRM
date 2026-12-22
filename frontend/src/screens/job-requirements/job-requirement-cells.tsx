@@ -172,6 +172,7 @@ export function StatusToggle({ item, onFlip }: { item: RequirementItem; onFlip: 
 export function DetailsButton({ item, today, onOpen }: { item: RequirementItem; today: string; onOpen: () => void }) {
   const info = positionsInfo(item)
   const summary = positionsSummary(item)
+  const profile = item.details?.companyProfile?.trim()
   const chip = deadlineChip(item, today)
   // A row from before the multi-position form only has the flat keys: show its one position the same way.
   const old = info.count === 0 ? item.details : null
@@ -186,12 +187,13 @@ export function DetailsButton({ item, today, onOpen }: { item: RequirementItem; 
   return (
     <span className="jr-details-box">
       <button type="button" className={cn('jr-details', filled && 'is-filled')} onClick={onOpen} aria-label={`Job positions of ${item.clientName || 'this requirement'}: ${summary || 'empty'}. Open the form`}
-        title={summary ? `${summary} (open the form)` : 'Open the requirement form'}>
+        aria-description={profile || undefined} title={summary ? `${summary} (open the form)` : 'Open the requirement form'}>
         {filled
           ? <span className="jr-details-text">
+            {profile && <span className="jr-company-particulars">{profile}</span>}
             {shown.length > 0
               ? <span className="jr-pos-chips">{shown.map((title, index) => <span key={`${title}-${index}`} className="jr-pos-chip" title={title}>{title}</span>)}{more > 0 && <span className="jr-pos-chip is-more">+{more}</span>}</span>
-              : <span className="jr-pos-facts">{summary || 'Details added'}</span>}
+              : <span className="jr-pos-facts">{summary || (profile ? 'Add positions' : 'Details added')}</span>}
             <span className="jr-pos-facts" title={facts || undefined}>{facts || 'Open the form'}</span>
           </span>
           : <><Plus size={14} aria-hidden="true" /><span>Add positions</span></>}
