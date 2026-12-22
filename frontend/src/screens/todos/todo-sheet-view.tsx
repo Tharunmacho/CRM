@@ -47,7 +47,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
   const editablePassportSerial = passportSerialIndex >= 0
   // the Show filter hides lines by status; a row nobody has saved yet is always visible, so typing never loses its place
   const [followUp, setFollowUp] = useState<'current' | 'unprocessed'>('current')
-  const unprocessed = box === 'recruitment' && followUp === 'unprocessed'
+  const unprocessed = box !== 'passport' && followUp === 'unprocessed'
   const [passportSearch, setPassportSearch] = useState('')
   const [passportRef, setPassportRef] = useState('')
   const [passportCompany, setPassportCompany] = useState('')
@@ -78,7 +78,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
       && (!passportCompany || filterValue(cell(row, companyColumn)) === passportCompany)
   }
   const matchesFollowUp = (line: SheetLine | null) => {
-    if (box !== 'recruitment') return true
+    if (box === 'passport') return true
     if (unprocessed) return !!line && line.workDate < date && line.status === 'pending'
     return !line || line.workDate === date
   }
@@ -123,11 +123,11 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
   const fixed = (management ? FIXED_ADMIN : FIXED) - (editablePassportSerial ? 56 : 0)
   const columnWidths = columns.map(column => {
     if (!passport) return MIN_COLUMN
-    if (column.name.toLowerCase().replace(/[^a-z0-9]/g, '') === 'sno') return 64
+    if (column.name.toLowerCase().replace(/[^a-z0-9]/g, '') === 'sno') return 72
     if (column.kind === 'date') return 122
     const compact = column.id === passportColumn || column.id === refColumn
     const roomy = [nameColumn, companyColumn].includes(column.id) || column.kind === 'longtext'
-    const minimum = compact ? 112 : roomy ? 124 : 86
+    const minimum = compact ? 112 : roomy ? 124 : 104
     const longestValue = rows.reduce((longest, row) => {
       const savedValue = row.line?.cells[column.id] ?? ''
       for (const line of savedValue.split(/\r?\n/)) {
@@ -141,7 +141,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
     const controls = column.kind === 'dropdown' ? 28 : 16
     return Math.max(minimum, Math.min(compact ? 190 : 200, longestValue * 8 + controls))
   })
-  const passportStatusWidth = 72
+  const passportStatusWidth = 112
   const passportActionsWidth = 112
   const passportSerialWidth = editablePassportSerial ? 0 : 48
   const dataWidth = columnWidths.reduce((sum, width) => sum + width, 0)
@@ -197,7 +197,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
     </header>
 
     {toolbar}
-    {box === 'recruitment' && <div className="td-follow-up-filter" role="group" aria-label="Recruitment follow-up sheet">
+    {box !== 'passport' && <div className="td-follow-up-filter" role="group" aria-label="To Do sheet filter">
       <Button size="sm" variant={unprocessed ? 'secondary' : 'primary'} aria-pressed={!unprocessed} onClick={() => setFollowUp('current')}>Current</Button>
       <Button size="sm" variant={unprocessed ? 'primary' : 'secondary'} aria-pressed={unprocessed} onClick={() => setFollowUp('unprocessed')}>Unprocessed</Button>
     </div>}
@@ -258,7 +258,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
           </tr></thead>
           <tbody>
             {filteringPassport && !rows.length && <tr><td colSpan={columns.length + (editablePassportSerial ? 2 : 3)}>No entries match these filters.</td></tr>}
-            {box === 'recruitment' && !sheet.loading && !rows.length && !earlier.length && <tr>
+            {box !== 'passport' && !sheet.loading && !rows.length && !earlier.length && <tr>
               <td colSpan={columns.length + 3}>{unprocessed ? 'No unprocessed follow-ups match these filters.' : 'No current follow-ups match these filters.'}</td>
             </tr>}
             {rows.map((row, rowIndex) => <TodoRow key={row.key} info={info} columns={columns} row={row} number={rowIndex + 1} hideSerial={editablePassportSerial} compactValueColumns={passport ? [passportColumn, refColumn] : undefined} draftSerial={passportSerialIndex < 0 ? undefined : { index: passportSerialIndex, value: sheet.nextPassportSerial }} error={sheet.errors[row.key]}

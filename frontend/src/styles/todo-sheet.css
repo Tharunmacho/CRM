@@ -415,9 +415,17 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.td-sheet[data-box='passport'] .td-carried { white-space: normal; }
+:root:root:root .td .td-sheet[data-box='passport'] .td-grid .td-carried {
+  padding-inline: 5px;
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+:root:root:root .td .td-sheet[data-box='passport'] .td-grid thead th:first-child { white-space: nowrap; }
+:root:root:root .td .td-sheet[data-box='passport'] .td-grid .td-colname { overflow-wrap: normal; }
+.td-sheet[data-box='passport'] .td-grid .custom-select-trigger > span { font-size: 12px; }
+.td-sheet[data-box='passport'] .td-grid .td-passport-date .date-picker-trigger { font-size: 12px; }
 :root:root:root .td .td-sheet[data-box='passport'] .td-grid tbody .td-row-actions { white-space: normal; }
-:root:root:root .td .td-sheet[data-box='passport'] .td-grid .td-colname { overflow-wrap: anywhere; }
 :root:root:root .td .td-sheet[data-box='passport'] .td-grid :is(.td-rowmove, .td-edit, .td-delete) { width: 24px; }
 .td-passport-tools .td-field > :last-child { min-height: var(--td-field); }
 

@@ -223,7 +223,7 @@ def visible_filter(owner_ids: Iterable[str] | None, start: date, end: date, *, d
     created = and_(TodoSheetRow.work_date >= start, TodoSheetRow.work_date <= end)
     finished = and_(TodoSheetRow.status == "completed", TodoSheetRow.completed_at >= first, TodoSheetRow.completed_at < after)
     if daily:
-        finished = and_(finished, TodoSheetRow.section != "recruitment")
+        finished = and_(finished, TodoSheetRow.section == "passport")
     carried = and_(TodoSheetRow.work_date < start, TodoSheetRow.status == "pending") if end >= agency_today() else None
     shown = or_(created, finished) if carried is None else or_(created, finished, carried)
     return shown if owner_ids is None else and_(TodoSheetRow.owner_id.in_(list(owner_ids)), shown)
