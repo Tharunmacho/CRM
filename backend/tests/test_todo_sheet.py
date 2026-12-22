@@ -282,10 +282,10 @@ def test_pending_lines_carry_over_until_completed(sheet_client, workspace):
     assert old not in {r["id"] for r in yesterday["rows"]} and len(yesterday["rows"]) == 1      # a past day shows what was created or completed that day
     first_day = sheet_client.get(URL, params={"date": TWO_DAYS_AGO.isoformat()}).json()
     assert len(first_day["rows"]) == 2 and not any(r["carried"] for r in first_day["rows"])
-    # Completing it removes it from every later daily sheet and keeps it on its own day.
+    # Interviews still show on the day they were completed and on their original day.
     assert sheet_client.patch(f"{URL}/rows/{old}", json={"status": "completed"}).status_code == 200
     today = sheet_client.get(URL, params={"date": TODAY.isoformat()}).json()
-    assert old not in {r["id"] for r in today["rows"]}
+    assert {r["id"]: (r["carried"], r["status"], r["overdue"]) for r in today["rows"]}[old] == (True, "completed", False)
     tomorrow = sheet_client.get(URL, params={"date": (TODAY + timedelta(days=1)).isoformat()}).json()
     assert old not in {r["id"] for r in tomorrow["rows"]}
     assert old in {r["id"] for r in sheet_client.get(URL, params={"date": TWO_DAYS_AGO.isoformat()}).json()["rows"]}

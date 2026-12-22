@@ -47,7 +47,8 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
   const editablePassportSerial = passportSerialIndex >= 0
   // the Show filter hides lines by status; a row nobody has saved yet is always visible, so typing never loses its place
   const [followUp, setFollowUp] = useState<'current' | 'unprocessed'>('current')
-  const unprocessed = box !== 'passport' && followUp === 'unprocessed'
+  const isFollowUp = box === 'recruitment' || box === 'admin'
+  const unprocessed = isFollowUp && followUp === 'unprocessed'
   const [passportSearch, setPassportSearch] = useState('')
   const [passportRef, setPassportRef] = useState('')
   const [passportCompany, setPassportCompany] = useState('')
@@ -78,7 +79,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
       && (!passportCompany || filterValue(cell(row, companyColumn)) === passportCompany)
   }
   const matchesFollowUp = (line: SheetLine | null) => {
-    if (box === 'passport') return true
+    if (!isFollowUp) return true
     if (unprocessed) return !!line && line.workDate < date && line.status === 'pending'
     return !line || line.workDate === date
   }
@@ -197,7 +198,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
     </header>
 
     {toolbar}
-    {box !== 'passport' && <div className="td-follow-up-filter" role="group" aria-label="To Do sheet filter">
+    {isFollowUp && <div className="td-follow-up-filter" role="group" aria-label="To Do sheet filter">
       <Button size="sm" variant={unprocessed ? 'secondary' : 'primary'} aria-pressed={!unprocessed} onClick={() => setFollowUp('current')}>Current</Button>
       <Button size="sm" variant={unprocessed ? 'primary' : 'secondary'} aria-pressed={unprocessed} onClick={() => setFollowUp('unprocessed')}>Unprocessed</Button>
     </div>}
@@ -258,7 +259,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
           </tr></thead>
           <tbody>
             {filteringPassport && !rows.length && <tr><td colSpan={columns.length + (editablePassportSerial ? 2 : 3)}>No entries match these filters.</td></tr>}
-            {box !== 'passport' && !sheet.loading && !rows.length && !earlier.length && <tr>
+            {isFollowUp && !sheet.loading && !rows.length && !earlier.length && <tr>
               <td colSpan={columns.length + 3}>{unprocessed ? 'No unprocessed follow-ups match these filters.' : 'No current follow-ups match these filters.'}</td>
             </tr>}
             {rows.map((row, rowIndex) => <TodoRow key={row.key} info={info} columns={columns} row={row} number={rowIndex + 1} hideSerial={editablePassportSerial} compactValueColumns={passport ? [passportColumn, refColumn] : undefined} draftSerial={passportSerialIndex < 0 ? undefined : { index: passportSerialIndex, value: sheet.nextPassportSerial }} error={sheet.errors[row.key]}
