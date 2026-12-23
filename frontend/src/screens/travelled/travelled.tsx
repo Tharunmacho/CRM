@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertCircle, Building2, Check, ChevronDown, ChevronRight, Download, FileSpreadsheet, Globe2, Loader2, Plane, RefreshCw, Search, SlidersHorizontal, Users, X } from 'lucide-react'
+import { AlertCircle, Building2, Check, ChevronDown, Download, FileSpreadsheet, Globe2, Loader2, Plane, RefreshCw, Search, SlidersHorizontal, Users, X } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useStore } from '@/shared/state/crm-store'
 import { Button, Input, Select } from '@/shared/ui/primitives'
@@ -14,32 +14,21 @@ import { downloadTravelled, useTravelled } from '@/features/travelled/travelled-
 import { saveApplicationForm } from '@/features/application-form/form-api'
 import { DocInput } from '@/screens/tasks/doc-input'
 import {
-  EMPTY_FILTERS, MONTH_NAMES, PAGE_SIZE_CHOICES, activeChips, agencyToday, barPercent, choosePeriod, chooseTravelDate, clearChip, dateBarLabel, dateLevel,
-  dateSummary, documentsLabel, documentsTitle, drillTo, filterCount, filtersFromParams, formatTravelDay, monthName, moreFilterCount, pageRows, periodValue, queryFor, quickRanges,
-  serialNumber, setFilter, startingPageSize, toggleFilter, toggleIncomplete, withChosen,
+  EMPTY_FILTERS, MONTH_NAMES, PAGE_SIZE_CHOICES, activeChips, agencyToday, choosePeriod, chooseTravelDate, clearChip,
+  dateSummary, documentsLabel, documentsTitle, filterCount, filtersFromParams, formatTravelDay, moreFilterCount, pageRows, periodValue, queryFor, quickRanges,
+  serialNumber, setFilter, startingPageSize, toggleIncomplete, withChosen,
   type PeriodValue, type TravelledFilterKey, type TravelledFilters, type TravelledResult, type TravelledRow,
 } from '@/features/travelled/travelled-model'
 import '@/styles/data-bank-v2.css'
 import '@/styles/travelled.css'
 import '@/styles/touch-targets.css'
 
-const SHOWN = 6
-const BREAKDOWN_KEY = 'crm-travelled-breakdown'
 /** The phone layout: the toolbar is the search box and one Filters button, the rest lives in a bottom sheet. */
 const PHONE = '(max-width: 768px)'
 
 type Options = TravelledResult['options']
 const NO_OPTIONS: Options = { years: [], months: [], undated: 0, clients: [], agencies: [], countries: [], orders: [] }
 
-const readBreakdownOpen = () => { try { return window.localStorage.getItem(BREAKDOWN_KEY) === 'open' } catch { return false } }
-const saveBreakdownOpen = (open: boolean) => { try { window.localStorage.setItem(BREAKDOWN_KEY, open ? 'open' : 'closed') } catch { /* the choice lasts until the page closes */ } }
-
-/**
- * Who has travelled, when, for which client and through which agency. Every choice is in the address
- * (?year=2026&month=05&client=...), so a view can be bookmarked or sent to someone. The table comes first: one slim line of totals above it,
- * one toolbar row (search, Period, Client, Country, Agency, More filters) and, only when a filter is on, a row of chips. The breakdowns are
- * folded away until asked for; clicking a bar narrows the list to it, clicking it again widens it.
- */
 export default function TravelledPage() {
   const store = useStore()
   const [params, setParams] = useSearchParams()
@@ -93,12 +82,10 @@ export default function TravelledPage() {
   const agencies = data ? data.summary.byAgency.filter(item => item.agency !== 'Not recorded').length : 0
   const busy = refreshing || (stale && !error)
 
-  // More filters (desktop popover, phone bottom sheet) and the folded breakdown.
+  // More filters (desktop popover, phone bottom sheet).
   const [moreOpen, setMoreOpen] = useState(false)
   const moreButton = useRef<HTMLButtonElement>(null)
   const morePanel = useRef<HTMLDivElement>(null)
-  const [breakdownOpen, setBreakdownOpen] = useState(readBreakdownOpen)
-  const toggleBreakdown = () => setBreakdownOpen(open => { saveBreakdownOpen(!open); return !open })
   const badge = phone ? filterCount(filters) : moreFilterCount(filters, today)
   useEffect(() => {
     if (!moreOpen) return undefined
@@ -122,7 +109,10 @@ export default function TravelledPage() {
 
   const periodField = <Select aria-label="Period" value={period} onChange={event => {
     const value = event.target.value as PeriodValue
-    if (value === 'custom') setMoreOpen(true); else apply(choosePeriod(filters, value, today))
+    if (value === 'custom') {
+      setMoreOpen(false)
+      requestAnimationFrame(() => document.getElementById('tv-from-date')?.focus())
+    } else apply(choosePeriod(filters, value, today))
   }}>
     <option value="all">All dates</option>
     {quickRanges(today).map(range => <option key={range.key} value={range.key}>{range.label}</option>)}
@@ -191,33 +181,30 @@ export default function TravelledPage() {
           </div>
         </>}
       </div>
+      <div className="tv-date-range" role="group" aria-label="Travel date range">
+        <Field label="From date">
+          <Input id="tv-from-date" type="date" aria-label="From date" min="1990-01-01" max={filters.to || '2100-12-31'} value={filters.from}
+            onChange={event => { if (event.currentTarget.validity.valid) set('from', event.currentTarget.value) }} />
+        </Field>
+        <Field label="To date">
+          <Input type="date" aria-label="To date" min={filters.from || '1990-01-01'} max="2100-12-31" value={filters.to}
+            onChange={event => { if (event.currentTarget.validity.valid) set('to', event.currentTarget.value) }} />
+        </Field>
+      </div>
     </section>
 
-    <div className="tv-meta">
-      {chips.length > 0 && <div className="tv-chips" role="group" aria-label="Filters in use">
+    {chips.length > 0 && <div className="tv-meta">
+      <div className="tv-chips" role="group" aria-label="Filters in use">
         {chips.map(chip => <button key={chip.key} type="button" className="tv-chip" onClick={() => apply(clearChip(filters, chip.key))} aria-label={`Remove ${chip.label}`}>{chip.label}<X size={12} aria-hidden="true" /></button>)}
         <button type="button" className="tv-clear" onClick={clearAll}>Clear all</button>
-      </div>}
-      {data && <button type="button" className="tv-breakdown-toggle" aria-expanded={breakdownOpen} aria-controls="tv-breakdowns" onClick={toggleBreakdown}>
-        <ChevronRight size={15} aria-hidden="true" className="tv-chevron" />Breakdown
-      </button>}
-    </div>
+      </div>
+    </div>}
 
     {(error || exportError) && <div role="alert" className="tv-alert"><span><AlertCircle size={15} aria-hidden="true" />{error || exportError}{error && data && ' Showing the last loaded list.'}</span>{error ? <button type="button" onClick={refresh}>Try again</button> : <button type="button" disabled={!!exporting} onClick={() => void exportFile(lastExport)}>Try again</button>}</div>}
 
     {!data
       ? !error && <SnapshotState label="Loading travelled candidates" />
       : <div className={stale ? 'tv-body is-stale' : 'tv-body'}>
-        {breakdownOpen && <div id="tv-breakdowns" className="tv-breakdowns">
-          <DateBreakdown data={data} filters={filters} onPick={value => apply(value)} />
-          <Breakdown title="By client" empty="No clients yet" items={data.summary.byClient.map(item => ({ label: item.client, value: item.client, count: item.count }))}
-            selected={filters.client} onPick={value => apply(toggleFilter(filters, 'client', value))} />
-          <Breakdown title="By agency" empty="No agency recorded yet" items={data.summary.byAgency.map(item => ({ label: item.agency, value: item.agency, count: item.count }))}
-            selected={filters.agency} onPick={value => apply(toggleFilter(filters, 'agency', value))} />
-          <Breakdown title="By country" empty="No countries yet" items={data.summary.byCountry.map(item => ({ label: item.country, value: item.country, count: item.count }))}
-            selected={filters.country} onPick={value => apply(toggleFilter(filters, 'country', value))} />
-        </div>}
-
         {data.rows.length === 0
           ? <section className="tv-card"><EmptyState icon={<Plane size={20} strokeWidth={1.6} />}
             title={chips.length ? 'No one matches these filters' : 'No one has travelled yet'}
@@ -234,64 +221,6 @@ export default function TravelledPage() {
 /** A label above a control, for the fields inside the "More filters" panel. */
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return <div className="tv-field"><span>{label}</span>{children}</div>
-}
-
-/** Years, then the months of a year, then the days of a month: each bar narrows the list, the crumbs above walk back out. */
-function DateBreakdown({ data, filters, onPick }: { data: TravelledResult; filters: TravelledFilters; onPick: (next: TravelledFilters) => void }) {
-  const level = dateLevel(filters)
-  const chosen = { year: filters.year, month: filters.year && filters.month ? `${filters.year}-${filters.month}` : '', day: filters.year && filters.month && filters.day ? `${filters.year}-${filters.month}-${filters.day}` : '' }
-  const items = (level === 'year'
-    ? data.summary.byYear.map(item => ({ value: String(item.year), count: item.count }))
-    : level === 'month' ? data.summary.byMonth.map(item => ({ value: item.month, count: item.count }))
-      : data.summary.byDay.map(item => ({ value: item.date, count: item.count })))
-    .sort((a, b) => a.value.localeCompare(b.value))
-  const largest = Math.max(0, ...items.map(item => item.count))
-  const parent = (value: string) => value === chosen.year ? '' : value === chosen.month ? chosen.year : chosen.month
-  const pick = (value: string) => onPick(chosen[level] === value ? drillTo(filters, parent(value)) : drillTo(filters, value))
-  const title = level === 'year' ? 'By year' : level === 'month' ? 'By month' : 'By day'
-  return <section className="tv-card tv-break tv-date" aria-label={title}>
-    <header>
-      <h2>{title}</h2>
-      <nav className="tv-crumbs" aria-label="Date">
-        <button type="button" className={!filters.year ? 'is-here' : undefined} onClick={() => onPick(drillTo(filters, ''))}>All years</button>
-        {filters.year && <><ChevronRight size={13} aria-hidden="true" /><button type="button" className={!filters.month ? 'is-here' : undefined} onClick={() => onPick(drillTo(filters, filters.year))}>{filters.year}</button></>}
-        {filters.month && <><ChevronRight size={13} aria-hidden="true" /><button type="button" className={!filters.day ? 'is-here' : undefined} onClick={() => onPick(drillTo(filters, `${filters.year}-${filters.month}`))}>{monthName(filters.month)}</button></>}
-        {filters.day && <><ChevronRight size={13} aria-hidden="true" /><span className="is-here">{Number(filters.day)}</span></>}
-      </nav>
-    </header>
-    {items.length === 0 ? <p className="tv-none">Nothing to show for these dates.</p>
-      : <ul className={level === 'day' ? 'tv-bars is-days' : 'tv-bars'}>
-        {items.map(item => <li key={item.value}>
-          <button type="button" className={chosen[level] === item.value ? 'is-chosen' : undefined} aria-pressed={chosen[level] === item.value} onClick={() => pick(item.value)}
-            title={`${dateBarLabel(level, item.value)}: ${item.count.toLocaleString()}`}>
-            <span className="tv-bar-label">{dateBarLabel(level, item.value)}</span>
-            <span className="tv-bar-track" aria-hidden="true"><i style={{ width: `${barPercent(item.count, largest)}%` }} /></span>
-            <span className="tv-bar-count tnum">{item.count.toLocaleString()}</span>
-          </button>
-        </li>)}
-      </ul>}
-  </section>
-}
-
-function Breakdown({ title, items, selected, onPick, empty }: { title: string; items: { label: string; value: string; count: number }[]; selected: string; onPick: (value: string) => void; empty: string }) {
-  const [all, setAll] = useState(false)
-  const sorted = [...items].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
-  const shown = all ? sorted : sorted.slice(0, SHOWN)
-  const largest = Math.max(0, ...sorted.map(item => item.count))
-  return <section className="tv-card tv-break" aria-label={title}>
-    <header><h2>{title}</h2></header>
-    {sorted.length === 0 ? <p className="tv-none">{empty}</p>
-      : <ul className="tv-bars">
-        {shown.map(item => <li key={item.value}>
-          <button type="button" className={selected === item.value ? 'is-chosen' : undefined} aria-pressed={selected === item.value} onClick={() => onPick(item.value)} title={`${item.label}: ${item.count.toLocaleString()}`}>
-            <span className="tv-bar-label">{item.label}</span>
-            <span className="tv-bar-track" aria-hidden="true"><i style={{ width: `${barPercent(item.count, largest)}%` }} /></span>
-            <span className="tv-bar-count tnum">{item.count.toLocaleString()}</span>
-          </button>
-        </li>)}
-      </ul>}
-    {sorted.length > SHOWN && <button type="button" className="tv-more" onClick={() => setAll(value => !value)}>{all ? 'Show fewer' : `Show all ${sorted.length}`}</button>}
-  </section>
 }
 
 function TravelTable({ rows, total, page, pageSize, filtered, canEditDoc, onSaveDoc, onPage, onPageSize }: { rows: TravelledRow[]; total: number; page: number; pageSize: number; filtered: boolean; canEditDoc: boolean; onSaveDoc: (row: TravelledRow, iso: string | null) => Promise<void>; onPage: (page: number) => void; onPageSize: (size: number) => void }) {

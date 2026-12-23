@@ -16,6 +16,14 @@ const { EMPTY_FILTERS, choosePeriod, filterCount, filtersFromParams, moreFilterC
 const parse = (query) => filtersFromParams(new URLSearchParams(query))
 const TODAY = '2026-11-20'
 
+test('a custom travel range replaces the calendar preset and combines with other filters', () => {
+  const from = model.setFilter(parse('year=2026&month=11&client=Acme'), 'from', '2026-10-24')
+  const range = model.setFilter(from, 'to', '2026-11-12')
+  assert.equal(queryFor(range), 'from=2026-10-24&to=2026-11-12&client=Acme')
+  assert.deepEqual(parse(queryFor(range)), range)
+  assert.equal(queryFor(model.clearChip(range, 'date')), 'client=Acme')
+})
+
 test('the Period select says what the date filters mean', () => {
   assert.equal(periodValue(EMPTY_FILTERS, TODAY), 'all')
   assert.equal(periodValue(parse('year=2026&month=11'), TODAY), 'this-month')
@@ -84,26 +92,22 @@ test('a page starts at 25 (10 on a phone) unless the person chose a size', () =>
   assert.equal(startingPageSize(37, false), 25, 'a size that is not offered is ignored')
 })
 
-test('the screen: header totals, ONE toolbar row, chips only while a filter is on, a folded Breakdown, a paged table', async () => {
+test('the screen: header totals, a toolbar with a date range, active filter chips and a paged table', async () => {
   const source = await read('screens/travelled/travelled.tsx')
   // the four totals are cards (the shared SummaryCards look), not small pills: Travelled, Clients, Countries, Agencies
   assert.match(source, /<SummaryCards items=\{\[/)
   for (const label of ['Travelled', 'Plane', 'Building2', 'Globe2', 'Users']) assert.match(source, new RegExp(label))
   assert.doesNotMatch(source, /<ul className="tv-stats"/)
   assert.equal([...source.matchAll(/<section className="tv-toolbar"/g)].length, 1, 'one toolbar')
-  for (const label of ['Period', 'Client', 'Country', 'Agency']) assert.match(source, new RegExp(`aria-label="${label}"`))
+  for (const label of ['Period', 'Client', 'Country', 'Agency', 'From date', 'To date']) assert.match(source, new RegExp(`aria-label="${label}"`))
   assert.match(source, /More filters/)
   assert.match(source, /aria-expanded=\{moreOpen\}/)
   for (const label of ['Year', 'Travel month', 'Date of travel', 'Job or order']) assert.match(source, new RegExp(`aria-label="${label}"`))
   assert.match(source, /Missing documents only/)
-  assert.match(source, /\{chips\.length > 0 && <div className="tv-chips"/, 'the chips row exists only while a filter is on')
+  assert.match(source, /\{chips\.length > 0 && <div className="tv-meta"/, 'the chips row exists only while a filter is on')
   assert.match(source, /Clear all/)
   for (const gone of ['Show all candidates', 'All travelled candidates are shown when no filters', 'tv-quick', '<details className="tv-breakdown-panel"']) assert.ok(!source.includes(gone), `${gone} is gone`)
-  assert.match(source, /aria-expanded=\{breakdownOpen\}/)
-  assert.match(source, /\{breakdownOpen && <div id="tv-breakdowns"/, 'the breakdown cards are not even rendered while folded')
-  assert.match(source, /useState\(readBreakdownOpen\)/)
-  assert.match(source, /const readBreakdownOpen = \(\) => \{ try \{[^}]*\} catch \{ return false \} \}/, 'localStorage is read inside try/catch and closed is the default')
-  assert.match(source, /const saveBreakdownOpen = [^\n]*try \{[^\n]*localStorage\.setItem[^\n]*\} catch/)
+  assert.doesNotMatch(source, /tv-breakdowns|DateBreakdown|breakdownOpen/)
   assert.match(source, /<Pager page=\{page\} pageSize=\{pageSize\} total=\{rows\.length\} noun="candidates"/)
   assert.match(source, /const shown = pageRows\(rows, page, pageSize\)/, 'pages are slices of the loaded rows (no new request)')
   assert.match(source, /useEffect\(\(\) => \{ setPage\(0\) \}, \[filterQuery\]\)/, 'a new filter goes back to page one')
@@ -123,9 +127,9 @@ test('the toolbar and the table sit above the fold: slim header, 40px controls, 
   assert.match(css, /\.tv-table th \{ position: sticky; top: var\(--topbar-h, 64px\);/, 'the header sticks under the top bar while the page scrolls')
   assert.match(css, /\.tv-table td \{[^}]*height: 56px;/)
   assert.doesNotMatch(css, /\.tv-c-[a-z]+ \{ width: \d+%; \}/, 'columns size to their content, no fixed shares')
-  // the order of the page: header, toolbar, chips row, breakdown (folded), table
+  // the order of the page: header, toolbar, chips row, table
   const source = await read('screens/travelled/travelled.tsx')
-  const order = ['<PageHeader', 'className="tv-toolbar"', 'className="tv-meta"', 'tv-breakdowns', '<TravelTable'].map(marker => source.indexOf(marker))
+  const order = ['<PageHeader', 'className="tv-toolbar"', 'className="tv-meta"', '<TravelTable'].map(marker => source.indexOf(marker))
   assert.ok(order.every((position, index) => position > 0 && (index === 0 || position > order[index - 1])), order.join(','))
 })
 
@@ -151,7 +155,7 @@ test('keyboard: Escape closes More filters and gives the focus back; outside cli
   assert.match(source, /target\.closest\('\.custom-select-popup'\)/)
   assert.match(source, /role="dialog" aria-label=/)
   const css = await read('styles/travelled.css')
-  assert.match(css, /\.tv-more-toggle, \.tv-breakdown-toggle, \.tv-sheet-close\):focus-visible \{ outline: 2px solid var\(--primary\);/)
+  assert.match(css, /\.tv-more-toggle, \.tv-sheet-close\):focus-visible \{ outline: 2px solid var\(--primary\);/)
 })
 
 test('light and dark follow the theme: no hard-coded colours in the new rules', async () => {

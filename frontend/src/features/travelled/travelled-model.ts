@@ -144,6 +144,7 @@ export function queryFor(filters: TravelledFilters): string {
 export function setFilter(filters: TravelledFilters, key: TravelledFilterKey, value: string): TravelledFilters {
   const next = { ...filters, [key]: value }
   if (key === 'year' || key === 'month' || key === 'day' || key === 'from' || key === 'to') next.undated = ''
+  if (key === 'from' || key === 'to') next.year = next.month = next.day = ''
   if (key === 'year') { next.month = ''; next.day = '' }
   if (key === 'month') next.day = ''
   if (key === 'client') next.order = ''
