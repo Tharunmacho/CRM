@@ -14,11 +14,11 @@ const m = await load('../src/features/reports/client-status-model.ts')
 const row = (over = {}) => ({
   sNo: 1, applicationId: 'a1', candidateId: 'c1', orderId: 'o1', clientId: 'acme', client: 'Acme Test', orderRef: '', ownerId: 'u1', owner: 'Staff',
   name: 'JAYAPRAKASH', position: 'ELECTRICAL FOREMAN', passportNo: 'X3565434', passportExpiry: '06.03.2034', dob: '24.12.1990', contact: '9940502762',
-  activityId: 'event:1', movementDay: '2026-12-03', stageLabel: 'Visa received', doc: '', status: '', remarks: '', ref: 'FT', originalPassport: 'Recd', offer: '22.10.26', signedOffer: 'Recd', visa: 'Recd', stageNo: 11, travelled: false, ...over,
+  activityId: 'event:1', activityKind: 'Stage completed', completion: true, movementDay: '2026-12-03', stageLabel: 'Visa received', doc: '', status: '', remarks: '', ref: 'FT', originalPassport: 'Recd', offer: '22.10.26', signedOffer: 'Recd', visa: 'Recd', stageNo: 11, travelled: false, ...over,
 })
 
 test('the headings are the recruiter sheet, in order, with an activity date', async () => {
-  const sheet = ['S.No', 'DOC', 'Client', 'Candidate', 'Passport', 'Job title', 'Agency', 'Status', 'Activity date', 'Remarks']
+  const sheet = ['S.No', 'DOC', 'Client', 'Candidate', 'Passport', 'Job title', 'Agency', 'Recruiter', 'Activity', 'Stage', 'Status', 'Activity date', 'Remarks']
   assert.deepEqual(m.CLIENT_STATUS_HEADER, sheet)
   const sample = row()
   for (const column of m.CLIENT_STATUS_COLUMNS) assert.ok(column.key in sample, column.key)
@@ -48,7 +48,8 @@ test('the cards count filled cells; a click keeps the rows that have it and a se
   assert.equal(m.toggleCard(null, 'visas'), 'visas')
   assert.equal(m.toggleCard('visas', 'visas'), null)
   assert.equal(m.toggleCard('visas', 'passports'), 'passports')
-  assert.equal(m.toggleCard('visas', 'selected'), null)
+  assert.equal(m.toggleCard('visas', 'selected'), 'selected')
+  assert.equal(m.countRows([...rows, row({ completion: false, offer: '', signedOffer: '', originalPassport: '', visa: '' })]).selected, 3)
 })
 
 test('the search finds a name, passport or ref, and a phone typed with spaces', () => {

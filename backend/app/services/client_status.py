@@ -199,7 +199,11 @@ def _read_rows(db: Session, user: User, zone: str, include_early: bool, now: dat
                      ApplicationStage.outcome, ApplicationStage.data, ApplicationStage.amount)
               .join(Application, Application.id == ApplicationStage.application_id))
     if history:
-        stages = stages.add_columns(ApplicationStage.id, ApplicationStage.reopened_reason)
+        credited_user = aliased(User)
+        credited_id = func.coalesce(ApplicationStage.completed_by, ApplicationStage.owner_id)
+        stages = stages.add_columns(
+            ApplicationStage.id, ApplicationStage.reopened_reason, credited_id, credited_user.name,
+        ).outerjoin(credited_user, credited_user.id == credited_id)
     else:
         stages = stages.where(or_(ApplicationStage.stage.in_((OFFER_STAGE, ADVANCE_STAGE, PASSPORT_STAGE, VISA_STAGE, TOTAL_STAGES)),
                          ApplicationStage.stage == Application.current_stage - 1),
@@ -269,8 +273,8 @@ def assemble_history(found, stage_rows, zone: str) -> list[dict]:
     completed = defaultdict(list)
     tickets = {}
     for record in stage_rows:
-        app_id, stage, attempt, _, _, _, _, _, reopened = record
-        if reopened is None:
+        app_id, stage, attempt, _, outcome, _, _, _, reopened, _, _ = record
+        if not reopened and outcome != "Unfit: reapplying":
             completed[app_id].append(record)
         if stage == TOTAL_STAGES and (app_id not in tickets or attempt > tickets[app_id].attempt):
             tickets[app_id] = record
@@ -281,9 +285,17 @@ def assemble_history(found, stage_rows, zone: str) -> list[dict]:
     for row in rows:
         app_id, candidate_id = row["applicationId"], row["candidateId"]
         placement = placements[(app_id, candidate_id)]
-        for _, stage, _, moment, outcome, _, _, record_id, _ in completed[app_id]:
+        for _, stage, _, moment, outcome, data, _, record_id, _, actor_id, actor_name in completed[app_id]:
             day = moment.astimezone(tz).date().isoformat()
-            events.append(_activity(row, f"completed:{record_id}", stage, day, _text(outcome) or "Completed"))
+            event = _activity(row, f"completed:{record_id}", stage, day, _text(outcome) or "Completed")
+            event.update(
+                ownerId=actor_id, owner=_text(actor_name), completion=True, activityKind="Stage completed",
+                offer=day if stage == OFFER_STAGE and outcome in ("Agreed", "Declined") else "",
+                signedOffer=RECEIVED if stage == OFFER_STAGE and (outcome == "Agreed" or (data or {}).get("result") == "agreed") else "",
+                originalPassport=RECEIVED if stage == PASSPORT_STAGE and outcome == "Collected" else "",
+                visa=RECEIVED if stage == VISA_STAGE and outcome == "Arrived" else "",
+            )
+            events.append(event)
 
         if (app_id is None or placement.status == ApplicationStatus.active) and row["movementDay"]:
             activity_id = f"current:{app_id}:{row['stageNo']}" if app_id else f"prescreen:{candidate_id}"
@@ -292,21 +304,22 @@ def assemble_history(found, stage_rows, zone: str) -> list[dict]:
         # Like the Travelled report, choose the latest ticket attempt before checking whether it was reopened.
         ticket = tickets.get(app_id)
         if row["travelled"]:
-            day = recorded_travel_day((ticket.data or {}).get("travelDate")) if ticket and ticket.reopened_reason is None else None
+            day = recorded_travel_day((ticket.data or {}).get("travelDate")) if ticket and not ticket.reopened_reason else None
             events.append(_activity(row, f"travel:{app_id}", TOTAL_STAGES, day, "Travelled", travelled=True))
 
     return sorted(events, key=lambda event: (event["movementDay"] or "", event["activityId"]), reverse=True)
 
 
 def _activity(row: dict, activity_id: str, stage: int, day: str | None, status: str, *, travelled: bool = False) -> dict:
-    return {**row, "activityId": activity_id, "stageNo": stage, "stageLabel": stage_by_no(stage).title,
+    return {**row, "completion": False, "activityKind": "Travelled" if travelled else "In progress", "offer": "", "signedOffer": "", "originalPassport": "", "visa": "",
+            "activityId": activity_id, "stageNo": stage, "stageLabel": stage_by_no(stage).title,
             "movementDay": day, "movementMonth": day[:7] if day else None, "status": status, "travelled": travelled}
 
 
 # ------------------------------------------------------------------------------------------------ the answer
 
 def counts(rows: list[dict]) -> dict:
-    result = {"selected": len(rows)}
+    result = {"selected": sum(row.get("completion", True) for row in rows)}
     for key, field in COUNT_KEYS:
         result[key] = sum(1 for row in rows if row[field])
     return result

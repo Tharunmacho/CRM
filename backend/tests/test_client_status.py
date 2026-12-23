@@ -267,3 +267,18 @@ def test_history_travel_date_only_comes_from_the_latest_valid_ticket(env, latest
     assert get(env, process="history", travelled="true", to="2026-11-08")["total"] == 0
     stages = get(env, process="history", stage=13, q="Flown Person")["rows"]
     assert stages and all(not row["travelled"] for row in stages)
+
+
+def test_history_counts_only_dated_milestones_and_credits_recorded_recruiter(env):
+    env.actor = SimpleNamespace(id="manager", role=Role.manager)
+    with env.sessions() as db:
+        offer = db.query(ApplicationStage).filter_by(application_id="a-jaya", stage=5).one()
+        offer.completed_by = "manager"
+        db.commit()
+
+    report = get(env, process="history", q="Jaya")
+    assert report["counts"] == {"selected": 4, "offers": 1, "signedOffers": 1, "passports": 1, "visas": 1}
+    mine = get(env, process="history", q="Jaya", ownerId="manager")
+    assert mine["counts"]["offers"] == 1
+    assert mine["rows"][0]["ownerId"] == "manager"
+    assert get(env, process="history", q="Jaya", ownerId="staff")["counts"]["offers"] == 0

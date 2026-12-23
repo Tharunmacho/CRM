@@ -51,8 +51,8 @@ export function ClientStatusReport({ initialDates }: { initialDates: { from: str
   const choose = (patch: Partial<ClientStatusFilters>) => setFilters(previous => ({ ...previous, ...patch }))
 
   const cards = CLIENT_STATUS_CARDS.map(item => ({
-    label: item.key === 'selected' ? 'Activity records' : item.label, value: data ? counts[item.key] : '–', icon: ICONS[item.key], tone: item.key === 'selected' ? 'blue' as const : 'green' as const,
-    onSelect: () => setCard(current => toggleCard(current, item.key)), active: item.key !== 'selected' && card === item.key,
+    label: item.key === 'selected' ? 'Completed stages' : item.label, value: data ? counts[item.key] : '–', icon: ICONS[item.key], tone: item.key === 'selected' ? 'blue' as const : 'green' as const,
+    onSelect: () => setCard(current => toggleCard(current, item.key)), active: card === item.key,
     title: item.key === 'selected' ? 'Show all activity records' : `Show only the candidates with ${item.label.toLowerCase()}`,
   }))
 

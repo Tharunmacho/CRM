@@ -5,7 +5,7 @@ export interface ClientStatusRow {
   name: string; position: string; passportNo: string; passportExpiry: string; dob: string; contact: string; ref: string
   originalPassport: string; offer: string; signedOffer: string; visa: string
   doc: string; status: string; remarks: string
-  stageNo: number; travelled: boolean; stageLabel: string; movementDay: string | null; activityId: string
+  activityKind: string; completion: boolean; stageNo: number; travelled: boolean; stageLabel: string; movementDay: string | null; activityId: string
 }
 export interface ClientStatusCounts { selected: number; offers: number; signedOffers: number; passports: number; visas: number }
 export interface ClientStatusResult {
@@ -21,11 +21,11 @@ export const EMPTY_CLIENT_STATUS_FILTERS: ClientStatusFilters = { clientId: '', 
 export const CLIENT_STATUS_COLUMNS: readonly { key: keyof ClientStatusRow; label: string }[] = [
   { key: 'doc', label: 'DOC' }, { key: 'client', label: 'Client' }, { key: 'name', label: 'Candidate' },
   { key: 'passportNo', label: 'Passport' }, { key: 'position', label: 'Job title' }, { key: 'ref', label: 'Agency' },
-  { key: 'status', label: 'Status' }, { key: 'movementDay', label: 'Activity date' }, { key: 'remarks', label: 'Remarks' },
+  { key: 'owner', label: 'Recruiter' }, { key: 'activityKind', label: 'Activity' }, { key: 'stageLabel', label: 'Stage' }, { key: 'status', label: 'Status' }, { key: 'movementDay', label: 'Activity date' }, { key: 'remarks', label: 'Remarks' },
 ]
 export const CLIENT_STATUS_HEADER: readonly string[] = ['S.No', ...CLIENT_STATUS_COLUMNS.map(column => column.label)]
 
-/** A count card: its label, the row field it counts (non-blank cells) and the count's key. `selected` counts every row. */
+/** A count card: its label, the row field it counts (non-blank cells) and the count's key. `selected` counts completed stages. */
 export type CardKey = keyof ClientStatusCounts
 export const CLIENT_STATUS_CARDS: readonly { key: CardKey; label: string; field: keyof ClientStatusRow | null }[] = [
   { key: 'selected', label: 'Selected', field: null }, { key: 'offers', label: 'Offers', field: 'offer' },
@@ -66,24 +66,25 @@ export function searchRows(rows: ClientStatusRow[], query: string): ClientStatus
   if (!wanted) return rows
   const number = digits(wanted)
   return rows.filter(row => {
-    const haystack = [row.name, row.position, row.passportNo, row.contact, row.ref, row.client, row.stageLabel, row.status, row.travelled ? 'travelled traveled' : ''].join(' ').toLowerCase()
+    const haystack = [row.name, row.position, row.passportNo, row.contact, row.ref, row.client, row.owner, row.stageLabel, row.status, row.travelled ? 'travelled traveled' : ''].join(' ').toLowerCase()
     return haystack.includes(wanted) || (number.length >= 4 && digits(row.contact).includes(number))
   })
 }
 
-/** The cards' numbers for these rows: every row is selected, the others count the cells that are filled. */
+/** The cards' numbers for these rows: completed stages and milestone events in the filtered rows. */
 export function countRows(rows: ClientStatusRow[]): ClientStatusCounts {
   const filled = (field: keyof ClientStatusRow) => rows.filter(row => cellText(row, field) !== '').length
-  return { selected: rows.length, offers: filled('offer'), signedOffers: filled('signedOffer'), passports: filled('originalPassport'), visas: filled('visa') }
+  return { selected: rows.filter(row => row.completion).length, offers: filled('offer'), signedOffers: filled('signedOffer'), passports: filled('originalPassport'), visas: filled('visa') }
 }
 
-/** A clicked card keeps the rows that HAVE that item; Selected (or no card) keeps them all. */
+/** A clicked card keeps the rows that HAVE that item; Completed stages keeps completion events. */
 export function rowsForCard(rows: ClientStatusRow[], card: CardKey | null): ClientStatusRow[] {
+  if (card === 'selected') return rows.filter(row => row.completion)
   const field = CLIENT_STATUS_CARDS.find(item => item.key === card)?.field
   return field ? rows.filter(row => cellText(row, field) !== '') : rows
 }
 
 /** Clicking the chosen card again clears it. */
 export function toggleCard(current: CardKey | null, clicked: CardKey): CardKey | null {
-  return current === clicked || clicked === 'selected' ? null : clicked
+  return current === clicked ? null : clicked
 }
