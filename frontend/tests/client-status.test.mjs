@@ -83,8 +83,20 @@ test('legacy bookmarks forward only with statement access, and activity exports 
   const statement = await read('../src/features/reports/monthly-statement.tsx')
   assert.match(statement, /<ClientStatusReport initialDates=\{range \?\?/)
   const screen = await read('../src/features/reports/client-status.tsx')
-  assert.match(screen, /rowKey=\{row => row.activityId\}/)
+  assert.match(screen, /rowKey=\{row => row.candidateId\}/)
   assert.doesNotMatch(screen, /serial=\{false\}/)
   assert.match(screen, /dataTableExcel\(excelFileName\('Candidate activity'\), COLUMNS, view\.rows\(\)/)
   assert.match(screen, /setFilters\(EMPTY_CLIENT_STATUS_FILTERS\)/)
+})
+
+
+test('the table keeps one row per candidate after matching the chosen activity', () => {
+  const recent = row({ activityId: 'recent', offer: '' })
+  const olderOffer = row({ activityId: 'older', movementDay: '2026-12-01' })
+  const otherCandidate = row({ activityId: 'another', candidateId: 'c2', offer: '' })
+  const events = [recent, olderOffer, otherCandidate]
+
+  assert.deepEqual(m.latestCandidateRows(events), [recent, otherCandidate])
+  assert.deepEqual(m.latestCandidateRows(m.rowsForCard(events, 'offers')), [olderOffer])
+  assert.equal(m.countRows(events).selected, 3)
 })

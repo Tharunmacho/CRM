@@ -84,6 +84,15 @@ export function rowsForCard(rows: ClientStatusRow[], card: CardKey | null): Clie
   return field ? rows.filter(row => cellText(row, field) !== '') : rows
 }
 
+/** History arrives newest first. Keep the latest matching activity for each candidate. */
+export function latestCandidateRows(rows: ClientStatusRow[]): ClientStatusRow[] {
+  const byCandidate = new Map<string, ClientStatusRow>()
+  for (const row of rows) {
+    if (!byCandidate.has(row.candidateId)) byCandidate.set(row.candidateId, row)
+  }
+  return [...byCandidate.values()]
+}
+
 /** Clicking the chosen card again clears it. */
 export function toggleCard(current: CardKey | null, clicked: CardKey): CardKey | null {
   return current === clicked ? null : clicked
