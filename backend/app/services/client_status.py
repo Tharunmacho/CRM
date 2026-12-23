@@ -25,24 +25,27 @@ out too (the client tracker's rule).
 
 Who sees what: Admin and MD every placement (and may narrow to one recruiter); a recruiter only the placements they own.
 
+Management history reuses the sheet fields for dated stage completions, current stage starts and recorded travel.
+
 Cost: two reads run side by side (the placements, and their stage 5 / 7 / 10 records), whatever the number of rows; the
 filters, the counts and the S.No numbering are worked out in memory.
 """
 from __future__ import annotations
 
+from collections import defaultdict
 from datetime import date, datetime, timezone
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, Query
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, null, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.core.roles import is_admin_level
 from app.db.models import (
     Application, ApplicationStage, ApplicationStatus, Candidate, CandidateStatus, Company, Designation, Order, Remark, Task, User,
 )
-from app.domain.stages import ADVANCE_STAGE, PASSPORT_STAGE, TOTAL_STAGES, VISA_STAGE
+from app.domain.stages import ADVANCE_STAGE, PASSPORT_STAGE, TOTAL_STAGES, VISA_STAGE, stage_by_no
 from app.services.agency_display import agency_display_expression
 from app.services import daily_work
 from app.services.advance_text import advance_status
@@ -75,7 +78,8 @@ def sheet_date(value, *, short_year: bool = False) -> str:
 
 class Filters:
     def __init__(self, client_id: str | None = None, order_id: str | None = None, owner_id: str | None = None, q: str | None = None, stage: int | None = None,
-                 month: str | None = None, from_date: date | None = None, to_date: date | None = None, missing: str | None = None, process: str | None = None):
+                 month: str | None = None, from_date: date | None = None, to_date: date | None = None, missing: str | None = None,
+                 process: str | None = None, travelled: bool = False):
         self.client_id = _text(client_id) or None
         self.order_id = _text(order_id) or None
         self.owner_id = _text(owner_id) or None
@@ -86,8 +90,11 @@ class Filters:
         self.to_day = to_date.isoformat() if to_date else None
         self.missing = missing
         self.process = process
+        self.travelled = travelled
 
     def keeps(self, row: dict) -> bool:
+        if self.travelled and not row["travelled"]:
+            return False
         if self.stage is not None and (row["travelled"] or row["stageNo"] != self.stage):
             return False
         day = row["movementDay"]
@@ -108,7 +115,10 @@ class Filters:
         if self.owner_id and row["ownerId"] != self.owner_id:
             return False
         if self.q:
-            haystack = " ".join(str(row[key] or "") for key in ("name", "position", "passportNo", "contact", "ref", "client")).lower()
+            fields = ("name", "position", "passportNo", "contact", "ref", "client")
+            if self.process == "history":
+                fields += ("stageLabel", "status")
+            haystack = " ".join(str(row[key] or "") for key in fields).lower()
             digits = "".join(ch for ch in self.q if ch.isdigit())
             if self.q not in haystack and not (len(digits) >= 4 and digits in "".join(ch for ch in row["contact"] if ch.isdigit())):
                 return False
@@ -121,10 +131,10 @@ def query_filters(clientId: str | None = None, orderId: str | None = None, owner
                   from_date: Annotated[date | None, Query(alias="from")] = None,
                   to_date: Annotated[date | None, Query(alias="to")] = None,
                   missing: Literal["passport", "advance"] | None = None,
-                  process: Literal["current"] | None = None) -> Filters:
+                  process: Literal["current", "history"] | None = None, travelled: bool = False) -> Filters:
     if from_date and to_date and from_date > to_date:
         raise HTTPException(422, "From date must be on or before To date.")
-    return Filters(clientId, orderId, ownerId, q, stage, month, from_date, to_date, missing, process)
+    return Filters(clientId, orderId, ownerId, q, stage, month, from_date, to_date, missing, process, travelled)
 
 
 # ------------------------------------------------------------------------------------------------ reading
@@ -141,15 +151,16 @@ def _scope(user: User, include_early: bool) -> list:
     return clauses
 
 
-def read_rows(db: Session, user: User, zone: str, *, include_early: bool = False, current: bool = False) -> list[dict]:
+def read_rows(db: Session, user: User, zone: str, *, include_early: bool = False, current: bool = False,
+              history: bool = False) -> list[dict]:
     """Visible placements in sheet order, cached by visibility and whether the earlier stages are included."""
     now = datetime.now(timezone.utc)
-    key = ("client-status", scope_of(db), None if is_admin_level(user) else user.id, zone, include_early, current,
+    key = ("client-status", scope_of(db), None if is_admin_level(user) else user.id, zone, include_early, current, history,
            daily_work.agency_today(now, zone) if current else None)
-    return cached(key, TOPICS, SECONDS, lambda: _read_rows(db, user, zone, include_early, now, current))
+    return cached(key, TOPICS, SECONDS, lambda: _read_rows(db, user, zone, include_early, now, current, history))
 
 
-def _read_rows(db: Session, user: User, zone: str, include_early: bool, now: datetime, current: bool) -> list[dict]:
+def _read_rows(db: Session, user: User, zone: str, include_early: bool, now: datetime, current: bool, history: bool) -> list[dict]:
     owner = aliased(User)
     scope = _scope(user, include_early)
     latest_remark = (select(Remark.body).join(Task, Task.id == Remark.task_id)
@@ -157,7 +168,14 @@ def _read_rows(db: Session, user: User, zone: str, include_early: bool, now: dat
                             Remark.cleared_at.is_(None), Remark.kind == "remark")
                      .order_by(Remark.created_at.desc(), Remark.id.desc()).limit(1)
                      .correlate(Application).scalar_subquery())
-    if current:
+    mapped_at = func.coalesce(Application.created_at, Candidate.created_at)
+    if history:
+        members = select(Application.candidate_id.label("cid"), Application.id.label("app")).union_all(
+            daily_work.standalone_prescreen_candidates().add_columns(null())).subquery()
+        base = (select().select_from(members).join(Candidate, Candidate.id == members.c.cid)
+                .outerjoin(Application, Application.id == members.c.app))
+        mapped_at = func.coalesce(Application.created_at, Candidate.prescreen_reopened_at, Candidate.created_at)
+    elif current:
         owners = daily_work.recruiter_ids(include_admin=True) if is_admin_level(user) else [user.id]
         members = select(daily_work.all_task_candidates(owners, now, zone, current_only=True)).cte("current_members")
         base = (select().select_from(members).join(Candidate, Candidate.id == members.c.cid)
@@ -171,7 +189,7 @@ def _read_rows(db: Session, user: User, zone: str, include_early: bool, now: dat
         base.add_columns(Application.id, Candidate.id, Application.order_id, Candidate.owner_id, owner.name,
                Application.current_stage, Application.status, Candidate.name, Candidate.phone, Candidate.dob, Candidate.passport_no,
                Candidate.passport_expiry, agency_display_expression(require_assignment=True).label("agency"), Company.id, Company.name,
-               func.coalesce(Designation.title, Candidate.job_title), Order.ref, func.coalesce(Application.created_at, Candidate.created_at),
+               func.coalesce(Designation.title, Candidate.job_title), Order.ref, mapped_at,
                current_stage_task_start(), Application.commencement_date, latest_remark)
         .outerjoin(Order, Order.id == Application.order_id)
         .outerjoin(Company, Company.id == Order.company_id)
@@ -179,12 +197,17 @@ def _read_rows(db: Session, user: User, zone: str, include_early: bool, now: dat
         .outerjoin(owner, owner.id == Candidate.owner_id))
     stages = (select(ApplicationStage.application_id, ApplicationStage.stage, ApplicationStage.attempt, ApplicationStage.completed_at,
                      ApplicationStage.outcome, ApplicationStage.data, ApplicationStage.amount)
-              .join(Application, Application.id == ApplicationStage.application_id)
-              .where(or_(ApplicationStage.stage.in_((OFFER_STAGE, ADVANCE_STAGE, PASSPORT_STAGE, VISA_STAGE, TOTAL_STAGES)),
+              .join(Application, Application.id == ApplicationStage.application_id))
+    if history:
+        stages = stages.add_columns(ApplicationStage.id, ApplicationStage.reopened_reason)
+    else:
+        stages = stages.where(or_(ApplicationStage.stage.in_((OFFER_STAGE, ADVANCE_STAGE, PASSPORT_STAGE, VISA_STAGE, TOTAL_STAGES)),
                          ApplicationStage.stage == Application.current_stage - 1),
                      ApplicationStage.reopened_reason.is_(None),
-                     ApplicationStage.application_id.in_(app_ids)))
+                     ApplicationStage.application_id.in_(app_ids))
     found, stage_rows = parallel_reads(db, lambda s: s.execute(placements).all(), lambda s: s.execute(stages).all())
+    if history:
+        return assemble_history(found, stage_rows, zone)
     return assemble(found, stage_rows, zone)
 
 
@@ -239,6 +262,45 @@ def assemble(found, stage_rows, zone: str) -> list[dict]:
         })
     rows.sort(key=lambda r: (r["client"].lower(), r["position"].lower(), r["name"].lower(), r["candidateId"], r["applicationId"] or ""))
     return rows
+
+
+def assemble_history(found, stage_rows, zone: str) -> list[dict]:
+    tz = ZoneInfo(zone)
+    completed = defaultdict(list)
+    tickets = {}
+    for record in stage_rows:
+        app_id, stage, attempt, _, _, _, _, _, reopened = record
+        if reopened is None:
+            completed[app_id].append(record)
+        if stage == TOTAL_STAGES and (app_id not in tickets or attempt > tickets[app_id].attempt):
+            tickets[app_id] = record
+
+    placements = {(placement[0], placement[1]): placement for placement in found}
+    rows = assemble(found, [record[:7] for records in completed.values() for record in records], zone)
+    events = []
+    for row in rows:
+        app_id, candidate_id = row["applicationId"], row["candidateId"]
+        placement = placements[(app_id, candidate_id)]
+        for _, stage, _, moment, outcome, _, _, record_id, _ in completed[app_id]:
+            day = moment.astimezone(tz).date().isoformat()
+            events.append(_activity(row, f"completed:{record_id}", stage, day, _text(outcome) or "Completed"))
+
+        if (app_id is None or placement.status == ApplicationStatus.active) and row["movementDay"]:
+            activity_id = f"current:{app_id}:{row['stageNo']}" if app_id else f"prescreen:{candidate_id}"
+            events.append(_activity(row, activity_id, row["stageNo"], row["movementDay"], row["status"]))
+
+        # Like the Travelled report, choose the latest ticket attempt before checking whether it was reopened.
+        ticket = tickets.get(app_id)
+        if row["travelled"]:
+            day = recorded_travel_day((ticket.data or {}).get("travelDate")) if ticket and ticket.reopened_reason is None else None
+            events.append(_activity(row, f"travel:{app_id}", TOTAL_STAGES, day, "Travelled", travelled=True))
+
+    return sorted(events, key=lambda event: (event["movementDay"] or "", event["activityId"]), reverse=True)
+
+
+def _activity(row: dict, activity_id: str, stage: int, day: str | None, status: str, *, travelled: bool = False) -> dict:
+    return {**row, "activityId": activity_id, "stageNo": stage, "stageLabel": stage_by_no(stage).title,
+            "movementDay": day, "movementMonth": day[:7] if day else None, "status": status, "travelled": travelled}
 
 
 # ------------------------------------------------------------------------------------------------ the answer

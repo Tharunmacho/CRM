@@ -59,6 +59,8 @@ DEFINITIONS = (
     "them, divided by the working minutes of a day ({work} minutes). A whole absent or unpaid-leave day counts once, as one day, never again as minutes.",
     "Weekly offs, holidays and paid leave are paid. A missed check-out is a day worked until its fix-up window closes; after that the policy charges it as absent.",
     "A day still waiting for a missed punch to be fixed is not charged yet. Days after today are not counted, so a month in progress is provisional.",
+)
+WORK_DEFINITIONS = (
     "Work done is counted in the agency time zone for the {period}, from the Daily CRM Work Report's own definitions: forwarded to client, "
     "interviews conducted (result recorded), offers received (agreed or declined), visas received, workers travelled, leads contacted.",
     "Candidates added: entered by the person. Assigned: created in the {period} with the person as the intake recruiter. Stages completed: every stage "
@@ -77,9 +79,10 @@ def month_label(year: int, month: int) -> str:
     return f"{calendar.month_name[month]} {year}"
 
 
-def definitions(work_minutes: int, *, custom: bool = False) -> list[str]:
+def definitions(work_minutes: int, *, custom: bool = False, include_work: bool = True) -> list[str]:
     period = "selected period" if custom else "month"
-    return [line.format(work=work_minutes, period=period) for line in DEFINITIONS]
+    lines = DEFINITIONS + WORK_DEFINITIONS if include_work else DEFINITIONS
+    return [line.format(work=work_minutes, period=period) for line in lines]
 
 
 def _period(first: date, last: date, zone: str) -> dwr.Period:
@@ -181,7 +184,7 @@ def _notes(person: dict, tracked_from: str | None, first: date, complete: bool, 
     return notes
 
 
-def build(db, actor, year: int, month: int, *, now: datetime | None = None, from_date: date | None = None, to_date: date | None = None) -> dict:
+def build(db, actor, year: int, month: int, *, now: datetime | None = None, from_date: date | None = None, to_date: date | None = None, include_work: bool = True) -> dict:
     """The whole statement for one month. `actor` must be an Admin or MD (the route checks); `now` is for tests."""
     first, last = hr.period(year, month)
     custom = from_date is not None or to_date is not None
@@ -217,11 +220,12 @@ def build(db, actor, year: int, month: int, *, now: datetime | None = None, from
         report = hr.month_report(db, actor, year, month, at=now, report_roster=True)
         people = [row for row in report["staff"] if str(row.get("role")) in ROLE_WORDS]
 
-    added, assigned, todos, submitted, stages, flow, leads, stage_items, call_items, added_items = parallel_reads(
+    work_reads = parallel_reads(
         db, lambda s: _read_added(s, p), lambda s: _read_assigned(s, p), lambda s: _read_todos(s, p), lambda s: _read_submissions(s, p),
         lambda s: dwr.read_stages(s, p, zone, None, None), lambda s: dwr.read_stage_flow(s, p, None, None),
         lambda s: dwr.read_leads(s, p, zone, None, now), lambda s: _read_stage_items(s, p), lambda s: _read_call_items(s, p),
-        lambda s: _read_added_items(s, p))
+        lambda s: _read_added_items(s, p)) if include_work else [()] * 10
+    added, assigned, todos, submitted, stages, flow, leads, stage_items, call_items, added_items = work_reads
 
     added, assigned = dict(added), dict(assigned)
     todo = {uid: (due, done) for uid, due, done in todos}
@@ -275,25 +279,26 @@ def build(db, actor, year: int, month: int, *, now: datetime | None = None, from
                 "workedMinutes": int(summary.get("workedMinutes") or 0), "unpaidMinutes": int(summary.get("unpaidMinutes") or 0), "openDays": open_days,
             },
             "pay": {key: pay[key] for key in ("calendarDays", "shortMinutes", "shortDays", "daysToDeduct", "payableDays")},
-            "work": {
+            **({"work": {
                 "candidatesAdded": int(added.get(uid, 0)), "candidatesAssigned": int(assigned.get(uid, 0)), "leadsContacted": int(contacted.get(uid, 0)),
                 "prescreened": int(mine.get("prescreened", 0)), "forwarded": int(mine.get("forwarded", 0)), "shortlisted": int(mine.get("shortlisted", 0)),
                 "interviews": int(mine.get("interviews", 0)), "offers": int(mine.get("offers", 0)), "visas": int(mine.get("visas", 0)),
                 "travelled": int(mine.get("travelled", 0)), "stagesCompleted": sum(stage_counts.values()), "stages": stage_counts,
                 "todosDue": int(due), "todosDone": int(done), "todosPending": int(due) - int(done),
                 "dayReportsSubmitted": int(closed.get(uid, 0)), "dayReportsExpected": int(summary.get("presentDays") or 0) if staff else None,
-            },
+            }} if include_work else {}),
             "notes": _notes(person, tracked_text, first, complete, open_days),
             # Detail sheet inputs: the day-by-day record and the work items (never part of the on-screen table).
             "days": [{"date": str(day["date"])[:10], "status": attendance_export.status_word(attendance_export.day_mark(day, today_text, zone_info), day),
                       "mark": attendance_export.day_mark(day, today_text, zone_info), "checkIn": attendance_export._clock(day.get("checkIn"), zone_info),
                       "checkOut": attendance_export._clock(day.get("checkOut"), zone_info), "lateMinutes": attendance_export.late_minutes(day, zone_info),
                       "workedMinutes": int(day.get("workedMinutes") or 0)} for day in days],
-            "items": sorted(items.get(uid, []), key=lambda item: item["at"]),
+            **({"items": sorted(items.get(uid, []), key=lambda item: item["at"])} if include_work else {}),
         })
     return {"year": year, "month": month, "customPeriod": custom, "label": f"{first} to {last}" if custom else month_label(year, month), "timezone": zone, "from": first.isoformat(), "to": last.isoformat(),
             "calendarDays": calendar_days, "workMinutesPerDay": work_minutes, "monthComplete": complete, "asOf": today_text,
-            "generatedAt": now.isoformat(), "people": rows, "definitions": definitions(work_minutes, custom=custom),
+            "generatedAt": now.isoformat(), "people": rows, "definitions": definitions(work_minutes, custom=custom, include_work=include_work),
+            "attendanceOnly": not include_work,
             "stages": [{"no": no, "title": title} for no, title in sorted(STAGE_TITLES.items())]}
 
 

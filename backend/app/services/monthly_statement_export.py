@@ -49,13 +49,17 @@ def _count(value):
 
 
 def summary_row(person: dict, row: int) -> list:
-    a, p, w = person["attendance"], person["pay"], person["work"]
-    return [_cell(person["name"]), person["role"], p["calendarDays"], a["workingDays"], a["presentDays"], a["lateDays"], a["absentDays"], a["paidLeaveDays"],
+    a, p = person["attendance"], person["pay"]
+    attendance = [_cell(person["name"]), person["role"], p["calendarDays"], a["workingDays"], a["presentDays"], a["lateDays"], a["absentDays"], a["paidLeaveDays"],
             a["unpaidLeaveDays"], a["offDays"], a["missedCheckOuts"], _hours(a["workedMinutes"]), _hours(p["shortMinutes"]), p["daysToDeduct"], p["payableDays"],
-            None, *salary_formulas(row),
-            w["candidatesAdded"], w["candidatesAssigned"], w["leadsContacted"], w["stagesCompleted"], w["prescreened"], w["forwarded"], w["shortlisted"],
+            None, *salary_formulas(row)]
+    w = person.get("work")
+    notes = _cell(" ".join(person["notes"]))
+    if w is None:
+        return [*attendance, notes]
+    return [*attendance, w["candidatesAdded"], w["candidatesAssigned"], w["leadsContacted"], w["stagesCompleted"], w["prescreened"], w["forwarded"], w["shortlisted"],
             w["interviews"], w["offers"], w["visas"], w["travelled"], w["todosDue"], w["todosDone"], w["todosPending"], w["dayReportsSubmitted"],
-            _count(w["dayReportsExpected"]), _cell(" ".join(person["notes"]))]
+            _count(w["dayReportsExpected"]), notes]
 
 
 def _lines(text: str, width: int = 170) -> int:
@@ -63,7 +67,8 @@ def _lines(text: str, width: int = 170) -> int:
 
 
 def summary_sheet(statement: dict) -> dict:
-    headers = list(SUMMARY_COLUMNS)
+    attendance_only = statement.get("attendanceOnly", False)
+    headers = [*ATTENDANCE_HEADERS, *SALARY_HEADERS, "Notes"] if attendance_only else list(SUMMARY_COLUMNS)
     custom = statement.get("customPeriod", False)
     if custom:
         headers[headers.index("Days in month")] = "Days in period"
@@ -97,12 +102,12 @@ def summary_sheet(statement: dict) -> dict:
         merges.append(f"A{number}:L{number}")
         heights[number] = 15 * _lines(line) + 4
         styles[(number - 1, 0)] = BOLD if index == 0 else WRAP
-    return {"name": SUMMARY_SHEET, "rows": rows, "widths": WIDTHS, "header": True, "freeze": True, "filter": False,
+    return {"name": SUMMARY_SHEET, "rows": rows, "widths": [*WIDTHS[:len(ATTENDANCE_HEADERS + SALARY_HEADERS)], WIDTHS[-1]] if attendance_only else WIDTHS, "header": True, "freeze": True, "filter": False,
             "cell_styles": styles, "merges": merges, "heights": heights}
 
 
 def detail_sheet(statement: dict, person: dict) -> dict:
-    a, p, w = person["attendance"], person["pay"], person["work"]
+    a, p = person["attendance"], person["pay"]
     rows: list[list] = [[_cell(f"{person['name']} - {statement['label']}")]]
     styles: dict[tuple[int, int], int] = {(0, 0): TITLE}
     merges, heights = ["A1:G1"], {1: 26}
@@ -127,16 +132,18 @@ def detail_sheet(statement: dict, person: dict) -> dict:
                      _hours(day["workedMinutes"]) if day["checkIn"] or day["workedMinutes"] else ""])
     if not person["days"]:
         rows.append(["No attendance record for this month."])
-    rows.append([])
-    rows.append([_cell(f"Work completed in {statement['label']}: {w['stagesCompleted']} stages, {w['candidatesAdded']} candidates added")])
-    styles[(len(rows) - 1, 0)] = SECTION
-    merges.append(f"A{len(rows)}:G{len(rows)}")
-    heading(("When", "Type", "Item", "Order", "Detail"))
-    for item in person["items"]:
-        at: datetime = item["at"]
-        rows.append([at, item["kind"], _cell(item["item"] or ""), _cell(item["order"] or ""), _cell(item["detail"])])
-    if not person["items"]:
-        rows.append(["No completed work recorded for this month."])
+    if not statement.get("attendanceOnly"):
+        w = person["work"]
+        rows.append([])
+        rows.append([_cell(f"Work completed in {statement['label']}: {w['stagesCompleted']} stages, {w['candidatesAdded']} candidates added")])
+        styles[(len(rows) - 1, 0)] = SECTION
+        merges.append(f"A{len(rows)}:G{len(rows)}")
+        heading(("When", "Type", "Item", "Order", "Detail"))
+        for item in person["items"]:
+            at: datetime = item["at"]
+            rows.append([at, item["kind"], _cell(item["item"] or ""), _cell(item["order"] or ""), _cell(item["detail"])])
+        if not person["items"]:
+            rows.append(["No completed work recorded for this month."])
     return {"name": person["name"], "rows": rows, "widths": DETAIL_WIDTHS, "header": False, "freeze": False, "filter": False,
             "cell_styles": styles, "merges": merges, "heights": heights}
 

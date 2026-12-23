@@ -1,8 +1,3 @@
-/**
- * Client status on the Reports screen (?tab=client-status): per client (and job) the candidates the client approved and where each one is
- * with their papers, in the recruiter's own sheet. The server (GET /api/reports/client-status) derives every cell from the 13 stages; this
- * file is the screen's side: the columns, the query string, the count cards and the text search. Pure (no imports), so it can be tested alone.
- */
 export interface ClientStatusRow {
   sNo: number
   applicationId: string | null; candidateId: string; orderId: string | null; clientId: string | null; client: string; orderRef: string
@@ -10,7 +5,7 @@ export interface ClientStatusRow {
   name: string; position: string; passportNo: string; passportExpiry: string; dob: string; contact: string; ref: string
   originalPassport: string; offer: string; signedOffer: string; visa: string
   doc: string; status: string; remarks: string
-  stageNo: number; travelled: boolean
+  stageNo: number; travelled: boolean; stageLabel: string; movementDay: string | null; activityId: string
 }
 export interface ClientStatusCounts { selected: number; offers: number; signedOffers: number; passports: number; visas: number }
 export interface ClientStatusResult {
@@ -19,14 +14,14 @@ export interface ClientStatusResult {
   orders: { id: string; label: string; clientId: string }[]
   recruiters: { id: string; name: string }[]
 }
-export interface ClientStatusFilters { clientId: string; orderId: string; ownerId: string; stage?: string; from?: string; to?: string; missing?: string }
+export interface ClientStatusFilters { clientId: string; orderId: string; ownerId: string; stage?: string; travelled?: boolean; from?: string; to?: string; missing?: string }
 export const EMPTY_CLIENT_STATUS_FILTERS: ClientStatusFilters = { clientId: '', orderId: '', ownerId: '' }
 
 /** The sheet's columns after S.No (the table and the Excel file add S.No themselves), in the recruiter's order. */
 export const CLIENT_STATUS_COLUMNS: readonly { key: keyof ClientStatusRow; label: string }[] = [
   { key: 'doc', label: 'DOC' }, { key: 'client', label: 'Client' }, { key: 'name', label: 'Candidate' },
   { key: 'passportNo', label: 'Passport' }, { key: 'position', label: 'Job title' }, { key: 'ref', label: 'Agency' },
-  { key: 'status', label: 'Status' }, { key: 'remarks', label: 'Remarks' },
+  { key: 'status', label: 'Status' }, { key: 'movementDay', label: 'Activity date' }, { key: 'remarks', label: 'Remarks' },
 ]
 export const CLIENT_STATUS_HEADER: readonly string[] = ['S.No', ...CLIENT_STATUS_COLUMNS.map(column => column.label)]
 
@@ -39,17 +34,18 @@ export const CLIENT_STATUS_CARDS: readonly { key: CardKey; label: string; field:
 ]
 
 export function cellText(row: ClientStatusRow, key: keyof ClientStatusRow): string {
-  const value = row[key]
+  const value = key === 'status' ? row.status || row.stageLabel || (row.travelled ? 'Travelled' : '') : row[key]
   return value === null || value === undefined ? '' : String(value)
 }
 
 /** The query string: a choice left at "all" is not sent. */
 export function clientStatusPath(filters: ClientStatusFilters): string {
-  const query = new URLSearchParams({ process: 'current' })
+  const query = new URLSearchParams({ process: 'history' })
   if (filters.clientId) query.set('clientId', filters.clientId)
   if (filters.orderId) query.set('orderId', filters.orderId)
   if (filters.ownerId) query.set('ownerId', filters.ownerId)
-  if (filters.stage) query.set('stage', filters.stage)
+  if (filters.travelled) query.set('travelled', 'true')
+  else if (filters.stage) query.set('stage', filters.stage)
   if (filters.from) query.set('from', filters.from)
   if (filters.to) query.set('to', filters.to)
   if (filters.missing) query.set('missing', filters.missing)
@@ -70,7 +66,7 @@ export function searchRows(rows: ClientStatusRow[], query: string): ClientStatus
   if (!wanted) return rows
   const number = digits(wanted)
   return rows.filter(row => {
-    const haystack = [row.name, row.position, row.passportNo, row.contact, row.ref, row.client].join(' ').toLowerCase()
+    const haystack = [row.name, row.position, row.passportNo, row.contact, row.ref, row.client, row.stageLabel, row.status, row.travelled ? 'travelled traveled' : ''].join(' ').toLowerCase()
     return haystack.includes(wanted) || (number.length >= 4 && digits(row.contact).includes(number))
   })
 }

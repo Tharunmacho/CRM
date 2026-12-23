@@ -464,3 +464,21 @@ def test_selected_period_spans_months_in_report_and_export(client):
     assert cells["Candidates added"] == work["candidatesAdded"] == 2
     assert cells["To-dos total"] == work["todosDue"] == 3
     assert client.get(path + query.replace("2026-11-30", "2026-12-02")).status_code == 422
+
+
+def test_attendance_only_statement_and_workbook_keep_pay_without_work_metrics(client):
+    base = "/api/reports/monthly-statement"
+    params = {"year": 2026, "month": 11, "attendance_only": True}
+    response = client.get(base, params=params)
+    assert response.status_code == 200
+    assert all("work" not in person for person in response.json()["people"])
+    assert response.json()["people"][0]["pay"]["daysToDeduct"] == 3.19
+
+    exported = client.get(base + "/export", params=params)
+    assert exported.status_code == 200
+    book = load_workbook(BytesIO(exported.content))
+    summary = book["Summary"]
+    headers = [cell.value for cell in summary[1]]
+    assert "Payable salary" in headers and "Stages completed" not in headers
+    assert summary[column(summary, "Payable salary") + "2"].data_type == "f"
+    assert "When" not in {row[0].value for row in book["Gayathri"].iter_rows()}

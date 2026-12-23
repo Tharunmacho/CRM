@@ -213,3 +213,57 @@ def test_current_process_report_matches_the_tasks_owner_tally(env):
     for owner_id, total in expected.items():
         assert get(env, process="current", ownerId=owner_id)["total"] == total
     assert by_name(report)["Unmapped Work"]["applicationId"] is None
+
+
+def test_history_filters_all_stages_and_includes_current_starts(env):
+    from app.domain.stages import TOTAL_STAGES, stage_by_no
+
+    completed = datetime(2026, 11, 3, 20, tzinfo=timezone.utc)
+    with env.sessions() as db:
+        db.add_all([ApplicationStage(application_id="a-closed", stage=stage, completed_at=completed, outcome="Completed")
+                    for stage in range(1, TOTAL_STAGES + 1)])
+        db.add(Candidate(id="prescreen", ref="CND-90001", name="Standalone Prescreen", phone="9000739001",
+                         owner_id="staff", source=Source.walk_in, status=CandidateStatus.new, created_at=completed))
+        db.commit()
+
+    dates = {"from": "2026-11-04", "to": "2026-11-04"}
+    env.actor = SimpleNamespace(id="manager", role=Role.manager)
+    for stage in range(1, TOTAL_STAGES + 1):
+        rows = get(env, process="history", stage=stage, q="Closed After Offer", **dates)["rows"]
+        assert len(rows) == 1
+        assert (rows[0]["stageLabel"], rows[0]["movementDay"], rows[0]["status"], rows[0]["travelled"]) == (
+            stage_by_no(stage).title, "2026-11-04", "Completed", False)
+
+    rows = get(env, process="history", **dates)["rows"]
+    assert len({row["activityId"] for row in rows}) == len(rows)
+    assert {(row["stageNo"], row["status"]) for row in rows if row["applicationId"] == "a-offer"} == {
+        (5, "Completed"), (6, "Waiting for advance")}
+    prescreen = [row for row in rows if row["candidateId"] == "prescreen"]
+    assert len(prescreen) == 1
+    assert (prescreen[0]["applicationId"], prescreen[0]["stageNo"]) == (None, 1)
+    assert get(env, process="history", q="Closed After Offer", to="2026-11-03")["total"] == 0
+
+    env.actor = SimpleNamespace(id="staff", role=Role.staff)
+    get(env, 403, process="history")
+    assert get(env, process="current")["total"] > 0
+
+
+@pytest.mark.parametrize("latest_ticket", ["valid", "undated", "reopened"])
+def test_history_travel_date_only_comes_from_the_latest_valid_ticket(env, latest_ticket):
+    with env.sessions() as db:
+        db.add_all([
+            ApplicationStage(application_id="a-flown", stage=13, attempt=1, data={"travelDate": "2026-11-08"},
+                             completed_at=datetime(2026, 11, 2, tzinfo=timezone.utc)),
+            ApplicationStage(application_id="a-flown", stage=13, attempt=2,
+                             data={} if latest_ticket == "undated" else {"travelDate": "2026-11-09"},
+                             completed_at=datetime(2026, 11, 3, 20, tzinfo=timezone.utc),
+                             reopened_reason="Ticket amended" if latest_ticket == "reopened" else None),
+        ])
+        db.commit()
+
+    travel = get(env, process="history", travelled="true")["rows"]
+    assert [(row["movementDay"], row["status"]) for row in travel] == (
+        [("2026-11-09" if latest_ticket == "valid" else None, "Travelled")])
+    assert get(env, process="history", travelled="true", to="2026-11-08")["total"] == 0
+    stages = get(env, process="history", stage=13, q="Flown Person")["rows"]
+    assert stages and all(not row["travelled"] for row in stages)

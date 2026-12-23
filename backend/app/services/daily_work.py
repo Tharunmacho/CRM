@@ -236,6 +236,13 @@ def _workable():
                exists().where(Application.candidate_id == Candidate.id, Application.status == ApplicationStatus.active).correlate(Candidate))
 
 
+def standalone_prescreen_candidates():
+    """Current prescreen candidates whose work is independent of a live placement."""
+    active = exists().where(Application.candidate_id == Candidate.id,
+                            Application.status == ApplicationStatus.active).correlate(Candidate)
+    return select(Candidate.id).where(_workable(), ~_parked(), ~active)
+
+
 def _on_list(start: datetime, end: datetime):
     """The candidate is on today's list: workable, not parked after a negative end of their last placement (declined or rejected; not even on
     the day it happened: the Data Bank and the Declined / Rejected tabs have them at once), and either not past prescreening or finished today (shown ticked until the day ends: the candidate is gone tomorrow)."""

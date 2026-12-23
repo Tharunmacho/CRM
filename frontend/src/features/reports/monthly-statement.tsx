@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { CalendarX2, ChevronLeft, ChevronRight, ClipboardList, Clock3, FileSpreadsheet, Loader2, RefreshCw, TriangleAlert, Users, Workflow } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
+import { CalendarX2, ChevronLeft, ChevronRight, ClipboardList, Clock3, FileSpreadsheet, Loader2, RefreshCw, TriangleAlert, Users } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
 import { cn } from '@/shared/lib/cn'
 import { downloadApiFile } from '@/shared/api/download'
@@ -8,22 +9,17 @@ import { SerialCell, SerialCol, SerialHead } from '@/shared/ui/table-serial'
 import { SummaryCards } from '@/shared/ui/workspace'
 import { monthTitle } from '../attendance/format'
 import { useAgencyToday } from '../daily-report/use-agency-today'
+import { ClientStatusReport } from './client-status'
 import { useReportData } from './report-api'
 import {
-  STATEMENT_VIEWS, columnsFor, daysText, defaultStatementMonth, isStatementMonth, shiftMonth, statementExportPath, statementFileName, statementPath, statementTotals,
-  type StatementResult, type StatementView,
+  STATEMENT_VIEWS, PAY_COLUMNS, daysText, defaultStatementMonth, isStatementMonth, shiftMonth, statementExportPath, statementFileName, statementPath, statementTotals,
+  type StatementResult,
 } from './monthly-statement-model'
 import '@/styles/report-mgmt-tabs.css'
 import '@/styles/monthly-statement.css'
 
 const NO_PEOPLE: StatementResult['people'] = []
 
-/**
- * Reports > Monthly statement, for the Admin and the MD: one line per employee for a calendar month, the sheet the salary is based on. Two views of the
- * same people: "Attendance and pay" (days present, late, absent, leave, hours, then the days to deduct and the payable days) and "Work done" (what each
- * person did in the month). "Export Excel" downloads the workbook with a Summary sheet (where the salary is typed and the amounts are worked out by
- * formulas) and one sheet per person. The month opens on the previous month during the first five days of a month, the current month after that.
- */
 export function MonthlyStatementReport() {
   const store = useStore()
   const notify = store.notify
@@ -34,12 +30,13 @@ export function MonthlyStatementReport() {
   const [to, setTo] = useState('')
   const [range, setRange] = useState<{ from: string; to: string } | null>(null)
   const dates = range ? `&from_date=${range.from}&to_date=${range.to}` : ''
-  const [view, setView] = useState<StatementView>('pay')
+  const [params, setParams] = useSearchParams()
+  const view = params.get('view') === 'candidate-activity' ? 'candidate-activity' : 'pay'
   const [exporting, setExporting] = useState(false)
-  const { data, error, refresh, refreshing } = useReportData<StatementResult>(statementPath(month) + dates, store.me.id, '', ['reports', 'attendance', 'tasks'])
+  const { data, error, refresh, refreshing } = useReportData<StatementResult>(view === 'pay' ? statementPath(month) + dates : null, store.me.id, '', ['reports', 'attendance', 'tasks'])
 
   const people = data?.people ?? NO_PEOPLE
-  const columns = columnsFor(view)
+  const columns = PAY_COLUMNS
   const totals = useMemo(() => statementTotals(people), [people])
   const title = range ? `${range.from} to ${range.to}` : monthTitle(month)
   const change = (value: string) => { if (isStatementMonth(value)) { setMonth(value); setRange(null); setFrom(''); setTo('') } }
@@ -49,7 +46,6 @@ export function MonthlyStatementReport() {
     { label: 'Employees', value: data ? totals.people : '–', icon: Users, tone: 'blue' as const },
     { label: 'Days to deduct', value: data ? daysText(totals.daysToDeduct) : '–', icon: CalendarX2, tone: data && totals.daysToDeduct ? 'amber' as const : 'green' as const },
     { label: 'Late days', value: data ? totals.lateDays : '–', icon: Clock3, tone: data && totals.lateDays ? 'amber' as const : 'blue' as const },
-    { label: 'Stages completed', value: data ? totals.stagesCompleted : '–', icon: Workflow, tone: 'violet' as const },
   ]
 
   const exportFile = async () => {
@@ -60,8 +56,22 @@ export function MonthlyStatementReport() {
   }
 
   const switcher = <div className="rm-tabs" role="tablist" aria-label="View">
-    {STATEMENT_VIEWS.map((entry) => <button key={entry.key} type="button" role="tab" aria-selected={view === entry.key} className={cn('rm-tab', view === entry.key && 'is-on')} onClick={() => setView(entry.key)}>{entry.label}</button>)}
+    {STATEMENT_VIEWS.map((entry) => <button key={entry.key} type="button" role="tab" aria-selected={view === entry.key} className={cn('rm-tab', view === entry.key && 'is-on')} onClick={() => setParams(previous => {
+      const next = new URLSearchParams(previous)
+      if (entry.key === 'pay') next.delete('view')
+      else next.set('view', entry.key)
+      return next
+    })}>{entry.label}</button>)}
   </div>
+
+  if (view === 'candidate-activity') {
+    const [year, monthNumber] = month.split('-').map(Number)
+    const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate()
+    return <div className="rm ms">
+      <div className="rm-head">{switcher}</div>
+      <ClientStatusReport initialDates={range ?? { from: `${month}-01`, to: `${month}-${lastDay}` }} />
+    </div>
+  }
 
   return <div className="rm ms">
     <div className="rm-cards"><SummaryCards items={cards} /></div>
@@ -98,8 +108,8 @@ export function MonthlyStatementReport() {
         : error && !data ? <div className="rm-state"><TriangleAlert size={22} aria-hidden="true" /><p role="alert" className="rm-state-title">{error}</p><p>It will try again by itself, or press Refresh.</p></div>
           : !people.length ? <div className="rm-state" role="status"><p className="rm-state-title">No employees to list</p></div>
             : <div className="rm-scroll" role="region" aria-label="Monthly statement table" tabIndex={0}>
-              <table className={cn('rm-table ms-table', view === 'work' && 'ms-work-table')} aria-label={`Monthly statement, ${title}, ${view === 'pay' ? 'attendance and pay' : 'work done'}`}>
-                <colgroup><SerialCol /><col className="ms-col-name" />{columns.map((column) => <col key={column.key} style={view === 'pay' ? { width: `${column.width}px` } : undefined} />)}</colgroup>
+              <table className="rm-table ms-table" aria-label={`Monthly statement, ${title}, attendance and pay`}>
+                <colgroup><SerialCol /><col className="ms-col-name" />{columns.map((column) => <col key={column.key} style={{ width: `${column.width}px` }} />)}</colgroup>
                 <thead><tr>
                   <SerialHead />
                   <th scope="col" className="is-left">Employee</th>

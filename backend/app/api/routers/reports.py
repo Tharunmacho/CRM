@@ -112,10 +112,13 @@ def client_tracker_clients_report(format: Literal["xlsx"] | None = None, status:
 @router.get("/client-status")
 def client_status_report(wanted: client_status.Filters = Depends(client_status.query_filters),
                          user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if wanted.process == "history" and not is_admin_level(user):
+        raise HTTPException(403, "Only an admin or MD can view client status history.")
     if wanted.owner_id and not is_admin_level(user) and wanted.owner_id != user.id:
         raise HTTPException(403, "Only an admin or MD can choose another recruiter.")
     rows = client_status.read_rows(db, user, get_settings().agency_timezone,
-                                  include_early=wanted.stage is not None, current=wanted.process == "current")
+                                  include_early=wanted.stage is not None, current=wanted.process == "current",
+                                  history=wanted.process == "history")
     return client_status.build(rows, wanted, user)
 
 

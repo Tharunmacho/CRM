@@ -1,5 +1,5 @@
 /*
- * Client status (Reports, ?tab=client-status). The frame, cards, panel, head and filter row are report-mgmt-tabs.css (.rm-*); the table is the
+ * Candidate activity (Monthly statement). The frame, cards, panel, head and filter row are report-mgmt-tabs.css (.rm-*); the table is the
  * shared DataTable (S.No, grid look, light and dark from the theme tokens), which scrolls sideways inside its own frame on a phone, so the page
  * never does.
  */
