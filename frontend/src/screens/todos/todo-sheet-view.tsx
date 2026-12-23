@@ -5,7 +5,7 @@ import { useStore } from '@/shared/state/crm-store'
 import { Button, IconButton, SearchInput, Select } from '@/shared/ui/primitives'
 import { fitTextarea } from '@/shared/ui/use-auto-grow'
 import {
-  protectsPendingPassport,  dayText, earlierOf, enterAction, isEmptyRow, passesShow, rowsOf, stampText,
+  protectsPendingPassport,  dayText, earlierOf, enterAction, isEmptyRow, passesShow, rowsOf, shiftDay, stampText,
   type DraftRow, type SectionInfo, type SectionKey, type ShowFilter, type SheetColumn, type SheetLine, type SheetStatus,
 } from './sheet-model'
 import { ColumnActions, ColumnsManager, DeleteColumnsDialog, toItems } from './todo-columns'
@@ -20,6 +20,8 @@ interface Props {
   sections: SectionInfo[]
   show: ShowFilter
   date: string
+  today: string
+  onDate: (date: string) => void
   /** Whose sheet (empty = the signed-in person's own). */
   person: string
   timeZone: string
@@ -37,7 +39,7 @@ const FIXED_ADMIN = FIXED
 const MIN_COLUMN = 120 // below this a column would be unreadable: the grid then scrolls sideways inside its frame
 
 /** One box opened as an Excel-like sheet: header (back, title, the hop pills), the day controls, then ONE table to write in. */
-export function TodoSheetView({ box, sections, show, date, person, timeZone, onBox, onBack, toolbar }: Props) {
+export function TodoSheetView({ box, sections, show, date, today, onDate, person, timeZone, onBox, onBack, toolbar }: Props) {
   const store = useStore()
   const management = store.can('all_reports') // only Admin and MD shape the columns
   const sheet = useSheet(date, person || undefined)
@@ -47,7 +49,16 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
   const editablePassportSerial = passportSerialIndex >= 0
   // the Show filter hides lines by status; a row nobody has saved yet is always visible, so typing never loses its place
   const [followUp, setFollowUp] = useState<'current' | 'unprocessed'>('current')
-  const isFollowUp = box === 'recruitment' || box === 'admin'
+  const recruitment = box === 'recruitment'
+  const isFollowUp = recruitment || box === 'admin'
+  const tomorrow = shiftDay(today, 1)
+  const showingTomorrow = recruitment && date === tomorrow
+  const pendingBefore = recruitment && date > today ? today : date
+  async function openTasks(taskDate: string) {
+    if (taskDate !== date && !await sheet.saveAll()) return
+    setFollowUp('current')
+    if (taskDate !== date) onDate(taskDate)
+  }
   const unprocessed = isFollowUp && followUp === 'unprocessed'
   const [passportSearch, setPassportSearch] = useState('')
   const [passportRef, setPassportRef] = useState('')
@@ -80,7 +91,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
   }
   const matchesFollowUp = (line: SheetLine | null) => {
     if (!isFollowUp) return true
-    if (unprocessed) return !!line && line.workDate < date && line.status === 'pending'
+    if (unprocessed) return !!line && line.workDate < pendingBefore && line.status === 'pending'
     return !line || line.workDate === date
   }
   const rows = allRows.filter(row => matchesFollowUp(row.line) &&
@@ -200,8 +211,16 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
     {toolbar}
     {isFollowUp && <div className="td-follow-up-bar">
       <div className="td-follow-up-filter" role="group" aria-label="To Do sheet filter">
-        <Button size="sm" variant={unprocessed ? 'secondary' : 'primary'} aria-pressed={!unprocessed} onClick={() => setFollowUp('current')}>Current</Button>
-        <Button size="sm" variant={unprocessed ? 'primary' : 'secondary'} aria-pressed={unprocessed} onClick={() => setFollowUp('unprocessed')}>Unprocessed</Button>
+        {recruitment ? <>
+          <Button size="sm" variant={unprocessed ? 'primary' : 'secondary'} aria-pressed={unprocessed} onClick={() => setFollowUp('unprocessed')}>Underprocess</Button>
+          <Button size="sm" variant={!unprocessed && !showingTomorrow ? 'primary' : 'secondary'} aria-pressed={!unprocessed && !showingTomorrow}
+            onClick={() => void openTasks(today)}>Today&rsquo;s Task</Button>
+          <Button size="sm" variant={!unprocessed && showingTomorrow ? 'primary' : 'secondary'} aria-pressed={!unprocessed && showingTomorrow}
+            onClick={() => void openTasks(tomorrow)}>Tomorrow Task</Button>
+        </> : <>
+          <Button size="sm" variant={unprocessed ? 'secondary' : 'primary'} aria-pressed={!unprocessed} onClick={() => setFollowUp('current')}>Current</Button>
+          <Button size="sm" variant={unprocessed ? 'primary' : 'secondary'} aria-pressed={unprocessed} onClick={() => setFollowUp('unprocessed')}>Unprocessed</Button>
+        </>}
       </div>
       {!unprocessed && columns.length > 0 && <Button size="sm" icon={<Plus />} onClick={() => add()} disabled={sheet.loading}>Add entry</Button>}
     </div>}
@@ -263,7 +282,7 @@ export function TodoSheetView({ box, sections, show, date, person, timeZone, onB
           <tbody>
             {filteringPassport && !rows.length && <tr><td colSpan={columns.length + (editablePassportSerial ? 2 : 3)}>No entries match these filters.</td></tr>}
             {isFollowUp && !sheet.loading && !rows.length && !earlier.length && <tr>
-              <td className="td-follow-up-empty" colSpan={columns.length + 3}>{unprocessed ? 'No unprocessed follow-ups match these filters.' : 'No current follow-ups match these filters.'}</td>
+              <td className="td-follow-up-empty" colSpan={columns.length + 3}>{unprocessed ? 'No unprocessed follow-ups match these filters.' : showingTomorrow ? 'No tasks scheduled for tomorrow.' : 'No follow-ups match these filters.'}</td>
             </tr>}
             {rows.map((row, rowIndex) => <TodoRow key={row.key} info={info} columns={columns} row={row} number={rowIndex + 1} hideSerial={editablePassportSerial} compactValueColumns={passport ? [passportColumn, refColumn] : undefined} draftSerial={passportSerialIndex < 0 ? undefined : { index: passportSerialIndex, value: sheet.nextPassportSerial }} error={sheet.errors[row.key]}
               onKeyDown={(event, column) => keys(event, rowIndex, column, row)} onCell={typed} onStatus={sheet.setStatus}

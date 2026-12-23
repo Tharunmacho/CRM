@@ -106,6 +106,7 @@ export function useSheet(date: string, userId: string | undefined) {
 
   const flushAll = useCallback(async () => {
     await Promise.all(rowsRef.current.filter(dirtyRow).map(row => flushRow(row.key)))
+    return !rowsRef.current.some(dirtyRow)
   }, [dirtyRow, flushRow])
 
   const load = useCallback(async (quiet: boolean) => {

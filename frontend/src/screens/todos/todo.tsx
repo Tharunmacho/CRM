@@ -77,7 +77,8 @@ export default function TodoPage() {
     next.delete('view')
     return `?${next.toString()}`
   }
-  const bar = (withStatus: boolean) => <TodoToolbar date={date} today={today} onDate={value => go({ date: value && value !== today ? value : null }, true)}
+  const selectDate = (value: string | null) => go({ date: value && value !== today ? value : null }, true)
+  const bar = (withStatus: boolean) => <TodoToolbar date={date} today={today} onDate={selectDate}
     team={team} priority={priority} passport={box === 'passport'} {...(withStatus ? { show, onShow: (value: ShowFilter) => go({ show: value === 'all' ? null : value }, true) } : {})} person={owner} onPerson={id => go({ person: id || null }, true)} onImport={() => setImporting(true)}
     onReport={management ? () => go({ view: 'report', box: null }) : undefined} />
 
@@ -86,7 +87,7 @@ export default function TodoPage() {
       <PageHeader title="To Do" />
       <div className="td-card">
         {reporting ? <TodoReport team={team} onBack={back} show={show} onShow={value => go({ show: value === 'all' ? null : value }, true)} />
-          : box ? <TodoSheetView key={`${date}|${owner}|${imports}`} box={box} show={show} date={date} person={owner} sections={sections} timeZone={timeZone} toolbar={bar(true)}
+          : box ? <TodoSheetView key={`${date}|${owner}|${imports}`} box={box} show={show} date={date} today={today} onDate={selectDate} person={owner} sections={sections} timeZone={timeZone} toolbar={bar(true)}
             onBox={key => go(key === 'priority' ? { box: key, person: null } : { box: key })} onBack={back} />
           : <section className="td-landing" aria-label="Daily Management Organizer">
             <h2>Daily Management Organizer</h2>
