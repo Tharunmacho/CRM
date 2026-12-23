@@ -14,22 +14,23 @@ const m = await load('../src/features/reports/client-status-model.ts')
 const row = (over = {}) => ({
   sNo: 1, applicationId: 'a1', candidateId: 'c1', orderId: 'o1', clientId: 'acme', client: 'Acme Test', orderRef: '', ownerId: 'u1', owner: 'Staff',
   name: 'JAYAPRAKASH', position: 'ELECTRICAL FOREMAN', passportNo: 'X3565434', passportExpiry: '06.03.2034', dob: '24.12.1990', contact: '9940502762',
-  activityId: 'event:1', activityKind: 'Stage completed', completion: true, movementDay: '2026-12-03', stageLabel: 'Visa received', doc: '', status: '', remarks: '', ref: 'FT', originalPassport: 'Recd', offer: '22.10.26', signedOffer: 'Recd', visa: 'Recd', stageNo: 11, travelled: false, ...over,
+  doc: '', status: '', remarks: '', ref: 'FT', originalPassport: 'Recd', offer: '22.10.26', signedOffer: 'Recd', visa: 'Recd', stageNo: 11, travelled: false, ...over,
 })
 
-test('the headings are the recruiter sheet, in order, with an activity date', async () => {
-  const sheet = ['S.No', 'DOC', 'Client', 'Candidate', 'Passport', 'Job title', 'Agency', 'Recruiter', 'Activity', 'Stage', 'Status', 'Activity date', 'Remarks']
+test('the headings are the recruiter sheet, in order, and the server writes the same ones', async () => {
+  const sheet = ['S.No', 'DOC', 'Client', 'Candidate', 'Passport', 'Job title', 'Agency', 'Status', 'Remarks']
   assert.deepEqual(m.CLIENT_STATUS_HEADER, sheet)
   const sample = row()
   for (const column of m.CLIENT_STATUS_COLUMNS) assert.ok(column.key in sample, column.key)
-  assert.equal(m.cellText(sample, 'movementDay'), '2026-12-03')
-  assert.equal(m.cellText(row({ movementDay: null }), 'movementDay'), '')
+  const service = await read('../../backend/app/services/client_status.py')
+  const header = service.match(/^COLUMNS = \(([^)]*)\)/m)[1].split(',').map(part => part.trim().replace(/^"|"$/g, '')).filter(Boolean)
+  assert.deepEqual(header, sheet)
 })
 
 test('the query sends only the chosen client, job, recruiter and stage', () => {
-  assert.equal(m.clientStatusPath(m.EMPTY_CLIENT_STATUS_FILTERS), '/reports/client-status?process=history')
-  assert.equal(m.clientStatusPath({ clientId: 'acme', orderId: 'o 1', ownerId: '' }), '/reports/client-status?process=history&clientId=acme&orderId=o+1')
-  assert.equal(m.clientStatusPath({ clientId: '', orderId: '', ownerId: 'u2', stage: '3' }), '/reports/client-status?process=history&ownerId=u2&stage=3')
+  assert.equal(m.clientStatusPath(m.EMPTY_CLIENT_STATUS_FILTERS), '/reports/client-status?process=current')
+  assert.equal(m.clientStatusPath({ clientId: 'acme', orderId: 'o 1', ownerId: '' }), '/reports/client-status?process=current&clientId=acme&orderId=o+1')
+  assert.equal(m.clientStatusPath({ clientId: '', orderId: '', ownerId: 'u2', stage: '3' }), '/reports/client-status?process=current&ownerId=u2&stage=3')
 })
 
 test('the Job picker offers the chosen client\'s orders', () => {
@@ -48,8 +49,7 @@ test('the cards count filled cells; a click keeps the rows that have it and a se
   assert.equal(m.toggleCard(null, 'visas'), 'visas')
   assert.equal(m.toggleCard('visas', 'visas'), null)
   assert.equal(m.toggleCard('visas', 'passports'), 'passports')
-  assert.equal(m.toggleCard('visas', 'selected'), 'selected')
-  assert.equal(m.countRows([...rows, row({ completion: false, offer: '', signedOffer: '', originalPassport: '', visa: '' })]).selected, 3)
+  assert.equal(m.toggleCard('visas', 'selected'), null)
 })
 
 test('the search finds a name, passport or ref, and a phone typed with spaces', () => {
@@ -62,41 +62,18 @@ test('the search finds a name, passport or ref, and a phone typed with spaces', 
   assert.equal(m.cellText(row({ offer: null }), 'offer'), '')
 })
 
-test('history requests support all stages, dates, and undated travel', () => {
-  for (let stage = 1; stage <= 13; stage++) {
-    const path = m.clientStatusPath({ ...m.EMPTY_CLIENT_STATUS_FILTERS, stage: String(stage), from: '2026-12-01', to: '2026-12-31' })
-    assert.match(path, new RegExp(`stage=${stage}&from=2026-12-01&to=2026-12-31$`))
-  }
-  assert.equal(m.clientStatusPath({ ...m.EMPTY_CLIENT_STATUS_FILTERS, travelled: true }), '/reports/client-status?process=history&travelled=true')
-  const events = [row(), row({ activityId: 'travel:1', travelled: true, movementDay: null, stageLabel: 'Departure' })]
-  assert.deepEqual(m.searchRows(events, 'visa received').map(event => event.activityId), ['event:1'])
-  assert.deepEqual(m.searchRows(events, 'travelled').map(event => event.activityId), ['travel:1'])
-})
-
-test('legacy bookmarks forward only with statement access, and activity exports the table view', async () => {
+test('Client status is inside Monthly statement, its table has S.No and an Excel file of the rows on screen, and recruiters get no Recruiter picker', async () => {
   const tabs = await load('../src/features/reports/report-tabs.ts')
-  const old = new URLSearchParams('tab=client-status')
   assert.ok(!tabs.pageTabs(true).some(tab => tab.key === 'client-status'))
-  assert.equal(tabs.pageTabFromParams(old, false, false), 'daily')
-  assert.equal(tabs.candidateActivityRedirect(old, false), null)
-  assert.equal(tabs.candidateActivityRedirect(old, true).toString(), 'tab=statement&view=candidate-activity')
+  assert.equal(tabs.candidateActivityRedirect(new URLSearchParams('tab=client-status'), true).toString(),
+    'tab=statement&view=candidate-activity')
   const statement = await read('../src/features/reports/monthly-statement.tsx')
-  assert.match(statement, /<ClientStatusReport initialDates=\{range \?\?/)
+  assert.match(statement, /<ClientStatusReport \/>/)
   const screen = await read('../src/features/reports/client-status.tsx')
-  assert.match(screen, /rowKey=\{row => row.candidateId\}/)
-  assert.doesNotMatch(screen, /serial=\{false\}/)
-  assert.match(screen, /dataTableExcel\(excelFileName\('Candidate activity'\), COLUMNS, view\.rows\(\)/)
-  assert.match(screen, /setFilters\(EMPTY_CLIENT_STATUS_FILTERS\)/)
-})
-
-
-test('the table keeps one row per candidate after matching the chosen activity', () => {
-  const recent = row({ activityId: 'recent', offer: '' })
-  const olderOffer = row({ activityId: 'older', movementDay: '2026-12-01' })
-  const otherCandidate = row({ activityId: 'another', candidateId: 'c2', offer: '' })
-  const events = [recent, olderOffer, otherCandidate]
-
-  assert.deepEqual(m.latestCandidateRows(events), [recent, otherCandidate])
-  assert.deepEqual(m.latestCandidateRows(m.rowsForCard(events, 'offers')), [olderOffer])
-  assert.equal(m.countRows(events).selected, 3)
+  assert.match(screen, /<DataTable /)
+  assert.doesNotMatch(screen, /serial=\{false\}/)                 // S.No stays on
+  assert.match(screen, /dataTableExcel\(excelFileName\('Client status'\), COLUMNS, view\.rows\(\)/)
+  assert.match(screen, /\{admin && <label className="rm-filter">\s*<span>Recruiter<\/span>/)
+  const css = await read('../src/styles/client-status.css')
+  assert.match(css, /min-width: 0; max-width: 100%/)                // nothing pushes the page wider than a phone
 })

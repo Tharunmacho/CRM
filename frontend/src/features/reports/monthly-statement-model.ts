@@ -20,7 +20,7 @@ export interface StatementResult {
 
 export type StatementView = 'pay' | 'candidate-activity'
 export const STATEMENT_VIEWS: readonly { key: StatementView; label: string }[] = [
-  { key: 'pay', label: 'Attendance and pay' }, { key: 'candidate-activity', label: 'Candidate activity' },
+  { key: 'pay', label: 'Attendance and pay' }, { key: 'candidate-activity', label: 'Client status' },
 ]
 
 export interface StatementColumn {

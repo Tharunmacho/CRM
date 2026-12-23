@@ -55,8 +55,9 @@ test('the address and file name of a month, with the month as the server reads i
   assert.equal(m.statementFileName('2026-11'), 'monthly-statement-2026-11.xlsx')
 })
 
-test('Candidate activity replaces Work done and the pay view ends in the days to deduct and the payable days', () => {
+test('Client status replaces Work done and the pay view ends in the days to deduct and the payable days', () => {
   assert.deepEqual(m.STATEMENT_VIEWS.map((view) => view.key), ['pay', 'candidate-activity'])
+  assert.deepEqual(m.STATEMENT_VIEWS.map((view) => view.label), ['Attendance and pay', 'Client status'])
   const keys = m.PAY_COLUMNS.map((column) => column.key)
   assert.equal(new Set(keys).size, keys.length)
   for (const column of m.PAY_COLUMNS) assert.ok(column.label && column.title && column.width > 0, column.key)

@@ -12,7 +12,7 @@ import { excelFileName } from '@/shared/lib/excel-table'
 import { STAGES } from '@/shared/workflow/stages'
 import { useReportData } from './report-api'
 import {
-  CLIENT_STATUS_CARDS, CLIENT_STATUS_COLUMNS, EMPTY_CLIENT_STATUS_FILTERS, cellText, clientStatusPath, countRows, latestCandidateRows, ordersFor, rowsForCard,
+  CLIENT_STATUS_CARDS, CLIENT_STATUS_COLUMNS, EMPTY_CLIENT_STATUS_FILTERS, cellText, clientStatusPath, countRows, ordersFor, rowsForCard,
   searchRows, toggleCard, type CardKey, type ClientStatusFilters, type ClientStatusResult, type ClientStatusRow,
 } from './client-status-model'
 import '@/styles/report-mgmt-tabs.css'
@@ -34,10 +34,16 @@ const COLUMNS: Column<ClientStatusRow>[] = CLIENT_STATUS_COLUMNS.map(column => (
   ...(column.key === 'name' ? { render: (row: ClientStatusRow) => <strong className="cs-name">{row.name}</strong> } : {}),
 }))
 
-export function ClientStatusReport({ initialDates }: { initialDates: { from: string; to: string } }) {
+/**
+ * Client status: per client (and job) the candidates the client approved and where each one is with their papers, so the recruiter can tell
+ * the client "how many passports and visas we have". Five count cards (Selected, Offers, Signed offers, Passports, Visas: a click keeps the
+ * rows that have it, a second click clears it), Client / Job / Recruiter pickers (Recruiter for the Admin and MD only; a recruiter sees their
+ * own candidates), a text search, the table in the recruiter's sheet order, and its Excel file with the same headings.
+ */
+export function ClientStatusReport() {
   const store = useStore()
   const admin = isAdminLevel(store.me.role)
-  const [filters, setFilters] = useState<ClientStatusFilters>(() => ({ ...EMPTY_CLIENT_STATUS_FILTERS, ...initialDates }))
+  const [filters, setFilters] = useState<ClientStatusFilters>(EMPTY_CLIENT_STATUS_FILTERS)
   const [query, setQuery] = useState('')
   const [card, setCard] = useState<CardKey | null>(null)
   const { data, error, refresh, refreshing } = useReportData<ClientStatusResult>(clientStatusPath(filters), `${store.me.id}:${store.me.role}`, '', TOPICS)
@@ -45,32 +51,31 @@ export function ClientStatusReport({ initialDates }: { initialDates: { from: str
   const all = data?.rows ?? NO_ROWS
   const searched = useMemo(() => searchRows(all, query), [all, query])
   const counts = useMemo(() => countRows(searched), [searched])
-  const matching = useMemo(() => rowsForCard(searched, card), [searched, card])
-  const shown = useMemo(() => latestCandidateRows(matching), [matching])
+  const shown = useMemo(() => rowsForCard(searched, card), [searched, card])
   const view = useTableView(shown)
   const orders = ordersFor(data?.orders ?? [], filters.clientId)
   const choose = (patch: Partial<ClientStatusFilters>) => setFilters(previous => ({ ...previous, ...patch }))
 
   const cards = CLIENT_STATUS_CARDS.map(item => ({
-    label: item.key === 'selected' ? 'Completed stages' : item.label, value: data ? counts[item.key] : '–', icon: ICONS[item.key], tone: item.key === 'selected' ? 'blue' as const : 'green' as const,
-    onSelect: () => setCard(current => toggleCard(current, item.key)), active: card === item.key,
-    title: item.key === 'selected' ? 'Show candidates with completed stages' : `Show only the candidates with ${item.label.toLowerCase()}`,
+    label: item.key === 'selected' ? 'Current process' : item.label, value: data ? counts[item.key] : '–', icon: ICONS[item.key], tone: item.key === 'selected' ? 'blue' as const : 'green' as const,
+    onSelect: () => setCard(current => toggleCard(current, item.key)), active: item.key !== 'selected' && card === item.key,
+    title: item.key === 'selected' ? 'Candidates in Current process' : `Show only the candidates with ${item.label.toLowerCase()}`,
   }))
 
-  const narrowed = !!(filters.clientId || filters.orderId || filters.ownerId || filters.stage || filters.travelled || filters.from || filters.to || filters.missing || query.trim() || card)
+  const narrowed = !!(filters.clientId || filters.orderId || filters.ownerId || filters.stage || filters.from || filters.to || filters.missing || query.trim() || card)
   const clearAll = () => { setFilters(EMPTY_CLIENT_STATUS_FILTERS); setQuery(''); setCard(null) }
 
   return <div className="rm cs">
     <div className="rm-cards"><SummaryCards items={cards} /></div>
-    <section className="rm-panel cs-panel" aria-label="Candidate activity" aria-busy={refreshing}>
+    <section className="rm-panel cs-panel" aria-label="Client status" aria-busy={refreshing}>
       <div className="rm-head">
-        <div><h2><ClipboardCheck size={16} aria-hidden="true" /> Candidate activity</h2></div>
+        <div><h2><ClipboardCheck size={16} aria-hidden="true" /> Client status</h2></div>
         <div className="rm-filters-end">
           <Button size="sm" icon={<RefreshCw size={14} className={refreshing ? 'rm-spin' : undefined} />} disabled={refreshing} onClick={refresh}>{refreshing ? 'Refreshing' : 'Refresh'}</Button>
-          <ExcelButton size="sm" disabled={!shown.length} table={() => dataTableExcel(excelFileName('Candidate activity'), COLUMNS, view.rows(), 'Candidate activity')} />
+          <ExcelButton size="sm" disabled={!shown.length} table={() => dataTableExcel(excelFileName('Client status'), COLUMNS, view.rows(), 'Client status')} />
         </div>
       </div>
-      <div className="rm-filters cs-filters" role="group" aria-label="Candidate activity filters">
+      <div className="rm-filters cs-filters" role="group" aria-label="Client status filters">
         <label className="rm-filter">
           <span>Client</span>
           <Select compact aria-label="Client" value={filters.clientId} onChange={event => choose({ clientId: event.target.value, orderId: '' })}>
@@ -94,14 +99,15 @@ export function ClientStatusReport({ initialDates }: { initialDates: { from: str
         </label>}
         <label className="rm-filter">
           <span>Stage</span>
-          <Select compact searchable aria-label="Stage" value={filters.travelled ? 'travelled' : filters.stage ?? ''} onChange={event => {
+          <Select compact aria-label="Stage" value={filters.stage || filters.missing || ''} onChange={event => {
             const value = event.target.value
             setCard(null)
-            choose({ stage: value === 'travelled' ? '' : value, travelled: value === 'travelled' })
+            if (MISSING_STATUSES.some(option => option.value === value)) choose({ stage: '', missing: value })
+            else choose({ stage: value, ...(value ? {} : { missing: '' }) })
           }}>
             <option value="">All stages</option>
             {STAGES.map(stage => <option key={stage.no} value={stage.no}>{stage.title}</option>)}
-            <option value="travelled">Travelled</option>
+            {MISSING_STATUSES.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
           </Select>
         </label>
         <label className="rm-filter">
@@ -121,19 +127,20 @@ export function ClientStatusReport({ initialDates }: { initialDates: { from: str
         </label>
         <label className="rm-filter rm-filter-wide">
           <span>Search</span>
-          <SearchInput value={query} onChange={setQuery} placeholder="Candidate, stage, travel, passport, phone, agency" />
+          <SearchInput value={query} onChange={setQuery} placeholder="Name, passport, phone, agency" />
         </label>
         {narrowed && <div className="rm-filters-end"><Button size="sm" variant="ghost" onClick={clearAll}>Clear filters</Button></div>}
       </div>
 
       {error && <div role="alert" className="rm-alert cs-alert"><span><AlertCircle size={15} aria-hidden="true" />{error}</span><button type="button" onClick={refresh}>Try again</button></div>}
       {data && <div className="rm-foot" aria-live="polite"><span>
-        {shown.length.toLocaleString()} {shown.length === 1 ? 'candidate' : 'candidates'} from {matching.length.toLocaleString()} matching {matching.length === 1 ? 'activity' : 'activities'}. Showing the latest match per candidate.
+        {shown.length.toLocaleString()} of {all.length.toLocaleString()} {all.length === 1 ? 'candidate' : 'candidates'} in Current process
       </span></div>}
       <div className="cs-table">
         <DataTable compact gridLines sticky maxHeight="72vh" pageSize={100} paginationPosition="top" loading={!data && !error} rows={shown} columns={COLUMNS}
-          rowKey={row => row.candidateId} onView={view.onView} resetPageKey={`${filters.clientId}:${filters.orderId}:${filters.ownerId}:${filters.stage ?? ''}:${filters.travelled ?? false}:${filters.from ?? ''}:${filters.to ?? ''}:${filters.missing ?? ''}:${query}:${card ?? ''}`}
-          empty={<EmptyState icon={<UserCheck size={20} strokeWidth={1.6} />} title="No candidate activity found"
+          rowKey={row => row.candidateId} onView={view.onView} resetPageKey={`${filters.clientId}:${filters.orderId}:${filters.ownerId}:${filters.stage ?? ''}:${filters.from ?? ''}:${filters.to ?? ''}:${filters.missing ?? ''}:${query}:${card ?? ''}`}
+          empty={<EmptyState icon={<UserCheck size={20} strokeWidth={1.6} />} title={narrowed ? 'No candidates match these filters' : 'No candidates in Current process'}
+            description={narrowed ? 'Clear a filter to see more.' : 'Candidates in Tasks ? Current process appear here.'}
             action={narrowed ? <Button size="sm" onClick={clearAll}>Clear filters</Button> : undefined} />} />
       </div>
     </section>

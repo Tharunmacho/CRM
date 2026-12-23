@@ -65,11 +65,9 @@ export function MonthlyStatementReport() {
   </div>
 
   if (view === 'candidate-activity') {
-    const [year, monthNumber] = month.split('-').map(Number)
-    const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate()
     return <div className="rm ms">
       <div className="rm-head">{switcher}</div>
-      <ClientStatusReport initialDates={range ?? { from: `${month}-01`, to: `${month}-${lastDay}` }} />
+      <ClientStatusReport />
     </div>
   }
 
