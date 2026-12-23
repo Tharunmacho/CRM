@@ -130,6 +130,6 @@ test('Recruitment Follow-up opens the daily sheets in the requested order', asyn
   const sheet = await read('../src/screens/todos/todo-sheet-view.tsx')
   assert.match(sheet, /const recruitment = box === 'recruitment'/)
   assert.match(sheet, /const tomorrow = shiftDay\(today, 1\)/)
-  assert.match(sheet, />Underprocess<\/Button>[\s\S]*openTasks\(today\)\}>Today’s Task<\/Button>[\s\S]*openTasks\(tomorrow\)\}>Tomorrow Task<\/Button>/)
+  assert.match(sheet, />Underprocess<\/Button>[\s\S]*openTasks\(today\)\}>Today&rsquo;s Task<\/Button>[\s\S]*openTasks\(tomorrow\)\}>Tomorrow Task<\/Button>/)
   assert.match(sheet, /line\.workDate < pendingBefore && line\.status === 'pending'/)
 })
