@@ -1,0 +1,15 @@
+/* Settings > Storage */
+.sg-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.25rem; padding: 0.75rem 1rem; border-bottom: 1px solid var(--line, rgba(0,0,0,.08)); }
+.sg-disk { display: inline-flex; align-items: center; gap: 0.5rem; min-width: 0; flex-wrap: wrap; }
+.sg-advice { margin: 0; font-size: 0.85rem; }
+.sg-ok { color: var(--ok-ink, #1f7a4a); }
+.sg-warn { color: var(--warn-ink, #9a6200); }
+.sg-alert { color: var(--danger-ink, #b3261e); font-weight: 600; }
+.sg-bucket { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; flex-wrap: wrap; min-width: 0; overflow-wrap: anywhere; }
+.sg-provider { overflow-wrap: anywhere; }
+.sg-meter { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; }
+.sg-bar { position: relative; display: inline-block; width: 4.5rem; height: 0.45rem; border-radius: 999px; background: color-mix(in srgb, currentColor 14%, transparent); overflow: hidden; }
+.sg-bar-wide { width: 9rem; }
+.sg-bar > span { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: #2f9e62; }
+.sg-bar > span[data-full] { background: #d08a00; }
+@media (max-width: 480px) { .sg-bar-wide { width: 6rem; } }

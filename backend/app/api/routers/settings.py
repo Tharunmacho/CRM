@@ -107,6 +107,17 @@ def read_settings(db: Session = Depends(get_db), user: User = Depends(current_us
     return cached(("agency-settings", scope_of(db)), ("settings",), 120, lambda: agency.read_payload(db, side_by_side=True))
 
 
+@router.get("/storage")
+def storage_status(user: User = Depends(admin)) -> dict:
+    """Where documents are kept and how full each place is, for the Storage panel. Administrators only; no credentials."""
+    from app.core.config import get_settings
+    from app.services import document_storage
+    try:
+        return document_storage.status(get_settings())
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+
+
 @router.put("")
 def save_settings(body: SettingsIn, db: Session = Depends(get_db), user: User = Depends(admin)) -> dict:
     _require_tables(db)

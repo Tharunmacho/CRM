@@ -60,6 +60,18 @@ class Settings(BaseSettings):
     s3_access_key_id: str | None = Field(default=None, repr=False)
     s3_secret_access_key: str | None = Field(default=None, repr=False)
     s3_prefix: str = "crm"
+    # Soft limit for the bucket above, in GB. Blank: no limit. When the stored files reach it, new uploads go to the
+    # first extra bucket below that still has room; existing files stay where they are and keep opening.
+    s3_capacity_gb: float | None = None
+    # More buckets for when the first fills up, as a JSON list, each on any S3-compatible provider:
+    # [{"bucket": "crm-docs-2", "endpoint": "https://<account>.r2.cloudflarestorage.com", "region": "auto",
+    #   "accessKeyId": "...", "secretAccessKey": "...", "prefix": "crm", "capacityGb": 500}]
+    # Add one at the end of the list (and redeploy) whenever more room is needed; never remove one that holds files.
+    s3_extra_targets: str | None = Field(default=None, repr=False)
+    # The main bucket's storage server runs on this same machine (true for the self-hosted one): it also counts as full once
+    # the machine's disk is SERVER_DISK_FULL_PERCENT full, whatever its own limit says, so the disk can never fill up.
+    s3_shares_server_disk: bool = False
+    server_disk_full_percent: float = 90.0
 
     # Where the built SPA lives inside the image.
     static_dir: str = str(BACKEND_ROOT / "static")

@@ -13,6 +13,7 @@ import { WaTemplatesCard } from './wa-templates-card'
 import { AutoAssignCard } from './auto-assign-card'
 import { CurrencyCard } from './currency-card'
 import { RemarkTemplatesCard } from './remark-templates-card'
+import { StorageCard } from './storage-card'
 import { PanelHead } from './user-ui'
 import '@/styles/agency-settings.css'
 import '@/styles/touch-targets.css'
@@ -161,5 +162,7 @@ export function AgencySettingsTab() {
     <WaTemplatesCard editable={editable} />
 
     <RemarkTemplatesCard editable={editable} />
+
+    {isAdminLevel(store.me.role) && <StorageCard />}
   </div>
 }

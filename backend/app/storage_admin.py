@@ -16,7 +16,7 @@ from app.db.models import (Application, ApplicationStage, Attachment, AuditEntry
                            MailAccount, MailAttachment, MailDraftAttachment, MailSendAttempt,
                            MultiPersonIntake, WhatsAppMessage, WhatsAppSendAttempt)
 from app.domain.stages import FILE_FIELDS, PASSPORT_STAGE
-from app.services.document_storage import put_bytes, read_bytes, storage_key
+from app.services.document_storage import put_bytes, read_bytes, storage_key, targets
 from app.services.instance_guard import instance_name
 from app.services.mail_storage import storage_identity
 
@@ -153,7 +153,8 @@ def migrate_s3(db, settings, *, apply=False, writers_stopped=False, missing_mani
         raise ValueError("Stop the API and all workers, back up database and documents, then pass --writers-stopped")
     if not settings.s3_bucket:
         raise ValueError("Configure the destination S3 bucket and credentials before migration")
-    target = settings.model_copy(update={"storage_backend": "s3"})
+    # The one-off move from local files fills the main bucket only; overflow buckets are for new uploads.
+    target = settings.model_copy(update={"storage_backend": "s3", "s3_extra_targets": None})
     if apply:
         # Defensive DB write exclusion; slow provider calls are acceptable only in
         # this explicit offline maintenance command, never in request handlers.
@@ -163,7 +164,9 @@ def migrate_s3(db, settings, *, apply=False, writers_stopped=False, missing_mani
         db.execute(text("LOCK TABLE " + ", ".join(names) + " IN SHARE ROW EXCLUSIVE MODE"))
     report = audit(db, settings)
     prefix = storage_key(target, "migration-sentinel").removesuffix("migration-sentinel")
-    if any(item["key"].startswith("s3://") and not item["key"].startswith(prefix) for item in report["objects"]):
+    # Files already in an overflow bucket of this CRM belong to it too.
+    known = (prefix, *(f"s3://{extra.s3_bucket}/{extra.s3_prefix + '/' if extra.s3_prefix else ''}" for extra in targets(settings)[1:]))
+    if any(item["key"].startswith("s3://") and not item["key"].startswith(known) for item in report["objects"]):
         raise ValueError("Existing S3 objects belong to another namespace. Use a separately reviewed cross-bucket migration")
     retained_missing = approved_missing(report, missing_manifest)
     retained_keys = {item["key"] for item in retained_missing}

@@ -285,7 +285,7 @@ def workbook(inspection: Inspection, listing: dict | None = None) -> bytes:
 def document_stream(settings, key):
     if key.startswith("s3://"):
         bucket, path = document_storage._parts(key)
-        body = document_storage._s3(settings).get_object(Bucket=bucket, Key=path)["Body"]
+        body = document_storage._client(settings, bucket).get_object(Bucket=bucket, Key=path)["Body"]
         try:
             yield body
         finally:
