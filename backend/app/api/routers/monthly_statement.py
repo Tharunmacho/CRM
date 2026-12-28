@@ -1,11 +1,18 @@
 """Reports > Monthly statement: the month-end sheet per employee the MD bases salaries on. Admin and MD only.
 
-Beside it, the Work report (GET /work-report, POST /work-report/export.xlsx): every item of work of a From..To period, Tasks (stages completed,
-remarks, candidates added) and Custom report entries merged, one row each, uncapped. No dates = the 1st of this month to today (agency days,
-at most a year). Who: a recruiter only themself (another userId is refused); the Admin / MD everyone on the statement's roster, or the one
-`userId` names. The rows come from services/daily_work_month.build(detail=True): the same statements and days as the Daily work figures.
+Beside it, the Work report (GET /work-report, POST /work-report/export.xlsx) of a From..To period (no dates = the 1st of this month to
+today; agency days, at most a year), two lists:
+* `current`: the candidates each employee worked on in the period (a stage completed, a remark, the candidate added) that are in the Task
+  report's Current process now, one row per employee and candidate, with the Task report's cells (DOC, Client, Candidate, Passport, Job
+  title, Agency, Status, Remarks) and `lastWork`, the day of the latest of that work. Declined, rejected, stopped and not interested
+  candidates are never listed.
+* `custom`: the Custom report entries of the period, oldest first, with their own columns (`fields`) and status.
+Who: a recruiter only themself (another userId is refused; Current process is the Task report's, so their own candidates); the Admin / MD
+everyone on the statement's roster, or the one `userId` names. The work is services/daily_work_month.build(detail=True): the same statements
+and days as the Daily work figures (`people`, the cards).
 """
 from datetime import date
+from typing import Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -71,6 +78,10 @@ def work_report(db: Session, user: User, from_date: date | None, to_date: date |
     report = daily_work_month.build(db, user, first.year, first.month, from_date=first, to_date=last, keep=keep, detail=True)
     report["people"] = [{key: person[key] for key in ("userId", "name", "role", "totals", "counts")} for person in report["people"]]
     report.pop("days", None)
+    work = report.pop("rows")
+    placed = client_status.read_rows(db, user, get_settings().agency_timezone, current=True)
+    report["current"] = daily_work_month.current_rows(work, placed)
+    report["custom"] = daily_work_month.custom_entries(work)
     return report
 
 
@@ -87,20 +98,35 @@ class WorkReportExportIn(BaseModel):
     from_: date | None = Field(default=None, alias="from")
     to: date | None = None
     userId: str | None = Field(default=None, max_length=64)
-    kind: str = Field(default="", max_length=20)
-    status: str = Field(default="", max_length=20)
+    # The screen's Show (all / current / custom), Status and Search.
+    view: Literal["", "current", "custom"] = ""
+    status: str = Field(default="", max_length=60)
     q: str = Field(default="", max_length=200)
-    # The rows as the screen lists them (its column filters and sort applied): their ids in that order. Absent: every row the filters keep.
-    ids: list[str] | None = Field(default=None, max_length=50_000)
+    # Each table as the screen lists it (its column filters and sort applied): the rows' ids in that order. Absent: every row the filters keep.
+    currentIds: list[str] | None = Field(default=None, max_length=50_000)
+    customIds: list[str] | None = Field(default=None, max_length=50_000)
+
+
+def _listed(rows: list[dict], ids: list[str] | None) -> list[dict]:
+    if ids is None:
+        return rows
+    by_id = {row["id"]: row for row in rows}
+    return [by_id[row_id] for row_id in dict.fromkeys(ids) if row_id in by_id]
 
 
 @router.post("/work-report/export.xlsx")
 def work_report_export(body: WorkReportExportIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> Response:
+    """One workbook, the tables the screen shows: "Current process" and "Custom report" (each only when the screen lists it)."""
     report = work_report(db, user, body.from_, body.to, body.userId)
-    rows = daily_work_month.filter_rows(report["rows"], body.kind, body.status, body.q)
-    if body.ids is not None:
-        by_id = {row["id"]: row for row in rows}
-        rows = [by_id[row_id] for row_id in dict.fromkeys(body.ids) if row_id in by_id]
+    sheets = []
+    if daily_work_month.shows(body.view, body.status, "current"):
+        rows = _listed(daily_work_month.filter_current(report["current"], body.status, body.q), body.currentIds)
+        sheets.append(daily_work_month.current_sheet(rows))
+    if daily_work_month.shows(body.view, body.status, "custom"):
+        rows = _listed(daily_work_month.filter_custom(report["custom"], body.status, body.q), body.customIds)
+        sheets.append(daily_work_month.custom_sheet(rows))
+    if not sheets:      # a status of one table with Show set to the other: nothing is listed
+        sheets.append(daily_work_month.current_sheet([]))
     name = daily_work_month.work_export_name(date.fromisoformat(report["from"]), date.fromisoformat(report["to"]))
-    return Response(lead_xlsx.build_workbook([daily_work_month.work_sheet(rows)]), media_type=XLSX, headers={
+    return Response(lead_xlsx.build_workbook(sheets), media_type=XLSX, headers={
         "Content-Disposition": f"attachment; filename=\"{name}\"; filename*=UTF-8''{quote(name)}", "Cache-Control": "private, no-store"})

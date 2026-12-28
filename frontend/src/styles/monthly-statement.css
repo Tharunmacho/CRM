@@ -37,10 +37,15 @@
 }
 
 /*
- * Monthly statement > Work report (daily-work.tsx, .wr-*): every item of work of the chosen dates in one list. The table is the Task report's
- * (the shared DataTable inside .cs-table, client-status.css: blue heading band, S.No, sortable headings with their own filters, centred
- * cells, "—" for empty); here only the period control, the Work and Status tags. Colours are theme tokens only, so dark mode follows.
+ * Monthly statement > Work report (daily-work.tsx, .wr-*): two tables of the chosen dates, Current process candidates and Custom report
+ * entries, one under the other. Each is the Task report's (the shared DataTable inside .cs-table, client-status.css: blue heading band,
+ * S.No, sortable headings with their own filters, centred cells, "—" for empty); here only the period control, the section headings and
+ * the Status tags. Colours are theme tokens only, so dark mode follows.
  */
+.wr .wr-section + .wr-section { margin-top: 4px; }
+.wr .wr-section-head { display: flex; align-items: center; gap: 8px; margin: 0; padding: 12px 16px 8px; border-top: 1px solid var(--rt-line); color: var(--text-main); font-size: 14px; font-weight: 700; }
+.wr .wr-section-head svg { color: var(--primary); flex: none; }
+@media (max-width: 640px) { .wr .wr-section-head { padding: 10px 12px 6px; font-size: 13px; } }
 .wr .wr-filters { align-items: flex-end; }
 /* the period: previous month, From, To, next month on one line; on a phone the two dates share the row and the arrows sit beside them */
 .wr .wr-period { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; min-width: 0; }
@@ -56,9 +61,6 @@
 
 .wr-date { display: inline-flex; flex-direction: column; align-items: center; white-space: nowrap; line-height: 1.3; }
 .wr-date small { color: var(--text-muted); font-size: 12px; }
-.wr-kind { display: inline-block; max-width: 100%; padding: 2px 8px; text-align: center; border: 1px solid var(--k-edge); border-radius: 999px; background: var(--k-fill); color: var(--k-ink); font-size: 12px; font-weight: 600; line-height: 1.35; white-space: normal; }
-.wr-kind.is-tasks { --k-ink: var(--primary); --k-fill: color-mix(in srgb, var(--primary) 10%, var(--bg-card)); --k-edge: color-mix(in srgb, var(--primary) 30%, var(--bg-card)); }
-.wr-kind.is-custom { --k-ink: var(--chart-5, #7c5cdb); --k-fill: color-mix(in srgb, var(--chart-5, #7c5cdb) 10%, var(--bg-card)); --k-edge: color-mix(in srgb, var(--chart-5, #7c5cdb) 30%, var(--bg-card)); }
 .wr-status { font-weight: 600; }
 .wr-status.is-done { color: var(--success-ink); }
 .wr-status.is-pending { color: var(--warning-ink); }
@@ -82,7 +84,7 @@
 /* Laptop and wider: a fixed layout of shares, no sideways scrolling. Below 900 px the table keeps a readable width and scrolls in its box. */
 :root:root:root .wr .cs-table .ui-data-table .ui-table-scroll > table, :root:root:root .wr .cs-table .ui-data-table.is-grid table { table-layout: fixed; width: 100%; min-width: 0; }
 @media (max-width: 899px) { :root:root:root .wr .cs-table .ui-data-table .ui-table-scroll > table, :root:root:root .wr .cs-table .ui-data-table.is-grid table { min-width: 980px; } }
-.wr .wr-kind, .wr .wr-status { overflow-wrap: normal; }
+.wr .wr-status { overflow-wrap: normal; }
 /* Tighter cells than the shared table so names and words keep whole at laptop width. */
 :root:root:root .wr .cs-table .ui-data-table :is(th, td) { padding-left: 6px; padding-right: 6px; }
 :root:root:root .wr .cs-table .ui-data-table td { font-size: 13px; }

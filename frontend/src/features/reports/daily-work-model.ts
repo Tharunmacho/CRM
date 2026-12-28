@@ -1,32 +1,36 @@
 /**
- * The Monthly statement's Work report (`?view=daily-work`, kept for old links): every item of work of a From..To period, Tasks (stages
- * completed, remarks, candidates added) and the Custom report merged into ONE list, one row per item, read like the Task report table.
- * The server (GET /api/reports/monthly-statement/work-report) sends every row of the period, uncapped, read by the same statements as the
- * Daily work figures; this file is the screen's side: the types, the period rules, the filters (the server's `filter_rows`, the same words),
- * the count line and the Excel request. Pure: no React, so the tests read it directly.
+ * The Monthly statement's Work report (`?view=daily-work`, kept for old links) of a From..To period, two tables read like the Task report:
+ *   Current process: the candidates each employee worked on in the period (a stage completed, a remark, the candidate added) that are in the
+ *     Task report's Current process now, one row per employee and candidate, with the Task report's columns (DOC, Client, Candidate,
+ *     Passport, Job title, Agency, Status, Remarks) after Employee and Last work. Declined, rejected and stopped candidates never show.
+ *   Custom report: the period's Custom report entries with their own columns (Date, Employee, Status, then each page's columns).
+ * The server (GET /api/reports/monthly-statement/work-report) builds both lists; this file is the screen's side: the types, the period
+ * rules, the filters (the server's `filter_current` / `filter_custom` / `shows`, the same words), the count line and the Excel request.
+ * Pure: no imports, so the tests read it directly.
  */
 
-export type WorkKind = 'Stage completed' | 'Remark' | 'Candidate added' | 'Custom report'
-
-export interface WorkRow {
+/** A Current process candidate an employee worked on in the period: the Task report's cells (client_status rows), today's status. */
+export interface CurrentRow {
   id: string
-  at: string
-  /** The agency day ("2026-12-01") and time ("10:32"). */
-  date: string; time: string
   userId: string; employee: string
-  work: WorkKind
-  group: 'tasks' | 'custom'
-  candidateId: string | null
-  candidate: string; passport: string; jobTitle: string; client: string; stage: string
-  /** The stage's result, "Note" for a note, the Custom report entry's Completed / Pending. */
+  /** The agency day of the employee's latest work on the candidate in the period ("2026-12-01"), and its moment. */
+  lastWork: string; lastAt: string
+  candidateId: string; applicationId: string | null; clientId: string | null
+  client: string; name: string; position: string; passportNo: string; contact: string; ref: string
+  doc: string; status: string; remarks: string
+  stageNo: number; travelled: boolean
+}
+
+/** A Custom report entry: its agency day, the employee, Completed / Pending and the entry's own columns ({ "Work": "..." }, the page's order). */
+export interface CustomRow {
+  id: string; at: string; date: string
+  userId: string; employee: string
   status: string
-  remarks: string
-  /** A Custom report entry's own columns ({ "Work": "...", "Client": "..." }, the page's order); empty for task rows. */
-  fields?: Record<string, string>
+  fields: Record<string, string>
 }
 
 /** The Custom report columns of these entries, in the order they first appear (each person names their own columns). */
-export function customColumnNames(rows: readonly WorkRow[]): string[] {
+export function customColumnNames(rows: readonly CustomRow[]): string[] {
   const names = new Set<string>()
   for (const row of rows) for (const name of Object.keys(row.fields ?? {})) names.add(name)
   return [...names]
@@ -37,71 +41,67 @@ export interface WorkTotals { taskDays: number; customDays: number; bothDays: nu
 export interface WorkPerson { userId: string; name: string; role: 'Admin' | 'MD' | 'Recruiter'; totals: WorkTotals; counts: WorkCounts }
 export interface WorkReportResult {
   label: string; from: string; to: string; timezone: string; asOf: string; monthComplete: boolean
-  people: WorkPerson[]; rows: WorkRow[]
+  people: WorkPerson[]; current: CurrentRow[]; custom: CustomRow[]
 }
 
 export interface WorkRange { from: string; to: string }
 
-/** The table's columns (after S.No), in the Excel file's order. */
-export const WORK_COLUMNS: readonly { key: keyof WorkRow; label: string }[] = [
-  { key: 'date', label: 'Date' }, { key: 'time', label: 'Time' }, { key: 'employee', label: 'Employee' }, { key: 'work', label: 'Work' },
-  { key: 'candidate', label: 'Candidate' }, { key: 'passport', label: 'Passport' }, { key: 'jobTitle', label: 'Job title' },
-  { key: 'client', label: 'Client' }, { key: 'stage', label: 'Stage' }, { key: 'status', label: 'Status' }, { key: 'remarks', label: 'Remarks' },
+/** Before the Task report's columns (client-status-model CLIENT_STATUS_COLUMNS) in the Current process table and its Excel sheet. */
+export const CURRENT_LEAD_COLUMNS: readonly { key: 'employee' | 'lastWork'; label: string }[] = [
+  { key: 'employee', label: 'Employee' }, { key: 'lastWork', label: 'Last work' },
 ]
 
-/** The Work type filter: a group (Tasks, Custom report) or one kind; the values are the server's. */
-export const WORK_TYPES: readonly { value: string; label: string }[] = [
-  { value: '', label: 'All work' }, { value: 'tasks', label: 'Tasks' }, { value: 'custom', label: 'Custom report' },
-  { value: 'stage', label: 'Stage completed' }, { value: 'remark', label: 'Remark' }, { value: 'added', label: 'Candidate added' },
-]
-const KIND_OF: Record<string, WorkKind> = { custom: 'Custom report', stage: 'Stage completed', remark: 'Remark', added: 'Candidate added' }
-
-/** The Custom report status filter: only the Custom report entries of that status. */
-export const WORK_STATUSES: readonly { value: string; label: string }[] = [
-  { value: '', label: 'All statuses' }, { value: 'completed', label: 'Completed' }, { value: 'pending', label: 'Pending' },
+/** Show: both tables, or one. The values are the server's. */
+export type WorkView = '' | 'current' | 'custom'
+export const WORK_VIEWS: readonly { value: WorkView; label: string }[] = [
+  { value: '', label: 'All' }, { value: 'current', label: 'Current process' }, { value: 'custom', label: 'Custom report' },
 ]
 
-export interface WorkFilters { userId: string; kind: string; status: string; q: string }
-export const NO_WORK_FILTERS: WorkFilters = { userId: '', kind: '', status: '', q: '' }
+/** The Custom report's statuses; any other status is a Current process candidate's. */
+export const CUSTOM_STATUSES: readonly string[] = ['Completed', 'Pending']
 
-const SEARCH_FIELDS: readonly (keyof WorkRow)[] = ['employee', 'candidate', 'passport', 'jobTitle', 'client', 'stage', 'status', 'remarks']
-
-/** The filters, as the server's `filter_rows` reads them (so the Excel file holds the same rows): employee, work type, status, search. */
-export function filterWorkRows(rows: readonly WorkRow[], filters: WorkFilters): WorkRow[] {
-  const words = filters.q.toLowerCase().split(/\s+/).filter(Boolean).join(' ')
-  const status = filters.status.trim().toLowerCase()
-  return rows.filter((row) => {
-    if (filters.userId && row.userId !== filters.userId) return false
-    if (filters.kind === 'tasks' && row.group !== 'tasks') return false
-    if (KIND_OF[filters.kind] && row.work !== KIND_OF[filters.kind]) return false
-    if (status && (row.group !== 'custom' || row.status.toLowerCase() !== status)) return false
-    if (words && !SEARCH_FIELDS.map((field) => String(row[field] ?? '')).join(' ').toLowerCase().includes(words)) return false
-    return true
-  })
+/** The Status filter's Current process choices: the statuses of these candidates, in stage order (Travelled last). */
+export function currentStatuses(rows: readonly CurrentRow[]): string[] {
+  const order = new Map<string, number>()
+  for (const row of rows) if (row.status && !order.has(row.status)) order.set(row.status, row.travelled ? 99 : Number(row.stageNo) || 0)
+  return [...order].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map(([status]) => status)
 }
 
-/** The count line's figures over the rows listed. */
-export function workCounts(rows: readonly WorkRow[]): WorkCounts & { items: number } {
-  const counts = { items: rows.length, stages: 0, remarks: 0, added: 0, custom: 0, customCompleted: 0, customPending: 0 }
-  for (const row of rows) {
-    if (row.group === 'custom') {
-      counts.custom += 1
-      if (row.status === 'Completed') counts.customCompleted += 1
-      else counts.customPending += 1
-    } else if (row.work === 'Stage completed') counts.stages += 1
-    else if (row.work === 'Remark') counts.remarks += 1
-    else if (row.work === 'Candidate added') counts.added += 1
-  }
-  return counts
+export interface WorkFilters { userId: string; view: WorkView; status: string; q: string }
+export const NO_WORK_FILTERS: WorkFilters = { userId: '', view: '', status: '', q: '' }
+
+const words = (value: unknown) => String(value ?? '').toLowerCase().split(/\s+/).filter(Boolean).join(' ')
+const isCustomStatus = (status: string) => CUSTOM_STATUSES.some(word => word.toLowerCase() === words(status))
+
+/** Whether a table is listed (the server's `shows`): Show allows it, and a chosen status is one of its statuses. */
+export function shows(filters: Pick<WorkFilters, 'view' | 'status'>, group: 'current' | 'custom'): boolean {
+  if (filters.view && filters.view !== group) return false
+  return !words(filters.status) || isCustomStatus(filters.status) === (group === 'custom')
+}
+
+const CURRENT_SEARCH: readonly (keyof CurrentRow)[] = ['employee', 'name', 'position', 'passportNo', 'contact', 'ref', 'client', 'status', 'remarks']
+
+/** Employee, Status and Search over the Current process rows, as the server's `filter_current` reads them (so the Excel file matches). */
+export function filterCurrent(rows: readonly CurrentRow[], filters: WorkFilters): CurrentRow[] {
+  const status = words(filters.status), wanted = words(filters.q)
+  return rows.filter(row => (!filters.userId || row.userId === filters.userId) && (!status || words(row.status) === status)
+    && (!wanted || words(CURRENT_SEARCH.map(field => row[field] ?? '').join(' ')).includes(wanted)))
+}
+
+/** Employee, Status and Search over the Custom report entries (the server's `filter_custom`: the employee, the status and every cell). */
+export function filterCustom(rows: readonly CustomRow[], filters: WorkFilters): CustomRow[] {
+  const status = words(filters.status), wanted = words(filters.q)
+  return rows.filter(row => (!filters.userId || row.userId === filters.userId) && (!status || words(row.status) === status)
+    && (!wanted || words([row.employee, row.status, ...Object.values(row.fields ?? {})].join(' ')).includes(wanted)))
 }
 
 const n = (value: number) => value.toLocaleString('en-IN')
 
-/** "12 items · Stages completed 4 · Remarks 5 · Candidates added 1 · Custom report 2 (completed 1, pending 1)". */
-export function countLine(rows: readonly WorkRow[]): string {
-  const c = workCounts(rows)
-  return `${n(c.items)} ${c.items === 1 ? 'item' : 'items'} · Stages completed ${n(c.stages)} · Remarks ${n(c.remarks)} · Candidates added ${n(c.added)}`
-    + ` · Custom report ${n(c.custom)} (completed ${n(c.customCompleted)}, pending ${n(c.customPending)})`
+/** "Current process 12 candidates · Custom report 3 (completed 2, pending 1)". */
+export function countLine(current: readonly CurrentRow[], custom: readonly CustomRow[]): string {
+  const completed = custom.filter(row => row.status === 'Completed').length
+  return `Current process ${n(current.length)} ${current.length === 1 ? 'candidate' : 'candidates'}`
+    + ` · Custom report ${n(custom.length)} (completed ${n(completed)}, pending ${n(custom.length - completed)})`
 }
 
 /** A person's period totals added up (the cards when every employee is listed). */
@@ -161,9 +161,12 @@ export function workReportPath(range: WorkRange): string {
 
 export const WORK_EXPORT_PATH = '/reports/monthly-statement/work-report/export.xlsx'
 
-/** The Excel request: the period, the filters, and the rows' ids in the order the table lists them (its sort and column filters). */
-export function workExportBody(range: WorkRange, filters: WorkFilters, shown: readonly WorkRow[]) {
-  return { from: range.from, to: range.to, userId: filters.userId || null, kind: filters.kind, status: filters.status, q: filters.q, ids: shown.map((row) => row.id) }
+/** The Excel request: the period, the filters, and each table's rows' ids in the order it lists them (its sort and column filters). */
+export function workExportBody(range: WorkRange, filters: WorkFilters, current: readonly CurrentRow[], custom: readonly CustomRow[]) {
+  return {
+    from: range.from, to: range.to, userId: filters.userId || null, view: filters.view, status: filters.status, q: filters.q,
+    currentIds: current.map(row => row.id), customIds: custom.map(row => row.id),
+  }
 }
 
 export function workFileName(range: WorkRange): string {

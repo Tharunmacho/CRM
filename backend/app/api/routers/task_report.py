@@ -12,8 +12,8 @@ POST /api/reports/task-report/export.xlsx {fileName, columns, rows, from?, to?, 
      nothing in it the person did not already have on screen), followed on the same sheet, after one empty row, by "Custom report, <from>
      to <to>": every Custom report entry of the period (S.No, Date, Employee, Work, Status), oldest first, or "No Custom report entries in
      this period." Whose: a recruiter's own; for the Admin / MD everyone's (any page owner, on the attendance roster or not), or the chosen
-     recruiter's. Then "Work report": every item of work of the period, Tasks and Custom report merged, one row each (S.No, Date, Time,
-     Employee, Work, Candidate, Passport, Job title, Client, Stage, Status, Remarks), read under the same rules as GET .../work.
+     recruiter's. (No separate Work report sheet: the candidates are already the sheet, the Custom report entries under it; the Monthly
+     statement's Work report has its own file.)
 
 Included before `reports.router`: `/api/reports/{report}/export.xlsx` would otherwise read "task-report" as a report name.
 """
@@ -42,19 +42,25 @@ XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 RECRUITER = "Recruiter"
 
 
-def work_report(db: Session, user: User, from_date: date | None, to_date: date | None, owner_id: str | None, detail: bool = False) -> dict:
+def period(user: User, from_date: date | None, to_date: date | None, owner_id: str | None) -> tuple[date, date]:
+    """The period (From..To, a missing end filled in); a recruiter may only name themself."""
     owner_id = (owner_id or "").strip() or None
     if owner_id and not is_admin_level(user) and owner_id != user.id:
         raise HTTPException(403, "Only an admin or MD can choose another recruiter.")
-    first, last = client_status.report_period(from_date.isoformat() if from_date else None, to_date.isoformat() if to_date else None,
-                                              get_settings().agency_timezone)
+    return client_status.report_period(from_date.isoformat() if from_date else None, to_date.isoformat() if to_date else None,
+                                       get_settings().agency_timezone)
+
+
+def work_report(db: Session, user: User, from_date: date | None, to_date: date | None, owner_id: str | None) -> dict:
+    owner_id = (owner_id or "").strip() or None
+    first, last = period(user, from_date, to_date, owner_id)
     if not is_admin_level(user):
         keep = lambda person: person["userId"] == user.id          # noqa: E731  (the roster of a recruiter is already only themself)
     elif owner_id:
         keep = lambda person: person["userId"] == owner_id         # noqa: E731
     else:
         keep = lambda person: daily_work_month.ms.ROLE_WORDS.get(str(person["role"])) == RECRUITER   # noqa: E731
-    return daily_work_month.build(db, user, first.year, first.month, from_date=first, to_date=last, keep=keep, detail=detail)
+    return daily_work_month.build(db, user, first.year, first.month, from_date=first, to_date=last, keep=keep)
 
 
 @router.get("/work")
@@ -125,14 +131,13 @@ def candidates_with_custom_report(candidates: list[list], report: dict, entries:
 @router.post("/export.xlsx")
 def task_report_export(body: TaskReportExportIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> Response:
     candidates = table_exports.table(table_exports.TableExportIn(fileName=body.fileName, columns=body.columns, rows=body.rows))
-    report = work_report(db, user, body.from_, body.to, body.ownerId, detail=True)
-    entries = custom_report_rows(db, user, date.fromisoformat(report["from"]), date.fromisoformat(report["to"]), body.ownerId)
-    rows, styles = candidates_with_custom_report(candidates, report, entries)
+    first, last = period(user, body.from_, body.to, body.ownerId)
+    entries = custom_report_rows(db, user, first, last, body.ownerId)
+    rows, styles = candidates_with_custom_report(candidates, {"from": first.isoformat(), "to": last.isoformat()}, entries)
     workbook = lead_xlsx.build_workbook([
         # No auto-filter: the sheet holds a second table under the candidates, which a filter over the whole sheet would mix in.
         {"name": "Candidates", "rows": rows, "widths": lead_xlsx.fit_widths(rows), "header": True, "freeze": True, "filter": False,
          "cell_styles": styles},
-        daily_work_month.work_sheet(report["rows"]),
     ])
     name = table_exports.file_name(body.fileName)
     ascii_name = name.encode("ascii", "ignore").decode() or "Task report.xlsx"

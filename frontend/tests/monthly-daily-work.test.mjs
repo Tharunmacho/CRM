@@ -12,53 +12,61 @@ async function load(relative) {
 const w = await load('../src/features/reports/daily-work-model.ts')
 const read = (relative) => readFile(new URL(relative, import.meta.url), 'utf8')
 
-const row = (over = {}) => ({
-  id: 'x', at: '2026-12-01T10:00:00+05:30', date: '2026-12-01', time: '10:00', userId: 'u1', employee: 'Yuvaraj', work: 'Stage completed', group: 'tasks',
-  candidateId: 'c1', candidate: 'Ravi Kumar', passport: 'P1234567', jobTitle: 'Welder', client: 'Gulf Builders', stage: 'Forwarded to client',
-  status: 'Forwarded', remarks: '', ...over,
+const cs = await load('../src/features/reports/client-status-model.ts')
+
+const cand = (over = {}) => ({
+  id: 'u1:c1', userId: 'u1', employee: 'Yuvaraj', lastWork: '2026-12-02', lastAt: '2026-12-02T11:00:00+05:30', candidateId: 'c1', applicationId: 'a1',
+  clientId: 'k1', client: 'Gulf Builders', name: 'Ravi Kumar', position: 'Welder', passportNo: 'P1234567', contact: '98400 00001', ref: 'Star Agency',
+  doc: '', status: 'CV to be forwarded to client', remarks: 'Joining next week', stageNo: 2, travelled: false, ...over,
 })
-const ROWS = [
-  row({ id: 'a' }),
-  row({ id: 'b', work: 'Remark', status: '', remarks: 'Joining next week' }),
-  row({ id: 'c', work: 'Candidate added', userId: 'u2', employee: 'Srivathsala', candidate: 'New Person', status: '', remarks: 'Phone: 91000' }),
-  row({ id: 'd', work: 'Custom report', group: 'custom', candidate: '', passport: '', client: 'ABC Co', stage: '', status: 'Completed', remarks: 'Work: Office accounts' }),
-  row({ id: 'e', work: 'Custom report', group: 'custom', candidate: '', passport: '', client: '', stage: '', status: 'Pending', remarks: 'Note: Visa checks' }),
+const CURRENT = [
+  cand(),
+  cand({ id: 'u2:c2', userId: 'u2', employee: 'Srivathsala', candidateId: 'c2', name: 'New Person', passportNo: 'X7654321', status: 'Prescreening', stageNo: 1, remarks: '' }),
+  cand({ id: 'u1:c3', candidateId: 'c3', name: 'Third One', status: 'Travelled', stageNo: 13, travelled: true }),
 ]
+const entry = (over = {}) => ({ id: 'custom:1', at: '2026-12-03T15:00:00+05:30', date: '2026-12-03', userId: 'u1', employee: 'Yuvaraj', status: 'Completed', fields: { Work: 'Office accounts', Client: 'ABC Co' }, ...over })
+const CUSTOM = [entry(), entry({ id: 'custom:2', userId: 'u2', employee: 'Srivathsala', status: 'Pending', fields: { Note: 'Visa checks' } })]
 const F = (over = {}) => ({ ...w.NO_WORK_FILTERS, ...over })
-const ids = (filters) => w.filterWorkRows(ROWS, F(filters)).map((r) => r.id)
+const cur = (filters) => w.filterCurrent(CURRENT, F(filters)).map((r) => r.id)
+const cus = (filters) => w.filterCustom(CUSTOM, F(filters)).map((r) => r.id)
 
-test('one list, the Task report columns: S.No (the table adds it), Date, Time, Employee, Work, Candidate ... Remarks; no Calls', () => {
-  assert.deepEqual(w.WORK_COLUMNS.map((c) => c.label), ['Date', 'Time', 'Employee', 'Work', 'Candidate', 'Passport', 'Job title', 'Client', 'Stage', 'Status', 'Remarks'])
-  assert.ok(!w.WORK_TYPES.some((t) => /call/i.test(t.label)))
-})
-
-test('the filters are the server\'s: employee, work type (a group or one kind), Custom report status, search', () => {
-  assert.deepEqual(ids({}), ['a', 'b', 'c', 'd', 'e'])
-  assert.deepEqual(ids({ userId: 'u2' }), ['c'])
-  assert.deepEqual(ids({ kind: 'tasks' }), ['a', 'b', 'c'])
-  assert.deepEqual(ids({ kind: 'custom' }), ['d', 'e'])
-  assert.deepEqual(ids({ kind: 'stage' }), ['a'])
-  assert.deepEqual(ids({ kind: 'remark' }), ['b'])
-  assert.deepEqual(ids({ kind: 'added' }), ['c'])
-  assert.deepEqual(ids({ status: 'pending' }), ['e'])
-  assert.deepEqual(ids({ status: 'completed' }), ['d'])           // only Custom report entries have a status to filter on
-  assert.deepEqual(ids({ q: '  abc   CO ' }), ['d'])
-  assert.deepEqual(ids({ q: 'p1234567' }), ['a', 'b', 'c'])
-  assert.deepEqual(ids({ q: 'visa', kind: 'custom' }), ['e'])
-})
-
-test('the server filters with the same words (so the Excel file holds the rows the screen lists)', async () => {
+test('two tables: Current process with the Task report columns after Employee and Last work, and the Custom report with its own columns', async () => {
+  assert.deepEqual([...w.CURRENT_LEAD_COLUMNS, ...cs.CLIENT_STATUS_COLUMNS].map((c) => c.label),
+    ['Employee', 'Last work', 'DOC', 'Client', 'Candidate', 'Passport', 'Job title', 'Agency', 'Status', 'Remarks'])
+  assert.deepEqual(w.WORK_VIEWS.map((v) => v.label), ['All', 'Current process', 'Custom report'])
+  assert.deepEqual(w.customColumnNames(CUSTOM), ['Work', 'Client', 'Note'])
   const service = await read('../../backend/app/services/daily_work_month.py')
-  assert.match(service, /KIND_FILTERS = \{"tasks": None, "custom": "Custom report", "stage": "Stage completed", "remark": "Remark", "added": "Candidate added"\}/)
-  assert.match(service, /SEARCH_FIELDS = \("employee", "candidate", "passport", "jobTitle", "client", "stage", "status", "remarks"\)/)
-  assert.match(service, /WORK_HEADERS = \("S\.No", "Date", "Employee", "Work", "Candidate", "Passport", "Job title", "Client", "Stage", "Status", "Remarks"\)/)
-  for (const type of w.WORK_TYPES.filter((t) => t.value && t.value !== 'tasks')) assert.ok(service.includes(`"${type.value}": "${type.label}"`), type.value)
+  assert.match(service, /CURRENT_HEADERS = \("S\.No", "Employee", "Last work", "DOC", "Client", "Candidate", "Passport", "Job title", "Agency", "Status", "Remarks"\)/)
+  assert.match(service, /CURRENT_SEARCH = \("employee", "name", "position", "passportNo", "contact", "ref", "client", "status", "remarks"\)/)
+  assert.match(service, /CUSTOM_STATUSES = \("completed", "pending"\)/)
+  assert.doesNotMatch(service, /KIND_FILTERS|WORK_HEADERS/)                 // no event-by-event list any more
 })
 
-test('the count line: items, each Tasks kind, the Custom report entries and their statuses', () => {
-  assert.deepEqual(w.workCounts(ROWS), { items: 5, stages: 1, remarks: 1, added: 1, custom: 2, customCompleted: 1, customPending: 1 })
-  assert.equal(w.countLine(ROWS), '5 items · Stages completed 1 · Remarks 1 · Candidates added 1 · Custom report 2 (completed 1, pending 1)')
-  assert.match(w.countLine([ROWS[0]]), /^1 item · /)
+test('the filters are the server\'s: employee, status (a candidate\'s, or Completed / Pending), search', () => {
+  assert.deepEqual(cur({}), ['u1:c1', 'u2:c2', 'u1:c3'])
+  assert.deepEqual(cur({ userId: 'u2' }), ['u2:c2'])
+  assert.deepEqual(cur({ status: 'prescreening' }), ['u2:c2'])
+  assert.deepEqual(cur({ q: '  gulf   BUILDERS ' }), ['u1:c1', 'u2:c2', 'u1:c3'])
+  assert.deepEqual(cur({ q: 'x7654321' }), ['u2:c2'])
+  assert.deepEqual(cur({ q: 'star agency', userId: 'u1' }), ['u1:c1', 'u1:c3'])
+  assert.deepEqual(cus({}), ['custom:1', 'custom:2'])
+  assert.deepEqual(cus({ status: 'Pending' }), ['custom:2'])
+  assert.deepEqual(cus({ q: 'abc co' }), ['custom:1'])
+  assert.deepEqual(cus({ userId: 'u1' }), ['custom:1'])
+})
+
+test('Show and Status choose the tables listed', () => {
+  assert.ok(w.shows(F(), 'current') && w.shows(F(), 'custom'))
+  assert.ok(w.shows(F({ view: 'current' }), 'current') && !w.shows(F({ view: 'current' }), 'custom'))
+  assert.ok(!w.shows(F({ view: 'custom' }), 'current') && w.shows(F({ view: 'custom' }), 'custom'))
+  assert.ok(!w.shows(F({ status: 'Pending' }), 'current') && w.shows(F({ status: 'Pending' }), 'custom'))
+  assert.ok(w.shows(F({ status: 'Prescreening' }), 'current') && !w.shows(F({ status: 'Prescreening' }), 'custom'))
+  assert.deepEqual(w.currentStatuses(CURRENT), ['Prescreening', 'CV to be forwarded to client', 'Travelled'])   // stage order, Travelled last
+})
+
+test('the count line: candidates in Current process, the Custom report entries and their statuses', () => {
+  assert.equal(w.countLine(CURRENT, CUSTOM), 'Current process 3 candidates · Custom report 2 (completed 1, pending 1)')
+  assert.equal(w.countLine([CURRENT[0]], []), 'Current process 1 candidate · Custom report 0 (completed 0, pending 0)')
 })
 
 test('the period: the 1st of the month to today by default; a month arrow gives that whole month, never past today', () => {
@@ -87,21 +95,24 @@ test('the addresses and the Excel request: the period, the filters and the rows 
   assert.equal(w.workReportPath(range), '/reports/monthly-statement/work-report?from=2026-12-01&to=2026-12-28')
   assert.equal(w.WORK_EXPORT_PATH, '/reports/monthly-statement/work-report/export.xlsx')
   assert.equal(w.workFileName(range), 'work-report-2026-12-01-to-2026-12-28.xlsx')
-  assert.deepEqual(w.workExportBody(range, F({ kind: 'custom' }), [ROWS[4], ROWS[3]]),
-    { from: '2026-12-01', to: '2026-12-28', userId: null, kind: 'custom', status: '', q: '', ids: ['e', 'd'] })
+  assert.deepEqual(w.workExportBody(range, F({ view: 'custom', userId: 'u1' }), [CURRENT[2], CURRENT[0]], [CUSTOM[1]]),
+    { from: '2026-12-01', to: '2026-12-28', userId: 'u1', view: 'custom', status: '', q: '', currentIds: ['u1:c3', 'u1:c1'], customIds: ['custom:2'] })
 })
 
-test('the screen: the Task report table (DataTable, S.No, sortable headings with filters, 100 a page), the filters above it, the server Excel', async () => {
+test('the screen: two Task report tables (DataTable, S.No, sortable headings with filters, 100 a page), the filters above them, the server Excel', async () => {
   const screen = await read('../src/features/reports/daily-work.tsx')
-  assert.match(screen, /<DataTable compact gridLines sticky maxHeight="72vh" pageSize=\{100\} paginationPosition="top"/)
-  assert.match(screen, /sortable: true, filterable: FILTERED\.has\(key\)/)
-  assert.match(screen, /className="cs-table"/)
-  for (const label of ['From date', 'To date', 'Employee', 'All employees', 'Work type', 'Status', 'Search', 'Previous month', 'Next month']) assert.ok(screen.includes(label), label)
+  assert.equal(screen.match(/<DataTable compact gridLines sticky maxHeight="72vh" pageSize=\{100\} paginationPosition="top"/g)?.length, 2)
+  assert.match(screen, /\[\.\.\.CURRENT_LEAD_COLUMNS, \.\.\.CLIENT_STATUS_COLUMNS\]/)                  // the Task report's own columns
+  assert.match(screen, /sortable: true, filterable: CURRENT_FILTERED\.has\(field\)/)
+  assert.equal(screen.match(/className="cs-table"/g)?.length, 2)
+  assert.match(screen, /Current process \(\{current\.length/)
+  assert.match(screen, /Custom report \(\{custom\.length/)
+  for (const label of ['From date', 'To date', 'Employee', 'All employees', 'Show', 'Status', 'Search', 'Previous month', 'Next month']) assert.ok(screen.includes(label), label)
   assert.match(screen, /\{admin && <label className="rm-filter">\s*<span>Employee<\/span>/)          // a recruiter sees only their own work
-  assert.match(screen, /downloadApiFile\(WORK_EXPORT_PATH, workFileName\(range\), 90_000, workExportBody\(range, filters, view\.rows\(\)\)\)/)
-  assert.match(screen, /countLine\(shown\)/)
+  assert.match(screen, /downloadApiFile\(WORK_EXPORT_PATH, workFileName\(range\), 90_000, workExportBody\(range, filters, currentView\.rows\(\), customView\.rows\(\)\)\)/)
+  assert.match(screen, /countLine\(current, custom\)/)
   for (const label of ['Days on Tasks', 'Days on Custom report', "'Both'", 'No work days']) assert.ok(screen.includes(label), label)
-  assert.doesNotMatch(screen, /FigureDetail|DrilldownDrawer|SerialHead|tfoot|Calls/)                    // no count grid, no drill card, no Calls
+  assert.doesNotMatch(screen, /FigureDetail|DrilldownDrawer|SerialHead|tfoot|Calls|Work type|wr-kind/)   // no event list, no count grid, no Calls
   assert.match(screen, /max=\{today \|\| undefined\}/)                                                    // no day after today
   const statement = await read('../src/features/reports/monthly-statement.tsx')
   assert.match(statement, /<DailyWorkReport today=\{today\} switcher=\{switcher\} \/>/)                   // its own dates; Attendance and pay keeps its month

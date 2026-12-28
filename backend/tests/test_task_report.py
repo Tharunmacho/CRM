@@ -308,7 +308,7 @@ def test_export_is_one_file_with_the_screen_rows_and_the_work(env):
     response = export(env)
     assert "Task%20report%202026-12-05.xlsx" in response.headers["content-disposition"]
     book = load_workbook(BytesIO(response.content))
-    assert book.sheetnames == ["Candidates", "Work report"]
+    assert book.sheetnames == ["Candidates"]           # no Work report sheet: the candidates and the Custom report entries are this sheet
     candidates = [[cell.value for cell in row] for row in book["Candidates"].iter_rows()]
     assert candidates[0][:3] == ["S.No", "Candidate", "Status"]
     assert candidates[1][:3] == [1, "Prem One", "Waiting for interview result"]
@@ -322,25 +322,13 @@ def test_export_is_one_file_with_the_screen_rows_and_the_work(env):
         [1, datetime(2026, 12, 1), "Srivathsala", "Work: Office accounts · Client: Acme Test", "Pending"],
         [2, datetime(2026, 12, 3), "Yuvaraj", "Work: Visa file checks for the MD", "Completed"]]
     assert book["Candidates"].auto_filter.ref is None          # a filter would mix the two tables
-    # the people's work of the period, Tasks and Custom report merged, one row per item (no Calls), the GET .../work figures exactly
-    work = [[cell.value for cell in row] for row in book["Work report"].iter_rows()]
-    assert work[0] == ["S.No", "Date", "Employee", "Work", "Candidate", "Passport", "Job title", "Client", "Stage", "Status", "Remarks"]
-    assert {row[2] for row in work[1:]} <= {"Yuvaraj", "Srivathsala"} and [row[0] for row in work[1:]] == list(range(1, len(work)))
-    figures = env.client.get("/api/reports/task-report/work", params=PERIOD).json()
-    expected = sum(person["counts"][key] for person in figures["people"] for key in ("stages", "remarks", "added", "custom"))
-    assert len(work) - 1 == expected
-    assert sum(row[3] == "Custom report" for row in work[1:]) == sum(person["counts"]["custom"] for person in figures["people"])
-    assert any(row[3] == "Custom report" and row[2] == "Yuvaraj" and "Visa file checks" in row[10] for row in work[1:])
 
 
 def test_a_recruiters_export_holds_only_their_own_work(env):
     as_user(env, "asha", Role.staff)
     book = load_workbook(BytesIO(export(env).content))
-    assert {row[2].value for row in book["Work report"].iter_rows(min_row=2)} == {"Yuvaraj"}
     candidates = [[cell.value for cell in row] for row in book["Candidates"].iter_rows()]
-    assert [row[2] for row in candidates[6:]] == ["Yuvaraj"]       # only their own Custom report entries
-    third = [row for row in book["Work report"].iter_rows(min_row=2, values_only=True) if str(row[1]).startswith("2026-12-03")]
-    assert {row[3] for row in third} >= {"Custom report"} and any("Visa file checks" in (row[10] or "") for row in third)
+    assert [row[2:4] for row in candidates[6:]] == [["Yuvaraj", "Work: Visa file checks for the MD"]]       # only their own Custom report entries
     export(env, 403, ownerId="ravi")
 
 
@@ -374,3 +362,82 @@ def test_the_custom_report_section_lists_every_page_owner_not_only_the_roster(en
             db.query(CustomReportRow).filter(CustomReportRow.id == "crr-md").delete()
             db.query(CustomReport).filter(CustomReport.id == "cr-md").delete()
             db.commit()
+
+
+# ------------------------------------------------------------------------------------------------ the Monthly statement's Work report: Current process
+
+@pytest.fixture
+def statement(env):
+    """The Monthly statement's Work report on this world (its own router), the same actor as `env`."""
+    from app.api.routers import monthly_statement
+    from app.core.deps import current_user
+    from app.db.session import get_db
+
+    app = FastAPI()
+    app.include_router(monthly_statement.router)
+
+    def database():
+        with env.sessions() as db:
+            yield db
+
+    app.dependency_overrides[get_db] = database
+    app.dependency_overrides[current_user] = lambda: env.actor
+    with patch.object(monthly_statement, "get_settings", return_value=SETTINGS), TestClient(app) as client:
+        yield client
+
+
+def work_report(statement, status=200, **params):
+    response = statement.get("/api/reports/monthly-statement/work-report", params={**PERIOD, **params})
+    assert response.status_code == status, response.text
+    return response.json()
+
+
+def test_the_work_report_lists_the_current_process_candidates_worked_on_in_the_period(env, statement):
+    body = work_report(statement)
+    current = {row["candidateId"]: row for row in sheet(env)["rows"]}            # the Task report's Current process, today
+    listed = {(row["userId"], row["candidateId"]) for row in body["current"]}
+    # Prem Three (rejected at the interview) and Prem Five (failed prescreening) were worked on, but are not in Current process
+    assert not {cid for _, cid in listed} & {"c-p3", "c-p5"} and "c-p3" not in current and "c-p5" not in current
+    # Prem Two (30 Nov) and Prem Eleven (6 Dec) are in Current process but had no work in the period; Prem Seven's only record was reopened
+    assert not {cid for _, cid in listed} & {"c-p2", "c-p11", "c-p7"}
+    worked = {("asha", f"c-{key}") for key in ("p1", "p4", "p8", "p9", "p10", "p12")} | {("ravi", "c-p6")}
+    assert listed == {pair for pair in worked if pair[1] in current}
+    assert {"c-p1", "c-p8", "c-p9", "c-p6"} <= {cid for _, cid in listed}
+    # Prem One completed Prescreening (1 Dec) then Forwarded (2 Dec): one row, its status now, the day of the latest work
+    one = [row for row in body["current"] if row["candidateId"] == "c-p1"]
+    assert len(one) == 1 and (one[0]["employee"], one[0]["lastWork"], one[0]["status"]) == ("Yuvaraj", "2026-12-02", current["c-p1"]["status"])
+    for key in ("doc", "client", "name", "passportNo", "position", "ref", "status", "remarks"):
+        assert one[0][key] == current["c-p1"][key], key
+    # Prem Nine is Srivathsala's candidate, but Yuvaraj completed its prescreening: Yuvaraj's work
+    assert ("asha", "c-p9") in listed and ("ravi", "c-p9") not in listed
+    assert [row["employee"] for row in body["current"]] == sorted((row["employee"] for row in body["current"]), key=str.lower)
+
+
+def test_a_recruiter_and_a_chosen_employee_see_only_that_persons_candidates(env, statement):
+    chosen = work_report(statement, userId="ravi")
+    assert {(row["userId"], row["candidateId"]) for row in chosen["current"]} == {("ravi", "c-p6")}
+    as_user(env, "asha", Role.staff)
+    own = work_report(statement)
+    assert own["current"] and {row["userId"] for row in own["current"]} == {"asha"}
+    assert "c-p9" not in {row["candidateId"] for row in own["current"]}    # the Task report's Current process of a recruiter: their own candidates
+    assert [row["employee"] for row in own["custom"]] == ["Yuvaraj"]
+    work_report(statement, 403, userId="ravi")
+
+
+def test_the_work_report_excel_has_the_current_process_and_custom_report_sheets(env, statement):
+    body = work_report(statement)
+    response = statement.post("/api/reports/monthly-statement/work-report/export.xlsx", json=PERIOD)
+    assert response.status_code == 200, response.text
+    book = load_workbook(BytesIO(response.content))
+    assert book.sheetnames == ["Current process", "Custom report"]
+    current = list(book["Current process"].values)
+    assert list(current[0]) == ["S.No", "Employee", "Last work", *client_status.COLUMNS[1:]]
+    assert [(row[1], row[5]) for row in current[1:]] == [(row["employee"], row["name"]) for row in body["current"]]
+    custom = list(book["Custom report"].values)
+    assert list(custom[0]) == ["S.No", "Date", "Employee", "Status", "Work", "Client"]
+    assert [list(row[2:]) for row in custom[1:]] == [["Srivathsala", "Pending", "Office accounts", "Acme Test"],
+                                                     ["Yuvaraj", "Completed", "Visa file checks for the MD", None]]
+    status = body["current"][0]["status"]
+    narrowed = load_workbook(BytesIO(statement.post("/api/reports/monthly-statement/work-report/export.xlsx", json={**PERIOD, "status": status}).content))
+    assert narrowed.sheetnames == ["Current process"]
+    assert {row[9] for row in list(narrowed["Current process"].values)[1:]} == {status}

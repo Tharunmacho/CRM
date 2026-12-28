@@ -407,8 +407,6 @@ def test_the_work_rows_are_exactly_the_figures_of_every_person_day_and_kind(worl
     assert sum(r["date"] == "2026-11-07" and r["work"] == "Custom report" for r in rows) == 52
     assert len({r["id"] for r in rows}) == len(rows)
     assert [r["at"] for r in rows] == sorted(r["at"] for r in rows)     # oldest first
-    assert service.work_counts(rows) == {"items": len(rows), **{key: sum(p["counts"][key] for p in report["people"]) for key in
-                                         ("stages", "remarks", "added", "custom", "customCompleted", "customPending")}}
 
 
 def test_a_work_row_has_the_task_report_fields(world):
@@ -442,13 +440,35 @@ def test_the_work_rows_match_the_task_reports_stage_completions(world):
 
 
 def test_the_work_filters():
-    rows = [service._row("a", None, "Stage completed", candidate="Ravi", client="Gulf"), service._row("b", None, "Remark", candidate="Sam"),
-            service._row("c", None, "Custom report", status="Completed", remarks="Office work"), service._row("d", None, "Custom report", status="Pending")]
-    ids = lambda **kw: [r["id"] for r in service.filter_rows(rows, **kw)]     # noqa: E731
-    assert ids() == ["a", "b", "c", "d"]
-    assert ids(kind="tasks") == ["a", "b"] and ids(kind="custom") == ["c", "d"] and ids(kind="remark") == ["b"]
-    assert ids(status="pending") == ["d"] and ids(status="completed") == ["c"]
-    assert ids(q="  GULF ") == ["a"] and ids(q="office") == ["c"]
+    current = [{"id": "a", "userId": "asha", "employee": "Yuvaraj", "name": "Ravi", "position": "Welder", "passportNo": "P1", "contact": "98400 00001",
+                "ref": "Star", "client": "Gulf", "status": "Prescreening", "remarks": ""},
+               {"id": "b", "userId": "ravi", "employee": "Srivathsala", "name": "Sam", "position": "Fitter", "passportNo": "P2", "contact": "",
+                "ref": "", "client": "Acme", "status": "Waiting for visa", "remarks": "Visa soon"}]
+    custom = [{"id": "c", "employee": "Yuvaraj", "status": "Completed", "fields": {"Work": "Office work"}},
+              {"id": "d", "employee": "Srivathsala", "status": "Pending", "fields": {"Work": "Visa checks"}}]
+    ids = lambda rows: [r["id"] for r in rows]      # noqa: E731
+    assert ids(service.filter_current(current)) == ["a", "b"] and ids(service.filter_current(current, "waiting FOR visa")) == ["b"]
+    assert ids(service.filter_current(current, q="  GULF ")) == ["a"] and ids(service.filter_current(current, q="visa")) == ["b"]
+    assert ids(service.filter_current(current, q="srivathsala")) == ["b"]
+    assert ids(service.filter_custom(custom, "pending")) == ["d"] and ids(service.filter_custom(custom, q="office")) == ["c"]
+    assert service.shows("", "", "current") and service.shows("", "", "custom")
+    assert service.shows("current", "", "current") and not service.shows("current", "", "custom")
+    assert not service.shows("", "Pending", "current") and service.shows("", "Pending", "custom")
+    assert service.shows("", "Prescreening", "current") and not service.shows("", "Prescreening", "custom")
+
+
+def test_current_rows_one_per_employee_and_candidate_with_the_last_work():
+    work = [{"group": "tasks", "candidateId": "c1", "userId": "asha", "employee": "Yuvaraj", "at": "2026-11-02T11:00:00+05:30", "date": "2026-11-02"},
+            {"group": "tasks", "candidateId": "c1", "userId": "asha", "employee": "Yuvaraj", "at": "2026-11-06T10:00:00+05:30", "date": "2026-11-06"},
+            {"group": "tasks", "candidateId": "c1", "userId": "ravi", "employee": "Srivathsala", "at": "2026-11-03T10:00:00+05:30", "date": "2026-11-03"},
+            {"group": "tasks", "candidateId": "gone", "userId": "asha", "employee": "Yuvaraj", "at": "2026-11-04T10:00:00+05:30", "date": "2026-11-04"},
+            {"group": "tasks", "candidateId": None, "userId": "asha", "employee": "Yuvaraj", "at": "2026-11-04T10:00:00+05:30", "date": "2026-11-04"},
+            {"group": "custom", "candidateId": None, "userId": "asha", "employee": "Yuvaraj", "at": "2026-11-04T10:00:00+05:30", "date": "2026-11-04"}]
+    placed = [{"candidateId": "c1", "applicationId": "a1", "clientId": "k", "client": "Gulf", "name": "Ravi Kumar", "position": "Welder",
+               "passportNo": "P1", "contact": "", "ref": "", "doc": "", "status": "Waiting for visa", "remarks": "", "stageNo": 10, "travelled": False}]
+    rows = service.current_rows(work, placed)
+    assert [(r["id"], r["employee"], r["lastWork"], r["status"]) for r in rows] == [
+        ("ravi:c1", "Srivathsala", "2026-11-03", "Waiting for visa"), ("asha:c1", "Yuvaraj", "2026-11-06", "Waiting for visa")]
 
 
 def test_the_work_report_route_and_its_scope(client):
@@ -456,40 +476,55 @@ def test_the_work_report_route_and_its_scope(client):
     answer = client.get("/api/reports/monthly-statement/work-report", params=period)
     assert answer.status_code == 200 and answer.headers["cache-control"] == "private, no-store"
     body = answer.json()
-    assert set(body) == {"label", "from", "to", "timezone", "asOf", "monthComplete", "people", "rows"}
+    assert set(body) == {"label", "from", "to", "timezone", "asOf", "monthComplete", "people", "current", "custom"}
     assert [p["name"] for p in body["people"]] == ["Gayathri", "Yuvaraj", "Srivathsala"] and "days" not in body["people"][0]
-    assert {r["userId"] for r in body["rows"]} == {"asha", "ravi"}
-    assert set(body["rows"][0]) == {"id", "at", "date", "time", "userId", "employee", "work", "group", "candidateId", "candidate", "passport",
-                                    "jobTitle", "client", "stage", "status", "remarks", "fields"}
+    # c1 (Yuvaraj's stages and remarks) and c3 (Srivathsala's stage) are in Current process; c2's only stage is October's: not worked on
+    assert {(r["userId"], r["candidateId"]) for r in body["current"]} == {("asha", "c1"), ("ravi", "c3")}
+    one = next(r for r in body["current"] if r["candidateId"] == "c1")
+    assert (one["employee"], one["lastWork"], one["name"], one["client"], one["passportNo"], one["position"]) == (
+        "Yuvaraj", "2026-11-06", "Ravi Kumar", "Gulf Builders", "P1234567", "Welder")
+    assert set(one) == {"id", "userId", "employee", "lastWork", "lastAt", "candidateId", "applicationId", "clientId", "client", "name", "position",
+                        "passportNo", "contact", "ref", "doc", "status", "remarks", "stageNo", "travelled"}
+    assert len(body["custom"]) == sum(p["counts"]["custom"] for p in body["people"]) and {r["userId"] for r in body["custom"]} == {"asha"}
+    assert set(body["custom"][0]) == {"id", "at", "date", "userId", "employee", "status", "fields"}
+    assert body["custom"][0]["fields"] == {"Client": "ABC Co", "Work": "Called 5 leads"}         # the page's columns, the deleted one never
     one = client.get("/api/reports/monthly-statement/work-report", params={**period, "userId": "ravi"}).json()
-    assert {r["userId"] for r in one["rows"]} == {"ravi"} and [p["userId"] for p in one["people"]] == ["ravi"]
+    assert {r["userId"] for r in one["current"]} == {"ravi"} and one["custom"] == [] and [p["userId"] for p in one["people"]] == ["ravi"]
     client.role[0] = "asha"                                            # a recruiter: only themself
     own = client.get("/api/reports/monthly-statement/work-report", params=period).json()
-    assert {r["userId"] for r in own["rows"]} == {"asha"} and [p["userId"] for p in own["people"]] == ["asha"]
+    assert {r["userId"] for r in own["current"]} == {"asha"} and {r["userId"] for r in own["custom"]} == {"asha"}
+    assert [p["userId"] for p in own["people"]] == ["asha"]
     assert client.get("/api/reports/monthly-statement/work-report", params={**period, "userId": "ravi"}).status_code == 403
     assert client.get("/api/reports/monthly-statement/work-report", params={"from": "2026-11-30", "to": "2026-11-01"}).status_code == 422
 
 
 def test_the_work_report_excel(client):
     period = {"from": "2026-11-01", "to": "2026-11-30"}
-    rows = client.get("/api/reports/monthly-statement/work-report", params=period).json()["rows"]
+    body = client.get("/api/reports/monthly-statement/work-report", params=period).json()
     response = client.post("/api/reports/monthly-statement/work-report/export.xlsx", json=period)
     assert response.status_code == 200 and response.headers["content-type"].startswith(XLSX)
     assert 'filename="work-report-2026-11-01-to-2026-11-30.xlsx"' in response.headers["content-disposition"]
     book = load_workbook(BytesIO(response.content))
-    assert book.sheetnames == ["Work report"] and book["Work report"].freeze_panes == "A2" and book["Work report"]["A1"].font.b
-    sheet = list(book["Work report"].values)
-    assert list(sheet[0]) == ["S.No", "Date", "Employee", "Work", "Candidate", "Passport", "Job title", "Client", "Stage", "Status", "Remarks"]
-    assert len(sheet) == 1 + len(rows) and [row[0] for row in sheet[1:4]] == [1, 2, 3]       # uncapped: every row
-    stage = next(row for row in sheet[1:] if row[3] == "Stage completed")
-    assert stage[1].date() == nov(2) and list(stage[2:10]) == ["Yuvaraj", "Stage completed", "Ravi Kumar", "P1234567", "Welder",
-                                                                "Gulf Builders", "Forwarded to client", "Forwarded"]
-    pending = client.post("/api/reports/monthly-statement/work-report/export.xlsx", json={**period, "kind": "custom", "status": "pending"})
-    pending_sheet = list(load_workbook(BytesIO(pending.content))["Work report"].values)
-    assert list(pending_sheet[0][:4]) == ["S.No", "Date", "Employee", "Status"] and len(pending_sheet[0]) > 4   # the entries' own columns follow
-    assert [row[3] for row in pending_sheet[1:]] == ["Pending", "Pending"]
-    picked = [rows[5]["id"], rows[0]["id"], "nope"]                     # the screen's own order (its sort and column filters)
-    chosen = list(load_workbook(BytesIO(client.post("/api/reports/monthly-statement/work-report/export.xlsx", json={**period, "ids": picked}).content))["Work report"].values)
-    assert [(row[4], row[3]) for row in chosen[1:]] == [(rows[5]["candidate"] or None, rows[5]["work"]), (rows[0]["candidate"] or None, rows[0]["work"])]
+    assert book.sheetnames == ["Current process", "Custom report"]
+    assert book["Current process"].freeze_panes == "A2" and book["Current process"]["A1"].font.b
+    current = list(book["Current process"].values)
+    assert list(current[0]) == ["S.No", "Employee", "Last work", "DOC", "Client", "Candidate", "Passport", "Job title", "Agency", "Status", "Remarks"]
+    assert len(current) == 1 + len(body["current"]) and [row[0] for row in current[1:]] == list(range(1, len(current)))
+    ravi_kumar = next(row for row in current[1:] if row[5] == "Ravi Kumar")
+    assert ravi_kumar[1] == "Yuvaraj" and ravi_kumar[2].date() == nov(6) and list(ravi_kumar[4:8]) == ["Gulf Builders", "Ravi Kumar", "P1234567", "Welder"]
+    custom = list(book["Custom report"].values)
+    assert list(custom[0][:4]) == ["S.No", "Date", "Employee", "Status"] and list(custom[0][4:]) == ["Client", "Work", "Note"]
+    assert len(custom) == 1 + len(body["custom"]) and custom[1][1].date() == nov(3)
+    pending = load_workbook(BytesIO(client.post("/api/reports/monthly-statement/work-report/export.xlsx", json={**period, "status": "pending"}).content))
+    assert pending.sheetnames == ["Custom report"]                     # a Custom report status: only that table, as on screen
+    assert [row[3] for row in list(pending["Custom report"].values)[1:]] == ["Pending", "Pending"]
+    only = load_workbook(BytesIO(client.post("/api/reports/monthly-statement/work-report/export.xlsx", json={**period, "view": "current"}).content))
+    assert only.sheetnames == ["Current process"]
+    picked = [body["custom"][5]["id"], body["custom"][0]["id"], "nope"]   # the screen's own order (its sort and column filters)
+    chosen = load_workbook(BytesIO(client.post("/api/reports/monthly-statement/work-report/export.xlsx",
+                                               json={**period, "customIds": picked, "currentIds": []}).content))
+    assert len(list(chosen["Current process"].values)) == 2            # none listed: the "no candidates" line
+    assert [row[1].date().isoformat() for row in list(chosen["Custom report"].values)[1:]] == [body["custom"][5]["date"], body["custom"][0]["date"]]
+    assert client.post("/api/reports/monthly-statement/work-report/export.xlsx", json={**period, "kind": "custom"}).status_code == 422
     client.role[0] = "asha"
     assert client.post("/api/reports/monthly-statement/work-report/export.xlsx", json={**period, "userId": "ravi"}).status_code == 403

@@ -18,9 +18,10 @@ was made), the filled cells shown as "Column: value" in the page's column order.
 Each day also carries `counts` (stages, remarks, added, custom, customCompleted, customPending), counted over EVERY item of the day before
 the lists are capped at CAP, and each person carries the same `counts` summed over the period: the screen's and the Excel file's figures.
 
-`work_rows(...)` is the Work report: every item of the period, uncapped, one row each (Tasks and Custom report merged), with the candidate's
-passport, job title and client as the Task report reads them. It is read with the very same statements as the figures (`_read_*`;
-`detail=True` only adds columns), so its rows of a person, day and kind are exactly that day's figure.
+`build(..., detail=True)` adds `rows`: every item of the period, uncapped, one row each (Tasks and Custom report merged), read with the very
+same statements as the figures (`_read_*`; `detail` only adds columns), so its rows of a person, day and kind are exactly that day's figure.
+The Work report is made from them: `current_rows` (the candidates worked on that are in the Task report's Current process, one row per
+employee and candidate, the Task report's columns) and `custom_entries` (the Custom report entries, with their own columns).
 """
 from __future__ import annotations
 
@@ -396,44 +397,72 @@ def work_sheets(report: dict, name: str = "Daily work") -> list[dict]:
     ]
 
 
-# ------------------------------------------------------------------ the Work report: filters and its Excel sheet
+# ------------------------------------------------------------------ the Work report: Current process candidates and Custom report entries
 
-WORK_HEADERS = ("S.No", "Date", "Employee", "Work", "Candidate", "Passport", "Job title", "Client", "Stage", "Status", "Remarks")
-WORK_FIELDS = ("employee", "work", "candidate", "passport", "jobTitle", "client", "stage", "status", "remarks")
-WORK_WIDTHS = [6, 12, 20, 17, 24, 13, 22, 24, 22, 14, 60]
-# The screen's Work type filter: a group (Tasks, Custom report) or one kind.
-KIND_FILTERS = {"tasks": None, "custom": "Custom report", "stage": "Stage completed", "remark": "Remark", "added": "Candidate added"}
-SEARCH_FIELDS = ("employee", "candidate", "passport", "jobTitle", "client", "stage", "status", "remarks")
+# The Task report's Current process columns (client_status.COLUMNS), after S.No the employee and the day of their last work on the candidate.
+CURRENT_HEADERS = ("S.No", "Employee", "Last work", "DOC", "Client", "Candidate", "Passport", "Job title", "Agency", "Status", "Remarks")
+CURRENT_FIELDS = ("doc", "client", "name", "passportNo", "position", "ref", "status", "remarks")
+CURRENT_KEEP = ("candidateId", "applicationId", "clientId", "client", "name", "position", "passportNo", "contact", "ref", "doc", "status",
+                "remarks", "stageNo", "travelled")
+CURRENT_WIDTHS = [6, 20, 12, 12, 24, 24, 13, 22, 20, 26, 50]
+CURRENT_SEARCH = ("employee", "name", "position", "passportNo", "contact", "ref", "client", "status", "remarks")
+CUSTOM_STATUSES = ("completed", "pending")
+VIEWS = ("", "current", "custom")
 
 
-def filter_rows(rows: list[dict], kind: str = "", status: str = "", q: str = "") -> list[dict]:
-    """The screen's filters, the same words: Work type (tasks / custom / stage / remark / added), the Custom report status (completed /
-    pending: only Custom report entries of that status) and a search over the row's words (case and spacing ignored)."""
-    kind, status, words = (kind or "").strip(), (status or "").strip().lower(), " ".join((q or "").lower().split())
+def current_rows(work: list[dict], placed: list[dict]) -> list[dict]:
+    """The Work report's candidates: one row per employee and candidate the employee worked on in the period (a stage completed, a remark,
+    the candidate added: the Tasks rows of `work`) that is in the Task report's Current process now (`placed`: client_status.read_rows
+    with current=True, so a declined, rejected, not interested or stopped candidate is never listed), with that sheet's cells as they are
+    today and `lastWork`, the day of the employee's latest work on the candidate in the period. Sorted by employee, then the sheet's order."""
+    by_candidate = {row["candidateId"]: row for row in placed}
+    latest: dict[tuple[str, str], dict] = {}
+    for row in work:
+        if row["group"] != "tasks" or not row.get("candidateId") or row["candidateId"] not in by_candidate:
+            continue
+        key = (row["userId"], row["candidateId"])
+        if key not in latest or row["at"] > latest[key]["at"]:
+            latest[key] = row
     out = []
-    for row in rows:
-        if kind == "tasks" and row["group"] != "tasks":
-            continue
-        if kind in KIND_FILTERS and kind != "tasks" and row["work"] != KIND_FILTERS[kind]:
-            continue
-        if status and (row["group"] != "custom" or row["status"].lower() != status):
-            continue
-        if words and words not in " ".join(str(row.get(field) or "") for field in SEARCH_FIELDS).lower():
-            continue
-        out.append(row)
+    for (uid, cid), item in latest.items():
+        found = by_candidate[cid]
+        out.append({**{key: found.get(key) for key in CURRENT_KEEP}, "id": f"{uid}:{cid}", "userId": uid, "employee": item["employee"],
+                    "lastWork": item["date"], "lastAt": item["at"]})
+    out.sort(key=lambda r: (r["employee"].lower(), r["userId"], r["client"].lower(), r["position"].lower(), r["name"].lower(), r["candidateId"]))
     return out
 
 
-def work_counts(rows: list[dict]) -> dict:
-    """The count line over rows: items, each Tasks kind, the Custom report entries and their statuses."""
-    counts = {"items": len(rows), "stages": 0, "remarks": 0, "added": 0, "custom": 0, "customCompleted": 0, "customPending": 0}
-    for row in rows:
-        if row["group"] == "custom":
-            counts["custom"] += 1
-            counts["customCompleted" if row["status"] == "Completed" else "customPending"] += 1
-        else:
-            counts[KIND_KEYS[row["work"]]] += 1
-    return counts
+def custom_entries(work: list[dict]) -> list[dict]:
+    """The Work report's Custom report entries of the period, oldest first: the day, the employee, the status and the entry's own columns."""
+    return [{key: row[key] for key in ("id", "at", "date", "userId", "employee", "status", "fields")} for row in work if row["group"] == "custom"]
+
+
+def shows(view: str, status: str, group: str) -> bool:
+    """Whether a table is listed: the view allows it, and a chosen status is one of its statuses (Completed / Pending: the Custom report;
+    any other: a Current process status)."""
+    status = (status or "").strip().lower()
+    if view and view != group:
+        return False
+    return not status or (status in CUSTOM_STATUSES) == (group == "custom")
+
+
+def _words(text) -> str:
+    return " ".join(str(text or "").lower().split())
+
+
+def filter_current(rows: list[dict], status: str = "", q: str = "") -> list[dict]:
+    """The screen's Status (the candidate's status, case ignored) and Search (employee, name, job, passport, phone, agency, client, status,
+    remarks; spacing and case ignored) over the Current process rows."""
+    status, words = _words(status), _words(q)
+    return [row for row in rows if (not status or _words(row["status"]) == status)
+            and (not words or words in _words(" ".join(str(row.get(field) or "") for field in CURRENT_SEARCH)))]
+
+
+def filter_custom(rows: list[dict], status: str = "", q: str = "") -> list[dict]:
+    """Status (Completed / Pending) and Search (the employee, the status and every cell) over the Custom report entries."""
+    status, words = _words(status), _words(q)
+    return [row for row in rows if (not status or _words(row["status"]) == status)
+            and (not words or words in _words(" ".join([row["employee"], row["status"], *(row.get("fields") or {}).values()])))]
 
 
 def custom_columns(rows: list[dict]) -> list[str]:
@@ -445,32 +474,32 @@ def custom_columns(rows: list[dict]) -> list[str]:
     return list(names)
 
 
-def custom_sheet(rows: list[dict], name: str = "Work report") -> dict:
-    """Custom report entries only: S.No, Date, Employee, Status, then the entries' own columns."""
+def current_sheet(rows: list[dict], name: str = "Current process") -> dict:
+    """The Current process candidates as the screen lists them: S.No, Employee, Last work (a real date), then the Task report's columns."""
+    out: list[list] = [list(CURRENT_HEADERS)]
+    styles: dict[tuple[int, int], int] = {}
+    remarks = len(CURRENT_HEADERS) - 1
+    for row in rows:
+        out.append([len(out), _text(row["employee"]), date.fromisoformat(row["lastWork"]), *(_text(str(row.get(field) or "")) for field in CURRENT_FIELDS)])
+        styles[(len(out) - 1, remarks)] = lead_xlsx.WRAP
+    if len(out) == 1:
+        out.append(["", "No candidates in Current process worked on in this period."])
+    return {"name": name, "rows": out, "widths": CURRENT_WIDTHS, "cell_styles": styles}
+
+
+def custom_sheet(rows: list[dict], name: str = "Custom report") -> dict:
+    """Custom report entries: S.No, Date, Employee, Status, then the entries' own columns."""
     columns = custom_columns(rows)
     out: list[list] = [["S.No", "Date", "Employee", "Status", *columns]]
     styles: dict[tuple[int, int], int] = {}
     for row in rows:
-        out.append([len(out), date.fromisoformat(row["date"]), row["employee"], row["status"],
+        out.append([len(out), date.fromisoformat(row["date"]), _text(row["employee"]), row["status"],
                     *(_text((row.get("fields") or {}).get(column, "")) for column in columns)])
         for index in range(4, 4 + len(columns)):
             styles[(len(out) - 1, index)] = lead_xlsx.WRAP
-    return {"name": name, "rows": out, "widths": [6, 12, 20, 12, *([28] * len(columns))], "cell_styles": styles}
-
-
-def work_sheet(rows: list[dict], name: str = "Work report") -> dict:
-    """The Work report as one sheet, the screen's columns: S.No, Date (a real date), then the row's words ("—" never written: blank)."""
-    if rows and all(row["group"] == "custom" for row in rows):
-        return custom_sheet(rows, name)
-    out: list[list] = [list(WORK_HEADERS)]
-    styles: dict[tuple[int, int], int] = {}
-    remarks = len(WORK_HEADERS) - 1
-    for row in rows:
-        out.append([len(out), date.fromisoformat(row["date"]), *(_text(str(row.get(field) or "")) for field in WORK_FIELDS)])
-        styles[(len(out) - 1, remarks)] = lead_xlsx.WRAP
     if len(out) == 1:
-        out.append(["", "No work in this period."])
-    return {"name": name, "rows": out, "widths": WORK_WIDTHS, "cell_styles": styles}
+        out.append(["", "No Custom report entries in this period."])
+    return {"name": name, "rows": out, "widths": [6, 12, 20, 12, *([28] * len(columns))], "cell_styles": styles}
 
 
 def work_export_name(first: date, last: date) -> str:

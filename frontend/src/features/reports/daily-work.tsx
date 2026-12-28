@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { CalendarCheck2, ChevronLeft, ChevronRight, ClipboardList, Download, ListChecks, NotebookPen, RefreshCw, TriangleAlert, UserX } from 'lucide-react'
+import { CalendarCheck2, ChevronLeft, ChevronRight, ClipboardList, Download, ListChecks, NotebookPen, RefreshCw, TriangleAlert, UserCheck, UserX } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
 import { cn } from '@/shared/lib/cn'
 import { isAdminLevel } from '@/shared/model/role-labels'
@@ -9,40 +9,50 @@ import { EmptyState } from '@/shared/ui/display'
 import { SummaryCards } from '@/shared/ui/workspace'
 import { DataTable, useTableView, type Column } from '@/shared/ui/table'
 import { useReportData } from './report-api'
+import { CLIENT_STATUS_COLUMNS } from './client-status-model'
 import {
-  customColumnNames,
-  NO_WORK_FILTERS, WORK_COLUMNS, WORK_EXPORT_PATH, WORK_STATUSES, WORK_TYPES, addTotals, countLine, dateText, defaultWorkRange, filterWorkRows,
-  isWorkRange, monthWorkRange, rangeText, shiftWorkMonth, workExportBody, workFileName, workReportPath,
-  type WorkFilters, type WorkPerson, type WorkRange, type WorkRow,
+  CURRENT_LEAD_COLUMNS, CUSTOM_STATUSES, NO_WORK_FILTERS, WORK_EXPORT_PATH, WORK_VIEWS, addTotals, countLine, currentStatuses, customColumnNames,
+  dateText, defaultWorkRange, filterCurrent, filterCustom, isWorkRange, monthWorkRange, rangeText, shiftWorkMonth, shows, workExportBody,
+  workFileName, workReportPath, type CurrentRow, type CustomRow, type WorkFilters, type WorkPerson, type WorkRange, type WorkReportResult, type WorkView,
 } from './daily-work-model'
 import '@/styles/report-mgmt-tabs.css'
 import '@/styles/client-status.css'
 import '@/styles/monthly-statement.css'
 
-const NO_ROWS: WorkRow[] = []
+const NO_CURRENT: CurrentRow[] = []
+const NO_CUSTOM: CustomRow[] = []
 const NO_PEOPLE: WorkPerson[] = []
-const TOPICS = ['reports', 'tasks', 'remarks', 'candidates', 'applications'] as const
+const TOPICS = ['reports', 'tasks', 'remarks', 'candidates', 'applications', 'orders', 'companies', 'designations', 'reference_agencies', 'users'] as const
 
-/** Columns with few distinct values get the table's own header filter; the long ones keep their room. */
-const FILTERED = new Set<keyof WorkRow>(['date', 'employee', 'work', 'client', 'stage', 'status', 'jobTitle'])
-// Shares of the table's width (fixed layout): every column fits the screen and words wrap only between words; the time sits under the date.
-const WIDTHS: Partial<Record<keyof WorkRow, string>> = {
-  date: '9%', employee: '8.5%', work: '10%', candidate: '11%', passport: '8.5%', jobTitle: '10%', client: '10%', stage: '10.5%', status: '8.5%', remarks: '14%',
+/**
+ * The Current process table: Employee and Last work, then the Task report's own columns (client-status-model CLIENT_STATUS_COLUMNS: DOC,
+ * Client, Candidate, Passport, Job title, Agency, Status, Remarks), the candidate's name in bold like there. Columns with few distinct values
+ * get the table's header filter; shares of the table's width (fixed layout) keep every column on the screen with whole words.
+ */
+const CURRENT_FILTERED = new Set<string>(['employee', 'lastWork', 'doc', 'client', 'position', 'ref', 'status'])
+const CURRENT_WIDTHS: Record<string, string> = {
+  employee: '9%', lastWork: '8.5%', doc: '8%', client: '11%', name: '12%', passportNo: '9%', position: '10%', ref: '9.5%', status: '11%', remarks: '12%',
 }
+const CURRENT_COLUMNS: Column<CurrentRow>[] = [...CURRENT_LEAD_COLUMNS, ...CLIENT_STATUS_COLUMNS].map(({ key, label }) => {
+  const field = key as keyof CurrentRow
+  return {
+    key: field, header: label, sortable: true, filterable: CURRENT_FILTERED.has(field), width: CURRENT_WIDTHS[field],
+    // Last work sorts by the day (the cell shows "01 Dec 2026"); every other column by its words.
+    value: field === 'lastWork' ? (row: CurrentRow) => row.lastAt : (row: CurrentRow) => String(row[field] ?? ''),
+    ...(field === 'lastWork' ? { exportValue: (row: CurrentRow) => dateText(row.lastWork), render: (row: CurrentRow) => <span className="wr-date">{dateText(row.lastWork)}</span> } : {}),
+    ...(field === 'name' ? { render: (row: CurrentRow) => <strong className="cs-name">{row.name}</strong> } : {}),
+    ...(field === 'remarks' ? { align: 'text' as const } : {}),
+  }
+})
 
-const COLUMNS: Column<WorkRow>[] = WORK_COLUMNS.filter(({ key }) => key !== 'time').map(({ key, label }) => ({
-  key, header: label, sortable: true, filterable: FILTERED.has(key),
-  // Date sorts by the day and time (the cell shows "01 Dec 2026"); every other column by its words.
-  value: key === 'date' ? (row: WorkRow) => `${row.date} ${row.time}` : (row: WorkRow) => String(row[key] ?? ''),
-  ...(key === 'date' ? { exportValue: (row: WorkRow) => dateText(row.date), render: (row: WorkRow) => <span className="wr-date">{dateText(row.date)}</span> } : {}),
-  ...(key === 'time' ? { render: (row: WorkRow) => <span className="tnum">{row.time}</span> } : {}),
-  ...(key === 'work' ? { render: (row: WorkRow) => <span className={cn('wr-kind', row.group === 'custom' ? 'is-custom' : 'is-tasks')}>{row.work}</span> } : {}),
-  ...(key === 'candidate' ? { render: (row: WorkRow) => row.candidate ? <strong className="cs-name">{row.candidate}</strong> : '—' } : {}),
-  ...(key === 'status' ? { render: (row: WorkRow) => row.status
-    ? <span className={cn('wr-status', row.group === 'custom' && (row.status === 'Completed' ? 'is-done' : 'is-pending'))}>{row.status}</span> : '—' } : {}),
-  ...(key === 'remarks' ? { align: 'text' as const } : {}),
-  ...(WIDTHS[key] ? { width: WIDTHS[key] } : {}),
-}))
+/** The Custom report table's first columns; each page's own columns follow. */
+const CUSTOM_LEAD: Column<CustomRow>[] = [
+  { key: 'date', header: 'Date', sortable: true, filterable: true, width: '9%', value: row => row.at, exportValue: row => dateText(row.date),
+    render: row => <span className="wr-date">{dateText(row.date)}</span> },
+  { key: 'employee', header: 'Employee', sortable: true, filterable: true, width: '10%', value: row => row.employee },
+  { key: 'status', header: 'Status', sortable: true, filterable: true, width: '9%', value: row => row.status,
+    render: row => <span className={cn('wr-status', row.status === 'Completed' ? 'is-done' : 'is-pending')}>{row.status}</span> },
+]
 
 interface Props {
   /** The agency's day: the default period ends here and no later day can be chosen. */
@@ -52,9 +62,11 @@ interface Props {
 }
 
 /**
- * Monthly statement > Work report: every item of work of the chosen dates, Tasks (stages completed, remarks, candidates added) and the
- * Custom report merged in one list like the Task report table: S.No, sortable headings with their own filters, 100 rows a page, the
- * filters above it (From / To dates with month arrows, Employee, Work type, Status, Search), a count line, and the same rows in Excel.
+ * Monthly statement > Work report, two tables read like the Task report (S.No, sortable headings with their own filters, 100 rows a page):
+ * "Current process", the candidates each employee worked on in the dates that are in Current process now (one row per employee and
+ * candidate, the Task report's columns; declined, rejected and stopped candidates never show), and "Custom report", the entries of the
+ * dates with their own columns. Above them the filters (From / To dates with month arrows, Employee, Show, Status, Search), a count line,
+ * and one Excel file with a sheet per table listed.
  */
 export function DailyWorkReport({ today, switcher }: Props) {
   const store = useStore()
@@ -63,13 +75,19 @@ export function DailyWorkReport({ today, switcher }: Props) {
   const [draft, setDraft] = useState<WorkRange>(range)
   const [filters, setFilters] = useState<WorkFilters>(NO_WORK_FILTERS)
   const [exporting, setExporting] = useState(false)
-  const { data, error, refresh, refreshing } = useReportData<{ people: WorkPerson[]; rows: WorkRow[]; asOf: string; monthComplete: boolean }>(
+  const { data, error, refresh, refreshing } = useReportData<WorkReportResult>(
     isWorkRange(range) ? workReportPath(range) : null, store.me.id, '', TOPICS)
 
   const people = data?.people ?? NO_PEOPLE
-  const all = data?.rows ?? NO_ROWS
-  const shown = useMemo(() => filterWorkRows(all, filters), [all, filters])
-  const view = useTableView(shown)
+  const allCurrent = data?.current ?? NO_CURRENT
+  const allCustom = data?.custom ?? NO_CUSTOM
+  const showCurrent = shows(filters, 'current')
+  const showCustom = shows(filters, 'custom')
+  const current = useMemo(() => showCurrent ? filterCurrent(allCurrent, filters) : NO_CURRENT, [allCurrent, filters, showCurrent])
+  const custom = useMemo(() => showCustom ? filterCustom(allCustom, filters) : NO_CUSTOM, [allCustom, filters, showCustom])
+  const currentView = useTableView(current)
+  const customView = useTableView(custom)
+  const statuses = useMemo(() => currentStatuses(allCurrent), [allCurrent])
   const loading = !data && !error
   const choose = (patch: Partial<WorkFilters>) => setFilters(previous => ({ ...previous, ...patch }))
 
@@ -98,27 +116,27 @@ export function DailyWorkReport({ today, switcher }: Props) {
   ]
 
   // One person's list needs no Employee column (a recruiter, or one employee picked).
-  // A list of Custom report entries only shows their own columns (S.No, Date, Employee, Status, then each page's columns).
-  const customOnly = shown.length > 0 && shown.every(row => row.group === 'custom')
-  const columns = useMemo(() => {
-    const oneName = !(admin && !filters.userId)
-    if (!customOnly) return oneName ? COLUMNS.filter(column => column.key !== 'employee') : COLUMNS
-    const base = COLUMNS.filter(column => ['date', 'status'].includes(column.key) || (column.key === 'employee' && !oneName))
-    const own: Column<WorkRow>[] = customColumnNames(shown).map(name => ({
+  const oneName = !(admin && !filters.userId)
+  const currentColumns = useMemo(() => oneName ? CURRENT_COLUMNS.filter(column => column.key !== 'employee') : CURRENT_COLUMNS, [oneName])
+  const customColumns = useMemo(() => {
+    const own: Column<CustomRow>[] = customColumnNames(custom).map(name => ({
       key: `field:${name}`, header: name, sortable: true, filterable: true,
-      value: (row: WorkRow) => row.fields?.[name] ?? '',
-      render: (row: WorkRow) => row.fields?.[name] || '—',
+      value: (row: CustomRow) => row.fields?.[name] ?? '',
+      render: (row: CustomRow) => row.fields?.[name] || '—',
     }))
-    return [...base, ...own]
-  }, [admin, filters.userId, customOnly, shown])
-  const narrowed = !!(filters.userId || filters.kind || filters.status || filters.q.trim())
+    return [...(oneName ? CUSTOM_LEAD.filter(column => column.key !== 'employee') : CUSTOM_LEAD), ...own]
+  }, [oneName, custom])
+  const narrowed = !!(filters.userId || filters.view || filters.status || filters.q.trim())
   const exportFile = async () => {
     setExporting(true)
-    try { await downloadApiFile(WORK_EXPORT_PATH, workFileName(range), 90_000, workExportBody(range, filters, view.rows())) }
+    try { await downloadApiFile(WORK_EXPORT_PATH, workFileName(range), 90_000, workExportBody(range, filters, currentView.rows(), customView.rows())) }
     catch (failure) { store.notify(failure instanceof Error && failure.message ? failure.message : 'The Excel file could not be created. Please try again.', 'warn') }
     finally { setExporting(false) }
   }
   const title = `Work report, ${rangeText(range)}`
+  const pageKey = `${range.from}:${range.to}:${filters.userId}:${filters.view}:${filters.status}:${filters.q}`
+  const clear = narrowed ? <Button size="sm" onClick={() => setFilters(NO_WORK_FILTERS)}>Clear filters</Button> : undefined
+  const noun = (count: number) => count === 1 ? 'candidate' : 'candidates'
 
   return <div className="rm cs wr">
     <div className="rm-cards"><SummaryCards items={cards} /></div>
@@ -150,16 +168,22 @@ export function DailyWorkReport({ today, switcher }: Props) {
           </Select>
         </label>}
         <label className="rm-filter">
-          <span>Work type</span>
-          <Select compact aria-label="Work type" value={filters.kind} onChange={event => choose({ kind: event.target.value })}>
-            {WORK_TYPES.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+          <span>Show</span>
+          <Select compact aria-label="Show" value={filters.view} onChange={event => choose({ view: event.target.value as WorkView, status: '' })}>
+            {WORK_VIEWS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
           </Select>
         </label>
         <label className="rm-filter">
           <span>Status</span>
-          <Select compact aria-label="Custom report status" value={filters.status} onChange={event => choose({ status: event.target.value })}
-            title="Completed or pending Custom report entries">
-            {WORK_STATUSES.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+          <Select compact aria-label="Status" value={filters.status} onChange={event => choose({ status: event.target.value })}
+            title="A Current process candidate's status, or a Custom report entry's Completed / Pending">
+            <option value="">All statuses</option>
+            {filters.view !== 'custom' && statuses.length > 0 && <optgroup label="Current process">
+              {statuses.map(status => <option key={status} value={status}>{status}</option>)}
+            </optgroup>}
+            {filters.view !== 'current' && <optgroup label="Custom report">
+              {CUSTOM_STATUSES.map(status => <option key={status} value={status}>{status}</option>)}
+            </optgroup>}
           </Select>
         </label>
         <label className="rm-filter rm-filter-wide">
@@ -169,20 +193,35 @@ export function DailyWorkReport({ today, switcher }: Props) {
         <div className="rm-filters-end">
           {narrowed && <Button size="sm" variant="ghost" onClick={() => setFilters(NO_WORK_FILTERS)}>Clear filters</Button>}
           <Button size="sm" icon={<RefreshCw size={14} className={refreshing ? 'rm-spin' : undefined} />} disabled={refreshing} onClick={refresh}>{refreshing ? 'Refreshing' : 'Refresh'}</Button>
-          <Button size="sm" variant="secondary" icon={<Download aria-hidden="true" />} disabled={exporting || !data || !shown.length} aria-busy={exporting || undefined}
-            onClick={() => void exportFile()} title="Download the rows listed (these filters, this order) as an Excel file">{exporting ? 'Preparing Excel…' : 'Excel'}</Button>
+          <Button size="sm" variant="secondary" icon={<Download aria-hidden="true" />} disabled={exporting || !data || !(current.length || custom.length)} aria-busy={exporting || undefined}
+            onClick={() => void exportFile()} title="Download the tables listed (these filters, this order) as an Excel file">{exporting ? 'Preparing Excel…' : 'Excel'}</Button>
         </div>
       </div>
 
       {error && <div role="alert" className="rm-alert cs-alert"><span><TriangleAlert size={15} aria-hidden="true" />{error}</span><button type="button" onClick={refresh}>Try again</button></div>}
-      {data && <div className="rm-foot" aria-live="polite"><span>{countLine(shown)}{shown.length !== all.length && ` (of ${all.length.toLocaleString('en-IN')})`}</span></div>}
-      <div className="cs-table">
-        <DataTable compact gridLines sticky maxHeight="72vh" pageSize={100} paginationPosition="top" loading={loading} rows={shown} columns={columns}
-          rowKey={row => row.id} onView={view.onView} resetPageKey={`${range.from}:${range.to}:${filters.userId}:${filters.kind}:${filters.status}:${filters.q}`}
-          empty={<EmptyState icon={<ClipboardList size={20} strokeWidth={1.6} />} title={narrowed ? 'No work matches these filters' : 'No work in these dates'}
-            description={narrowed ? 'Clear a filter to see more.' : 'Stages completed, remarks, candidates added and Custom report entries appear here.'}
-            action={narrowed ? <Button size="sm" onClick={() => setFilters(NO_WORK_FILTERS)}>Clear filters</Button> : undefined} />} />
-      </div>
+      {data && <div className="rm-foot" aria-live="polite"><span>{countLine(current, custom)}</span></div>}
+
+      {showCurrent && <section className="wr-section" aria-label="Current process">
+        <h3 className="wr-section-head"><UserCheck size={15} aria-hidden="true" /> Current process ({current.length.toLocaleString('en-IN')} {noun(current.length)})</h3>
+        <div className="cs-table">
+          <DataTable compact gridLines sticky maxHeight="72vh" pageSize={100} paginationPosition="top" loading={loading} rows={current} columns={currentColumns}
+            rowKey={row => row.id} onView={currentView.onView} resetPageKey={pageKey}
+            empty={<EmptyState icon={<UserCheck size={20} strokeWidth={1.6} />} title={narrowed ? 'No candidates match these filters' : 'No Current process candidates worked on in these dates'}
+              description={narrowed ? 'Clear a filter to see more.' : 'Candidates in Tasks › Current process with a stage completed, a remark or added in these dates appear here.'}
+              action={clear} />} />
+        </div>
+      </section>}
+
+      {showCustom && <section className="wr-section" aria-label="Custom report">
+        <h3 className="wr-section-head"><NotebookPen size={15} aria-hidden="true" /> Custom report ({custom.length.toLocaleString('en-IN')} {custom.length === 1 ? 'entry' : 'entries'})</h3>
+        <div className="cs-table">
+          <DataTable compact gridLines sticky maxHeight="72vh" pageSize={100} paginationPosition="top" loading={loading} rows={custom} columns={customColumns}
+            rowKey={row => row.id} onView={customView.onView} resetPageKey={pageKey}
+            empty={<EmptyState icon={<NotebookPen size={20} strokeWidth={1.6} />} title={narrowed ? 'No entries match these filters' : 'No Custom report entries in these dates'}
+              description={narrowed ? 'Clear a filter to see more.' : 'Entries written in Custom Reports appear here.'}
+              action={clear} />} />
+        </div>
+      </section>}
     </section>
   </div>
 }

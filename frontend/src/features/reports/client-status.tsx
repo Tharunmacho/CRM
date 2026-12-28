@@ -48,7 +48,7 @@ const COLUMNS = columnsFor(CLIENT_STATUS_COLUMNS)
  * It is the Reports screen's Task report: `title` names the panel, its filters and the Excel file there ("Task report"). With `taskReport`
  * the filters add "Stage status" after the dates, once a date is chosen (In this stage now, the usual sheet; or Completed / Stopped in
  * dates: everyone who completed, or stopped at, the chosen stage in From..To even if they have moved on since), and the Excel file comes from the server: the
- * sheet as shown with the period's Custom report entries under it, then the Work report sheet.
+ * sheet as shown with the period's Custom report entries under it.
  */
 export function ClientStatusReport({ title = 'Client status', taskReport = false }: { title?: string; taskReport?: boolean } = {}) {
   const store = useStore()
@@ -85,7 +85,7 @@ export function ClientStatusReport({ title = 'Client status', taskReport = false
   const clearAll = () => { setFilters(EMPTY_CLIENT_STATUS_FILTERS); setQuery(''); setCard(null); setStatusPick('now') }
   const period = { from: filters.from, to: filters.to, ownerId: filters.ownerId }
 
-  // The Task report's one file: the sheet as on screen ("Candidates", the period's Custom report entries under it), the Work report sheet.
+  // The Task report's one file: the sheet as on screen ("Candidates", the period's Custom report entries under it).
   const exportAll = async () => {
     setExporting(true)
     try {
