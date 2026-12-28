@@ -10,6 +10,7 @@ import { SummaryCards } from '@/shared/ui/workspace'
 import { DataTable, useTableView, type Column } from '@/shared/ui/table'
 import { useReportData } from './report-api'
 import {
+  customColumnNames,
   NO_WORK_FILTERS, WORK_COLUMNS, WORK_EXPORT_PATH, WORK_STATUSES, WORK_TYPES, addTotals, countLine, dateText, defaultWorkRange, filterWorkRows,
   isWorkRange, monthWorkRange, rangeText, shiftWorkMonth, workExportBody, workFileName, workReportPath,
   type WorkFilters, type WorkPerson, type WorkRange, type WorkRow,
@@ -33,7 +34,7 @@ const COLUMNS: Column<WorkRow>[] = WORK_COLUMNS.filter(({ key }) => key !== 'tim
   key, header: label, sortable: true, filterable: FILTERED.has(key),
   // Date sorts by the day and time (the cell shows "01 Dec 2026"); every other column by its words.
   value: key === 'date' ? (row: WorkRow) => `${row.date} ${row.time}` : (row: WorkRow) => String(row[key] ?? ''),
-  ...(key === 'date' ? { exportValue: (row: WorkRow) => dateText(row.date), render: (row: WorkRow) => <span className="wr-date">{dateText(row.date)}<small className="tnum">{row.time}</small></span> } : {}),
+  ...(key === 'date' ? { exportValue: (row: WorkRow) => dateText(row.date), render: (row: WorkRow) => <span className="wr-date">{dateText(row.date)}</span> } : {}),
   ...(key === 'time' ? { render: (row: WorkRow) => <span className="tnum">{row.time}</span> } : {}),
   ...(key === 'work' ? { render: (row: WorkRow) => <span className={cn('wr-kind', row.group === 'custom' ? 'is-custom' : 'is-tasks')}>{row.work}</span> } : {}),
   ...(key === 'candidate' ? { render: (row: WorkRow) => row.candidate ? <strong className="cs-name">{row.candidate}</strong> : '—' } : {}),
@@ -97,7 +98,19 @@ export function DailyWorkReport({ today, switcher }: Props) {
   ]
 
   // One person's list needs no Employee column (a recruiter, or one employee picked).
-  const columns = useMemo(() => admin && !filters.userId ? COLUMNS : COLUMNS.filter(column => column.key !== 'employee'), [admin, filters.userId])
+  // A list of Custom report entries only shows their own columns (S.No, Date, Employee, Status, then each page's columns).
+  const customOnly = shown.length > 0 && shown.every(row => row.group === 'custom')
+  const columns = useMemo(() => {
+    const oneName = !(admin && !filters.userId)
+    if (!customOnly) return oneName ? COLUMNS.filter(column => column.key !== 'employee') : COLUMNS
+    const base = COLUMNS.filter(column => ['date', 'status'].includes(column.key) || (column.key === 'employee' && !oneName))
+    const own: Column<WorkRow>[] = customColumnNames(shown).map(name => ({
+      key: `field:${name}`, header: name, sortable: true, filterable: true,
+      value: (row: WorkRow) => row.fields?.[name] ?? '',
+      render: (row: WorkRow) => row.fields?.[name] || '—',
+    }))
+    return [...base, ...own]
+  }, [admin, filters.userId, customOnly, shown])
   const narrowed = !!(filters.userId || filters.kind || filters.status || filters.q.trim())
   const exportFile = async () => {
     setExporting(true)

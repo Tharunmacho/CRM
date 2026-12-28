@@ -164,7 +164,7 @@ def _plain(value) -> str:
 def _row(row_id, at, kind, *, candidate_id=None, candidate="", passport="", job="", client="", stage="", status="", remarks="") -> dict:
     return {"id": row_id, "at": at, "work": kind, "group": "custom" if kind == "Custom report" else "tasks", "candidateId": candidate_id,
             "candidate": _plain(candidate), "passport": _plain(passport).upper(), "jobTitle": _plain(job), "client": _plain(client),
-            "stage": _plain(stage), "status": _plain(status), "remarks": " ".join(str(remarks or "").split())}
+            "stage": _plain(stage), "status": _plain(status), "remarks": " ".join(str(remarks or "").split()), "fields": {}}
 
 
 def _custom_field(name: str) -> str | None:
@@ -192,9 +192,13 @@ def custom_record(row_id, at, cells: dict | None, columns: list[dict] | None, st
             found[field] = value
         else:
             rest.append(f"{name}: {value}")
-    return _row(f"custom:{row_id}", at, "Custom report", candidate=found.get("candidate", ""), passport=found.get("passport", ""),
-                job=found.get("jobTitle", ""), client=found.get("client", ""), stage=found.get("stage", ""),
-                status=STATUS_WORDS.get(status, status), remarks=" · ".join(rest))
+    record = _row(f"custom:{row_id}", at, "Custom report", candidate=found.get("candidate", ""), passport=found.get("passport", ""),
+                  job=found.get("jobTitle", ""), client=found.get("client", ""), stage=found.get("stage", ""),
+                  status=STATUS_WORDS.get(status, status), remarks=" · ".join(rest))
+    # The entry's own columns, in the page's order, so a Custom report list can show them as columns.
+    record["fields"] = {(_plain(column.get("name")) or "Column"): _plain((cells or {}).get(column.get("id"), ""))
+                        for column in columns or [] if not column.get("deleted")}
+    return record
 
 
 # ------------------------------------------------------------------ the report
@@ -394,9 +398,9 @@ def work_sheets(report: dict, name: str = "Daily work") -> list[dict]:
 
 # ------------------------------------------------------------------ the Work report: filters and its Excel sheet
 
-WORK_HEADERS = ("S.No", "Date", "Time", "Employee", "Work", "Candidate", "Passport", "Job title", "Client", "Stage", "Status", "Remarks")
+WORK_HEADERS = ("S.No", "Date", "Employee", "Work", "Candidate", "Passport", "Job title", "Client", "Stage", "Status", "Remarks")
 WORK_FIELDS = ("employee", "work", "candidate", "passport", "jobTitle", "client", "stage", "status", "remarks")
-WORK_WIDTHS = [6, 12, 7, 20, 17, 24, 13, 22, 24, 22, 14, 60]
+WORK_WIDTHS = [6, 12, 20, 17, 24, 13, 22, 24, 22, 14, 60]
 # The screen's Work type filter: a group (Tasks, Custom report) or one kind.
 KIND_FILTERS = {"tasks": None, "custom": "Custom report", "stage": "Stage completed", "remark": "Remark", "added": "Candidate added"}
 SEARCH_FIELDS = ("employee", "candidate", "passport", "jobTitle", "client", "stage", "status", "remarks")
@@ -432,13 +436,37 @@ def work_counts(rows: list[dict]) -> dict:
     return counts
 
 
+def custom_columns(rows: list[dict]) -> list[str]:
+    """The Custom report columns of these entries, in the order they first appear (each person names their own columns)."""
+    names: dict[str, None] = {}
+    for row in rows:
+        for column in (row.get("fields") or {}):
+            names.setdefault(column, None)
+    return list(names)
+
+
+def custom_sheet(rows: list[dict], name: str = "Work report") -> dict:
+    """Custom report entries only: S.No, Date, Employee, Status, then the entries' own columns."""
+    columns = custom_columns(rows)
+    out: list[list] = [["S.No", "Date", "Employee", "Status", *columns]]
+    styles: dict[tuple[int, int], int] = {}
+    for row in rows:
+        out.append([len(out), date.fromisoformat(row["date"]), row["employee"], row["status"],
+                    *(_text((row.get("fields") or {}).get(column, "")) for column in columns)])
+        for index in range(4, 4 + len(columns)):
+            styles[(len(out) - 1, index)] = lead_xlsx.WRAP
+    return {"name": name, "rows": out, "widths": [6, 12, 20, 12, *([28] * len(columns))], "cell_styles": styles}
+
+
 def work_sheet(rows: list[dict], name: str = "Work report") -> dict:
-    """The Work report as one sheet, the screen's columns: S.No, Date (a real date), Time, then the row's words ("—" never written: blank)."""
+    """The Work report as one sheet, the screen's columns: S.No, Date (a real date), then the row's words ("—" never written: blank)."""
+    if rows and all(row["group"] == "custom" for row in rows):
+        return custom_sheet(rows, name)
     out: list[list] = [list(WORK_HEADERS)]
     styles: dict[tuple[int, int], int] = {}
     remarks = len(WORK_HEADERS) - 1
     for row in rows:
-        out.append([len(out), date.fromisoformat(row["date"]), row["time"], *(_text(str(row.get(field) or "")) for field in WORK_FIELDS)])
+        out.append([len(out), date.fromisoformat(row["date"]), *(_text(str(row.get(field) or "")) for field in WORK_FIELDS)])
         styles[(len(out) - 1, remarks)] = lead_xlsx.WRAP
     if len(out) == 1:
         out.append(["", "No work in this period."])

@@ -21,6 +21,15 @@ export interface WorkRow {
   /** The stage's result, "Note" for a note, the Custom report entry's Completed / Pending. */
   status: string
   remarks: string
+  /** A Custom report entry's own columns ({ "Work": "...", "Client": "..." }, the page's order); empty for task rows. */
+  fields?: Record<string, string>
+}
+
+/** The Custom report columns of these entries, in the order they first appear (each person names their own columns). */
+export function customColumnNames(rows: readonly WorkRow[]): string[] {
+  const names = new Set<string>()
+  for (const row of rows) for (const name of Object.keys(row.fields ?? {})) names.add(name)
+  return [...names]
 }
 
 export interface WorkCounts { stages: number; remarks: number; added: number; custom: number; customCompleted: number; customPending: number }

@@ -460,7 +460,7 @@ def test_the_work_report_route_and_its_scope(client):
     assert [p["name"] for p in body["people"]] == ["Gayathri", "Yuvaraj", "Srivathsala"] and "days" not in body["people"][0]
     assert {r["userId"] for r in body["rows"]} == {"asha", "ravi"}
     assert set(body["rows"][0]) == {"id", "at", "date", "time", "userId", "employee", "work", "group", "candidateId", "candidate", "passport",
-                                    "jobTitle", "client", "stage", "status", "remarks"}
+                                    "jobTitle", "client", "stage", "status", "remarks", "fields"}
     one = client.get("/api/reports/monthly-statement/work-report", params={**period, "userId": "ravi"}).json()
     assert {r["userId"] for r in one["rows"]} == {"ravi"} and [p["userId"] for p in one["people"]] == ["ravi"]
     client.role[0] = "asha"                                            # a recruiter: only themself
@@ -479,15 +479,17 @@ def test_the_work_report_excel(client):
     book = load_workbook(BytesIO(response.content))
     assert book.sheetnames == ["Work report"] and book["Work report"].freeze_panes == "A2" and book["Work report"]["A1"].font.b
     sheet = list(book["Work report"].values)
-    assert list(sheet[0]) == ["S.No", "Date", "Time", "Employee", "Work", "Candidate", "Passport", "Job title", "Client", "Stage", "Status", "Remarks"]
+    assert list(sheet[0]) == ["S.No", "Date", "Employee", "Work", "Candidate", "Passport", "Job title", "Client", "Stage", "Status", "Remarks"]
     assert len(sheet) == 1 + len(rows) and [row[0] for row in sheet[1:4]] == [1, 2, 3]       # uncapped: every row
-    stage = next(row for row in sheet[1:] if row[4] == "Stage completed")
-    assert stage[1].date() == nov(2) and list(stage[2:11]) == ["11:00", "Yuvaraj", "Stage completed", "Ravi Kumar", "P1234567", "Welder",
+    stage = next(row for row in sheet[1:] if row[3] == "Stage completed")
+    assert stage[1].date() == nov(2) and list(stage[2:10]) == ["Yuvaraj", "Stage completed", "Ravi Kumar", "P1234567", "Welder",
                                                                 "Gulf Builders", "Forwarded to client", "Forwarded"]
     pending = client.post("/api/reports/monthly-statement/work-report/export.xlsx", json={**period, "kind": "custom", "status": "pending"})
-    assert [row[10] for row in list(load_workbook(BytesIO(pending.content))["Work report"].values)[1:]] == ["Pending", "Pending"]
+    pending_sheet = list(load_workbook(BytesIO(pending.content))["Work report"].values)
+    assert list(pending_sheet[0][:4]) == ["S.No", "Date", "Employee", "Status"] and len(pending_sheet[0]) > 4   # the entries' own columns follow
+    assert [row[3] for row in pending_sheet[1:]] == ["Pending", "Pending"]
     picked = [rows[5]["id"], rows[0]["id"], "nope"]                     # the screen's own order (its sort and column filters)
     chosen = list(load_workbook(BytesIO(client.post("/api/reports/monthly-statement/work-report/export.xlsx", json={**period, "ids": picked}).content))["Work report"].values)
-    assert [(row[2], row[4]) for row in chosen[1:]] == [(rows[5]["time"], rows[5]["work"]), (rows[0]["time"], rows[0]["work"])]
+    assert [(row[4], row[3]) for row in chosen[1:]] == [(rows[5]["candidate"] or None, rows[5]["work"]), (rows[0]["candidate"] or None, rows[0]["work"])]
     client.role[0] = "asha"
     assert client.post("/api/reports/monthly-statement/work-report/export.xlsx", json={**period, "userId": "ravi"}).status_code == 403

@@ -51,7 +51,7 @@ test('the server filters with the same words (so the Excel file holds the rows t
   const service = await read('../../backend/app/services/daily_work_month.py')
   assert.match(service, /KIND_FILTERS = \{"tasks": None, "custom": "Custom report", "stage": "Stage completed", "remark": "Remark", "added": "Candidate added"\}/)
   assert.match(service, /SEARCH_FIELDS = \("employee", "candidate", "passport", "jobTitle", "client", "stage", "status", "remarks"\)/)
-  assert.match(service, /WORK_HEADERS = \("S\.No", "Date", "Time", "Employee", "Work", "Candidate", "Passport", "Job title", "Client", "Stage", "Status", "Remarks"\)/)
+  assert.match(service, /WORK_HEADERS = \("S\.No", "Date", "Employee", "Work", "Candidate", "Passport", "Job title", "Client", "Stage", "Status", "Remarks"\)/)
   for (const type of w.WORK_TYPES.filter((t) => t.value && t.value !== 'tasks')) assert.ok(service.includes(`"${type.value}": "${type.label}"`), type.value)
 })
 
