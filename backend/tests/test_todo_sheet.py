@@ -334,13 +334,15 @@ def test_a_completion_belongs_to_the_agency_day_at_the_midnight_boundary(sheet_c
     from datetime import time
     zone = lead_xlsx.agency_zone()
     tomorrow = TODAY + timedelta(days=1)
-    before_midnight = seed(workspace, "owner", YESTERDAY, "recruitment", "completed", datetime.combine(TODAY, time(23, 50), zone))
-    after_midnight = seed(workspace, "owner", YESTERDAY, "recruitment", "completed", datetime.combine(tomorrow, time(0, 10), zone))
+    # Interviews: a box where a completion counts on the day it happened (a completed follow-up belongs to its own day only, see below)
+    before_midnight = seed(workspace, "owner", YESTERDAY, "interviews", "completed", datetime.combine(TODAY, time(23, 50), zone))
+    after_midnight = seed(workspace, "owner", YESTERDAY, "interviews", "completed", datetime.combine(tomorrow, time(0, 10), zone))
+    follow_up = seed(workspace, "owner", YESTERDAY, "recruitment", "completed", datetime.combine(TODAY, time(23, 50), zone))
     assert set(ids(sheet_client, TODAY)) == {before_midnight}                    # completed at 23:50 on the 1st: it is the 1st's line, not the 2nd's
     assert set(ids(sheet_client, tomorrow)) == {after_midnight}                   # completed at 00:10 on the 2nd: the 2nd's line only
-    assert ids(sheet_client, YESTERDAY) == {} or set(ids(sheet_client, YESTERDAY)) == {before_midnight, after_midnight}   # (created yesterday: shown on its own day)
+    assert set(ids(sheet_client, YESTERDAY)) == {before_midnight, after_midnight, follow_up}   # created yesterday: shown on its own day
     report = sheet_client.get(f"{URL}/report", params={"from": TODAY.isoformat(), "to": tomorrow.isoformat()}).json()
-    assert {r["id"] for r in report["rows"]} == {before_midnight, after_midnight}
+    assert {r["id"] for r in report["rows"]} == {before_midnight, after_midnight}       # the follow-up is on no sheet of these days, nor here
 
 
 def test_report_totals_equal_what_the_sheets_show_for_the_same_days(sheet_client, workspace):
@@ -348,7 +350,8 @@ def test_report_totals_equal_what_the_sheets_show_for_the_same_days(sheet_client
     name = column(sheet_client, "admin", "Task")
     seed(workspace, "owner", TWO_DAYS_AGO, "admin")                                   # Pending, carried
     seed(workspace, "owner", TWO_DAYS_AGO, "admin", "completed", done - timedelta(days=2))   # finished long ago: nowhere today
-    seed(workspace, "owner", YESTERDAY, "admin", "completed", done)                    # created yesterday, completed today: shows today (and yesterday)
+    seed(workspace, "owner", YESTERDAY, "admin", "completed", done)                    # a follow-up created yesterday, completed today: yesterday's line only
+    seed(workspace, "owner", YESTERDAY, "interviews", "completed", done)               # an interview created yesterday, completed today: on both days
     add(sheet_client, {name["id"]: "Created today"}, section="admin", status="completed")
     for day in (YESTERDAY, TODAY):
         sheet = sheet_client.get(URL, params={"date": day.isoformat()}).json()
@@ -356,9 +359,11 @@ def test_report_totals_equal_what_the_sheets_show_for_the_same_days(sheet_client
         report = sheet_client.get(f"{URL}/report", params={"from": day.isoformat(), "to": day.isoformat(), "userId": "owner"}).json()
         sheet_client.sign_in("owner")
         assert report["summary"]["totals"] == sheet["summary"] and {r["id"] for r in report["rows"]} == {r["id"] for r in sheet["rows"]}
+    today = sheet["summary"]                                                            # the last pass was today's sheet
+    assert (today["total"], today["completed"], today["carried"]) == (3, 2, 2)         # carried Pending + the interview + today's line
     sheet_client.sign_in("manager")
     wide = sheet_client.get(f"{URL}/report", params={"from": TWO_DAYS_AGO.isoformat(), "to": TODAY.isoformat(), "userId": "owner"}).json()["summary"]["totals"]
-    assert wide["total"] == 4 and wide["completed"] == 3 and wide["pending"] == 1      # each line once, whichever days it showed on
+    assert wide["total"] == 5 and wide["completed"] == 4 and wide["pending"] == 1      # each line once, whichever days it showed on
 
 
 # ---------------------------------------------------------------------------------------------------------------------- report
@@ -808,3 +813,24 @@ def test_passport_workbook_preserves_the_editable_serial_and_template_columns(pa
     header, row = read_xlsx(exported.content, sheet_name="Sheet1")
     assert tuple(header) == todo_register.PASSPORT_HEADINGS
     assert row[0] == "42" and row[2] == "Example" and row[-1] == "Changed remarks"
+
+
+def test_passport_export_lists_the_highest_serial_first():
+    """The Excel file follows the screen: highest S.No at the top, numbers compared as numbers, rows without one last."""
+    columns = [{"id": "s", "name": "S.NO."}, {"id": "n", "name": "NAME"}]
+    rows = [{"cells": {"s": value, "n": f"row {index}"}} for index, value in enumerate(["9", "", "120", "1,003", "10"])]
+    ordered = todo_register.passport_order(rows, columns)
+    assert [row["cells"]["s"] for row in ordered] == ["1,003", "120", "10", "9", ""]
+    assert todo_register.passport_order(rows, [{"id": "n", "name": "NAME"}]) == rows   # no S.No column: order kept
+
+
+def test_download_excel_keeps_date_cells_as_dates():
+    """The box sheets wrap text, but a date cell keeps its date format (a wrap style on it made Excel show 46384 instead of the date)."""
+    from openpyxl import load_workbook
+    columns = {"passport": [{"id": "d", "name": "DOR", "kind": "date"}, {"id": "n", "name": "NAME", "kind": "text"}]}
+    rows = [{"id": "r1", "section": "passport", "workDate": "2026-12-28", "position": 1, "cells": {"d": "2026-12-28", "n": "Ravi\nKumar"},
+             "legacy": None, "status": "pending", "ownerName": "Gayathri"}]
+    book = load_workbook(BytesIO(todo_register.register_workbook(rows, columns)))
+    sheet = book["Passport"]
+    assert sheet["A2"].value == datetime(2026, 12, 28) and sheet["A2"].is_date
+    assert sheet["B2"].value == "Ravi\nKumar" and sheet["B2"].alignment.wrap_text

@@ -1,7 +1,7 @@
 /*
- * Reports > Monthly statement. The page frame, cards, panel, month stepper and the table are the report-management look
+ * Reports > Monthly statement. The page frame, cards, panel, month stepper, view switcher and the table are the report-management look
  * (report-mgmt-tabs.css, .rm-*): a primary-blue header band, figures centred under their heading, the name left, horizontal scrolling on narrow screens. The table is fixed-layout with a width per column (monthly-statement-model.ts), so at a 1366px laptop it fits without sideways scroll.
- * Here: the name cell's warnings, the two figures that carry the pay, the Custom Reports columns' narrow padding, and the definitions under the table.
+ * Here: the name cell's warnings, the two figures that carry the pay, and the definitions under the table.
  */
 .ms { min-width: 0; }
 /* The month stepper (arrow, month, arrow = 252px) is wider than the shared 196px filter column: without this the next-month arrow sat under the From date. */
@@ -32,10 +32,62 @@
   word-break: normal;
   overflow-wrap: anywhere;
 }
-/* Sixteen figure columns (attendance, pay and the Custom Reports work) of 42-58px: the headings and figures take a 3px side padding and an
-   11px heading so they fit, and the whole table (S.No + 9rem name + 818px) stays inside a 1366px laptop beside the widest sidebar. */
-:root:root:root .ms-table thead th:not(.is-left) { padding-inline: 3px; font-size: 11px; }
-:root:root:root .ms-table tbody td { padding-inline: 3px; }
 @media screen {
-  :root:root:root .ms-table { min-width: 64rem; }
+  :root:root:root .ms-table { min-width: 62rem; }
+}
+
+/*
+ * Monthly statement > Daily work (daily-work.tsx, .dwk-*): what each person worked on, day by day. The per-person table is fixed-layout and
+ * fills its panel (it never scrolls sideways; on a phone each day becomes a block); the All employees overview scrolls in its own box.
+ * Colours are theme tokens only, so dark mode follows.
+ */
+.dwk .rm-filters > .rm-filter-wide { width: 216px; }
+@media (max-width: 899px) { .dwk .rm-filters > .rm-filter-wide { flex: 1 1 180px; width: auto; } }
+
+/* The badge of what a day went on: Tasks (primary), Custom report (violet-ish), both (green), No work (amber), Off and future days muted. */
+.dwk-badge { --k-ink: var(--text-muted); --k-fill: var(--tint-2); --k-edge: transparent; display: inline-block; max-width: 100%; padding: 2px 9px; border: 1px solid var(--k-edge); border-radius: 999px; background: var(--k-fill); color: var(--k-ink); font-size: 12px; font-weight: 600; line-height: 1.35; white-space: normal; text-align: center; }
+:is(.dwk-badge, .dwk-letter).is-tasks { --k-ink: var(--primary); --k-fill: color-mix(in srgb, var(--primary) 10%, var(--bg-card)); --k-edge: color-mix(in srgb, var(--primary) 30%, var(--bg-card)); }
+:is(.dwk-badge, .dwk-letter).is-custom { --k-ink: var(--chart-5, #7c5cdb); --k-fill: color-mix(in srgb, var(--chart-5, #7c5cdb) 10%, var(--bg-card)); --k-edge: color-mix(in srgb, var(--chart-5, #7c5cdb) 30%, var(--bg-card)); }
+:is(.dwk-badge, .dwk-letter).is-both { --k-ink: var(--success-ink); --k-fill: var(--success-fill); --k-edge: var(--success-edge); }
+:is(.dwk-badge, .dwk-letter).is-none { --k-ink: var(--warning-ink); --k-fill: var(--warning-fill); --k-edge: var(--warning-edge); }
+:is(.dwk-badge, .dwk-letter).is-off { --k-ink: var(--text-muted); --k-fill: var(--tint-1); --k-edge: var(--border-main); }
+:is(.dwk-badge, .dwk-letter).is-future { --k-ink: var(--text-muted); --k-fill: transparent; --k-edge: transparent; }
+
+/* The per-person table: S.No, date, worked on, then the two lists share the rest. Rows grow with their lists; a long list scrolls inside its cell. */
+:root:root:root .rm-table.dwk-days col.dwk-col-date { width: 108px; }
+:root:root:root .rm-table.dwk-days col.dwk-col-kind { width: 150px; }
+:root:root:root .rm-table.dwk-days tbody tr > * { height: auto; min-height: 44px; vertical-align: top; padding-block: 8px; }
+:root:root:root .rm-table.dwk-days tbody th.dwk-date { font-weight: 600; white-space: nowrap; }
+:root:root:root .rm-table.dwk-days tbody tr.is-quiet > :is(td, th) { color: var(--text-muted); }
+.dwk-items { display: grid; gap: 4px; max-height: 11rem; margin: 0; padding: 0 4px 0 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; font-size: 12.5px; line-height: 1.4; text-align: left; }
+.dwk-items > li { min-width: 0; overflow-wrap: anywhere; }
+.dwk-time { margin-right: 6px; color: var(--text-muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.dwk-kind, .dwk-status { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 4px; background: var(--tint-2); color: var(--text-muted); font-size: 11px; font-weight: 600; line-height: 1.5; vertical-align: 1px; }
+.dwk-status.is-completed { background: var(--success-fill); color: var(--success-ink); }
+.dwk-status.is-pending { background: var(--warning-fill); color: var(--warning-ink); }
+.dwk-text { color: var(--text-main); }
+.dwk-more { color: var(--primary); font-weight: 600; }
+.dwk-none { color: var(--text-muted); }
+
+/* The All employees overview: one narrow column per day, a letter in each, the totals at the end; it scrolls sideways in its own box. */
+:root:root:root .rm-table.dwk-grid col.dwk-col-who { width: 160px; }
+:root:root:root .rm-table.dwk-grid col.dwk-col-day { width: 34px; }
+:root:root:root .rm-table.dwk-grid col.dwk-col-total { width: 58px; }
+:root:root:root .rm-table.dwk-grid :is(thead th, tbody td):not(.is-left) { padding-inline: 2px; }
+:root:root:root .rm-table.dwk-grid tbody tr > * { height: 40px; }
+:root:root:root .rm-table.dwk-grid thead th:not(.is-left) { font-size: 11px; }
+.dwk-letter { --k-ink: var(--text-muted); --k-fill: transparent; --k-edge: transparent; display: inline-grid; place-items: center; min-width: 26px; height: 22px; padding: 0 2px; border: 1px solid var(--k-edge); border-radius: 5px; background: var(--k-fill); color: var(--k-ink); font-size: 10.5px; font-weight: 700; line-height: 1; white-space: nowrap; cursor: default; }
+.dwk-letter.is-off { font-weight: 500; }
+
+/* A phone: each day of the per-person table becomes a block (date and badge on top, then the two lists, each with its heading). */
+@media screen and (max-width: 640px) {
+  :root:root:root .rm-table.dwk-days, :root:root:root .rm-table.dwk-days tbody { display: block; width: 100%; }
+  :root:root:root .rm-table.dwk-days colgroup, :root:root:root .rm-table.dwk-days thead { display: none; }
+  :root:root:root .rm-table.dwk-days tbody tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 10px 12px; border-bottom: 1px solid var(--rt-line); }
+  :root:root:root .rm-table.dwk-days tbody tr.is-alt { background: var(--rt-stripe); }
+  :root:root:root .rm-table.dwk-days tbody tr > * { display: block; height: auto; min-height: 0; padding: 0; border: 0; background: transparent; }
+  :root:root:root .rm-table.dwk-days tbody td.tbl-serial { width: auto; padding: 0; }
+  :root:root:root .rm-table.dwk-days tbody td:is([data-label="Tasks"], [data-label="Custom report"]) { grid-column: 1 / -1; padding-top: 4px; }
+  :root:root:root .rm-table.dwk-days tbody td:is([data-label="Tasks"], [data-label="Custom report"])::before { content: attr(data-label); display: block; margin-bottom: 2px; color: var(--text-muted); font-size: 11px; font-weight: 700; letter-spacing: .03em; }
+  .dwk-items { max-height: 14rem; }
 }

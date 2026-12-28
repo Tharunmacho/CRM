@@ -379,21 +379,20 @@ def test_workbook_has_a_summary_first_then_one_sheet_per_employee(world):
     assert asha["Stages completed"] == 5 and asha["Candidates added"] == 2 and asha["Day reports expected"] == 21
 
 
-def test_summary_has_the_custom_report_columns_after_the_salary(world):
+def test_summary_keeps_the_custom_report_apart_from_attendance_and_pay(world):
     summary = workbook(world)["Summary"]
     headers = [cell.value for cell in summary[1]]
     at = headers.index("Payable salary")
-    assert headers[at + 1:at + 5] == list(export.CUSTOM_HEADERS) and headers[at + 5] == "Candidates added" and headers[-1] == "Notes"
+    assert headers[at + 1] == "Candidates added" and headers[-1] == "Notes"
+    assert not any("Custom report" in str(header) for header in headers)
     assert len(export.WIDTHS) == len(headers)
     # the formulas still point at the same columns: salary P, per-day Q, deduction R, payable S
     assert (export.SALARY, export.PER_DAY, export.DEDUCTION, export.PAYABLE) == ("P", "Q", "R", "S")
     assert [column(summary, h) for h in ("Monthly salary", "Per-day amount", "Deduction", "Payable salary")] == ["P", "Q", "R", "S"]
     assert summary["Q2"].value == '=IF(P2="","",P2/C2)' and summary["R2"].value == '=IF(P2="","",ROUND(N2*Q2,2))' and summary["S2"].value == '=IF(P2="","",P2-R2)'
-    asha = {cell.value: summary.cell(row=2, column=cell.column).value for cell in summary[1]}
-    assert [asha[h] for h in export.CUSTOM_HEADERS] == [3, 19, 3, 2]
 
 
-def test_attendance_only_summary_keeps_the_custom_report_columns():
+def test_attendance_only_summary_has_no_custom_report_columns():
     statement = {"attendanceOnly": True, "customPeriod": False, "label": "November 2026", "monthComplete": True, "definitions": [],
                  "people": [{"name": "A", "role": "Recruiter", "notes": [], "customReport": {"daysWithEntries": 4, "daysMissed": 1, "completed": 6, "pending": 2},
                              "attendance": {key: 0 for key in ("workingDays", "presentDays", "lateDays", "absentDays", "paidLeaveDays", "unpaidLeaveDays",
@@ -401,9 +400,8 @@ def test_attendance_only_summary_keeps_the_custom_report_columns():
                              "pay": {"calendarDays": 30, "shortMinutes": 0, "daysToDeduct": 0, "payableDays": 30}}]}
     sheet = export.summary_sheet(statement)
     headers, row = sheet["rows"][0], sheet["rows"][1]
-    assert headers == [*export.ATTENDANCE_HEADERS, *export.SALARY_HEADERS, *export.CUSTOM_HEADERS, "Notes"]
+    assert headers == [*export.ATTENDANCE_HEADERS, *export.SALARY_HEADERS, "Notes"]
     assert len(sheet["widths"]) == len(headers) == len(row)
-    assert row[len(export.ATTENDANCE_HEADERS) + 4:-1] == [4, 1, 6, 2]
     assert row[len(export.ATTENDANCE_HEADERS) + 1:len(export.ATTENDANCE_HEADERS) + 4] == ['IF(P2="","",P2/C2)', 'IF(P2="","",ROUND(N2*Q2,2))', 'IF(P2="","",P2-R2)']
 
 

@@ -156,6 +156,26 @@ export const passesShow = (status: SheetStatus, show: ShowFilter) => show === 'a
 
 export const rowsOf = (rows: DraftRow[], section: SectionKey) => rows.filter(row => row.section === section)
 
+/** True for the Passport register's "S.No" / "S.NO." column (the server finds it the same way). */
+export const isSerialColumn = (column: Pick<SheetColumn, 'name'>) => column.name.toLowerCase().replace(/[^a-z0-9]/g, '') === 'sno'
+
+/**
+ * The Passport register, highest S.No first. Rows nobody has saved yet stay on top (in their order), so a new entry is where the cursor is;
+ * saved rows follow by their SAVED serial, descending (so a row does not jump while its S.No is being typed, only once it is saved); rows
+ * without a numeric serial come last, in the order they had. The serial values themselves are never changed.
+ */
+export function passportOrder(rows: DraftRow[], serialColumnId: string): DraftRow[] {
+  const serialOf = (row: DraftRow) => {
+    const value = (row.line?.cells[serialColumnId] ?? '').replace(/,/g, '').trim()
+    const number = value ? Number(value) : NaN
+    return Number.isFinite(number) ? number : null
+  }
+  const rank = (row: DraftRow) => (row.id === null ? 0 : serialOf(row) === null ? 2 : 1)
+  return rows.map((row, index) => ({ row, index, rank: rank(row), serial: serialOf(row) ?? 0 }))
+    .sort((a, b) => (a.rank - b.rank) || (a.rank === 1 ? b.serial - a.serial : 0) || a.index - b.index)
+    .map(entry => entry.row)
+}
+
 /** The first words of a row, for naming its switch and buttons to screen readers. */
 export const subjectOf = (row: DraftRow, columns: SheetColumn[]) => columns.map(column => (row.cells[column.id] ?? '').trim()).find(Boolean) ?? ''
 

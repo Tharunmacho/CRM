@@ -22,6 +22,8 @@ interface Props extends RowHandlers {
   row: DraftRow
   /** The S.No: the row's place in the box's sheet. */
   number: number
+  /** The S.No shown when it is not the row's place (the Passport register counts down, newest first); defaults to `number`. */
+  serial?: number
   error?: string
   onKeyDown: (event: CellKeyEvent, column: number) => void
   /* Optional extras for sheets built on this row (custom report pages); the To Do boxes pass none of them. */
@@ -53,7 +55,7 @@ const focusInside = (event: MouseEvent<HTMLTableCellElement>) => {
 }
 
 /** One entry of the sheet: S.No | the box's own columns | Status | Edit and Delete. */
-export function TodoRow({ info, columns, row, number, error, onKeyDown, lead, trail, moves, readOnly = false, span, hideSerial = false, compactValueColumns, draftSerial, ...on }: Props) {
+export function TodoRow({ info, columns, row, number, serial, error, onKeyDown, lead, trail, moves, readOnly = false, span, hideSerial = false, compactValueColumns, draftSerial, ...on }: Props) {
   const [confirming, setConfirming] = useState(false)
   const [editing, setEditing] = useState(false)
   const saved = row.id !== null
@@ -73,7 +75,7 @@ export function TodoRow({ info, columns, row, number, error, onKeyDown, lead, tr
       className={cn(row.status === 'completed' && 'is-done', carried && 'is-carried', late && 'is-overdue', error && 'has-error')}
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) on.onSave(row.key) }}>
       {!hideSerial && <th scope="row" className="td-no" data-label="S.No">
-        <span className="td-no-word">Entry </span>{number}
+        <span className="td-no-word">Entry </span>{serial ?? number}
       </th>}
 
       {lead}

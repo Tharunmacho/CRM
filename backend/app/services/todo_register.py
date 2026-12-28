@@ -84,7 +84,8 @@ def register_workbook(rows: list[dict], columns: dict[str, list[dict]], with_who
             body.append([*([number] if priority else []), *([r["ownerName"]] if with_who else []), *([r["workDate"]] if with_date else []), *values,
                          "Completed" if r["status"] == "completed" else "Pending"])
         styles = {(0, c): lead_xlsx.BLUE_HEAD for c in range(len(head))}
-        styles.update({(i, c): lead_xlsx.WRAP for i in range(1, len(body) + 1) for c in range(len(head))})
+        # Wrapped text everywhere except date cells: a style on a date replaces its date format (Excel then showed 46384, not 28 Dec 2026).
+        styles.update({(i, c): lead_xlsx.WRAP for i, line in enumerate(body, 1) for c, value in enumerate(line) if not isinstance(value, date)})
         sheets.append({"name": section["label"], "rows": [head, *body], "widths": lead_xlsx.fit_widths([head, *body], 12, 60), "header": True,
                        "freeze": True, "filter": True, "cell_styles": styles, "heights": {1: 30}})
     return lead_xlsx.build_workbook(sheets)
@@ -115,7 +116,26 @@ def _passport_date(value: str) -> str:
     return value
 
 
+def _serial_number(value) -> float | None:
+    try:
+        return float(str(value or "").replace(",", "").strip())
+    except ValueError:
+        return None
+
+
+def passport_order(rows: list[dict], columns: list[dict]) -> list[dict]:
+    """The Passport register as the screen shows it: highest S.No first; rows without a number last, in their own order."""
+    serial = next((column["id"] for column in columns if re.sub(r"[^a-z0-9]", "", str(column.get("name", "")).lower()) == "sno"), None)
+    if not serial:
+        return list(rows)
+    def key(row: dict):
+        number = _serial_number(row["cells"].get(serial, ""))
+        return (1, 0.0) if number is None else (0, -number)
+    return sorted(rows, key=key)
+
+
 def passport_workbook(rows: list[dict], columns: list[dict]) -> bytes:
+    rows = passport_order(rows, columns)
     index = column_index({"passport": columns})["passport"]
     ordered = [index.get(norm(heading)) for heading in PASSPORT_HEADINGS]
     body = [

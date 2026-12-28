@@ -209,23 +209,19 @@ def _notes(person: dict, tracked_from: str | None, first: date, complete: bool, 
     return notes
 
 
-def build(db, actor, year: int, month: int, *, now: datetime | None = None, from_date: date | None = None, to_date: date | None = None, include_work: bool = True) -> dict:
-    """The whole statement for one month. `actor` must be an Admin or MD (the route checks); `now` is for tests."""
+def resolve_period(year: int, month: int, from_date: date | None, to_date: date | None) -> tuple[date, date, bool]:
+    """(first day, last day, custom?) of the period: the calendar month, or a chosen from/to range (validated)."""
     first, last = hr.period(year, month)
     custom = from_date is not None or to_date is not None
     if custom:
         if not from_date or not to_date or from_date > to_date or from_date.year < 2000 or to_date.year > 2100:
             raise HTTPException(422, "Choose a valid start and end date")
         first, last = from_date, to_date
-    now = (now or utcnow()).astimezone(timezone.utc)
-    policy = hr.policy()
-    zone = policy.timezone_name
-    today = now.astimezone(ZoneInfo(zone)).date()
-    work_minutes = int(hr.policy_json()["workMinutes"])
-    calendar_days = (last - first).days + 1
-    complete = last < today
-    p = _period(first, last, zone)
+    return first, last, custom
 
+
+def roster(db, actor, year: int, month: int, first: date, last: date, custom: bool, now: datetime) -> list[dict]:
+    """The people the statement lists, with the policy's day records and summary, in the attendance report roster order."""
     if custom:
         people_by_id = {}
         cursor = first.replace(day=1)
@@ -244,6 +240,22 @@ def build(db, actor, year: int, month: int, *, now: datetime | None = None, from
     else:
         report = hr.month_report(db, actor, year, month, at=now, report_roster=True)
         people = [row for row in report["staff"] if str(row.get("role")) in ROLE_WORDS]
+    roster_order = {name: index for index, name in enumerate(ATTENDANCE_REPORT_RECRUITERS)}
+    return sorted(people, key=lambda row: (roster_order[str(row["name"]).strip().lower()], row["userId"]))
+
+
+def build(db, actor, year: int, month: int, *, now: datetime | None = None, from_date: date | None = None, to_date: date | None = None, include_work: bool = True) -> dict:
+    """The whole statement for one month. `actor` must be an Admin or MD (the route checks); `now` is for tests."""
+    first, last, custom = resolve_period(year, month, from_date, to_date)
+    now = (now or utcnow()).astimezone(timezone.utc)
+    policy = hr.policy()
+    zone = policy.timezone_name
+    today = now.astimezone(ZoneInfo(zone)).date()
+    work_minutes = int(hr.policy_json()["workMinutes"])
+    calendar_days = (last - first).days + 1
+    complete = last < today
+    p = _period(first, last, zone)
+    people = roster(db, actor, year, month, first, last, custom, now)
 
     work_reads = parallel_reads(
         db, lambda s: _read_added(s, p), lambda s: _read_assigned(s, p), lambda s: _read_todos(s, p), lambda s: _read_submissions(s, p),
@@ -283,8 +295,7 @@ def build(db, actor, year: int, month: int, *, now: datetime | None = None, from
 
     rows = []
     today_text = today.isoformat()
-    roster_order = {name: index for index, name in enumerate(ATTENDANCE_REPORT_RECRUITERS)}
-    for person in sorted(people, key=lambda row: (roster_order[str(row["name"]).strip().lower()], row["userId"])):
+    for person in people:
         uid = person["userId"]
         days = sorted(person["days"], key=lambda day: str(day["date"]))
         summary = person["summary"]

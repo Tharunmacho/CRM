@@ -11,7 +11,7 @@ async function load(relative) {
 
 const model = await load('../src/screens/todos/sheet-model.ts')
 const { SECTIONS, sectionsFor, KINDS, buildRows, ensureRows, trailingBlank, enterAction, shiftDay, dayText, presetRange, periodText, needsSave, changesOf, draftOf, carriedText, stampText,
-  sectionLines, isBlank, isEarlier, earlierOf, isEmptyRow, emptyColumns, subjectOf, shownValue, blankRow, formatNumber, parseShow, passesShow } = model
+  sectionLines, isBlank, isEarlier, earlierOf, isEmptyRow, emptyColumns, subjectOf, shownValue, blankRow, formatNumber, parseShow, passesShow, passportOrder, isSerialColumn } = model
 
 let n = 0
 const key = () => `k${(n += 1)}`
@@ -144,6 +144,27 @@ test('numbers read with thousands separators, the stored value is untouched', ()
   assert.equal(formatNumber(''), '')
   assert.equal(formatNumber('abc'), 'abc')
   assert.equal(shownValue(col('n', 'recruitment', { kind: 'number' }), '4500'), '4,500')
+})
+
+test('the Passport register reads newest first: highest S.No on top, a new unsaved row above all, the numbers untouched', () => {
+  assert.ok(isSerialColumn({ name: 'S.NO.' }) && isSerialColumn({ name: 's no' }) && !isSerialColumn({ name: 'Name' }))
+  const saved = (id, serial, position) => draftOf(line({ id, section: 'passport', position, cells: { sn: serial, nm: 'Candidate ' + id } }))
+  // the server's order (by position): old rows ascending, as the register was first set up, with one added later on top
+  const rows = [saved('p120', '120', -1), saved('p1', '1', 0), saved('p2', '2', 1), saved('p10', '10', 2), saved('none', '', 3), saved('p3', '1,003', 4)]
+  const ordered = passportOrder(rows, 'sn')
+  assert.deepEqual(ordered.map(r => r.id), ['p3', 'p120', 'p10', 'p2', 'p1', 'none'])   // numeric, not text order; no serial goes last
+  assert.deepEqual(ordered.map(r => r.cells.sn), ['1,003', '120', '10', '2', '1', ''])  // values unchanged
+  assert.deepEqual(rows.map(r => r.id), ['p120', 'p1', 'p2', 'p10', 'none', 'p3'])       // input not mutated
+  // "Add entry": the draft stays on top whatever its place in the list
+  const draft = { ...blankRow('passport', 'draft-1'), cells: { nm: 'New' } }
+  assert.deepEqual(passportOrder([...rows, draft], 'sn').map(r => r.key)[0], 'draft-1')
+  // once saved it carries the next serial and leads the saved rows
+  const added = saved('p121', '121', -2)
+  assert.deepEqual(passportOrder([...rows, added], 'sn').slice(0, 2).map(r => r.id), ['p3', 'p121'])
+  // a serial being typed does not move the row; the saved value decides
+  const typing = { ...rows[1], cells: { ...rows[1].cells, sn: '9999' } }
+  assert.deepEqual(passportOrder([rows[0], typing], 'sn').map(r => r.id), ['p120', 'p1'])
+  assert.deepEqual(passportOrder([], 'sn'), [])
 })
 
 test('the Show filter: unknown values mean All, a status keeps only its own', () => {

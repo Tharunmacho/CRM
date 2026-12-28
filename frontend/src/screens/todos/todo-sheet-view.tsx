@@ -5,7 +5,7 @@ import { useStore } from '@/shared/state/crm-store'
 import { Button, IconButton, SearchInput, Select } from '@/shared/ui/primitives'
 import { fitTextarea } from '@/shared/ui/use-auto-grow'
 import {
-  protectsPendingPassport,  dayText, earlierOf, enterAction, isEmptyRow, passesShow, rowsOf, shiftDay, stampText,
+  protectsPendingPassport,  dayText, earlierOf, enterAction, isEmptyRow, isSerialColumn, passesShow, passportOrder, rowsOf, shiftDay, stampText,
   type DraftRow, type SectionInfo, type SectionKey, type ShowFilter, type SheetColumn, type SheetLine, type SheetStatus,
 } from './sheet-model'
 import { ColumnActions, ColumnsManager, DeleteColumnsDialog, toItems } from './todo-columns'
@@ -45,8 +45,9 @@ export function TodoSheetView({ box, sections, show, date, today, onDate, person
   const sheet = useSheet(date, person || undefined)
   const info = sections.find(section => section.key === box) ?? sections[0]
   const columns = sheet.columns[info.key]
-  const passportSerialIndex = box === 'passport' ? columns.findIndex(column => column.name.toLowerCase().replace(/[^a-z0-9]/g, '') === 'sno') : -1
+  const passportSerialIndex = box === 'passport' ? columns.findIndex(isSerialColumn) : -1
   const editablePassportSerial = passportSerialIndex >= 0
+  const passportSerialId = editablePassportSerial ? columns[passportSerialIndex].id : ''
   // the Show filter hides lines by status; a row nobody has saved yet is always visible, so typing never loses its place
   const [followUp, setFollowUp] = useState<'current' | 'unprocessed'>('current')
   const recruitment = box === 'recruitment'
@@ -76,7 +77,8 @@ export function TodoSheetView({ box, sections, show, date, today, onDate, person
   const passportColumn = passport ? findColumn('ppno', 'passportno', 'passportnumber', 'passport') : ''
   const refColumn = passport ? findColumn('ref', 'reference', 'agency') : ''
   const companyColumn = passport ? findColumn('companyname', 'company', 'client') : ''
-  const allRows = rowsOf(sheet.rows, info.key)
+  // the Passport register reads newest first: the highest S.No on top (the stored numbers are untouched)
+  const allRows = passportSerialId ? passportOrder(rowsOf(sheet.rows, info.key), passportSerialId) : rowsOf(sheet.rows, info.key)
   const cell = (row: DraftRow, id: string) => (row.cells[id] ?? '').trim()
   const filterValue = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase()
   const choices = (id: string) => Array.from(new Map(allRows.map(row => {
@@ -135,7 +137,7 @@ export function TodoSheetView({ box, sections, show, date, today, onDate, person
   const fixed = (management ? FIXED_ADMIN : FIXED) - (editablePassportSerial ? 56 : 0)
   const columnWidths = columns.map(column => {
     if (!passport) return MIN_COLUMN
-    if (column.name.toLowerCase().replace(/[^a-z0-9]/g, '') === 'sno') return 72
+    if (isSerialColumn(column)) return 72
     if (column.kind === 'date') return 122
     const compact = column.id === passportColumn || column.id === refColumn
     const roomy = [nameColumn, companyColumn].includes(column.id) || column.kind === 'longtext'
@@ -284,10 +286,11 @@ export function TodoSheetView({ box, sections, show, date, today, onDate, person
             {isFollowUp && !sheet.loading && !rows.length && !earlier.length && <tr>
               <td className="td-follow-up-empty" colSpan={columns.length + 3}>{unprocessed ? 'No unprocessed follow-ups match these filters.' : showingTomorrow ? 'No tasks scheduled for tomorrow.' : 'No follow-ups match these filters.'}</td>
             </tr>}
-            {rows.map((row, rowIndex) => <TodoRow key={row.key} info={info} columns={columns} row={row} number={rowIndex + 1} hideSerial={editablePassportSerial} compactValueColumns={passport ? [passportColumn, refColumn] : undefined} draftSerial={passportSerialIndex < 0 ? undefined : { index: passportSerialIndex, value: sheet.nextPassportSerial }} error={sheet.errors[row.key]}
+            {rows.map((row, rowIndex) => <TodoRow key={row.key} info={info} columns={columns} row={row} number={rowIndex + 1} serial={passport && !editablePassportSerial ? rows.length - rowIndex : undefined} hideSerial={editablePassportSerial} compactValueColumns={passport ? [passportColumn, refColumn] : undefined} draftSerial={passportSerialIndex < 0 ? undefined : { index: passportSerialIndex, value: sheet.nextPassportSerial }} error={sheet.errors[row.key]}
               onKeyDown={(event, column) => keys(event, rowIndex, column, row)} onCell={typed} onStatus={sheet.setStatus}
               onSave={key => void sheet.save(key)} onRemove={key => void sheet.removeRow(key)}
-              moves={(() => {
+              // the Passport register is ordered by its S.No, so moving a row up or down would not change what is shown: no move buttons there
+              moves={editablePassportSerial ? undefined : (() => {
                 const limits = moveLimits(rows, rowIndex, 0, 0, show !== 'all' || filteringPassport || unprocessed)
                 return <>
                   <IconButton label={`Move entry ${rowIndex + 1} up`} className="td-colmove-btn td-rowmove" disabled={!limits.up || sheet.loading || sheet.moving} onClick={() => void sheet.move(row.key, 'up')}><ArrowUp className="h-4 w-4" aria-hidden="true" /></IconButton>

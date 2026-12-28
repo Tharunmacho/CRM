@@ -8,9 +8,13 @@ THE RULES (one place, so the sheet, the team overview, the report and the Excel 
 - A line belongs to the agency-time day it was first written (`work_date`). Days are `YYYY-MM-DD` in AGENCY_TIMEZONE.
 - A period [from, to] (a single day is from = to = that day, so the sheet someone opens for a day is exactly the report for that day) shows:
   1. every line created inside it (any status);
-  2. every line completed inside it (completed_at falls on one of its days), even when it was created earlier: it was carried and finished then;
+  2. every line completed inside it (completed_at falls on one of its days), even when it was created earlier: it was carried and finished then.
+     EXCEPT the follow-up boxes (FOLLOW_UP_SECTIONS: Recruitment and Admin follow-up): a completed follow-up belongs to its own day only, so
+     finishing a carried follow-up takes it off the later sheets at once instead of showing it there as Completed;
   3. only when the period ends today or later: every line created before it that is still Pending (carried over).
   A line completed on an earlier day never shows on a later one; a Pending line shows every day from its own until somebody completes it.
+  This one rule (`visible_filter`) serves the day's sheet AND the report/Excel files, so a report for one day lists and counts exactly the
+  lines that day's sheet shows, and a report for a range is every line any of its sheets shows, each once.
   A past day shows what was created or completed on it (the carry-over of that day is not reconstructed). Reopening a completed line makes it
   Pending again, carried from its original work_date.
 - carried: the line was written before `from`.  overdue: still Pending although it was written before `to` (it has outlived a day).
@@ -55,6 +59,7 @@ MAX_OPTION_LENGTH = 80
 MAX_IMPORT_BYTES = 5 * 1024 * 1024
 MAX_IMPORT_ROWS = 2000
 LEGACY_FIELDS = ("activity", "client", "purpose", "contact", "remarks")
+FOLLOW_UP_SECTIONS = ("recruitment", "admin")   # a completed line shows on its own day only (see rule 2)
 
 
 def clean_name(value: str | None) -> str:
@@ -217,13 +222,13 @@ def day_bounds(start: date, end: date) -> tuple[datetime, datetime]:
     return datetime.combine(start, time.min, zone), datetime.combine(end + timedelta(days=1), time.min, zone)
 
 
-def visible_filter(owner_ids: Iterable[str] | None, start: date, end: date, *, daily: bool = False):
-    """The SQL condition for the lines a period shows (see the module rules); `owner_ids` None means everybody."""
+def visible_filter(owner_ids: Iterable[str] | None, start: date, end: date):
+    """The SQL condition for the lines a period shows (see the module rules); `owner_ids` None means everybody.
+    The sheet, the report and every export use this same condition, so they can never disagree."""
     first, after = day_bounds(start, end)
     created = and_(TodoSheetRow.work_date >= start, TodoSheetRow.work_date <= end)
-    finished = and_(TodoSheetRow.status == "completed", TodoSheetRow.completed_at >= first, TodoSheetRow.completed_at < after)
-    if daily:
-        finished = and_(finished, TodoSheetRow.section.not_in(("recruitment", "admin")))
+    finished = and_(TodoSheetRow.status == "completed", TodoSheetRow.completed_at >= first, TodoSheetRow.completed_at < after,
+                    TodoSheetRow.section.not_in(FOLLOW_UP_SECTIONS))
     carried = and_(TodoSheetRow.work_date < start, TodoSheetRow.status == "pending") if end >= agency_today() else None
     shown = or_(created, finished) if carried is None else or_(created, finished, carried)
     return shown if owner_ids is None else and_(TodoSheetRow.owner_id.in_(list(owner_ids)), shown)
@@ -253,10 +258,10 @@ def serialise(rows: list[TodoSheetRow], names: dict[str, str], start: date, end:
     } for r in rows]
 
 
-def load_rows(db: Session, owner_ids: Iterable[str] | None, start: date, end: date, columns: dict[str, list[dict]] | None = None, *, daily: bool = False) -> list[dict]:
+def load_rows(db: Session, owner_ids: Iterable[str] | None, start: date, end: date, columns: dict[str, list[dict]] | None = None) -> list[dict]:
     if columns is None:
         columns = live_columns(db)
-    rows = list(db.scalars(select(TodoSheetRow).where(visible_filter(owner_ids, start, end, daily=daily), TodoSheetRow.section.in_(columns))
+    rows = list(db.scalars(select(TodoSheetRow).where(visible_filter(owner_ids, start, end), TodoSheetRow.section.in_(columns))
                            .order_by(case((TodoSheetRow.section == "passport", None), else_=TodoSheetRow.work_date),
                                      TodoSheetRow.position, TodoSheetRow.created_at, TodoSheetRow.id)))
     names = names_of(db, (i for r in rows for i in (r.owner_id, r.created_by_id, r.updated_by_id, r.completed_by_id)))

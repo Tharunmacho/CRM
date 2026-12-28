@@ -320,6 +320,8 @@
   .td-report-table { min-width: max(900px, var(--td-report-min, 0px)); }
 
   @container td-card (max-width: 939px) {
+    /* The report's name column (Employee / Section) is left-aligned in the rows: its heading follows it. */
+    :root:root:root .td .td-team-table thead th:nth-child(2) { text-align: left; }
     .td-cardtools { display: flex; }
     .td-cardtools .ui-button { flex: 1 1 auto; min-height: 44px; }
     .td-toggle, .td-edit, .td-delete { min-height: 44px; }
@@ -445,7 +447,12 @@
   .td-sheet[data-box='passport'] .td-grid,
   .td-sheet[data-box='passport'] .td-grid :is(thead, tbody) { display: block; }
   .td-sheet[data-box='passport'] .td-grid colgroup { display: none; }
-  .td-sheet[data-box='passport'] .td-grid thead tr { display: flex; flex-wrap: wrap; }
+  /* Cards: every field carries its own label (data-label), so the heading row would only be a jumble of names. It keeps the column
+     tools (Add / Edit / Delete column) as one right-aligned bar, and goes away when there are none (a recruiter's sheet). */
+  .td-sheet[data-box='passport'] .td-grid thead tr { display: flex; justify-content: flex-end; align-items: center; }
+  .td-sheet[data-box='passport'] .td-grid thead th:not(.td-toolhead) { display: none; }
+  .td-sheet[data-box='passport'] .td-grid thead:not(:has(.td-thtools button)) { display: none; }
+  :root:root:root .td .td-sheet[data-box='passport'] .td-grid thead th.td-toolhead { width: auto; padding: 4px 8px; }
   .td-sheet[data-box='passport'] .td-grid tbody tr {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
@@ -464,6 +471,10 @@
     content: attr(data-label);
   }
   .td-sheet[data-box='passport'] .td-grid tbody td[colspan] { grid-column: 1 / -1; }
+  /* Every card field starts at its label: the Status and Actions fields (centred in the wide table) line up with the others. */
+  :root:root:root .td .td-sheet[data-box='passport'] .td-grid tbody :is(td, td.td-status-cell, td.is-dropdown) { padding-top: 0; text-align: left; vertical-align: top; }
+  :root:root:root .td .td-sheet[data-box='passport'] .td-grid tbody td.td-status-cell > .td-toggle { justify-content: flex-start; margin-inline: 7px 0; }
+  :root:root:root .td .td-sheet[data-box='passport'] .td-grid tbody td.td-row-actions { padding-inline: 7px; }
 }
 
 @supports (field-sizing: content) {
