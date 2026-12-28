@@ -14,7 +14,7 @@ const m = await load('../src/features/reports/task-report-model.ts')
 const cs = await load('../src/features/reports/client-status-model.ts')
 const excel = await load('../src/shared/lib/excel-table.ts')
 
-test('Stage status: In this stage now by default; Completed / Stopped in dates need a stage and a date', () => {
+test('Stage status: In this stage now by default; Completed / Stopped in dates need a date (a stage is optional)', () => {
   assert.deepEqual(cs.STAGE_STATUSES.map(s => [s.value, s.label]),
     [['now', 'In this stage now'], ['completed', 'Completed in dates'], ['stopped', 'Stopped in dates']])
   const base = { clientId: '', orderId: '', ownerId: '' }
@@ -24,7 +24,7 @@ test('Stage status: In this stage now by default; Completed / Stopped in dates n
   assert.equal(cs.effectiveStageStatus({ ...base, stage: '1', from: '2026-12-01' }, 'completed'), 'completed')
   assert.equal(cs.effectiveStageStatus({ ...base, stage: '1', to: '2026-12-10' }, 'stopped'), 'stopped')
   assert.equal(cs.effectiveStageStatus({ ...base, stage: '1' }, 'completed'), 'now')   // no dates: the sheet as it always was
-  assert.equal(cs.effectiveStageStatus({ ...base, from: '2026-12-01' }, 'completed'), 'now')   // no stage: the usual sheet
+  assert.equal(cs.effectiveStageStatus({ ...base, from: '2026-12-01' }, 'completed'), 'completed')   // no stage: every stage
   assert.equal(cs.effectiveStageStatus({ ...base, stage: '3' }, 'now'), 'now')
 })
 
@@ -37,13 +37,18 @@ test('Completed lists everyone who completed the stage in the dates, even if the
   assert.deepEqual(cs.completedRowsFor(rows, 1, 'completed').map(r => r.candidateId), ['a', 'c'])
   assert.deepEqual(cs.completedRowsFor(rows, 1, 'stopped').map(r => r.candidateId), ['b'])
   assert.deepEqual(cs.completedRowsFor(rows, 2, 'completed').map(r => r.candidateId), ['d'])
+  // no stage chosen: every stage's completions (or stops) in the dates, one row per stage done
+  assert.deepEqual(cs.completedRowsFor(rows, null, 'completed').map(r => r.candidateId), ['a', 'c', 'd'])
+  assert.deepEqual(cs.completedRowsFor(rows, null, 'stopped').map(r => r.candidateId), ['b'])
+  const keys = cs.completedRowsFor([...rows, row({ candidateId: 'a', completedStage: 2, completion: 'completed' })], null, 'completed').map(cs.completedRowKey)
+  assert.equal(new Set(keys).size, keys.length)
 })
 
 test('the sheet adds the day, the result and who did it for Completed / Stopped, after Status', () => {
   assert.equal(cs.sheetColumnsFor('now'), cs.CLIENT_STATUS_COLUMNS)
   const keys = cs.sheetColumnsFor('completed').map(c => c.key)
   const at = keys.indexOf('status')
-  assert.deepEqual(keys.slice(at, at + 4), ['status', 'completedOn', 'completedOutcome', 'owner'])
+  assert.deepEqual(keys.slice(at, at + 5), ['status', 'completedStageLabel', 'completedOn', 'completedOutcome', 'owner'])
   assert.equal(cs.sheetColumnsFor('stopped').find(c => c.key === 'completedOn').label, 'Stopped on')
   assert.equal(cs.shortDate('2026-12-01'), '01 Dec 2026')
   assert.equal(cs.clientStatusPath({ clientId: '', orderId: '', ownerId: '', stage: '1', from: '2026-12-01' }, { stages: true }),
@@ -65,9 +70,9 @@ test('the screen: the sheet as before plus the Stage status filter, and one Exce
   // after the dates, shown once a date is chosen
   assert.match(screen, /aria-label="To date"[\s\S]*?<\/label>\s*\{taskReport && dated && <label className="rm-filter rm-filter-wide cs-stage-status">\s*<span>Stage status<\/span>/)
   assert.match(screen, /const dated = !!\(filters\.from \|\| filters\.to\)/)
-  assert.match(screen, /disabled=\{option\.value !== 'now' && stageNo === null\}/)
+  assert.doesNotMatch(screen, /disabled=\{option\.value !== 'now'/)   // Completed / Stopped work without a stage too
   assert.match(screen, /clientStatusPath\(filters, \{ stages: stageStatus !== 'now' \}\)/)   // the period's completions only when asked
-  assert.match(screen, /completedRowsFor\(data\?\.stages\?\.rows \?\? NO_ROWS, stageNo, stageStatus\)/)
+  assert.match(screen, /stageStatus !== 'now' \? completedRowsFor\(data\?\.stages\?\.rows \?\? NO_ROWS, stageNo, stageStatus\)/)
   assert.match(screen, /downloadApiFile\(TASK_REPORT_EXPORT_PATH, body\.fileName, 90_000, taskReportExportBody\(body, period\)\)/)
   assert.match(screen, /dataTableExcel\(excelFileName\(title\), columns, view\.rows\(\), 'Candidates'\)/)
   const statement = await read('../src/features/reports/monthly-statement.tsx')

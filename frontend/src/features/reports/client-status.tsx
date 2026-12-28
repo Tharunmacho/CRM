@@ -13,7 +13,7 @@ import { excelBody, excelFileName } from '@/shared/lib/excel-table'
 import { STAGES } from '@/shared/workflow/stages'
 import { useReportData } from './report-api'
 import {
-  CLIENT_STATUS_CARDS, CLIENT_STATUS_COLUMNS, EMPTY_CLIENT_STATUS_FILTERS, STAGE_STATUSES, cellText, clientStatusPath, completedRowsFor, countRows,
+  CLIENT_STATUS_CARDS, CLIENT_STATUS_COLUMNS, EMPTY_CLIENT_STATUS_FILTERS, STAGE_STATUSES, cellText, clientStatusPath, completedRowKey, completedRowsFor, countRows,
   effectiveStageStatus, ordersFor, rowsForCard, searchRows, sheetColumnsFor, shortDate, stageNumber, toggleCard,
   type CardKey, type ClientStatusFilters, type ClientStatusResult, type ClientStatusRow, type StageStatus,
 } from './client-status-model'
@@ -65,7 +65,7 @@ export function ClientStatusReport({ title = 'Client status', taskReport = false
     `${store.me.id}:${store.me.role}`, '', TOPICS)
 
   // Completed / Stopped list the period's completions of the chosen stage (stages.rows); In this stage now is the usual sheet.
-  const all = useMemo(() => stageStatus !== 'now' && stageNo !== null ? completedRowsFor(data?.stages?.rows ?? NO_ROWS, stageNo, stageStatus) : data?.rows ?? NO_ROWS,
+  const all = useMemo(() => stageStatus !== 'now' ? completedRowsFor(data?.stages?.rows ?? NO_ROWS, stageNo, stageStatus) : data?.rows ?? NO_ROWS,
     [stageStatus, stageNo, data])
   const columns = useMemo(() => stageStatus === 'now' ? COLUMNS : columnsFor(sheetColumnsFor(stageStatus)), [stageStatus])
   const searched = useMemo(() => searchRows(all, query), [all, query])
@@ -100,7 +100,7 @@ export function ClientStatusReport({ title = 'Client status', taskReport = false
   const noun = (count: number) => count === 1 ? 'candidate' : 'candidates'
   const foot = stageStatus === 'now'
     ? `${shown.length.toLocaleString()} of ${all.length.toLocaleString()} ${noun(all.length)} in Current process`
-    : `${shown.length.toLocaleString()} of ${all.length.toLocaleString()} ${noun(all.length)} ${stageStatus === 'stopped' ? 'stopped at' : 'completed'} ${stageTitle}${range ? `, ${range}` : ''}`
+    : `${shown.length.toLocaleString()} of ${all.length.toLocaleString()} ${noun(all.length)} ${stageStatus === 'stopped' ? 'stopped at' : 'completed'} ${stageTitle || 'a stage'}${range ? `, ${range}` : ''}`
 
   return <div className="rm cs">
     <div className="rm-cards"><SummaryCards items={cards} /></div>
@@ -167,9 +167,8 @@ export function ClientStatusReport({ title = 'Client status', taskReport = false
         </label>
         {taskReport && dated && <label className="rm-filter rm-filter-wide cs-stage-status">
           <span>Stage status</span>
-          <Select compact aria-label="Stage status" value={stageStatus} onChange={event => { setCard(null); setStatusPick(event.target.value as StageStatus) }}
-            title={stageNo === null ? 'Choose a stage to list who completed or stopped at it in these dates' : undefined}>
-            {STAGE_STATUSES.map(option => <option key={option.value} value={option.value} disabled={option.value !== 'now' && stageNo === null}>{option.label}</option>)}
+          <Select compact aria-label="Stage status" value={stageStatus} onChange={event => { setCard(null); setStatusPick(event.target.value as StageStatus) }}>
+            {STAGE_STATUSES.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
           </Select>
         </label>}
         <label className="rm-filter rm-filter-wide">
@@ -183,7 +182,7 @@ export function ClientStatusReport({ title = 'Client status', taskReport = false
       {data && <div className="rm-foot" aria-live="polite"><span>{foot}</span></div>}
       <div className="cs-table">
         <DataTable compact gridLines sticky maxHeight="72vh" pageSize={100} paginationPosition="top" loading={!data && !error} rows={shown} columns={columns}
-          rowKey={row => row.candidateId} onView={view.onView} resetPageKey={`${filters.clientId}:${filters.orderId}:${filters.ownerId}:${filters.stage ?? ''}:${filters.from ?? ''}:${filters.to ?? ''}:${filters.missing ?? ''}:${query}:${card ?? ''}:${stageStatus}`}
+          rowKey={stageStatus === 'now' ? (row => row.candidateId) : completedRowKey} onView={view.onView} resetPageKey={`${filters.clientId}:${filters.orderId}:${filters.ownerId}:${filters.stage ?? ''}:${filters.from ?? ''}:${filters.to ?? ''}:${filters.missing ?? ''}:${query}:${card ?? ''}:${stageStatus}`}
           empty={<EmptyState icon={<UserCheck size={20} strokeWidth={1.6} />} title={narrowed ? 'No candidates match these filters' : 'No candidates in Current process'}
             description={narrowed ? 'Clear a filter to see more.' : 'Candidates in Tasks › Current process appear here.'}
             action={narrowed ? <Button size="sm" onClick={clearAll}>Clear filters</Button> : undefined} />} />

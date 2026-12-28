@@ -55,7 +55,8 @@ export function cellText(row: ClientStatusRow, key: keyof ClientStatusRow): stri
  *   completed = Completed in dates: everyone who completed the stage in From..To, even if they have since moved
  *               on, stopped later or travelled (so "Prescreening + Completed" counts how many were prescreened);
  *   stopped   = Stopped in dates: whose placement ended at that stage in From..To (e.g. Failed prescreening); never in Completed.
- * The filter shows once a date is chosen; Completed and Stopped need a stage; their rows come from GET /api/reports/client-status?withStages=true (stages.rows).
+ * The filter shows once a date is chosen. Completed and Stopped list every stage when no Stage is chosen (one row per stage done, with a
+ * "Stage" column), or only the chosen stage; their rows come from GET /api/reports/client-status?withStages=true (stages.rows).
  */
 export type StageStatus = 'now' | 'completed' | 'stopped'
 export const STAGE_STATUSES: readonly { value: StageStatus; label: string }[] = [
@@ -68,21 +69,26 @@ export function stageNumber(filters: ClientStatusFilters): number | null {
   return filters.stage && Number.isInteger(no) && no > 0 ? no : null
 }
 
-/** Completed / Stopped apply only with a stage and a date chosen; otherwise the sheet is the usual "in this stage now". */
+/** Completed / Stopped apply once a date is chosen; otherwise the sheet is the usual "in this stage now". */
 export function effectiveStageStatus(filters: ClientStatusFilters, status: StageStatus): StageStatus {
-  return status !== 'now' && stageNumber(filters) !== null && !!(filters.from || filters.to) ? status : 'now'
+  return status !== 'now' && !!(filters.from || filters.to) ? status : 'now'
 }
 
-/** The completions (or stops) of one stage, from the period's rows. */
-export function completedRowsFor(rows: readonly ClientStatusRow[], stage: number, status: Exclude<StageStatus, 'now'>): ClientStatusRow[] {
-  return rows.filter(row => row.completedStage === stage && row.completion === status)
+/** The period's completions (or stops): of the chosen stage, or of every stage when none is chosen. */
+export function completedRowsFor(rows: readonly ClientStatusRow[], stage: number | null, status: Exclude<StageStatus, 'now'>): ClientStatusRow[] {
+  return rows.filter(row => row.completion === status && (stage === null || row.completedStage === stage))
 }
 
-/** The sheet's columns: a Completed / Stopped list adds the day, the result and who did it, after Status. */
+/** One Completed / Stopped row: a candidate can complete several stages in the dates, so the stage and day are part of the key. */
+export function completedRowKey(row: ClientStatusRow): string {
+  return `${row.candidateId}:${row.completedStage ?? ''}:${row.completion ?? ''}:${row.completedOn ?? ''}`
+}
+
+/** The sheet's columns: a Completed / Stopped list adds the stage done, the day, the result and who did it, after Status. */
 export function sheetColumnsFor(status: StageStatus): readonly { key: keyof ClientStatusRow; label: string }[] {
   if (status === 'now') return CLIENT_STATUS_COLUMNS
   const at = CLIENT_STATUS_COLUMNS.findIndex(column => column.key === 'status') + 1
-  return [...CLIENT_STATUS_COLUMNS.slice(0, at), { key: 'completedOn', label: status === 'stopped' ? 'Stopped on' : 'Completed on' },
+  return [...CLIENT_STATUS_COLUMNS.slice(0, at), { key: 'completedStageLabel', label: 'Stage' }, { key: 'completedOn', label: status === 'stopped' ? 'Stopped on' : 'Completed on' },
     { key: 'completedOutcome', label: 'Result' }, { key: 'owner', label: 'Done by' }, ...CLIENT_STATUS_COLUMNS.slice(at)]
 }
 
