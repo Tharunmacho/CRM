@@ -19,9 +19,9 @@ function recruiterRank(name: string): number {
   return index < 0 ? recruiterOrder.length : index
 }
 
+/** Task owners: the MD first, then the Admin (by role, whatever their names), then the recruiters in the owner's order. */
 export function compareTaskOwnerOrder(a: StaffName, b: StaffName): number {
-  const admin = (person: StaffName) => person.role === 'admin' || person.name.trim().toLowerCase() === 'administrator'
-  return Number(admin(b)) - Number(admin(a)) || compareRecruiterOrder(a, b)
+  return compareStaffOrder(a, b)
 }
 
 export function compareRecruiterOrder(a: StaffName, b: StaffName): number {

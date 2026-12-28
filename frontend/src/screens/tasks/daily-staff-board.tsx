@@ -131,7 +131,7 @@ const WORK_CLASS: Record<WorkStatus, string> = { idle: 'idle', working: 'behind'
  * moved and remarks written. Recruiters with nothing done yet come first. A card filters the list below to that recruiter.
  */
 export function WorkBoard({ people, work, selected, onSelect, idleOnly, onClearIdle, solo }: {
-  people: { userId: string; name: string; active: boolean }[]; work: Map<string, RecruiterWork>
+  people: { userId: string; name: string; role?: string; active: boolean }[]; work: Map<string, RecruiterWork>
   selected: string; onSelect: (id: string) => void; idleOnly: boolean; onClearIdle: () => void
   /** A recruiter's own page: one card, titled "My day", with nothing to pick. */
   solo?: boolean

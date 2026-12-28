@@ -1,8 +1,8 @@
-﻿import { useState } from 'react'
+import { useState } from 'react'
 import { useReportData } from '@/features/reports/report-api'
 import { sheetApi, type Report } from '@/screens/todos/sheet-api'
 import { TodoReportLines } from '@/screens/todos/todo-report-lines'
-import { fileHref } from '@/shared/api/client'
+import { downloadApiFile } from '@/shared/api/download'
 import { compareStaffOrder } from '@/shared/model/staff-order'
 import { useStore } from '@/shared/state/crm-store'
 import { Button } from '@/shared/ui/primitives'
@@ -24,15 +24,25 @@ export function OrganizerWorkPanel({ period, staff, timeZone }: {
   const { data, error, refresh } = useReportData<Report>(summaryPath, session, '', ORGANIZER_TOPICS)
   const details = useReportData<Report>(expanded && data?.summary.totals.total ? sheetApi.reportPath(from, to, who) : null, session, '', ORGANIZER_TOPICS)
   const people = (data?.summary.byEmployee ?? []).filter(person => person.total > 0).sort(compareStaffOrder)
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState('')
+  // The API path has no /api prefix: downloadApiFile adds it and sends the session (a plain link opened a "page not found").
+  const exportFile = async () => {
+    setExporting(true); setExportError('')
+    try { await downloadApiFile(sheetApi.sheetsPath(from, to, who), `to-do-${from}${from === to ? '' : '-to-' + to}.xlsx`) }
+    catch (failure) { setExportError(failure instanceof Error ? failure.message : 'The file could not be created.') }
+    finally { setExporting(false) }
+  }
 
   return <section className="dw-panel dwm-panel rp-panel" aria-label="To Do work" aria-busy={!data && !error || undefined}>
     <div className="dw-panel-head">
       <div><h2>To Do work</h2></div>
       {data && people.length > 0 && <div className="dwb-head-tools">
         <Button size="sm" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? 'Hide entries' : 'View entries'}</Button>
-        <a className="rp-link" href={fileHref(sheetApi.sheetsPath(from, to, who))}>Excel</a>
+        <button type="button" className="rp-link" onClick={() => void exportFile()} disabled={exporting}>{exporting ? 'Preparing…' : 'Excel'}</button>
       </div>}
     </div>
+    {exportError && <p className="dwb-none" role="alert">{exportError} <button type="button" className="rp-link" onClick={() => void exportFile()}>Try again</button></p>}
     {error ? <p className="dwb-none" role="alert">{error} <button type="button" className="rp-link" onClick={refresh}>Try again</button></p>
       : !data ? <p className="dwb-none" role="status">Loading To Do work…</p>
         : people.length === 0 ? <p className="dwb-none">No To Do entries in this period.</p>

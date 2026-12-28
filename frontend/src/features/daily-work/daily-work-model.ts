@@ -93,6 +93,8 @@ export interface DailySummary {
 export interface DailyStaffSummary {
   userId: string
   name: string
+  /** 'manager' (MD), 'admin' or 'staff': the cards put the MD first, then the Admin, then the recruiters. */
+  role?: string
   active: boolean
   summary: DailySummary
 }

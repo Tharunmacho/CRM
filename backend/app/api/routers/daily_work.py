@@ -38,7 +38,7 @@ def _who(user: User, staff: str | None):
 
 def _roster(session):
     # The same people as the list's owners (daily_work.recruiter_ids): recruiters, the Admin, and the MD while owning candidates.
-    return list(session.execute(select(User.id, User.name, User.active).where(User.id.in_(daily_work.recruiter_ids(include_admin=True)))
+    return list(session.execute(select(User.id, User.name, User.active, User.role).where(User.id.in_(daily_work.recruiter_ids(include_admin=True)))
                                 .order_by(User.name, User.id)).all())
 
 
@@ -160,7 +160,7 @@ def _daily_work(db: Session, user: User, staff: str | None, view: str = "current
                      or (len(outcome_rows) >= daily_work.MAX_OUTCOME_ROWS and listed_outcomes > len(outcome_rows)),
     }
     if supervisor:
-        result["staff"] = [{"userId": r.id, "name": r.name, "active": r.active, "summary": daily_work.summarise([counts.get(r.id, (0, 0))])}
+        result["staff"] = [{"userId": r.id, "name": r.name, "role": r.role.value, "active": r.active, "summary": daily_work.summarise([counts.get(r.id, (0, 0))])}
                            for r in roster if r.active or counts.get(r.id)]
     return result
 
@@ -207,7 +207,7 @@ def _follow_up(db: Session, user: User, staff: str | None, q: str = "") -> dict:
     result = {"serverTime": now, "staffCount": len(shown), "summary": {"total": total}, "items": items,
               "truncated": len(items) < total and len(items) >= daily_work.MAX_ROWS}
     if supervisor:
-        result["staff"] = [{"userId": r.id, "name": r.name, "active": r.active, "summary": {"total": counts.get(r.id, 0)}}
+        result["staff"] = [{"userId": r.id, "name": r.name, "role": r.role.value, "active": r.active, "summary": {"total": counts.get(r.id, 0)}}
                            for r in roster if r.active or counts.get(r.id)]
     return result
 
