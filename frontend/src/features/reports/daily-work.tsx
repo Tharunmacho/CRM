@@ -1,16 +1,16 @@
-import { useMemo, useState, type ReactNode } from 'react'
-import { CalendarCheck2, ClipboardList, FileSpreadsheet, ListChecks, Loader2, NotebookPen, RefreshCw, TriangleAlert, UserX } from 'lucide-react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
+import { CalendarCheck2, ClipboardList, FileSpreadsheet, ListChecks, Loader2, NotebookPen, RefreshCw, TriangleAlert, UserX, X } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
 import { cn } from '@/shared/lib/cn'
 import { downloadApiFile } from '@/shared/api/download'
 import { Button, Select } from '@/shared/ui/primitives'
-import { SERIAL_WIDTH, SerialCell, SerialCol, SerialHead } from '@/shared/ui/table-serial'
+import { SerialCell, SerialCol, SerialHead } from '@/shared/ui/table-serial'
 import { SummaryCards } from '@/shared/ui/workspace'
 import { useReportData } from './report-api'
 import {
-  ALL_PEOPLE, CUSTOM_STATUS_LABEL, WORKED_ON_LABEL, WORKED_ON_LETTER, dailyWorkExportPath, dailyWorkFileName, dailyWorkPath, dayLabel, dayNumber,
-  dayTooltip, daysByDate, moreText, pickedPerson, timeText, workedOn,
-  type DailyWorkDay, type DailyWorkPerson, type DailyWorkResult,
+  ALL_PEOPLE, FIGURE_COLUMNS, GROUP_SPAN, WORKED_ON_LABEL, addCounts, dailyWorkExportPath, dailyWorkFileName, dailyWorkPath, dateText, dayCounts, dayLabel,
+  daysByDate, everyoneTotals, figure, figureItems, figureTooltip, moreText, personCounts, pickedPerson, timeText, weekdayText, workedOn,
+  type DailyWorkCounts, type DailyWorkDay, type DailyWorkPerson, type DailyWorkResult, type FigureColumn, type WorkedOn,
 } from './daily-work-model'
 import '@/styles/report-mgmt-tabs.css'
 import '@/styles/monthly-statement.css'
@@ -89,98 +89,158 @@ export function DailyWorkReport({ month, range, title, today, switcher, period }
       {loading ? <div className="rm-state"><p role="status">Loading the daily work…</p></div>
         : error && !data ? <div className="rm-state"><TriangleAlert size={22} aria-hidden="true" /><p role="alert" className="rm-state-title">{error}</p><p>It will try again by itself, or press Refresh.</p></div>
           : !people.length || !data ? <div className="rm-state" role="status"><p className="rm-state-title">No employees to list</p></div>
-            : overview ? <Overview data={data} today={judgeDay} onPick={setPick} />
+            : overview ? <Overview data={data} onPick={setPick} />
               : person && <PersonDays person={person} dates={data.days} today={judgeDay} zone={zone} />}
     </section>
   </div>
 }
 
-function WorkedBadge({ day, today }: { day: DailyWorkDay | undefined; today: string }) {
-  const kind = workedOn(day, today)
+function WorkedBadge({ kind }: { kind: WorkedOn }) {
   return <span className={cn('dwk-badge', `is-${kind}`)}>{WORKED_ON_LABEL[kind]}</span>
 }
 
-/** One person, a row per day: the date, what the day went on, and the items themselves. */
+/** The two heading rows every Daily work table shares: the group headings ("Tasks", "Custom report") over their figure columns. */
+function FigureHeads({ lead, groupFirst, subFirst }: { lead: ReactNode; groupFirst?: ReactNode; subFirst?: ReactNode }) {
+  return <thead>
+    <tr className="dwk-head-groups">
+      {lead}
+      {groupFirst}
+      <th scope="colgroup" colSpan={GROUP_SPAN.tasks} className="dwk-group dwk-group-start">Tasks</th>
+      <th scope="colgroup" colSpan={GROUP_SPAN.custom} className="dwk-group dwk-group-start">Custom report</th>
+    </tr>
+    <tr className="dwk-head-cols">
+      {subFirst}
+      {FIGURE_COLUMNS.map((column) => <th key={column.key} scope="col" title={column.title} className={cn(column.key === 'taskTotal' && 'dwk-total-col', (column.key === 'custom' || column.key === 'calls') && 'dwk-group-start')}>{column.label}</th>)}
+    </tr>
+  </thead>
+}
+
+const figureClass = (column: FigureColumn) => cn('tnum dwk-fig-cell', column.key === 'taskTotal' && 'dwk-total-col', (column.key === 'custom' || column.key === 'calls') && 'dwk-group-start')
+
+/** A plain figure (totals): zero muted. */
+function Figure({ value }: { value: number }) {
+  return <span className={cn('dwk-num', !value && 'is-zero')}>{value}</span>
+}
+
+interface Open { date: string; key: FigureColumn['key'] }
+
+/** One person, a row per day like a spreadsheet: the date, the day, what it went on, one figure per column; a figure opens its list. */
 function PersonDays({ person, dates, today, zone }: { person: DailyWorkPerson; dates: string[]; today: string; zone: string }) {
   const byDate = useMemo(() => daysByDate(person), [person])
   const list = dates.length ? dates : person.days.map(day => day.date)
-  return <table className="rm-table dwk-days" aria-label={`Daily work of ${person.name}`}>
-    <colgroup><SerialCol /><col className="dwk-col-date" /><col className="dwk-col-kind" /><col /><col /></colgroup>
-    <thead><tr>
-      <SerialHead />
-      <th scope="col" className="is-left">Date</th>
-      <th scope="col">Worked on</th>
-      <th scope="col" className="is-left">Tasks</th>
-      <th scope="col" className="is-left">Custom report</th>
-    </tr></thead>
-    <tbody>
-      {list.map((date, index) => {
-        const day = byDate.get(date)
-        const kind = workedOn(day, today)
-        return <tr key={date} className={cn(index % 2 === 1 && 'is-alt', (kind === 'off' || kind === 'future') && 'is-quiet')}>
-          <SerialCell n={index + 1} />
-          <th scope="row" className="is-left dwk-date">{dayLabel(date)}</th>
-          <td data-label="Worked on"><WorkedBadge day={day} today={today} /></td>
-          <td data-label="Tasks" className="is-left">
-            {day && (day.tasks.length > 0 || day.tasksMore > 0) ? <ul className="dwk-items">
-              {day.tasks.map((task, at) => <li key={at}>
-                {timeText(task.at, zone) && <span className="dwk-time">{timeText(task.at, zone)}</span>}
-                {task.kind && <span className="dwk-kind">{task.kind}</span>}
-                <span className="dwk-text">{task.text}</span>
-              </li>)}
-              {day.tasksMore > 0 && <li className="dwk-more">{moreText(day.tasksMore)}</li>}
-            </ul> : <span className="dwk-none">—</span>}
-          </td>
-          <td data-label="Custom report" className="is-left">
-            {day && (day.custom.length > 0 || day.customMore > 0) ? <ul className="dwk-items">
-              {day.custom.map((entry, at) => <li key={at}>
-                {timeText(entry.at, zone) && <span className="dwk-time">{timeText(entry.at, zone)}</span>}
-                <span className={cn('dwk-status', `is-${entry.status}`)}>{CUSTOM_STATUS_LABEL[entry.status] ?? entry.status}</span>
-                <span className="dwk-text">{entry.text}</span>
-              </li>)}
-              {day.customMore > 0 && <li className="dwk-more">{moreText(day.customMore)}</li>}
-            </ul> : <span className="dwk-none">—</span>}
-          </td>
+  const [open, setOpen] = useState<Open | null>(null)
+  const sum: DailyWorkCounts = person.counts ? personCounts(person) : addCounts(list.map((date) => dayCounts(byDate.get(date))))
+  const worked = list.filter((date) => ['tasks', 'custom', 'both'].includes(workedOn(byDate.get(date), today))).length
+  const span = 4 + FIGURE_COLUMNS.length
+  return <div className="rm-scroll dwk-scroll" role="region" aria-label={`Daily work of ${person.name}, day by day`} tabIndex={0}>
+    <table className="rm-table dwk-sheet dwk-days" aria-label={`Daily work of ${person.name}`}>
+      <colgroup><SerialCol /><col className="dwk-col-date" /><col className="dwk-col-day" /><col className="dwk-col-kind" />{FIGURE_COLUMNS.map(column => <col key={column.key} className="dwk-col-fig" />)}</colgroup>
+      <FigureHeads lead={<>
+        <SerialHead rowSpan={2} />
+        <th scope="col" rowSpan={2} className="is-left dwk-pin-2">Date</th>
+        <th scope="col" rowSpan={2} className="dwk-day-head">Day</th>
+        <th scope="col" rowSpan={2}>Worked on</th>
+      </>} />
+      <tbody>
+        {list.map((date, index) => {
+          const day = byDate.get(date)
+          const kind = workedOn(day, today)
+          const counts = dayCounts(day)
+          const shown = open?.date === date ? FIGURE_COLUMNS.find((column) => column.key === open.key) : undefined
+          return <Fragment key={date}>
+            <tr className={cn(index % 2 === 1 && 'is-alt', (kind === 'off' || kind === 'future') && 'is-quiet', kind === 'none' && 'is-nowork', shown && 'is-picked')}>
+              <SerialCell n={index + 1} />
+              <th scope="row" className="is-left dwk-date dwk-pin-2">{dateText(date)}</th>
+              <td data-label="Day" className="dwk-day">{weekdayText(date)}</td>
+              <td data-label="Worked on"><WorkedBadge kind={kind} /></td>
+              {FIGURE_COLUMNS.map((column) => {
+                const value = figure(counts, column.key)
+                const picked = shown?.key === column.key
+                return <td key={column.key} className={figureClass(column)} data-label={column.label}>
+                  {!value && today && date > today ? '' : value > 0
+                    ? <button type="button" className={cn('dwk-fig', picked && 'is-open')} aria-expanded={picked} title={figureTooltip(day, column, zone)}
+                      aria-label={`${column.label} on ${dayLabel(date)}: ${value}. Show the list`} onClick={() => setOpen(picked ? null : { date, key: column.key })}>{value}</button>
+                    : <span className="dwk-num is-zero">0</span>}
+                </td>
+              })}
+            </tr>
+            {shown && <tr className="dwk-detail-row"><td colSpan={span}><FigureDetail day={day} column={shown} zone={zone} onClose={() => setOpen(null)} /></td></tr>}
+          </Fragment>
+        })}
+      </tbody>
+      <tfoot>
+        <tr>
+          <SerialCell />
+          <th scope="row" className="is-left dwk-pin-2" colSpan={2}>Total</th>
+          <td title="Days with Tasks or Custom report work">{worked} {worked === 1 ? 'day' : 'days'}</td>
+          {FIGURE_COLUMNS.map((column) => <td key={column.key} className={figureClass(column)}><Figure value={figure(sum, column.key)} /></td>)}
         </tr>
-      })}
-    </tbody>
-  </table>
+      </tfoot>
+    </table>
+  </div>
 }
 
-/** Everyone at once: a row per person, a small letter per day (T, C, T+C, –, off) with the items in its tooltip, and the four totals. */
-function Overview({ data, today, onPick }: { data: DailyWorkResult; today: string; onPick: (userId: string) => void }) {
-  const days = data.days
+/** The list behind one figure of a day, under its row: time, kind or status, text; and how many the list leaves out. */
+function FigureDetail({ day, column, zone, onClose }: { day: DailyWorkDay | undefined; column: FigureColumn; zone: string; onClose: () => void }) {
+  const { items, more } = figureItems(day, column.key)
+  const count = figure(dayCounts(day), column.key)
+  const tagged = column.key === 'taskTotal' || column.key === 'custom'
+  return <div className="dwk-detail" role="group" aria-label={`${column.label}, ${day ? dayLabel(day.date) : ''}`}>
+    <div className="dwk-detail-head">
+      <strong>{day ? dayLabel(day.date) : ''} · {column.group === 'custom' ? 'Custom report' : 'Tasks'}: {column.label} <span className="tnum">({count})</span></strong>
+      <button type="button" className="dwk-detail-close" onClick={onClose} aria-label="Close the list"><X size={14} aria-hidden="true" /></button>
+    </div>
+    <ol className="dwk-items">
+      {items.map((item, at) => <li key={at}>
+        <span className="dwk-time">{timeText(item.at, zone) || '–'}</span>
+        {tagged && <span className={cn('dwk-tag', `is-${item.tone}`)}>{item.tag}</span>}
+        <span className="dwk-text">{item.text}</span>
+      </li>)}
+      {more > 0 && <li className="dwk-more">{moreText(more)} (not listed here; every item is in the Excel file's Details column)</li>}
+    </ol>
+  </div>
+}
+
+/** Everyone at once, like the Attendance and pay table: a row per person with the period's days and figures; a name opens that person. */
+function Overview({ data, onPick }: { data: DailyWorkResult; onPick: (userId: string) => void }) {
+  const total = useMemo(() => everyoneTotals(data.people), [data.people])
+  const dayColumns: Array<{ key: keyof DailyWorkPerson['totals']; label: string; title: string }> = [
+    { key: 'taskDays', label: 'Tasks', title: 'Days with Tasks work (alone or with the Custom report)' },
+    { key: 'customDays', label: 'Custom report', title: 'Days with Custom report entries (alone or with Tasks)' },
+    { key: 'bothDays', label: 'Both', title: 'Days with both Tasks and Custom report work' },
+    { key: 'noWorkDays', label: 'No work', title: 'Working days (not off) with neither Tasks nor Custom report work' },
+  ]
   return <div className="rm-scroll dwk-scroll" role="region" aria-label="Daily work of all employees" tabIndex={0}>
-    <table className="rm-table dwk-grid" aria-label={`Daily work of all employees, ${data.label}`} style={{ minWidth: `${SERIAL_WIDTH + 160 + days.length * 34 + 4 * 58}px` }}>
-      <colgroup><SerialCol /><col className="dwk-col-who" />{days.map(date => <col key={date} className="dwk-col-day" />)}{[0, 1, 2, 3].map(n => <col key={n} className="dwk-col-total" />)}</colgroup>
-      <thead><tr>
-        <SerialHead />
-        <th scope="col" className="is-left">Employee</th>
-        {days.map(date => <th key={date} scope="col" title={dayLabel(date)}>{dayNumber(date)}</th>)}
-        <th scope="col" title="Days with Tasks work">Tasks</th>
-        <th scope="col" title="Days with Custom report entries">Custom</th>
-        <th scope="col" title="Days with both">Both</th>
-        <th scope="col" title="Working days with no work">No work</th>
-      </tr></thead>
+    <table className="rm-table dwk-sheet dwk-all" aria-label={`Daily work of all employees, ${data.label}`}>
+      <colgroup><SerialCol /><col className="dwk-col-who" /><col className="dwk-col-role" />{dayColumns.map(column => <col key={column.key} className="dwk-col-fig" />)}{FIGURE_COLUMNS.map(column => <col key={column.key} className="dwk-col-fig" />)}</colgroup>
+      <FigureHeads lead={<>
+        <SerialHead rowSpan={2} />
+        <th scope="col" rowSpan={2} className="is-left dwk-pin-2">Employee</th>
+        <th scope="col" rowSpan={2}>Role</th>
+      </>} groupFirst={<th scope="colgroup" colSpan={dayColumns.length} className="dwk-group dwk-group-start">Days on</th>}
+        subFirst={dayColumns.map(column => <th key={column.key} scope="col" title={column.title} className={cn(column.key === 'taskDays' && 'dwk-group-start')}>{column.label}</th>)} />
       <tbody>
         {data.people.map((person, index) => {
-          const byDate = daysByDate(person)
+          const counts = personCounts(person)
           return <tr key={person.userId} className={cn(index % 2 === 1 && 'is-alt')}>
             <SerialCell n={index + 1} />
-            <th scope="row" className="is-left"><button type="button" className="rm-who" onClick={() => onPick(person.userId)} title={`Show ${person.name} day by day`}>{person.name}</button></th>
-            {days.map(date => {
-              const day = byDate.get(date)
-              const kind = workedOn(day, today)
-              const tip = dayTooltip(day, date, today)
-              return <td key={date} title={tip} aria-label={tip}><span className={cn('dwk-letter', `is-${kind}`)}>{WORKED_ON_LETTER[kind]}</span></td>
-            })}
-            <td className="tnum">{person.totals.taskDays}</td>
-            <td className="tnum">{person.totals.customDays}</td>
-            <td className="tnum">{person.totals.bothDays}</td>
-            <td className={cn('tnum', person.totals.noWorkDays > 0 && 'rm-warn')}>{person.totals.noWorkDays}</td>
+            <th scope="row" className="is-left dwk-pin-2"><button type="button" className="rm-who" onClick={() => onPick(person.userId)} title={`Show ${person.name} day by day`}>{person.name}</button></th>
+            <td data-label="Role" className="dwk-role">{person.role}</td>
+            {dayColumns.map(column => <td key={column.key} className={cn('tnum dwk-fig-cell', column.key === 'taskDays' && 'dwk-group-start', column.key === 'noWorkDays' && person.totals.noWorkDays > 0 && 'rm-warn')} data-label={column.label} title={column.title}>
+              <Figure value={person.totals[column.key]} />
+            </td>)}
+            {FIGURE_COLUMNS.map(column => <td key={column.key} className={figureClass(column)} data-label={column.label}><Figure value={figure(counts, column.key)} /></td>)}
           </tr>
         })}
       </tbody>
+      <tfoot>
+        <tr>
+          <SerialCell />
+          <th scope="row" className="is-left dwk-pin-2" colSpan={2}>Total</th>
+          {dayColumns.map(column => <td key={column.key} className={cn('tnum dwk-fig-cell', column.key === 'taskDays' && 'dwk-group-start')}><Figure value={total.days[column.key]} /></td>)}
+          {FIGURE_COLUMNS.map(column => <td key={column.key} className={figureClass(column)}><Figure value={figure(total.counts, column.key)} /></td>)}
+        </tr>
+      </tfoot>
     </table>
   </div>
 }

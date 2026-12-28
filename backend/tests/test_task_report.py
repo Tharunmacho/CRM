@@ -323,11 +323,12 @@ def test_export_is_one_file_with_the_screen_rows_and_the_work(env):
         [2, datetime(2026, 12, 3), "Yuvaraj", "Work: Visa file checks for the MD", "Completed"]]
     assert book["Candidates"].auto_filter.ref is None          # a filter would mix the two tables
     work = [[cell.value for cell in row] for row in book["Work by day"].iter_rows()]
-    assert work[0] == ["S.No", "Employee", "Date", "Day", "Worked on", "Tasks", "Custom report"]
+    assert work[0] == ["S.No", "Employee", "Date", "Day", "Worked on", "Calls", "Stages completed", "Remarks", "Candidates added", "Task total",
+                       "Custom entries", "Completed", "Pending", "Details"]
     assert {row[1] for row in work[1:]} == {"Yuvaraj", "Srivathsala"}
     assert len(work) == 1 + 2 * 5
     totals = [[cell.value for cell in row] for row in book["Totals"].iter_rows()]
-    assert [row[1] for row in totals[1:]] == ["Yuvaraj", "Srivathsala"]
+    assert [row[1] for row in totals[1:]] == ["Yuvaraj", "Srivathsala", "Total"]
 
 
 def test_a_recruiters_export_holds_only_their_own_work(env):
@@ -337,7 +338,7 @@ def test_a_recruiters_export_holds_only_their_own_work(env):
     candidates = [[cell.value for cell in row] for row in book["Candidates"].iter_rows()]
     assert [row[2] for row in candidates[6:]] == ["Yuvaraj"]       # only their own Custom report entries
     third = next(row for row in book["Work by day"].iter_rows(min_row=2, values_only=True) if str(row[2]).startswith("2026-12-03"))
-    assert third[4] == "Tasks and Custom report" and "Visa file checks" in third[6]
+    assert third[4] == "Tasks and Custom report" and third[10] == 1 and "Visa file checks" in third[13]
     export(env, 403, ownerId="ravi")
 
 

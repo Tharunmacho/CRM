@@ -180,10 +180,12 @@ def test_the_answer_has_the_agreed_shape(world):
     assert [row["name"] for row in report["people"]] == ["Gayathri", "Yuvaraj", "Srivathsala"]   # the roster: the Admin first; never the MD
     assert [row["role"] for row in report["people"]] == ["Admin", "Recruiter", "Recruiter"]
     asha = person(report, "asha")
-    assert set(asha) == {"userId", "name", "role", "totals", "days"} and asha["role"] == "Recruiter"
+    assert set(asha) == {"userId", "name", "role", "totals", "counts", "days"} and asha["role"] == "Recruiter"
     assert set(asha["totals"]) == {"taskDays", "customDays", "bothDays", "noWorkDays"}
+    assert set(asha["counts"]) == {"calls", "stages", "remarks", "added", "custom", "customCompleted", "customPending"}
     assert [row["date"] for row in asha["days"]] == report["days"]
-    assert set(asha["days"][0]) == {"date", "off", "noWork", "tasks", "tasksMore", "custom", "customMore"}
+    assert set(asha["days"][0]) == {"date", "off", "noWork", "counts", "tasks", "tasksMore", "custom", "customMore"}
+    assert set(asha["days"][0]["counts"]) == set(asha["counts"])
     for row in report["people"]:   # the per-day flag marks exactly the days the No work total counts
         assert sum(d["noWork"] for d in row["days"]) == row["totals"]["noWorkDays"]
     second = day(report, "asha", "2026-11-02")
@@ -202,6 +204,7 @@ def test_a_day_on_tasks_only_lists_the_work_oldest_first(world):
     assert remark["text"].startswith("Ravi Kumar – xxx") and len(remark["text"]) <= len("Ravi Kumar – ") + service.REMARK_CHARS
     assert added["text"] == "New Person"
     assert second["custom"] == [] and second["off"] is False and second["tasksMore"] == 0
+    assert second["counts"] == {"calls": 1, "stages": 1, "remarks": 1, "added": 1, "custom": 0, "customCompleted": 0, "customPending": 0}
 
 
 def test_a_day_on_the_custom_report_only_shows_every_page(world):
@@ -209,6 +212,7 @@ def test_a_day_on_the_custom_report_only_shows_every_page(world):
     assert third["tasks"] == []
     assert [(item["text"], item["status"]) for item in third["custom"]] == [
         ("Client: ABC Co · Work: Called 5 leads", "completed"), ("Note: Old page entry", "pending")]   # a deleted column never shows
+    assert third["counts"] == {"calls": 0, "stages": 0, "remarks": 0, "added": 0, "custom": 2, "customCompleted": 1, "customPending": 1}
 
 
 def test_a_day_on_both_and_entry_at_overrides_created_at(world):
@@ -235,6 +239,10 @@ def test_lists_are_capped_and_the_rest_counted(world):
     sixth, seventh = day(report, "asha", "2026-11-06"), day(report, "asha", "2026-11-07")
     assert len(sixth["tasks"]) == 50 and sixth["tasksMore"] == 5
     assert len(seventh["custom"]) == 50 and seventh["customMore"] == 2
+    # the figures count every real item, also the ones past the cap
+    assert sixth["counts"] == {"calls": 0, "stages": 0, "remarks": 55, "added": 0, "custom": 0, "customCompleted": 0, "customPending": 0}
+    assert seventh["counts"]["custom"] == 52 == len(seventh["custom"]) + seventh["customMore"]
+    assert seventh["counts"]["customCompleted"] + seventh["counts"]["customPending"] == 52
     assert all(len(item["text"]) <= service.CUSTOM_CHARS for item in seventh["custom"])
 
 
@@ -254,6 +262,23 @@ def test_totals(world):
     asha = person(build(world), "asha")
     # Tasks: 2nd, 4th, 6th. Custom: 3rd, 4th, 7th. Both: 4th. No work: 24 working days in (25 Mon-Sat less the leave day) less those five.
     assert asha["totals"] == {"taskDays": 3, "customDays": 3, "bothDays": 1, "noWorkDays": 19}
+    # every real item of the month: remarks 1 + 55 (past the cap too), entries 2 + 1 + 52 (52 completed on the 7th)
+    assert asha["counts"] == {"calls": 1, "stages": 2, "remarks": 56, "added": 1, "custom": 55, "customCompleted": 53, "customPending": 2}
+
+
+def test_the_figures_are_the_items_of_each_day_and_sum_to_the_person(world):
+    kinds = {"Call": "calls", "Stage completed": "stages", "Remark": "remarks", "Candidate added": "added"}
+    for row in build(world)["people"]:
+        for d in row["days"]:
+            c = d["counts"]
+            assert sum(c[key] for key in kinds.values()) == len(d["tasks"]) + d["tasksMore"]
+            assert c["custom"] == len(d["custom"]) + d["customMore"] == c["customCompleted"] + c["customPending"]
+            if not d["tasksMore"]:
+                for kind, key in kinds.items():
+                    assert c[key] == sum(item["kind"] == kind for item in d["tasks"])
+            if not d["customMore"]:
+                assert c["customCompleted"] == sum(item["status"] == "completed" for item in d["custom"])
+        assert row["counts"] == {key: sum(d["counts"][key] for d in row["days"]) for key in row["counts"]}
 
 
 def test_a_month_in_progress_counts_no_work_only_before_today(world):
@@ -317,19 +342,29 @@ def test_the_export_opens_with_the_right_sheets_and_headers(client):
     book = load_workbook(BytesIO(response.content))
     assert book.sheetnames == ["Daily work", "Totals"]
     rows = list(book["Daily work"].values)
-    assert list(rows[0]) == ["S.No", "Employee", "Date", "Day", "Worked on", "Tasks", "Custom report"]
+    assert list(rows[0]) == ["S.No", "Employee", "Date", "Day", "Worked on", "Calls", "Stages completed", "Remarks", "Candidates added", "Task total",
+                             "Custom entries", "Completed", "Pending", "Details"]
+    assert book["Daily work"].freeze_panes == "A2"
     assert len(rows) == 1 + 3 * 30 and [row[0] for row in rows[1:4]] == [1, 2, 3]
     by_day = {(row[1], row[2].date()): row for row in rows[1:]}
     assert by_day[("Yuvaraj", nov(2))][4] == "Tasks" and by_day[("Yuvaraj", nov(3))][4] == "Custom report"
     assert by_day[("Yuvaraj", nov(4))][4] == "Tasks and Custom report" and by_day[("Yuvaraj", nov(5))][4] == "No work"
     assert by_day[("Yuvaraj", nov(8))][4] == "Off" and by_day[("Yuvaraj", nov(2))][3] == "Mon"
-    assert by_day[("Yuvaraj", nov(2))][5].split("\n")[0] == "10:30 Call: Ravi Kumar – Initial call: Interested"
-    assert by_day[("Yuvaraj", nov(3))][6].split("\n") == ["11:00 Client: ABC Co · Work: Called 5 leads (completed)", "15:00 Note: Old page entry (pending)"]
-    assert by_day[("Yuvaraj", nov(6))][5].endswith("... and 5 more")
+    assert list(by_day[("Yuvaraj", nov(2))][5:13]) == [1, 1, 1, 1, 4, 0, 0, 0]
+    assert by_day[("Yuvaraj", nov(2))][13].split("\n")[0] == "10:30 Call: Ravi Kumar – Initial call: Interested"
+    assert list(by_day[("Yuvaraj", nov(3))][5:13]) == [0, 0, 0, 0, 0, 2, 1, 1]
+    assert by_day[("Yuvaraj", nov(3))][13].split("\n") == [
+        "11:00 Custom report: Client: ABC Co · Work: Called 5 leads (completed)", "15:00 Custom report: Note: Old page entry (pending)"]
+    assert by_day[("Yuvaraj", nov(6))][7] == 55 and by_day[("Yuvaraj", nov(6))][13].endswith("... and 5 more")   # the figure is exact past the cap
+    assert by_day[("Yuvaraj", nov(7))][10:13] == (52, 52, 0)
+    assert by_day[("Yuvaraj", nov(8))][13] is None                              # an off day with nothing: no details
     totals = list(book["Totals"].values)
-    assert list(totals[0]) == ["S.No", "Employee", "Role", "Days on Tasks", "Days on Custom report", "Both", "No work days"]
+    assert list(totals[0]) == ["S.No", "Employee", "Role", "Days on Tasks", "Days on Custom report", "Both", "No work days", "Calls",
+                               "Stages completed", "Remarks", "Candidates added", "Custom entries", "Completed", "Pending"]
     assert list(totals[1])[:3] == [1, "Gayathri", "Admin"]
-    assert list(totals[2]) == [2, "Yuvaraj", "Recruiter", 3, 3, 1, 19]
+    assert list(totals[2]) == [2, "Yuvaraj", "Recruiter", 3, 3, 1, 19, 1, 2, 56, 1, 55, 53, 2]
+    assert totals[-1][1] == "Total" and totals[-1][3:] == tuple(sum(row[c] for row in totals[1:-1]) for c in range(3, 14))
+    assert len(totals) == 1 + 3 + 1
     # "No work" rows are exactly the No work total (Srivathsala has no attendance: none of her days is No work)
     assert [sum(row[4] == "No work" for row in rows[1:] if row[1] == name) for name in ("Yuvaraj", "Srivathsala")] == [19, totals[3][6]]
     named = client.get("/api/reports/monthly-statement/daily-work/export?year=2026&month=11&from_date=2026-11-30&to_date=2026-12-01")

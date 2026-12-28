@@ -16,6 +16,9 @@ Tasks work of a person on a day, oldest first, with the Tasks screen's definitio
 * "Candidate added": a candidate the person entered.
 Custom report entries: every entry in the person's Custom Reports pages (the current sheet and earlier pages) by its "Date & time" (else when it
 was made), the filled cells shown as "Column: value" in the page's column order.
+
+Each day also carries `counts` (calls, stages, remarks, added, custom, customCompleted, customPending), counted over EVERY item of the day before
+the lists are capped at CAP, and each person carries the same `counts` summed over the period: the screen's and the Excel file's figures.
 """
 from __future__ import annotations
 
@@ -34,6 +37,8 @@ from app.services import monthly_statement as ms
 from app.services.order_label import order_label_sql
 from app.services.parallel_reads import parallel_reads
 
+COUNT_KEYS = ("calls", "stages", "remarks", "added", "custom", "customCompleted", "customPending")
+KIND_KEYS = {"Call": "calls", "Stage completed": "stages", "Remark": "remarks", "Candidate added": "added"}
 CAP = 50                 # items listed per list and day (the rest are counted in tasksMore / customMore)
 REMARK_CHARS = 160
 CUSTOM_CHARS = 200
@@ -41,6 +46,17 @@ OFF_MARKS = ("WO", "H", "L")
 CALL_ACTIONS = ("Recorded initial call", "Recorded initial call after matching")
 CALL_ANSWERS = {"yes": "Interested", "no": "Not interested", "rejected": "Rejected"}
 DASH = " – "
+
+
+def day_counts(done: list, wrote: list) -> dict:
+    """The figures of one day from ALL its items (before the cap): tasks by kind, Custom report entries in all and by status."""
+    counts = dict.fromkeys(COUNT_KEYS, 0)
+    for item in done:
+        counts[KIND_KEYS[item[1]]] += 1
+    counts["custom"] = len(wrote)
+    counts["customCompleted"] = sum(1 for item in wrote if item[2] == "completed")
+    counts["customPending"] = counts["custom"] - counts["customCompleted"]
+    return counts
 
 
 def _short(text: str | None, limit: int) -> str:
@@ -169,6 +185,7 @@ def build(db, actor, year: int, month: int, *, now: datetime | None = None, from
         uid = person["userId"]
         marks = {str(day["date"])[:10]: attendance_export.day_mark(day, today_text, zone_info) for day in person["days"]}
         totals = {"taskDays": 0, "customDays": 0, "bothDays": 0, "noWorkDays": 0}
+        summed = dict.fromkeys(COUNT_KEYS, 0)
         days = []
         for when in all_days:
             done = sorted(tasks[uid].get(when, ()), key=lambda item: item[0])
@@ -180,20 +197,27 @@ def build(db, actor, year: int, month: int, *, now: datetime | None = None, from
             # A day before today, recorded by attendance (the person's tracked, active span), not an off day, with nothing done.
             no_work = not done and not wrote and not off and when < today_text and marks.get(when, "N") != "N"
             totals["noWorkDays"] += no_work
+            counts = day_counts(done, wrote)
+            for key in COUNT_KEYS:
+                summed[key] += counts[key]
             days.append({
-                "date": when, "off": off, "noWork": no_work,
+                "date": when, "off": off, "noWork": no_work, "counts": counts,
                 "tasks": [{"at": iso(at), "kind": kind, "text": text} for at, kind, text in done[:CAP]], "tasksMore": max(0, len(done) - CAP),
                 "custom": [{"at": iso(at), "text": text, "status": status} for at, text, status in wrote[:CAP]], "customMore": max(0, len(wrote) - CAP),
             })
-        out.append({"userId": uid, "name": person["name"], "role": ms.ROLE_WORDS[str(person["role"])], "totals": totals, "days": days})
+        out.append({"userId": uid, "name": person["name"], "role": ms.ROLE_WORDS[str(person["role"])], "totals": totals, "counts": summed, "days": days})
     return {"label": f"{first} to {last}" if custom else ms.month_label(year, month), "from": first.isoformat(), "to": last.isoformat(),
             "timezone": zone, "asOf": today_text, "monthComplete": last < today, "days": all_days, "people": out}
 
 
 # ------------------------------------------------------------------ the Excel file
 
-WORKED_HEADERS = ("S.No", "Employee", "Date", "Day", "Worked on", "Tasks", "Custom report")
-TOTAL_HEADERS = ("S.No", "Employee", "Role", "Days on Tasks", "Days on Custom report", "Both", "No work days")
+WORKED_HEADERS = ("S.No", "Employee", "Date", "Day", "Worked on", "Calls", "Stages completed", "Remarks", "Candidates added", "Task total",
+                  "Custom entries", "Completed", "Pending", "Details")
+TOTAL_HEADERS = ("S.No", "Employee", "Role", "Days on Tasks", "Days on Custom report", "Both", "No work days", "Calls", "Stages completed",
+                 "Remarks", "Candidates added", "Custom entries", "Completed", "Pending")
+FIGURE_KEYS = ("calls", "stages", "remarks", "added")
+CUSTOM_KEYS = ("custom", "customCompleted", "customPending")
 
 
 def export_name(year: int, month: int, from_date: date | None = None, to_date: date | None = None) -> str:
@@ -219,13 +243,28 @@ def _text(value: str) -> str:
     return "'" + value if value[:1] in ("=", "+", "-", "@") else value
 
 
-def _lines(items: list[dict], more: int, *, custom: bool = False) -> str:
-    """One line per item, "10:05 Call: Ravi Kumar – Initial call: Interested" or "10:05 Column: value (pending)"."""
-    lines = [f"{item['at'][11:16]} {item['text']} ({item['status']})" if custom else f"{item['at'][11:16]} {item['kind']}: {item['text']}"
+def _lines(items: list[dict], more: int, *, custom: bool = False) -> list[str]:
+    """One line per item, "10:05 Call: Ravi Kumar – Initial call: Interested" or "10:05 Custom report: Column: value (pending)"."""
+    lines = [f"{item['at'][11:16]} Custom report: {item['text']} ({item['status']})" if custom else f"{item['at'][11:16]} {item['kind']}: {item['text']}"
              for item in items]
     if more:
         lines.append(f"... and {more} more")
-    return _text("\n".join(lines))
+    return lines
+
+
+def _counts(day: dict) -> dict:
+    """A day's figures; an answer without `counts` (built elsewhere) is counted from its lists."""
+    if "counts" in day:
+        return day["counts"]
+    counts = dict.fromkeys(COUNT_KEYS, 0)
+    for item in day["tasks"]:
+        key = KIND_KEYS.get(item.get("kind"))
+        if key:
+            counts[key] += 1
+    counts["custom"] = len(day["custom"])
+    counts["customCompleted"] = sum(1 for item in day["custom"] if item.get("status") == "completed")
+    counts["customPending"] = counts["custom"] - counts["customCompleted"]
+    return counts
 
 
 def xlsx_bytes(report: dict) -> bytes:
@@ -233,21 +272,32 @@ def xlsx_bytes(report: dict) -> bytes:
 
 
 def work_sheets(report: dict, name: str = "Daily work") -> list[dict]:
-    """The two sheets of the file: a row per person and day (`name`), and each person's totals ("Totals")."""
+    """The two sheets of the file, with the screen's columns: a row per person and day (`name`: one figure per column, the items themselves
+    under Details), and each person's period totals ("Totals", with a Total row)."""
+    details = len(WORKED_HEADERS) - 1
     rows: list[list] = [list(WORKED_HEADERS)]
     styles: dict[tuple[int, int], int] = {}
     for person in report["people"]:
         for day in person["days"]:
             when = date.fromisoformat(day["date"])
-            rows.append([len(rows), _text(person["name"]), when, when.strftime("%a"), worked_on(day),
-                         _lines(day["tasks"], day["tasksMore"]), _lines(day["custom"], day["customMore"], custom=True)])
-            styles[(len(rows) - 1, 5)] = lead_xlsx.WRAP
-            styles[(len(rows) - 1, 6)] = lead_xlsx.WRAP
+            counts = _counts(day)
+            figures = [counts[key] for key in FIGURE_KEYS]
+            lines = _lines(day["tasks"], day["tasksMore"]) + _lines(day["custom"], day["customMore"], custom=True)
+            rows.append([len(rows), _text(person["name"]), when, when.strftime("%a"), worked_on(day), *figures, sum(figures),
+                         *(counts[key] for key in CUSTOM_KEYS), _text("\n".join(lines))])
+            styles[(len(rows) - 1, details)] = lead_xlsx.WRAP
     totals = [list(TOTAL_HEADERS)]
+    grand = [0] * (len(TOTAL_HEADERS) - 3)
     for person in report["people"]:
         t = person["totals"]
-        totals.append([len(totals), _text(person["name"]), person["role"], t["taskDays"], t["customDays"], t["bothDays"], t["noWorkDays"]])
+        counts = person.get("counts") or {key: sum(_counts(day)[key] for day in person["days"]) for key in COUNT_KEYS}
+        figures = [t["taskDays"], t["customDays"], t["bothDays"], t["noWorkDays"], *(counts[key] for key in FIGURE_KEYS + CUSTOM_KEYS)]
+        grand = [a + b for a, b in zip(grand, figures)]
+        totals.append([len(totals), _text(person["name"]), person["role"], *figures])
+    if len(totals) > 1:
+        totals.append(["", "Total", "", *grand])
+    total_styles = {(len(totals) - 1, column): lead_xlsx.BOLD for column in range(len(TOTAL_HEADERS))} if len(totals) > 1 else {}
     return [
-        {"name": name, "rows": rows, "widths": [6, 22, 12, 6, 22, 70, 70], "cell_styles": styles},
-        {"name": "Totals", "rows": totals, "widths": [6, 24, 12, 14, 20, 10, 14]},
+        {"name": name, "rows": rows, "widths": [6, 22, 12, 6, 22, 7, 10, 9, 11, 8, 9, 11, 9, 90], "cell_styles": styles},
+        {"name": "Totals", "rows": totals, "widths": [6, 24, 11, 9, 12, 7, 9, 7, 10, 9, 11, 9, 11, 9], "cell_styles": total_styles, "filter": False},
     ]

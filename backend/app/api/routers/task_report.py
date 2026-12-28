@@ -12,7 +12,7 @@ POST /api/reports/task-report/export.xlsx {fileName, columns, rows, from?, to?, 
      nothing in it the person did not already have on screen), followed on the same sheet, after one empty row, by "Custom report, <from>
      to <to>": every Custom report entry of the period (S.No, Date, Employee, Work, Status), oldest first, or "No Custom report entries in
      this period." Whose: a recruiter's own; for the Admin / MD everyone's (any page owner, on the attendance roster or not), or the chosen
-     recruiter's. Then "Work by day" (S.No, Employee, Date, Day, Worked on, Tasks, Custom report) and "Totals", read under the same rules as GET .../work.
+     recruiter's. Then "Work by day" (S.No, Employee, Date, Day, Worked on, the day's figures, Details) and "Totals", read under the same rules as GET .../work.
 
 Included before `reports.router`: `/api/reports/{report}/export.xlsx` would otherwise read "task-report" as a report name.
 """
