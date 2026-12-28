@@ -37,7 +37,8 @@ def _who(user: User, staff: str | None):
 
 
 def _roster(session):
-    return list(session.execute(select(User.id, User.name, User.active).where(User.role.in_((Role.staff, Role.admin)), not_deleted_user())
+    # The same people as the list's owners (daily_work.recruiter_ids): recruiters, the Admin, and the MD while owning candidates.
+    return list(session.execute(select(User.id, User.name, User.active).where(User.id.in_(daily_work.recruiter_ids(include_admin=True)))
                                 .order_by(User.name, User.id)).all())
 
 
