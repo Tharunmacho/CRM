@@ -57,7 +57,7 @@ test('one Excel request: the candidate sheet as on screen (S.No added), the peri
   assert.equal(m.TASK_REPORT_EXPORT_PATH, '/reports/task-report/export.xlsx')
 })
 
-test('the screen: the sheet as before plus the Stage status filter, and one Excel file from the server; the statement keeps Daily work', async () => {
+test('the screen: the sheet as before plus the Stage status filter, and one Excel file from the server; the statement keeps the Work report', async () => {
   const task = await read('../src/features/reports/task-report.tsx')
   assert.match(task, /<ClientStatusReport title="Task report" taskReport \/>/)
   const screen = await read('../src/features/reports/client-status.tsx')

@@ -55,9 +55,9 @@ test('the address and file name of a month, with the month as the server reads i
   assert.equal(m.statementFileName('2026-11'), 'monthly-statement-2026-11.xlsx')
 })
 
-test('the statement has two views, Attendance and pay and Daily work, and the pay view ends in the days to deduct and the payable days', () => {
+test('the statement has two views, Attendance and pay and the Work report, and the pay view ends in the days to deduct and the payable days', () => {
   assert.deepEqual(m.STATEMENT_VIEWS.map((view) => view.key), ['pay', 'daily-work'])
-  assert.deepEqual(m.STATEMENT_VIEWS.map((view) => view.label), ['Attendance and pay', 'Daily work'])
+  assert.deepEqual(m.STATEMENT_VIEWS.map((view) => view.label), ['Attendance and pay', 'Work report'])
   assert.equal(m.statementViewFromParams(q('tab=statement&view=daily-work')), 'daily-work')
   assert.equal(m.statementViewFromParams(q('tab=statement')), 'pay')
   assert.equal(m.statementViewFromParams(q('tab=statement&view=candidate-activity')), 'pay')
@@ -68,7 +68,7 @@ test('the statement has two views, Attendance and pay and Daily work, and the pa
   assert.ok(m.PAY_COLUMNS.slice(-2).every((column) => column.strong))
 })
 
-test('the Custom report work is not mixed into attendance and pay: it lives in the Daily work view', () => {
+test('the Custom report work is not mixed into attendance and pay: it lives in the Work report view', () => {
   for (const column of m.PAY_COLUMNS) assert.doesNotMatch(`${column.key} ${column.label}`, /custom/i, column.key)
   assert.equal(m.PAY_COLUMNS.length, 12)
 })
@@ -140,6 +140,10 @@ test('the screen and the server agree on the address, and the server limits it t
   assert.ok(router.includes('@router.get("/export")'))
   assert.ok(router.includes('@router.get("/daily-work")'))
   assert.ok(router.includes('@router.get("/daily-work/export")'))
+  // the Work report: a recruiter reads only their own work, the Admin / MD anyone's
+  assert.ok(router.includes('@router.get("/work-report")'))
+  assert.ok(router.includes('@router.post("/work-report/export.xlsx")'))
+  assert.ok(router.includes('Only an admin or MD can choose another employee.'))
   const main = await read('../../backend/app/main.py')
   assert.ok(main.indexOf('monthly_statement_router.router') < main.indexOf('app.include_router(reports.router)'))   // before /{report}/export
 })

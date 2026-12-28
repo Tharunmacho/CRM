@@ -1,24 +1,26 @@
 """Reports > Monthly statement > Daily work: what each person worked on, DAY BY DAY, over a month (or a chosen period).
 
-The MD pays by looking at each day: a day on Tasks (calls, stages, remarks, candidates entered), a day on the Custom report (no task that
+The MD pays by looking at each day: a day on Tasks (stages, remarks, candidates entered), a day on the Custom report (no task that
 day, so the person wrote their own entries), both, or nothing. This is kept apart from the attendance and pay table on purpose; attendance
 is only read to know which days were a weekly off, a holiday or leave (those are never "no work").
 
 The people and the period are the Monthly statement's own (`monthly_statement.resolve_period` / `roster`: the attendance report roster, in
 its order). Days are agency days (00:00 to 00:00 in the agency zone).
 
-Tasks work of a person on a day, oldest first, with the Tasks screen's definitions (its recruiter cards: called, stage moved, remarks):
-* "Call": an initial call recorded by the person that reached the candidate with an answer (interested, not interested, rejected), once per
-  candidate, answer and day. A "yes" written by finishing prescreening is not repeated: that is the stage completion.
+Tasks work of a person on a day, oldest first, with the Tasks screen's definitions (its recruiter cards: stage moved, remarks):
 * "Stage completed": a stage the person completed (credited like the Daily report and the statement: completed by, else owner; never a reopened
-  one, never "Unfit: reapplying").
+  one, never "Unfit: reapplying"). A prescreening "yes" is this stage completion (initial calls are not listed: the MD asked for them out).
 * "Remark": a remark or note the person wrote on a candidate (deleted ones never count).
 * "Candidate added": a candidate the person entered.
 Custom report entries: every entry in the person's Custom Reports pages (the current sheet and earlier pages) by its "Date & time" (else when it
 was made), the filled cells shown as "Column: value" in the page's column order.
 
-Each day also carries `counts` (calls, stages, remarks, added, custom, customCompleted, customPending), counted over EVERY item of the day before
+Each day also carries `counts` (stages, remarks, added, custom, customCompleted, customPending), counted over EVERY item of the day before
 the lists are capped at CAP, and each person carries the same `counts` summed over the period: the screen's and the Excel file's figures.
+
+`work_rows(...)` is the Work report: every item of the period, uncapped, one row each (Tasks and Custom report merged), with the candidate's
+passport, job title and client as the Task report reads them. It is read with the very same statements as the figures (`_read_*`;
+`detail=True` only adds columns), so its rows of a person, day and kind are exactly that day's figure.
 """
 from __future__ import annotations
 
@@ -30,6 +32,7 @@ from sqlalchemy import func, or_, select
 
 from app.db import models as m
 from app.services import attendance_hr as hr
+from app.services.agency_display import agency_display_expression
 from app.services import attendance_month_export as attendance_export
 from app.services import daily_work_report as dwr
 from app.services import lead_xlsx
@@ -37,14 +40,12 @@ from app.services import monthly_statement as ms
 from app.services.order_label import order_label_sql
 from app.services.parallel_reads import parallel_reads
 
-COUNT_KEYS = ("calls", "stages", "remarks", "added", "custom", "customCompleted", "customPending")
-KIND_KEYS = {"Call": "calls", "Stage completed": "stages", "Remark": "remarks", "Candidate added": "added"}
+COUNT_KEYS = ("stages", "remarks", "added", "custom", "customCompleted", "customPending")
+KIND_KEYS = {"Stage completed": "stages", "Remark": "remarks", "Candidate added": "added"}
 CAP = 50                 # items listed per list and day (the rest are counted in tasksMore / customMore)
 REMARK_CHARS = 160
 CUSTOM_CHARS = 200
 OFF_MARKS = ("WO", "H", "L")
-CALL_ACTIONS = ("Recorded initial call", "Recorded initial call after matching")
-CALL_ANSWERS = {"yes": "Interested", "no": "Not interested", "rejected": "Rejected"}
 DASH = " – "
 
 
@@ -66,46 +67,58 @@ def _short(text: str | None, limit: int) -> str:
 
 # ------------------------------------------------------------------ reads (one statement each, run side by side)
 
-def _read_calls(session, p: dwr.Period, ids):
-    AE, C = m.AuditEntry, m.Candidate
-    answer = AE.meta["interested"].as_string()
-    return session.execute(
-        select(AE.actor_id, AE.at, AE.entity_id, answer, func.coalesce(C.name, AE.target)).select_from(AE).outerjoin(C, C.id == AE.entity_id)
-        .where(AE.action.in_(CALL_ACTIONS), AE.entity_type == "candidate", AE.actor_id.in_(ids), AE.at >= p.start, AE.at < p.end,
-               AE.meta["called"].as_string() == "true", answer.in_(sorted(CALL_ANSWERS)),
-               or_(AE.meta["source"].as_string().is_(None), AE.meta["source"].as_string() != "prescreening"))
-        .order_by(AE.at, AE.id)).all()
+def _job(C):
+    """The job title the Task report shows: the order's designation, else the candidate's own job title."""
+    return func.coalesce(m.Designation.title, C.job_title)
 
 
-def _read_stages(session, p: dwr.Period, ids):
+def _read_stages(session, p: dwr.Period, ids, detail: bool = False):
     AS, A, C, O = m.ApplicationStage, m.Application, m.Candidate, m.Order
     who = func.coalesce(AS.completed_by, AS.owner_id)
+    columns = [who, AS.completed_at, AS.stage, AS.outcome, C.name, order_label_sql(m.Designation.title, m.Company.name)]
+    if detail:
+        # The Task report's Remarks: the placement's latest remark that is not deleted or cleared.
+        latest = (select(m.Remark.body).join(m.Task, m.Task.id == m.Remark.task_id)
+                  .where(m.Task.application_id == A.id, m.Remark.deleted_at.is_(None), m.Remark.cleared_at.is_(None), m.Remark.kind == "remark")
+                  .order_by(m.Remark.created_at.desc(), m.Remark.id.desc()).limit(1).correlate(A).scalar_subquery())
+        columns += [AS.id, C.id, C.passport_no, _job(C), m.Company.name, latest]
     return session.execute(
-        select(who, AS.completed_at, AS.stage, AS.outcome, C.name, order_label_sql(m.Designation.title, m.Company.name))
+        select(*columns)
         .join(A, A.id == AS.application_id).join(C, C.id == A.candidate_id).join(O, O.id == A.order_id)
         .join(m.Designation, m.Designation.id == O.designation_id).join(m.Company, m.Company.id == O.company_id)
         .where(AS.completed_at >= p.start, AS.completed_at < p.end, dwr._clean(AS), who.in_(ids), AS.outcome != "Unfit: reapplying")
         .order_by(AS.completed_at, AS.id)).all()
 
 
-def _read_remarks(session, p: dwr.Period, ids):
+def _read_remarks(session, p: dwr.Period, ids, detail: bool = False):
     R, T, C = m.Remark, m.Task, m.Candidate
+    columns = [R.author_id, R.created_at, R.body, C.name]
+    query = select().select_from(R).join(T, T.id == R.task_id).outerjoin(C, C.id == T.candidate_id)
+    if detail:
+        A, O = m.Application, m.Order
+        columns += [R.id, C.id, C.passport_no, _job(C), m.Company.name, T.stage, T.title, R.kind]
+        query = (query.outerjoin(A, A.id == T.application_id).outerjoin(O, O.id == A.order_id)
+                 .outerjoin(m.Designation, m.Designation.id == O.designation_id).outerjoin(m.Company, m.Company.id == O.company_id))
     return session.execute(
-        select(R.author_id, R.created_at, R.body, C.name).join(T, T.id == R.task_id).outerjoin(C, C.id == T.candidate_id)
+        query.add_columns(*columns)
         .where(R.deleted_at.is_(None), R.author_id.in_(ids), R.created_at >= p.start, R.created_at < p.end)
         .order_by(R.created_at, R.id)).all()
 
 
-def _read_added(session, p: dwr.Period, ids):
+def _read_added(session, p: dwr.Period, ids, detail: bool = False):
     C = m.Candidate
-    return session.execute(select(C.created_by, C.created_at, C.name).where(
+    columns = [C.created_by, C.created_at, C.name]
+    if detail:
+        columns += [C.id, C.passport_no, C.job_title, C.phone, C.source, agency_display_expression(require_assignment=True)]
+    return session.execute(select(*columns).where(
         C.created_by.in_(ids), C.created_at >= p.start, C.created_at < p.end).order_by(C.created_at, C.id)).all()
 
 
-def _read_custom(session, p: dwr.Period, ids):
+def _read_custom(session, p: dwr.Period, ids, detail: bool = False):
     R, Row = m.CustomReport, m.CustomReportRow
     at = func.coalesce(Row.entry_at, Row.created_at)
-    return session.execute(select(R.owner_id, Row.report_id, at, Row.cells, Row.status).join(R, R.id == Row.report_id)
+    columns = [R.owner_id, Row.report_id, at, Row.cells, Row.status] + ([Row.id] if detail else [])
+    return session.execute(select(*columns).join(R, R.id == Row.report_id)
                            .where(R.owner_id.in_(ids), at >= p.start, at < p.end).order_by(at, Row.position, Row.id)).all()
 
 
@@ -133,11 +146,64 @@ def custom_text(cells: dict | None, columns: list[dict] | None) -> str:
     return _short(" · ".join(parts), CUSTOM_CHARS)
 
 
+# ------------------------------------------------------------------ the Work report's rows (Tasks and Custom report merged)
+
+WORK_KINDS = ("Stage completed", "Remark", "Candidate added", "Custom report")
+SOURCE_LABELS = {"email": "Email", "whatsapp": "WhatsApp", "walk_in": "Walk-in", "referral": "Referral", "other": "Other"}
+STATUS_WORDS = {"pending": "Pending", "completed": "Completed"}
+# A Custom report column whose name says what it holds fills that column of the Work report (first match wins); the other filled cells
+# go to Remarks as "Column: value".
+CUSTOM_FIELDS = (("candidate", ("candidate", "name")), ("passport", ("passport",)), ("jobTitle", ("job", "position", "designation", "trade")),
+                 ("client", ("client", "company", "employer")), ("stage", ("stage",)))
+
+
+def _plain(value) -> str:
+    return " ".join(str(value or "").split())
+
+
+def _row(row_id, at, kind, *, candidate_id=None, candidate="", passport="", job="", client="", stage="", status="", remarks="") -> dict:
+    return {"id": row_id, "at": at, "work": kind, "group": "custom" if kind == "Custom report" else "tasks", "candidateId": candidate_id,
+            "candidate": _plain(candidate), "passport": _plain(passport).upper(), "jobTitle": _plain(job), "client": _plain(client),
+            "stage": _plain(stage), "status": _plain(status), "remarks": " ".join(str(remarks or "").split())}
+
+
+def _custom_field(name: str) -> str | None:
+    words = name.lower()
+    for field, hints in CUSTOM_FIELDS:
+        if any(hint in words for hint in hints):
+            return field
+    return None
+
+
+def custom_record(row_id, at, cells: dict | None, columns: list[dict] | None, status: str) -> dict:
+    """A Custom report entry as a Work report row: its Client / Candidate / Passport / Job title / Stage cells where the page has such a
+    column, every other filled cell under Remarks ("Column: value · ..."), the entry's status."""
+    found: dict[str, str] = {}
+    rest = []
+    for column in columns or []:
+        if column.get("deleted"):
+            continue
+        value = _plain((cells or {}).get(column.get("id"), ""))
+        if not value:
+            continue
+        name = _plain(column.get("name")) or "Column"
+        field = _custom_field(name)
+        if field and field not in found:
+            found[field] = value
+        else:
+            rest.append(f"{name}: {value}")
+    return _row(f"custom:{row_id}", at, "Custom report", candidate=found.get("candidate", ""), passport=found.get("passport", ""),
+                job=found.get("jobTitle", ""), client=found.get("client", ""), stage=found.get("stage", ""),
+                status=STATUS_WORDS.get(status, status), remarks=" · ".join(rest))
+
+
 # ------------------------------------------------------------------ the report
 
 def build(db, actor, year: int, month: int, *, now: datetime | None = None, from_date: date | None = None, to_date: date | None = None,
-          keep=None) -> dict:
-    """The report; `keep(person)` (a roster entry: userId, name, role...) narrows the people before anything is read (the Task report)."""
+          keep=None, detail: bool = False) -> dict:
+    """The report; `keep(person)` (a roster entry: userId, name, role...) narrows the people before anything is read (the Task report).
+    With `detail` the answer also holds `rows`: the Work report, every item of the period (uncapped), one row each, oldest first, read by
+    the same statements and kept by the same day as the figures (so each person's rows of a day and kind are that day's figure)."""
     first, last, custom = ms.resolve_period(year, month, from_date, to_date)
     now = (now or ms.utcnow()).astimezone(timezone.utc)
     zone = hr.policy().timezone_name
@@ -160,27 +226,41 @@ def build(db, actor, year: int, month: int, *, now: datetime | None = None, from
     tasks: dict[str, dict[str, list]] = defaultdict(lambda: defaultdict(list))
     entries: dict[str, dict[str, list]] = defaultdict(lambda: defaultdict(list))
     if ids:
-        calls, stages, remarks, added, rows, pages = parallel_reads(
-            db, lambda s: _read_calls(s, p, ids), lambda s: _read_stages(s, p, ids), lambda s: _read_remarks(s, p, ids),
-            lambda s: _read_added(s, p, ids), lambda s: _read_custom(s, p, ids), lambda s: _read_pages(s, ids))
-        seen = set()
-        for uid, at, candidate_id, answer, name in calls:
-            key = (uid, candidate_id, answer, day_of(at))
-            if key in seen:
-                continue
-            seen.add(key)
-            tasks[uid][key[3]].append((at, "Call", f"{name or 'Candidate'}{DASH}Initial call: {CALL_ANSWERS.get(answer, answer)}"))
-        for uid, at, stage, outcome, name, order in stages:
-            tasks[uid][day_of(at)].append((at, "Stage completed", _stage_text(stage, outcome, name, order)))
-        for uid, at, body, name in remarks:
-            tasks[uid][day_of(at)].append((at, "Remark", f"{name or 'Candidate'}{DASH}{_short(body, REMARK_CHARS)}"))
-        for uid, at, name in added:
-            tasks[uid][day_of(at)].append((at, "Candidate added", name or "Candidate"))
+        stages, remarks, added, rows, pages = parallel_reads(
+            db, lambda s: _read_stages(s, p, ids, detail), lambda s: _read_remarks(s, p, ids, detail),
+            lambda s: _read_added(s, p, ids, detail), lambda s: _read_custom(s, p, ids, detail), lambda s: _read_pages(s, ids))
+        for uid, at, stage, outcome, name, order, *more in stages:
+            record = None
+            if detail:
+                stage_id, candidate_id, passport, job, client, latest = more
+                record = _row(f"stage:{stage_id}", at, "Stage completed", candidate_id=candidate_id, candidate=name, passport=passport, job=job,
+                              client=client, stage=ms.STAGE_TITLES.get(int(stage), f"Stage {stage}"), status=outcome or "Completed", remarks=latest)
+            tasks[uid][day_of(at)].append((at, "Stage completed", _stage_text(stage, outcome, name, order), record))
+        for uid, at, body, name, *more in remarks:
+            record = None
+            if detail:
+                remark_id, candidate_id, passport, job, client, task_stage, task_title, kind = more
+                stage_name = ms.STAGE_TITLES.get(int(task_stage), "") if task_stage is not None else ""
+                record = _row(f"remark:{remark_id}", at, "Remark", candidate_id=candidate_id, candidate=name, passport=passport, job=job,
+                              client=client, stage=stage_name or task_title, status="Note" if kind == "note" else "", remarks=body)
+            tasks[uid][day_of(at)].append((at, "Remark", f"{name or 'Candidate'}{DASH}{_short(body, REMARK_CHARS)}", record))
+        for uid, at, name, *more in added:
+            record = None
+            if detail:
+                candidate_id, passport, job, phone, source, agency = more
+                source = SOURCE_LABELS.get(getattr(source, "value", source), _plain(getattr(source, "value", source)))
+                notes = " · ".join(part for part in (f"Phone: {_plain(phone)}" if _plain(phone) else "", f"Source: {source}" if source else "",
+                                                     f"Agency: {_plain(agency)}" if _plain(agency) else "") if part)
+                record = _row(f"added:{candidate_id}", at, "Candidate added", candidate_id=candidate_id, candidate=name, passport=passport, job=job,
+                              remarks=notes)
+            tasks[uid][day_of(at)].append((at, "Candidate added", name or "Candidate", record))
         columns = dict(pages)
-        for uid, report_id, at, cells, status in rows:
-            entries[uid][day_of(at)].append((at, custom_text(cells, columns.get(report_id)), status))
+        for uid, report_id, at, cells, status, *more in rows:
+            record = custom_record(more[0], at, cells, columns.get(report_id), status) if detail else None
+            entries[uid][day_of(at)].append((at, custom_text(cells, columns.get(report_id)), status, record))
 
     out = []
+    work: list[dict] = []
     for person in people:
         uid = person["userId"]
         marks = {str(day["date"])[:10]: attendance_export.day_mark(day, today_text, zone_info) for day in person["days"]}
@@ -200,23 +280,32 @@ def build(db, actor, year: int, month: int, *, now: datetime | None = None, from
             counts = day_counts(done, wrote)
             for key in COUNT_KEYS:
                 summed[key] += counts[key]
+            if detail:
+                for item in (*done, *wrote):
+                    record = item[-1]
+                    work.append({**record, "at": iso(record["at"]), "date": when, "time": record["at"].astimezone(zone_info).strftime("%H:%M"),
+                                 "userId": uid, "employee": person["name"], "_order": (record["at"], len(work))})
             days.append({
                 "date": when, "off": off, "noWork": no_work, "counts": counts,
-                "tasks": [{"at": iso(at), "kind": kind, "text": text} for at, kind, text in done[:CAP]], "tasksMore": max(0, len(done) - CAP),
-                "custom": [{"at": iso(at), "text": text, "status": status} for at, text, status in wrote[:CAP]], "customMore": max(0, len(wrote) - CAP),
+                "tasks": [{"at": iso(at), "kind": kind, "text": text} for at, kind, text, _ in done[:CAP]], "tasksMore": max(0, len(done) - CAP),
+                "custom": [{"at": iso(at), "text": text, "status": status} for at, text, status, _ in wrote[:CAP]], "customMore": max(0, len(wrote) - CAP),
             })
         out.append({"userId": uid, "name": person["name"], "role": ms.ROLE_WORDS[str(person["role"])], "totals": totals, "counts": summed, "days": days})
-    return {"label": f"{first} to {last}" if custom else ms.month_label(year, month), "from": first.isoformat(), "to": last.isoformat(),
-            "timezone": zone, "asOf": today_text, "monthComplete": last < today, "days": all_days, "people": out}
+    report = {"label": f"{first} to {last}" if custom else ms.month_label(year, month), "from": first.isoformat(), "to": last.isoformat(),
+              "timezone": zone, "asOf": today_text, "monthComplete": last < today, "days": all_days, "people": out}
+    if detail:
+        work.sort(key=lambda row: row.pop("_order"))
+        report["rows"] = work
+    return report
 
 
 # ------------------------------------------------------------------ the Excel file
 
-WORKED_HEADERS = ("S.No", "Employee", "Date", "Day", "Worked on", "Calls", "Stages completed", "Remarks", "Candidates added", "Task total",
+WORKED_HEADERS = ("S.No", "Employee", "Date", "Day", "Worked on", "Stages completed", "Remarks", "Candidates added", "Task total",
                   "Custom entries", "Completed", "Pending", "Details")
-TOTAL_HEADERS = ("S.No", "Employee", "Role", "Days on Tasks", "Days on Custom report", "Both", "No work days", "Calls", "Stages completed",
+TOTAL_HEADERS = ("S.No", "Employee", "Role", "Days on Tasks", "Days on Custom report", "Both", "No work days", "Stages completed",
                  "Remarks", "Candidates added", "Custom entries", "Completed", "Pending")
-FIGURE_KEYS = ("calls", "stages", "remarks", "added")
+FIGURE_KEYS = ("stages", "remarks", "added")
 CUSTOM_KEYS = ("custom", "customCompleted", "customPending")
 
 
@@ -244,7 +333,7 @@ def _text(value: str) -> str:
 
 
 def _lines(items: list[dict], more: int, *, custom: bool = False) -> list[str]:
-    """One line per item, "10:05 Call: Ravi Kumar – Initial call: Interested" or "10:05 Custom report: Column: value (pending)"."""
+    """One line per item, "10:05 Remark: Ravi Kumar – Spoke to him" or "10:05 Custom report: Column: value (pending)"."""
     lines = [f"{item['at'][11:16]} Custom report: {item['text']} ({item['status']})" if custom else f"{item['at'][11:16]} {item['kind']}: {item['text']}"
              for item in items]
     if more:
@@ -298,6 +387,63 @@ def work_sheets(report: dict, name: str = "Daily work") -> list[dict]:
         totals.append(["", "Total", "", *grand])
     total_styles = {(len(totals) - 1, column): lead_xlsx.BOLD for column in range(len(TOTAL_HEADERS))} if len(totals) > 1 else {}
     return [
-        {"name": name, "rows": rows, "widths": [6, 22, 12, 6, 22, 7, 10, 9, 11, 8, 9, 11, 9, 90], "cell_styles": styles},
-        {"name": "Totals", "rows": totals, "widths": [6, 24, 11, 9, 12, 7, 9, 7, 10, 9, 11, 9, 11, 9], "cell_styles": total_styles, "filter": False},
+        {"name": name, "rows": rows, "widths": [6, 22, 12, 6, 22, 10, 9, 11, 8, 9, 11, 9, 90], "cell_styles": styles},
+        {"name": "Totals", "rows": totals, "widths": [6, 24, 11, 9, 12, 7, 9, 10, 9, 11, 9, 11, 9], "cell_styles": total_styles, "filter": False},
     ]
+
+
+# ------------------------------------------------------------------ the Work report: filters and its Excel sheet
+
+WORK_HEADERS = ("S.No", "Date", "Time", "Employee", "Work", "Candidate", "Passport", "Job title", "Client", "Stage", "Status", "Remarks")
+WORK_FIELDS = ("employee", "work", "candidate", "passport", "jobTitle", "client", "stage", "status", "remarks")
+WORK_WIDTHS = [6, 12, 7, 20, 17, 24, 13, 22, 24, 22, 14, 60]
+# The screen's Work type filter: a group (Tasks, Custom report) or one kind.
+KIND_FILTERS = {"tasks": None, "custom": "Custom report", "stage": "Stage completed", "remark": "Remark", "added": "Candidate added"}
+SEARCH_FIELDS = ("employee", "candidate", "passport", "jobTitle", "client", "stage", "status", "remarks")
+
+
+def filter_rows(rows: list[dict], kind: str = "", status: str = "", q: str = "") -> list[dict]:
+    """The screen's filters, the same words: Work type (tasks / custom / stage / remark / added), the Custom report status (completed /
+    pending: only Custom report entries of that status) and a search over the row's words (case and spacing ignored)."""
+    kind, status, words = (kind or "").strip(), (status or "").strip().lower(), " ".join((q or "").lower().split())
+    out = []
+    for row in rows:
+        if kind == "tasks" and row["group"] != "tasks":
+            continue
+        if kind in KIND_FILTERS and kind != "tasks" and row["work"] != KIND_FILTERS[kind]:
+            continue
+        if status and (row["group"] != "custom" or row["status"].lower() != status):
+            continue
+        if words and words not in " ".join(str(row.get(field) or "") for field in SEARCH_FIELDS).lower():
+            continue
+        out.append(row)
+    return out
+
+
+def work_counts(rows: list[dict]) -> dict:
+    """The count line over rows: items, each Tasks kind, the Custom report entries and their statuses."""
+    counts = {"items": len(rows), "stages": 0, "remarks": 0, "added": 0, "custom": 0, "customCompleted": 0, "customPending": 0}
+    for row in rows:
+        if row["group"] == "custom":
+            counts["custom"] += 1
+            counts["customCompleted" if row["status"] == "Completed" else "customPending"] += 1
+        else:
+            counts[KIND_KEYS[row["work"]]] += 1
+    return counts
+
+
+def work_sheet(rows: list[dict], name: str = "Work report") -> dict:
+    """The Work report as one sheet, the screen's columns: S.No, Date (a real date), Time, then the row's words ("—" never written: blank)."""
+    out: list[list] = [list(WORK_HEADERS)]
+    styles: dict[tuple[int, int], int] = {}
+    remarks = len(WORK_HEADERS) - 1
+    for row in rows:
+        out.append([len(out), date.fromisoformat(row["date"]), row["time"], *(_text(str(row.get(field) or "")) for field in WORK_FIELDS)])
+        styles[(len(out) - 1, remarks)] = lead_xlsx.WRAP
+    if len(out) == 1:
+        out.append(["", "No work in this period."])
+    return {"name": name, "rows": out, "widths": WORK_WIDTHS, "cell_styles": styles}
+
+
+def work_export_name(first: date, last: date) -> str:
+    return f"work-report-{first}-to-{last}.xlsx"

@@ -12,167 +12,105 @@ async function load(relative) {
 const w = await load('../src/features/reports/daily-work-model.ts')
 const read = (relative) => readFile(new URL(relative, import.meta.url), 'utf8')
 
-const day = (over = {}) => ({ date: '2026-12-01', off: false, tasks: [], tasksMore: 0, custom: [], customMore: 0, ...over })
-const task = { at: '2026-12-01T05:02:00Z', kind: 'Call', text: 'Followed up Ravi' }
-const entry = { at: '2026-12-01T09:30:00Z', text: 'Sourced 12 welders', status: 'pending' }
-const TODAY = '2026-12-10'
+const row = (over = {}) => ({
+  id: 'x', at: '2026-12-01T10:00:00+05:30', date: '2026-12-01', time: '10:00', userId: 'u1', employee: 'Yuvaraj', work: 'Stage completed', group: 'tasks',
+  candidateId: 'c1', candidate: 'Ravi Kumar', passport: 'P1234567', jobTitle: 'Welder', client: 'Gulf Builders', stage: 'Forwarded to client',
+  status: 'Forwarded', remarks: '', ...over,
+})
+const ROWS = [
+  row({ id: 'a' }),
+  row({ id: 'b', work: 'Remark', status: '', remarks: 'Joining next week' }),
+  row({ id: 'c', work: 'Candidate added', userId: 'u2', employee: 'Srivathsala', candidate: 'New Person', status: '', remarks: 'Phone: 91000' }),
+  row({ id: 'd', work: 'Custom report', group: 'custom', candidate: '', passport: '', client: 'ABC Co', stage: '', status: 'Completed', remarks: 'Work: Office accounts' }),
+  row({ id: 'e', work: 'Custom report', group: 'custom', candidate: '', passport: '', client: '', stage: '', status: 'Pending', remarks: 'Note: Visa checks' }),
+]
+const F = (over = {}) => ({ ...w.NO_WORK_FILTERS, ...over })
+const ids = (filters) => w.filterWorkRows(ROWS, F(filters)).map((r) => r.id)
 
-test('the worked-on rule: Tasks, Custom report or both; an off day is Off; a later day is not judged; else No work', () => {
-  assert.equal(w.workedOn(day({ tasks: [task] }), TODAY), 'tasks')
-  assert.equal(w.workedOn(day({ custom: [entry] }), TODAY), 'custom')
-  assert.equal(w.workedOn(day({ tasks: [task], custom: [entry] }), TODAY), 'both')
-  assert.equal(w.workedOn(day(), TODAY), 'none')
-  assert.equal(w.workedOn(day({ off: true }), TODAY), 'off')
-  assert.equal(w.workedOn(day({ date: '2026-12-11' }), TODAY), 'future')
-  assert.equal(w.workedOn(day({ date: TODAY }), TODAY), 'none')            // today itself counts
-  assert.equal(w.workedOn(undefined, TODAY), 'future')                      // a day the server did not list
+test('one list, the Task report columns: S.No (the table adds it), Date, Time, Employee, Work, Candidate ... Remarks; no Calls', () => {
+  assert.deepEqual(w.WORK_COLUMNS.map((c) => c.label), ['Date', 'Time', 'Employee', 'Work', 'Candidate', 'Passport', 'Job title', 'Client', 'Stage', 'Status', 'Remarks'])
+  assert.ok(!w.WORK_TYPES.some((t) => /call/i.test(t.label)))
 })
 
-test('work on an off day still shows as work, and items the server left out ("more") count as work', () => {
-  assert.equal(w.workedOn(day({ off: true, custom: [entry] }), TODAY), 'custom')
-  assert.equal(w.workedOn(day({ tasksMore: 3 }), TODAY), 'tasks')
-  assert.equal(w.workedOn(day({ customMore: 1, tasks: [task] }), TODAY), 'both')
-  assert.equal(w.workedOn(day({ tasksMore: -2 }), TODAY), 'none')
+test('the filters are the server\'s: employee, work type (a group or one kind), Custom report status, search', () => {
+  assert.deepEqual(ids({}), ['a', 'b', 'c', 'd', 'e'])
+  assert.deepEqual(ids({ userId: 'u2' }), ['c'])
+  assert.deepEqual(ids({ kind: 'tasks' }), ['a', 'b', 'c'])
+  assert.deepEqual(ids({ kind: 'custom' }), ['d', 'e'])
+  assert.deepEqual(ids({ kind: 'stage' }), ['a'])
+  assert.deepEqual(ids({ kind: 'remark' }), ['b'])
+  assert.deepEqual(ids({ kind: 'added' }), ['c'])
+  assert.deepEqual(ids({ status: 'pending' }), ['e'])
+  assert.deepEqual(ids({ status: 'completed' }), ['d'])           // only Custom report entries have a status to filter on
+  assert.deepEqual(ids({ q: '  abc   CO ' }), ['d'])
+  assert.deepEqual(ids({ q: 'p1234567' }), ['a', 'b', 'c'])
+  assert.deepEqual(ids({ q: 'visa', kind: 'custom' }), ['e'])
 })
 
-test('the server noWork flag decides No work: a day before attendance was recorded is not No work, a counted day is', () => {
-  assert.equal(w.workedOn(day({ noWork: false }), TODAY), 'future')
-  assert.equal(w.workedOn(day({ noWork: true }), TODAY), 'none')
-  assert.equal(w.workedOn(day({ noWork: false, tasks: [task] }), TODAY), 'tasks')
+test('the server filters with the same words (so the Excel file holds the rows the screen lists)', async () => {
+  const service = await read('../../backend/app/services/daily_work_month.py')
+  assert.match(service, /KIND_FILTERS = \{"tasks": None, "custom": "Custom report", "stage": "Stage completed", "remark": "Remark", "added": "Candidate added"\}/)
+  assert.match(service, /SEARCH_FIELDS = \("employee", "candidate", "passport", "jobTitle", "client", "stage", "status", "remarks"\)/)
+  assert.match(service, /WORK_HEADERS = \("S\.No", "Date", "Time", "Employee", "Work", "Candidate", "Passport", "Job title", "Client", "Stage", "Status", "Remarks"\)/)
+  for (const type of w.WORK_TYPES.filter((t) => t.value && t.value !== 'tasks')) assert.ok(service.includes(`"${type.value}": "${type.label}"`), type.value)
 })
 
-test('the words of each kind of day (the Worked on column)', () => {
-  assert.deepEqual(w.WORKED_ON_LABEL, { tasks: 'Tasks', custom: 'Custom report', both: 'Both', none: 'No work', off: 'Off', future: '–' })
-  assert.equal(w.WORKED_ON_LETTER, undefined)                              // the letter grid is gone
-  assert.deepEqual(w.CUSTOM_STATUS_LABEL, { pending: 'Pending', completed: 'Completed' })
+test('the count line: items, each Tasks kind, the Custom report entries and their statuses', () => {
+  assert.deepEqual(w.workCounts(ROWS), { items: 5, stages: 1, remarks: 1, added: 1, custom: 2, customCompleted: 1, customPending: 1 })
+  assert.equal(w.countLine(ROWS), '5 items · Stages completed 1 · Remarks 1 · Candidates added 1 · Custom report 2 (completed 1, pending 1)')
+  assert.match(w.countLine([ROWS[0]]), /^1 item · /)
 })
 
-test('a date reads as "Tue 01 Dec"; the table has it as Date "01 Dec 2026" and Day "Tue"', () => {
-  assert.equal(w.dayLabel('2026-12-01'), 'Tue 01 Dec')
-  assert.equal(w.dayLabel('2026-12-28'), 'Mon 28 Dec')
-  assert.equal(w.dayLabel('2027-02-07'), 'Sun 07 Feb')
-  assert.equal(w.dateText('2026-12-01'), '01 Dec 2026')
-  assert.equal(w.dateText('2027-02-07'), '07 Feb 2027')
-  assert.equal(w.dateText('soon'), 'soon')
-  assert.equal(w.weekdayText('2026-12-01'), 'Tue')
-  assert.equal(w.weekdayText('2026-12-27'), 'Sun')
+test('the period: the 1st of the month to today by default; a month arrow gives that whole month, never past today', () => {
+  assert.deepEqual(w.defaultWorkRange('2026-12-28'), { from: '2026-12-01', to: '2026-12-28' })
+  assert.deepEqual(w.monthWorkRange('2026-11', '2026-12-28'), { from: '2026-11-01', to: '2026-11-30' })
+  assert.deepEqual(w.monthWorkRange('2026-12', '2026-12-28'), { from: '2026-12-01', to: '2026-12-28' })
+  assert.deepEqual(w.monthWorkRange('2024-02', '2026-12-28'), { from: '2024-02-01', to: '2024-02-29' })
+  assert.equal(w.shiftWorkMonth({ from: '2026-01-15', to: '2026-01-20' }, -1), '2025-12')
+  assert.equal(w.shiftWorkMonth({ from: '2026-12-01', to: '2026-12-28' }, 1), '2027-01')
+  assert.ok(w.isWorkRange({ from: '2026-12-01', to: '2026-12-01' }))
+  assert.ok(!w.isWorkRange({ from: '2026-12-02', to: '2026-12-01' }))
+  assert.ok(!w.isWorkRange({ from: '2024-01-01', to: '2026-12-01' }))       // at most a year
+  assert.ok(!w.isWorkRange({ from: '', to: '2026-12-01' }))
+  assert.equal(w.rangeText({ from: '2026-12-01', to: '2026-12-28' }), '01 Dec 2026 to 28 Dec 2026')
+  assert.equal(w.rangeText({ from: '2026-12-05', to: '2026-12-05' }), '05 Dec 2026')
 })
 
-test('an item time is shown in the agency zone, "HH:MM" is kept, anything else is left out', () => {
-  assert.equal(w.timeText('2026-12-01T05:02:00Z', 'Asia/Kolkata'), '10:32')
-  assert.equal(w.timeText('9:05', 'Asia/Kolkata'), '09:05')
-  assert.equal(w.timeText('', 'Asia/Kolkata'), '')
-  assert.equal(w.timeText('2026-12-01', 'Asia/Kolkata'), '')
-  assert.equal(w.timeText('soon', 'Asia/Kolkata'), '')
+test('the cards add up the people listed', () => {
+  const t = (taskDays, noWorkDays) => ({ totals: { taskDays, customDays: 1, bothDays: 0, noWorkDays } })
+  assert.deepEqual(w.addTotals([t(3, 2), t(1, 0)]), { taskDays: 4, customDays: 2, bothDays: 0, noWorkDays: 2 })
+  assert.deepEqual(w.addTotals([]), { taskDays: 0, customDays: 0, bothDays: 0, noWorkDays: 0 })
 })
 
-test('"+N more" only when the server left items out, and a task reads with its kind', () => {
-  assert.equal(w.moreText(3), '+3 more')
-  assert.equal(w.moreText(0), '')
-  assert.equal(w.taskLine(task), 'Call: Followed up Ravi')
-  assert.equal(w.taskLine({ ...task, kind: '' }), 'Followed up Ravi')
+test('the addresses and the Excel request: the period, the filters and the rows in the order the table lists them', () => {
+  const range = { from: '2026-12-01', to: '2026-12-28' }
+  assert.equal(w.workReportPath(range), '/reports/monthly-statement/work-report?from=2026-12-01&to=2026-12-28')
+  assert.equal(w.WORK_EXPORT_PATH, '/reports/monthly-statement/work-report/export.xlsx')
+  assert.equal(w.workFileName(range), 'work-report-2026-12-01-to-2026-12-28.xlsx')
+  assert.deepEqual(w.workExportBody(range, F({ kind: 'custom' }), [ROWS[4], ROWS[3]]),
+    { from: '2026-12-01', to: '2026-12-28', userId: null, kind: 'custom', status: '', q: '', ids: ['e', 'd'] })
 })
 
-const counts = (over = {}) => ({ calls: 0, stages: 0, remarks: 0, added: 0, custom: 0, customCompleted: 0, customPending: 0, ...over })
-const remark = { at: '2026-12-01T06:00:00Z', kind: 'Remark', text: 'Ravi – joining Monday' }
-
-test('the columns: S.No, Date, Day, Worked on, then Tasks (four kinds and the total) and Custom report (entries, completed, pending)', () => {
-  assert.deepEqual(w.FIGURE_COLUMNS.map((c) => c.label), ['Calls', 'Stages completed', 'Remarks', 'Candidates added', 'Task total', 'Entries', 'Completed', 'Pending'])
-  assert.deepEqual(w.FIGURE_COLUMNS.map((c) => c.group), ['tasks', 'tasks', 'tasks', 'tasks', 'tasks', 'custom', 'custom', 'custom'])
-  assert.deepEqual(w.GROUP_SPAN, { tasks: 5, custom: 3 })
-  assert.deepEqual(w.TASK_KIND, { calls: 'Call', stages: 'Stage completed', remarks: 'Remark', added: 'Candidate added' })   // the server's words
-})
-
-test('a day\'s figures are the server counts (exact past the 50-item lists), else counted from the lists', () => {
-  const capped = day({ tasks: [remark], tasksMore: 54, counts: counts({ remarks: 55 }) })
-  assert.deepEqual(w.dayCounts(capped), counts({ remarks: 55 }))
-  assert.equal(w.taskTotal(w.dayCounts(capped)), 55)
-  assert.equal(w.figure(w.dayCounts(capped), 'taskTotal'), 55)
-  const old = day({ tasks: [task, remark, { ...task, kind: 'Stage completed' }], custom: [entry, { ...entry, status: 'completed' }] })
-  assert.deepEqual(w.dayCounts(old), counts({ calls: 1, stages: 1, remarks: 1, custom: 2, customCompleted: 1, customPending: 1 }))
-  assert.deepEqual(w.dayCounts(undefined), counts())
-  assert.deepEqual(w.dayCounts(day({ counts: { calls: -1, remarks: 2.7 } })), counts({ remarks: 2 }))   // junk is never a negative figure
-})
-
-test('a person\'s and everyone\'s period figures add up the days (or take the server sum)', () => {
-  const a = { userId: 'a', name: 'A', role: 'Recruiter', totals: { taskDays: 2, customDays: 1, bothDays: 0, noWorkDays: 3 },
-    days: [day({ counts: counts({ calls: 2 }) }), day({ date: '2026-12-02', counts: counts({ custom: 3, customPending: 3 }) })] }
-  assert.deepEqual(w.personCounts(a), counts({ calls: 2, custom: 3, customPending: 3 }))
-  const b = { ...a, userId: 'b', counts: counts({ remarks: 9 }) }
-  assert.deepEqual(w.personCounts(b), counts({ remarks: 9 }))
-  const all = w.everyoneTotals([a, b])
-  assert.deepEqual(all.days, { taskDays: 4, customDays: 2, bothDays: 0, noWorkDays: 6 })
-  assert.deepEqual(all.counts, counts({ calls: 2, remarks: 9, custom: 3, customPending: 3 }))
-})
-
-test('what is behind a figure: the items of that column, and how many the list leaves out', () => {
-  const d = day({ tasks: [task, remark], tasksMore: 3, counts: counts({ calls: 1, remarks: 4 }),
-    custom: [entry, { ...entry, text: 'Done one', status: 'completed' }], customMore: 0 })
-  d.counts.custom = 2; d.counts.customCompleted = 1; d.counts.customPending = 1
-  const remarks = w.figureItems(d, 'remarks')
-  assert.deepEqual(remarks.items.map((i) => i.text), ['Ravi – joining Monday'])
-  assert.equal(remarks.more, 3)
-  assert.equal(w.figureItems(d, 'taskTotal').items.length, 2)
-  assert.equal(w.figureItems(d, 'taskTotal').more, 3)
-  assert.deepEqual(w.figureItems(d, 'customCompleted').items.map((i) => [i.text, i.tag, i.tone]), [['Done one', 'Completed', 'completed']])
-  assert.deepEqual(w.figureItems(d, 'customPending').items.map((i) => i.tone), ['pending'])
-  assert.equal(w.figureItems(d, 'custom').items.length, 2)
-  const column = w.FIGURE_COLUMNS.find((c) => c.key === 'remarks')
-  assert.equal(w.figureTooltip(d, column, 'Asia/Kolkata'), ['Tue 01 Dec, Tasks: Remarks 4', '• 11:30 Ravi – joining Monday', '• +3 more', 'Click to see the list'].join('\n'))
-  assert.equal(w.figureTooltip(d, w.FIGURE_COLUMNS.find((c) => c.key === 'stages'), 'Asia/Kolkata'), '')   // a zero has no list
-})
-
-test('the employee picker: the first person by default, the first again when the pick is gone, null for All employees', () => {
-  const people = [{ userId: 'a', name: 'A', days: [] }, { userId: 'b', name: 'B', days: [] }]
-  assert.equal(w.pickedPerson(people, '').userId, 'a')
-  assert.equal(w.pickedPerson(people, 'b').userId, 'b')
-  assert.equal(w.pickedPerson(people, 'gone').userId, 'a')
-  assert.equal(w.pickedPerson(people, w.ALL_PEOPLE), null)
-  assert.equal(w.pickedPerson([], ''), null)
-  const byDate = w.daysByDate({ days: [day(), day({ date: '2026-12-02' })] })
-  assert.deepEqual([...byDate.keys()], ['2026-12-01', '2026-12-02'])
-})
-
-test('the addresses and the Excel file name, for a month and for a date range', () => {
-  assert.equal(w.dailyWorkPath('2026-12'), '/reports/monthly-statement/daily-work?year=2026&month=12')
-  assert.equal(w.dailyWorkPath('2026-01'), '/reports/monthly-statement/daily-work?year=2026&month=1')
-  const range = { from: '2026-12-01', to: '2026-12-10' }
-  assert.equal(w.dailyWorkPath('2026-12', range), '/reports/monthly-statement/daily-work?year=2026&month=12&from_date=2026-12-01&to_date=2026-12-10')
-  assert.equal(w.dailyWorkExportPath('2026-12'), '/reports/monthly-statement/daily-work/export?year=2026&month=12')
-  assert.equal(w.dailyWorkExportPath('2026-12', range), '/reports/monthly-statement/daily-work/export?year=2026&month=12&from_date=2026-12-01&to_date=2026-12-10')
-  assert.equal(w.dailyWorkFileName('2026-12'), 'daily-work-2026-12.xlsx')
-  assert.equal(w.dailyWorkFileName('2026-12', range), 'daily-work-2026-12-01-to-2026-12-10.xlsx')
-})
-
-test('the screen: spreadsheet tables with a two-level heading, a figure per column, a Total row, the list behind a figure, the Excel download', async () => {
+test('the screen: the Task report table (DataTable, S.No, sortable headings with filters, 100 a page), the filters above it, the server Excel', async () => {
   const screen = await read('../src/features/reports/daily-work.tsx')
-  assert.match(screen, /<SerialHead rowSpan=\{2\} \/>/)
-  assert.match(screen, /<SerialCell n=\{index \+ 1\} \/>/)
-  assert.match(screen, /WORKED_ON_LABEL\[kind\]/)
-  assert.match(screen, /All employees/)
-  for (const heading of ['>Date<', '>Day<', '>Worked on<', '>Employee<', '>Role<', '>Days on<', '>Tasks<', '>Custom report<', '>Total<']) assert.ok(screen.includes(heading), heading)
-  assert.match(screen, /colSpan=\{GROUP_SPAN\.tasks\}/)
-  assert.match(screen, /colSpan=\{GROUP_SPAN\.custom\}/)
-  assert.equal((screen.match(/<tfoot>/g) || []).length, 2)                 // both tables end with a Total row
-  assert.equal((screen.match(/className="rm-scroll dwk-scroll"/g) || []).length, 2)   // both scroll sideways in their own box
-  assert.match(screen, /className="rm-table dwk-sheet dwk-days"/)
-  assert.match(screen, /className="rm-table dwk-sheet dwk-all"/)
-  assert.match(screen, /aria-expanded=\{picked\}/)                        // a figure opens its list under the row
-  assert.match(screen, /title=\{figureTooltip\(day, column, zone\)\}/)
-  assert.match(screen, /<FigureDetail /)
-  assert.doesNotMatch(screen, /dwk-letter|WORKED_ON_LETTER|dayTooltip/)
-  assert.match(screen, /downloadApiFile\(dailyWorkExportPath\(month, range\), dailyWorkFileName\(month, range\)\)/)
+  assert.match(screen, /<DataTable compact gridLines sticky maxHeight="72vh" pageSize=\{100\} paginationPosition="top"/)
+  assert.match(screen, /sortable: true, filterable: FILTERED\.has\(key\)/)
+  assert.match(screen, /className="cs-table"/)
+  for (const label of ['From date', 'To date', 'Employee', 'All employees', 'Work type', 'Status', 'Search', 'Previous month', 'Next month']) assert.ok(screen.includes(label), label)
+  assert.match(screen, /\{admin && <label className="rm-filter">\s*<span>Employee<\/span>/)          // a recruiter sees only their own work
+  assert.match(screen, /downloadApiFile\(WORK_EXPORT_PATH, workFileName\(range\), 90_000, workExportBody\(range, filters, view\.rows\(\)\)\)/)
+  assert.match(screen, /countLine\(shown\)/)
   for (const label of ['Days on Tasks', 'Days on Custom report', "'Both'", 'No work days']) assert.ok(screen.includes(label), label)
-  assert.match(screen, /noWorkDays > 0 \? 'amber'/)
-  assert.match(screen, /onClick=\{\(\) => onPick\(person\.userId\)\}/)   // a name in the overview opens that person
+  assert.doesNotMatch(screen, /FigureDetail|DrilldownDrawer|SerialHead|tfoot|Calls/)                    // no count grid, no drill card, no Calls
+  assert.match(screen, /max=\{today \|\| undefined\}/)                                                    // no day after today
+  const statement = await read('../src/features/reports/monthly-statement.tsx')
+  assert.match(statement, /<DailyWorkReport today=\{today\} switcher=\{switcher\} \/>/)                   // its own dates; Attendance and pay keeps its month
 })
 
-test('the look uses theme tokens only (dark mode follows); a narrow screen scrolls the sheet with S.No and the date pinned', async () => {
+test('the look uses theme tokens only (dark mode follows); on a phone the two dates share a row', async () => {
   const css = await read('../src/styles/monthly-statement.css')
-  const own = css.slice(css.indexOf('.dwk'))
+  const own = css.slice(css.indexOf('Monthly statement > Work report'))
   assert.doesNotMatch(own.replace(/var\(--[a-z0-9-]+, #[0-9a-f]+\)/gi, ''), /#[0-9a-f]{3,6}\b/i)
-  assert.match(own, /@media screen and \(max-width: 899px\)[\s\S]*\.dwk-pin-2 \{ position: sticky; left: 56px;/)
-  assert.doesNotMatch(own, /dwk-days tbody tr \{ display: grid;/)          // the day table stays a table on a phone
-  assert.match(own, /\.dwk-items \{[^}]*max-height:[^}]*overflow-y: auto;/)
-  assert.match(own, /tr\.is-nowork > :is\(td, th\) \{ background: color-mix\(in srgb, var\(--warning-fill\)/)
+  assert.doesNotMatch(css, /\.dwk/)
+  assert.match(own, /@media \(max-width: 700px\) \{\s*\.wr \.wr-period \{ flex: 1 1 100%; flex-wrap: nowrap; \}/)
 })

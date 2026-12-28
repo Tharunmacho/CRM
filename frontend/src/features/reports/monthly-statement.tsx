@@ -81,7 +81,8 @@ export function MonthlyStatementReport() {
     </form>
   </>
 
-  if (view === 'daily-work') return <DailyWorkReport month={month} range={range} title={title} today={today} switcher={switcher} period={period} />
+  // The Work report keeps its own From / To dates (1st of this month to today by default); Attendance and pay keeps its month.
+  if (view === 'daily-work') return <DailyWorkReport today={today} switcher={switcher} />
 
   return <div className="rm ms">
     <div className="rm-cards"><SummaryCards items={cards} /></div>

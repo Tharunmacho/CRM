@@ -19,12 +19,12 @@ export interface StatementResult {
 }
 
 /**
- * The statement's two views: attendance and pay (the default, no `?view=`), and Daily work (`?view=daily-work`): what each person worked on,
- * day by day (Tasks, Custom report, both or nothing), kept apart from the attendance figures.
+ * The statement's two views: attendance and pay (the default, no `?view=`), and the Work report (`?view=daily-work`, the key kept for old
+ * links): every item of work of the chosen dates, Tasks and Custom report in one list, kept apart from the attendance figures.
  */
 export type StatementView = 'pay' | 'daily-work'
 export const STATEMENT_VIEWS: readonly { key: StatementView; label: string }[] = [
-  { key: 'pay', label: 'Attendance and pay' }, { key: 'daily-work', label: 'Daily work' },
+  { key: 'pay', label: 'Attendance and pay' }, { key: 'daily-work', label: 'Work report' },
 ]
 
 /** The view the address asks for: `?view=daily-work`, anything else is attendance and pay. */

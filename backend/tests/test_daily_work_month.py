@@ -96,7 +96,8 @@ def seed(sessions):
         db.add(AttendanceCalendarDay(user_id="asha", attendance_date=nov(9), status="PL", reason="Approved leave", actor_id="admin"))
 
         for key, name, owner in (("c1", "Ravi Kumar", "asha"), ("c2", "Old Candidate", "asha"), ("c3", "Ravi's Candidate", "ravi")):
-            db.add(Candidate(id=key, ref=f"CND-{key}", name=name, phone=f"90000{key[-1]}0000", source=Source.walk_in, owner_id=owner))
+            db.add(Candidate(id=key, ref=f"CND-{key}", name=name, phone=f"90000{key[-1]}0000", source=Source.walk_in, owner_id=owner,
+                             passport_no=f"p{key[-1]}234567"))
         db.flush()
         for key, owner in (("c1", "asha"), ("c2", "asha"), ("c3", "ravi")):
             db.add(Application(id=f"app-{key}", candidate_id=key, order_id="order", owner_id=owner, current_stage=2, status=ApplicationStatus.active))
@@ -182,7 +183,7 @@ def test_the_answer_has_the_agreed_shape(world):
     asha = person(report, "asha")
     assert set(asha) == {"userId", "name", "role", "totals", "counts", "days"} and asha["role"] == "Recruiter"
     assert set(asha["totals"]) == {"taskDays", "customDays", "bothDays", "noWorkDays"}
-    assert set(asha["counts"]) == {"calls", "stages", "remarks", "added", "custom", "customCompleted", "customPending"}
+    assert set(asha["counts"]) == {"stages", "remarks", "added", "custom", "customCompleted", "customPending"}
     assert [row["date"] for row in asha["days"]] == report["days"]
     assert set(asha["days"][0]) == {"date", "off", "noWork", "counts", "tasks", "tasksMore", "custom", "customMore"}
     assert set(asha["days"][0]["counts"]) == set(asha["counts"])
@@ -197,14 +198,15 @@ def test_the_answer_has_the_agreed_shape(world):
 
 def test_a_day_on_tasks_only_lists_the_work_oldest_first(world):
     second = day(build(world), "asha", "2026-11-02")
-    assert [item["kind"] for item in second["tasks"]] == ["Call", "Stage completed", "Remark", "Candidate added"]
-    call, moved, remark, added = second["tasks"]
-    assert call["text"] == "Ravi Kumar – Initial call: Interested" and call["at"] == "2026-11-02T10:30:00+05:30"
+    # initial calls are no longer work of the report (the MD asked for them out): a prescreening "yes" is its stage completion
+    assert [item["kind"] for item in second["tasks"]] == ["Stage completed", "Remark", "Candidate added"]
+    moved, remark, added = second["tasks"]
+    assert moved["at"] == "2026-11-02T11:00:00+05:30"
     assert moved["text"] == "Ravi Kumar – Forwarded to client: Forwarded (Welder · Gulf Builders)"
     assert remark["text"].startswith("Ravi Kumar – xxx") and len(remark["text"]) <= len("Ravi Kumar – ") + service.REMARK_CHARS
     assert added["text"] == "New Person"
     assert second["custom"] == [] and second["off"] is False and second["tasksMore"] == 0
-    assert second["counts"] == {"calls": 1, "stages": 1, "remarks": 1, "added": 1, "custom": 0, "customCompleted": 0, "customPending": 0}
+    assert second["counts"] == {"stages": 1, "remarks": 1, "added": 1, "custom": 0, "customCompleted": 0, "customPending": 0}
 
 
 def test_a_day_on_the_custom_report_only_shows_every_page(world):
@@ -212,7 +214,7 @@ def test_a_day_on_the_custom_report_only_shows_every_page(world):
     assert third["tasks"] == []
     assert [(item["text"], item["status"]) for item in third["custom"]] == [
         ("Client: ABC Co · Work: Called 5 leads", "completed"), ("Note: Old page entry", "pending")]   # a deleted column never shows
-    assert third["counts"] == {"calls": 0, "stages": 0, "remarks": 0, "added": 0, "custom": 2, "customCompleted": 1, "customPending": 1}
+    assert third["counts"] == {"stages": 0, "remarks": 0, "added": 0, "custom": 2, "customCompleted": 1, "customPending": 1}
 
 
 def test_a_day_on_both_and_entry_at_overrides_created_at(world):
@@ -240,7 +242,7 @@ def test_lists_are_capped_and_the_rest_counted(world):
     assert len(sixth["tasks"]) == 50 and sixth["tasksMore"] == 5
     assert len(seventh["custom"]) == 50 and seventh["customMore"] == 2
     # the figures count every real item, also the ones past the cap
-    assert sixth["counts"] == {"calls": 0, "stages": 0, "remarks": 55, "added": 0, "custom": 0, "customCompleted": 0, "customPending": 0}
+    assert sixth["counts"] == {"stages": 0, "remarks": 55, "added": 0, "custom": 0, "customCompleted": 0, "customPending": 0}
     assert seventh["counts"]["custom"] == 52 == len(seventh["custom"]) + seventh["customMore"]
     assert seventh["counts"]["customCompleted"] + seventh["counts"]["customPending"] == 52
     assert all(len(item["text"]) <= service.CUSTOM_CHARS for item in seventh["custom"])
@@ -263,11 +265,11 @@ def test_totals(world):
     # Tasks: 2nd, 4th, 6th. Custom: 3rd, 4th, 7th. Both: 4th. No work: 24 working days in (25 Mon-Sat less the leave day) less those five.
     assert asha["totals"] == {"taskDays": 3, "customDays": 3, "bothDays": 1, "noWorkDays": 19}
     # every real item of the month: remarks 1 + 55 (past the cap too), entries 2 + 1 + 52 (52 completed on the 7th)
-    assert asha["counts"] == {"calls": 1, "stages": 2, "remarks": 56, "added": 1, "custom": 55, "customCompleted": 53, "customPending": 2}
+    assert asha["counts"] == {"stages": 2, "remarks": 56, "added": 1, "custom": 55, "customCompleted": 53, "customPending": 2}
 
 
 def test_the_figures_are_the_items_of_each_day_and_sum_to_the_person(world):
-    kinds = {"Call": "calls", "Stage completed": "stages", "Remark": "remarks", "Candidate added": "added"}
+    kinds = {"Stage completed": "stages", "Remark": "remarks", "Candidate added": "added"}
     for row in build(world)["people"]:
         for d in row["days"]:
             c = d["counts"]
@@ -342,7 +344,7 @@ def test_the_export_opens_with_the_right_sheets_and_headers(client):
     book = load_workbook(BytesIO(response.content))
     assert book.sheetnames == ["Daily work", "Totals"]
     rows = list(book["Daily work"].values)
-    assert list(rows[0]) == ["S.No", "Employee", "Date", "Day", "Worked on", "Calls", "Stages completed", "Remarks", "Candidates added", "Task total",
+    assert list(rows[0]) == ["S.No", "Employee", "Date", "Day", "Worked on", "Stages completed", "Remarks", "Candidates added", "Task total",
                              "Custom entries", "Completed", "Pending", "Details"]
     assert book["Daily work"].freeze_panes == "A2"
     assert len(rows) == 1 + 3 * 30 and [row[0] for row in rows[1:4]] == [1, 2, 3]
@@ -350,20 +352,20 @@ def test_the_export_opens_with_the_right_sheets_and_headers(client):
     assert by_day[("Yuvaraj", nov(2))][4] == "Tasks" and by_day[("Yuvaraj", nov(3))][4] == "Custom report"
     assert by_day[("Yuvaraj", nov(4))][4] == "Tasks and Custom report" and by_day[("Yuvaraj", nov(5))][4] == "No work"
     assert by_day[("Yuvaraj", nov(8))][4] == "Off" and by_day[("Yuvaraj", nov(2))][3] == "Mon"
-    assert list(by_day[("Yuvaraj", nov(2))][5:13]) == [1, 1, 1, 1, 4, 0, 0, 0]
-    assert by_day[("Yuvaraj", nov(2))][13].split("\n")[0] == "10:30 Call: Ravi Kumar – Initial call: Interested"
-    assert list(by_day[("Yuvaraj", nov(3))][5:13]) == [0, 0, 0, 0, 0, 2, 1, 1]
-    assert by_day[("Yuvaraj", nov(3))][13].split("\n") == [
+    assert list(by_day[("Yuvaraj", nov(2))][5:12]) == [1, 1, 1, 3, 0, 0, 0]
+    assert by_day[("Yuvaraj", nov(2))][12].split("\n")[0] == "11:00 Stage completed: Ravi Kumar – Forwarded to client: Forwarded (Welder · Gulf Builders)"
+    assert list(by_day[("Yuvaraj", nov(3))][5:12]) == [0, 0, 0, 0, 2, 1, 1]
+    assert by_day[("Yuvaraj", nov(3))][12].split("\n") == [
         "11:00 Custom report: Client: ABC Co · Work: Called 5 leads (completed)", "15:00 Custom report: Note: Old page entry (pending)"]
-    assert by_day[("Yuvaraj", nov(6))][7] == 55 and by_day[("Yuvaraj", nov(6))][13].endswith("... and 5 more")   # the figure is exact past the cap
-    assert by_day[("Yuvaraj", nov(7))][10:13] == (52, 52, 0)
-    assert by_day[("Yuvaraj", nov(8))][13] is None                              # an off day with nothing: no details
+    assert by_day[("Yuvaraj", nov(6))][6] == 55 and by_day[("Yuvaraj", nov(6))][12].endswith("... and 5 more")   # the figure is exact past the cap
+    assert by_day[("Yuvaraj", nov(7))][9:12] == (52, 52, 0)
+    assert by_day[("Yuvaraj", nov(8))][12] is None                              # an off day with nothing: no details
     totals = list(book["Totals"].values)
-    assert list(totals[0]) == ["S.No", "Employee", "Role", "Days on Tasks", "Days on Custom report", "Both", "No work days", "Calls",
+    assert list(totals[0]) == ["S.No", "Employee", "Role", "Days on Tasks", "Days on Custom report", "Both", "No work days",
                                "Stages completed", "Remarks", "Candidates added", "Custom entries", "Completed", "Pending"]
     assert list(totals[1])[:3] == [1, "Gayathri", "Admin"]
-    assert list(totals[2]) == [2, "Yuvaraj", "Recruiter", 3, 3, 1, 19, 1, 2, 56, 1, 55, 53, 2]
-    assert totals[-1][1] == "Total" and totals[-1][3:] == tuple(sum(row[c] for row in totals[1:-1]) for c in range(3, 14))
+    assert list(totals[2]) == [2, "Yuvaraj", "Recruiter", 3, 3, 1, 19, 2, 56, 1, 55, 53, 2]
+    assert totals[-1][1] == "Total" and totals[-1][3:] == tuple(sum(row[c] for row in totals[1:-1]) for c in range(3, 13))
     assert len(totals) == 1 + 3 + 1
     # "No work" rows are exactly the No work total (Srivathsala has no attendance: none of her days is No work)
     assert [sum(row[4] == "No work" for row in rows[1:] if row[1] == name) for name in ("Yuvaraj", "Srivathsala")] == [19, totals[3][6]]
@@ -374,3 +376,118 @@ def test_the_export_opens_with_the_right_sheets_and_headers(client):
 def test_custom_text_uses_the_page_columns():
     assert service.custom_text({"a": " x ", "b": "", "c": "z"}, [{"id": "a", "name": "A"}, {"id": "b", "name": "B"}, {"id": "c", "name": "C", "deleted": True}]) == "A: x"
     assert service.custom_text({}, None) == ""
+
+
+# ------------------------------------------------------------------ the Work report (Tasks and Custom report merged, one row per item)
+
+FIGURE_OF_WORK = {"Stage completed": "stages", "Remark": "remarks", "Candidate added": "added"}
+
+
+def detailed(world, **kwargs):
+    with world.sessions() as db:
+        return service.build(db, db.get(User, "admin"), 2026, 11, now=NOW, detail=True, **kwargs)
+
+
+def test_the_work_rows_are_exactly_the_figures_of_every_person_day_and_kind(world):
+    report = detailed(world)
+    rows = report["rows"]
+    assert report["people"] == build(world)["people"]            # detail adds rows; the figures and lists are unchanged
+    for row in report["people"]:
+        for d in row["days"]:
+            mine = [r for r in rows if r["userId"] == row["userId"] and r["date"] == d["date"]]
+            for kind, key in FIGURE_OF_WORK.items():
+                assert sum(r["work"] == kind for r in mine) == d["counts"][key], (row["name"], d["date"], kind)
+            custom = [r for r in mine if r["work"] == "Custom report"]
+            assert len(custom) == d["counts"]["custom"]
+            assert sum(r["status"] == "Completed" for r in custom) == d["counts"]["customCompleted"]
+            assert sum(r["status"] == "Pending" for r in custom) == d["counts"]["customPending"]
+        assert sum(r["userId"] == row["userId"] for r in rows) == sum(row["counts"][key] for key in ("stages", "remarks", "added", "custom"))
+    # past the 50-item lists: every item is a row
+    assert sum(r["date"] == "2026-11-06" and r["work"] == "Remark" for r in rows) == 55
+    assert sum(r["date"] == "2026-11-07" and r["work"] == "Custom report" for r in rows) == 52
+    assert len({r["id"] for r in rows}) == len(rows)
+    assert [r["at"] for r in rows] == sorted(r["at"] for r in rows)     # oldest first
+    assert service.work_counts(rows) == {"items": len(rows), **{key: sum(p["counts"][key] for p in report["people"]) for key in
+                                         ("stages", "remarks", "added", "custom", "customCompleted", "customPending")}}
+
+
+def test_a_work_row_has_the_task_report_fields(world):
+    rows = detailed(world)["rows"]
+    second = [r for r in rows if r["date"] == "2026-11-02" and r["userId"] == "asha"]
+    assert [r["work"] for r in second] == ["Stage completed", "Remark", "Candidate added"]
+    stage, remark, added = second
+    assert {k: stage[k] for k in ("time", "employee", "candidate", "passport", "jobTitle", "client", "stage", "status", "group")} == {
+        "time": "11:00", "employee": "Yuvaraj", "candidate": "Ravi Kumar", "passport": "P1234567", "jobTitle": "Welder", "client": "Gulf Builders",
+        "stage": "Forwarded to client", "status": "Forwarded", "group": "tasks"}
+    assert stage["remarks"] == "Spoke to him, joining next week"       # the placement's latest remark (the deleted one never)
+    assert (remark["candidate"], remark["client"], remark["stage"], remark["remarks"]) == ("Ravi Kumar", "Gulf Builders", "Stage", "x" * 400)
+    assert (added["candidate"], added["remarks"]) == ("New Person", "Phone: 9100000001 · Source: Walk-in")
+    third = [r for r in rows if r["date"] == "2026-11-03"]
+    assert [(r["work"], r["client"], r["status"], r["remarks"], r["group"]) for r in third] == [
+        ("Custom report", "ABC Co", "Completed", "Work: Called 5 leads", "custom"), ("Custom report", "", "Pending", "Note: Old page entry", "custom")]
+    assert not any("hidden" in r["remarks"] for r in rows)                # a deleted column never shows
+
+
+def test_the_work_rows_match_the_task_reports_stage_completions(world):
+    from app.services import client_status
+    first, last = nov(1), nov(30)
+    rows = detailed(world)["rows"]
+    titles = {title: no for no, title in statement_service.STAGE_TITLES.items()}
+    with world.sessions() as db:
+        completed = client_status.read_completed(db, db.get(User, "admin"), "Asia/Kolkata", first, last)
+    for uid in ("asha", "ravi"):
+        ours = {(r["candidateId"], titles[r["stage"]]) for r in rows if r["userId"] == uid and r["work"] == "Stage completed"}
+        theirs = {(r["candidateId"], r["completedStage"]) for r in completed if r["ownerId"] == uid}
+        assert ours == theirs and ours
+
+
+def test_the_work_filters():
+    rows = [service._row("a", None, "Stage completed", candidate="Ravi", client="Gulf"), service._row("b", None, "Remark", candidate="Sam"),
+            service._row("c", None, "Custom report", status="Completed", remarks="Office work"), service._row("d", None, "Custom report", status="Pending")]
+    ids = lambda **kw: [r["id"] for r in service.filter_rows(rows, **kw)]     # noqa: E731
+    assert ids() == ["a", "b", "c", "d"]
+    assert ids(kind="tasks") == ["a", "b"] and ids(kind="custom") == ["c", "d"] and ids(kind="remark") == ["b"]
+    assert ids(status="pending") == ["d"] and ids(status="completed") == ["c"]
+    assert ids(q="  GULF ") == ["a"] and ids(q="office") == ["c"]
+
+
+def test_the_work_report_route_and_its_scope(client):
+    period = {"from": "2026-11-01", "to": "2026-11-30"}
+    answer = client.get("/api/reports/monthly-statement/work-report", params=period)
+    assert answer.status_code == 200 and answer.headers["cache-control"] == "private, no-store"
+    body = answer.json()
+    assert set(body) == {"label", "from", "to", "timezone", "asOf", "monthComplete", "people", "rows"}
+    assert [p["name"] for p in body["people"]] == ["Gayathri", "Yuvaraj", "Srivathsala"] and "days" not in body["people"][0]
+    assert {r["userId"] for r in body["rows"]} == {"asha", "ravi"}
+    assert set(body["rows"][0]) == {"id", "at", "date", "time", "userId", "employee", "work", "group", "candidateId", "candidate", "passport",
+                                    "jobTitle", "client", "stage", "status", "remarks"}
+    one = client.get("/api/reports/monthly-statement/work-report", params={**period, "userId": "ravi"}).json()
+    assert {r["userId"] for r in one["rows"]} == {"ravi"} and [p["userId"] for p in one["people"]] == ["ravi"]
+    client.role[0] = "asha"                                            # a recruiter: only themself
+    own = client.get("/api/reports/monthly-statement/work-report", params=period).json()
+    assert {r["userId"] for r in own["rows"]} == {"asha"} and [p["userId"] for p in own["people"]] == ["asha"]
+    assert client.get("/api/reports/monthly-statement/work-report", params={**period, "userId": "ravi"}).status_code == 403
+    assert client.get("/api/reports/monthly-statement/work-report", params={"from": "2026-11-30", "to": "2026-11-01"}).status_code == 422
+
+
+def test_the_work_report_excel(client):
+    period = {"from": "2026-11-01", "to": "2026-11-30"}
+    rows = client.get("/api/reports/monthly-statement/work-report", params=period).json()["rows"]
+    response = client.post("/api/reports/monthly-statement/work-report/export.xlsx", json=period)
+    assert response.status_code == 200 and response.headers["content-type"].startswith(XLSX)
+    assert 'filename="work-report-2026-11-01-to-2026-11-30.xlsx"' in response.headers["content-disposition"]
+    book = load_workbook(BytesIO(response.content))
+    assert book.sheetnames == ["Work report"] and book["Work report"].freeze_panes == "A2" and book["Work report"]["A1"].font.b
+    sheet = list(book["Work report"].values)
+    assert list(sheet[0]) == ["S.No", "Date", "Time", "Employee", "Work", "Candidate", "Passport", "Job title", "Client", "Stage", "Status", "Remarks"]
+    assert len(sheet) == 1 + len(rows) and [row[0] for row in sheet[1:4]] == [1, 2, 3]       # uncapped: every row
+    stage = next(row for row in sheet[1:] if row[4] == "Stage completed")
+    assert stage[1].date() == nov(2) and list(stage[2:11]) == ["11:00", "Yuvaraj", "Stage completed", "Ravi Kumar", "P1234567", "Welder",
+                                                                "Gulf Builders", "Forwarded to client", "Forwarded"]
+    pending = client.post("/api/reports/monthly-statement/work-report/export.xlsx", json={**period, "kind": "custom", "status": "pending"})
+    assert [row[10] for row in list(load_workbook(BytesIO(pending.content))["Work report"].values)[1:]] == ["Pending", "Pending"]
+    picked = [rows[5]["id"], rows[0]["id"], "nope"]                     # the screen's own order (its sort and column filters)
+    chosen = list(load_workbook(BytesIO(client.post("/api/reports/monthly-statement/work-report/export.xlsx", json={**period, "ids": picked}).content))["Work report"].values)
+    assert [(row[2], row[4]) for row in chosen[1:]] == [(rows[5]["time"], rows[5]["work"]), (rows[0]["time"], rows[0]["work"])]
+    client.role[0] = "asha"
+    assert client.post("/api/reports/monthly-statement/work-report/export.xlsx", json={**period, "userId": "ravi"}).status_code == 403

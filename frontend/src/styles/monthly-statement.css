@@ -37,83 +37,34 @@
 }
 
 /*
- * Monthly statement > Daily work (daily-work.tsx, .dwk-*): what each person worked on, day by day, read like the Attendance and pay table and
- * like a spreadsheet: a two-level heading (the group, "Tasks" / "Custom report", over its columns), one figure per column, figures centred
- * in tabular digits, a Total row. A figure above zero is a button that opens the items under its row. Both tables scroll sideways in their
- * own box on a narrow screen with S.No and the date / name pinned. Colours are theme tokens only, so dark mode follows.
+ * Monthly statement > Work report (daily-work.tsx, .wr-*): every item of work of the chosen dates in one list. The table is the Task report's
+ * (the shared DataTable inside .cs-table, client-status.css: blue heading band, S.No, sortable headings with their own filters, centred
+ * cells, "—" for empty); here only the period control, the Work and Status tags. Colours are theme tokens only, so dark mode follows.
  */
-.dwk .rm-filters > .rm-filter-wide { width: 216px; }
-@media (max-width: 899px) { .dwk .rm-filters > .rm-filter-wide { flex: 1 1 180px; width: auto; } }
-
-/* The badge of what a day went on: Tasks (primary), Custom report (violet-ish), both (green), No work (amber), Off and future days muted. */
-.dwk-badge { --k-ink: var(--text-muted); --k-fill: var(--tint-2); --k-edge: transparent; display: inline-block; max-width: 100%; padding: 2px 9px; border: 1px solid var(--k-edge); border-radius: 999px; background: var(--k-fill); color: var(--k-ink); font-size: 12px; font-weight: 600; line-height: 1.35; white-space: nowrap; text-align: center; }
-.dwk-badge.is-tasks { --k-ink: var(--primary); --k-fill: color-mix(in srgb, var(--primary) 10%, var(--bg-card)); --k-edge: color-mix(in srgb, var(--primary) 30%, var(--bg-card)); }
-.dwk-badge.is-custom { --k-ink: var(--chart-5, #7c5cdb); --k-fill: color-mix(in srgb, var(--chart-5, #7c5cdb) 10%, var(--bg-card)); --k-edge: color-mix(in srgb, var(--chart-5, #7c5cdb) 30%, var(--bg-card)); }
-.dwk-badge.is-both { --k-ink: var(--success-ink); --k-fill: var(--success-fill); --k-edge: var(--success-edge); }
-.dwk-badge.is-none { --k-ink: var(--warning-ink); --k-fill: var(--warning-fill); --k-edge: var(--warning-edge); }
-.dwk-badge.is-off { --k-ink: var(--text-muted); --k-fill: var(--tint-1); --k-edge: var(--border-main); }
-.dwk-badge.is-future { --k-ink: var(--text-muted); --k-fill: transparent; --k-edge: transparent; }
-
-/* The sheet: fixed columns (S.No, date or name, then figures sharing the rest); wide enough to read, scrolled in its box below that. */
-:root:root:root .rm-table.dwk-sheet { min-width: 60rem; }
-:root:root:root .rm-table.dwk-sheet col.dwk-col-date { width: 112px; }
-:root:root:root .rm-table.dwk-sheet col.dwk-col-day { width: 56px; }
-:root:root:root .rm-table.dwk-sheet col.dwk-col-kind { width: 128px; }
-:root:root:root .rm-table.dwk-sheet col.dwk-col-who { width: 170px; }
-:root:root:root .rm-table.dwk-sheet col.dwk-col-role { width: 92px; }
-:root:root:root .rm-table.dwk-all { min-width: 70rem; }
-
-/* The two heading rows: the group row (a shade darker, shorter) over the column row. */
-:root:root:root .rm-table.dwk-sheet thead tr.dwk-head-groups > th { height: 30px; }
-:root:root:root .rm-table.dwk-sheet thead th.dwk-group { border-bottom: 1px solid color-mix(in srgb, var(--on-primary) 45%, var(--primary)); background: color-mix(in srgb, var(--primary) 82%, var(--text-main)); font-size: 12px; letter-spacing: .05em; text-transform: uppercase; }
-:root:root:root .rm-table.dwk-sheet thead tr.dwk-head-cols > th { height: 40px; padding-inline: 4px; font-size: 11.5px; }
-:root:root:root .rm-table.dwk-sheet :is(thead th, tbody td, tfoot td).dwk-group-start { border-left: 2px solid var(--table-line-strong); }
-:root:root:root .rm-table.dwk-sheet thead th.dwk-group-start { border-left-color: color-mix(in srgb, var(--on-primary) 70%, var(--primary)); }
-
-/* Body rows: compact like attendance; the date bold; Off and later days muted; a No work day amber. */
-:root:root:root .rm-table.dwk-sheet tbody tr > * { height: 40px; padding-block: 4px; }
-:root:root:root .rm-table.dwk-sheet tbody th.dwk-date { font-weight: 600; white-space: nowrap; }
-:root:root:root .rm-table.dwk-sheet tbody td.dwk-day, :root:root:root .rm-table.dwk-sheet tbody td.dwk-role { color: var(--text-muted); font-size: 12.5px; }
-:root:root:root .rm-table.dwk-sheet tbody tr.is-quiet > :is(td, th) { color: var(--text-muted); }
-:root:root:root .rm-table.dwk-sheet tbody tr.is-quiet > th.dwk-date { font-weight: 500; }
-:root:root:root .rm-table.dwk-sheet tbody tr.is-nowork > :is(td, th) { background: color-mix(in srgb, var(--warning-fill) 60%, var(--bg-card)); }
-:root:root:root .rm-table.dwk-sheet tbody tr.is-nowork > th.dwk-date { box-shadow: inset 3px 0 0 var(--warning-ink); }
-:root:root:root .rm-table.dwk-sheet :is(tbody, tfoot) td.dwk-total-col { background: color-mix(in srgb, var(--primary) 5%, var(--bg-card)); font-weight: 700; }
-:root:root:root .rm-table.dwk-sheet tfoot :is(td, th) { height: 44px; }
-
-/* The figures: zero muted; above zero a small button that opens what was done (its tooltip lists the first items). */
-.dwk-num { font-variant-numeric: tabular-nums; }
-.dwk-num.is-zero { color: var(--text-muted); font-weight: 400; opacity: .7; }
-.dwk-fig { min-width: 34px; padding: 2px 8px; border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--bg-card)); border-radius: 6px; background: color-mix(in srgb, var(--primary) 8%, var(--bg-card)); color: var(--primary); font: inherit; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.4; cursor: pointer; }
-.dwk-fig:hover { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 16%, var(--bg-card)); }
-.dwk-fig:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.dwk-fig.is-open { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
-
-/* The list under a row: time, kind or status, text; a long list scrolls inside it. */
-:root:root:root .rm-table.dwk-sheet tbody tr.dwk-detail-row > td { height: auto; padding: 0; text-align: left; background: var(--tint-1); }
-.dwk-detail { position: sticky; left: 0; max-width: min(100%, 92vw); padding: 10px 14px 12px; }
-.dwk-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; color: var(--text-main); font-size: 13px; }
-.dwk-detail-close { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--border-control); border-radius: 6px; background: var(--bg-card); color: var(--text-muted); cursor: pointer; }
-.dwk-detail-close:hover { color: var(--text-main); }
-.dwk-items { display: grid; gap: 4px; max-height: 16rem; margin: 0; padding: 0 4px 0 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; font-size: 12.5px; line-height: 1.4; text-align: left; }
-.dwk-items > li { display: flex; align-items: baseline; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
-.dwk-time { flex: none; width: 3.2em; color: var(--text-muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
-.dwk-tag { flex: none; padding: 0 6px; border-radius: 4px; background: var(--tint-2); color: var(--text-muted); font-size: 11px; font-weight: 600; line-height: 1.5; }
-.dwk-tag.is-completed { background: var(--success-fill); color: var(--success-ink); }
-.dwk-tag.is-pending { background: var(--warning-fill); color: var(--warning-ink); }
-.dwk-text { min-width: 0; color: var(--text-main); }
-.dwk-more { color: var(--primary); font-weight: 600; }
-
-/* A narrow screen: the sheet scrolls sideways in its own box, S.No and the date / name stay pinned on the left. */
-@media screen and (max-width: 899px) {
-  :root:root:root .rm-table.dwk-sheet :is(th, td).tbl-serial { position: sticky; left: 0; z-index: 2; }
-  :root:root:root .rm-table.dwk-sheet :is(th, td).dwk-pin-2 { position: sticky; left: 56px; z-index: 2; box-shadow: inset -1px 0 0 var(--table-line-strong); }
-  :root:root:root .rm-table.dwk-sheet tbody tr.is-nowork > th.dwk-date { box-shadow: inset 3px 0 0 var(--warning-ink), inset -1px 0 0 var(--table-line-strong); }
-  :root:root:root .rm-table.dwk-sheet col.dwk-col-date { width: 100px; }
-  :root:root:root .rm-table.dwk-sheet col.dwk-col-who { width: 130px; }
+.wr .wr-filters { align-items: flex-end; }
+/* the period: previous month, From, To, next month on one line; on a phone the two dates share the row and the arrows sit beside them */
+.wr .wr-period { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; min-width: 0; }
+.wr .wr-period > .rm-filter { width: 156px; }
+.wr .wr-period > :is(button, .ui-icon-button) { flex: none; margin-bottom: 2px; }
+.wr .wr-range-note { flex-basis: 100%; color: var(--warning-ink); font-size: 12px; font-weight: 600; }
+.wr .rm-filters > .rm-filter-wide { width: 240px; }
+@media (max-width: 899px) { .wr .rm-filters > .rm-filter-wide { flex: 1 1 200px; width: auto; } }
+@media (max-width: 700px) {
+  .wr .wr-period { flex: 1 1 100%; flex-wrap: nowrap; }
+  .wr .wr-period > .rm-filter { flex: 1 1 0; width: auto; min-width: 0; }
 }
 
-/* Day names ("Wed") stay on one line. */
-:root:root:root .rm-table.dwk-sheet td.dwk-day, :root:root:root .rm-table.dwk-sheet th.dwk-day-head { white-space: nowrap; min-width: 52px; }
-/* "Worked on" fits its widest badge ("Custom report"). */
-:root:root:root .rm-table.dwk-sheet td[data-label="Worked on"] { min-width: 132px; white-space: nowrap; }
+.wr-date { white-space: nowrap; }
+.wr-kind { display: inline-block; max-width: 100%; padding: 2px 9px; border: 1px solid var(--k-edge); border-radius: 999px; background: var(--k-fill); color: var(--k-ink); font-size: 12px; font-weight: 600; line-height: 1.35; white-space: nowrap; }
+.wr-kind.is-tasks { --k-ink: var(--primary); --k-fill: color-mix(in srgb, var(--primary) 10%, var(--bg-card)); --k-edge: color-mix(in srgb, var(--primary) 30%, var(--bg-card)); }
+.wr-kind.is-custom { --k-ink: var(--chart-5, #7c5cdb); --k-fill: color-mix(in srgb, var(--chart-5, #7c5cdb) 10%, var(--bg-card)); --k-edge: color-mix(in srgb, var(--chart-5, #7c5cdb) 30%, var(--bg-card)); }
+.wr-status { font-weight: 600; }
+.wr-status.is-done { color: var(--success-ink); }
+.wr-status.is-pending { color: var(--warning-ink); }
+
+/* Phones: the two dates take the full row (month arrows move to the ends) and keep the whole date readable. */
+@media (max-width: 480px) {
+  .wr .wr-period { gap: 4px; }
+  .wr .wr-period > :is(button, .ui-icon-button) { width: 28px; min-width: 28px; padding: 0; }
+  .wr .wr-period input[type="date"] { padding-left: 8px; padding-right: 4px; font-size: 13px; min-width: 0; }
+}

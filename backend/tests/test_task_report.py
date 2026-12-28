@@ -308,7 +308,7 @@ def test_export_is_one_file_with_the_screen_rows_and_the_work(env):
     response = export(env)
     assert "Task%20report%202026-12-05.xlsx" in response.headers["content-disposition"]
     book = load_workbook(BytesIO(response.content))
-    assert book.sheetnames == ["Candidates", "Work by day", "Totals"]
+    assert book.sheetnames == ["Candidates", "Work report"]
     candidates = [[cell.value for cell in row] for row in book["Candidates"].iter_rows()]
     assert candidates[0][:3] == ["S.No", "Candidate", "Status"]
     assert candidates[1][:3] == [1, "Prem One", "Waiting for interview result"]
@@ -322,23 +322,25 @@ def test_export_is_one_file_with_the_screen_rows_and_the_work(env):
         [1, datetime(2026, 12, 1), "Srivathsala", "Work: Office accounts · Client: Acme Test", "Pending"],
         [2, datetime(2026, 12, 3), "Yuvaraj", "Work: Visa file checks for the MD", "Completed"]]
     assert book["Candidates"].auto_filter.ref is None          # a filter would mix the two tables
-    work = [[cell.value for cell in row] for row in book["Work by day"].iter_rows()]
-    assert work[0] == ["S.No", "Employee", "Date", "Day", "Worked on", "Calls", "Stages completed", "Remarks", "Candidates added", "Task total",
-                       "Custom entries", "Completed", "Pending", "Details"]
-    assert {row[1] for row in work[1:]} == {"Yuvaraj", "Srivathsala"}
-    assert len(work) == 1 + 2 * 5
-    totals = [[cell.value for cell in row] for row in book["Totals"].iter_rows()]
-    assert [row[1] for row in totals[1:]] == ["Yuvaraj", "Srivathsala", "Total"]
+    # the people's work of the period, Tasks and Custom report merged, one row per item (no Calls), the GET .../work figures exactly
+    work = [[cell.value for cell in row] for row in book["Work report"].iter_rows()]
+    assert work[0] == ["S.No", "Date", "Time", "Employee", "Work", "Candidate", "Passport", "Job title", "Client", "Stage", "Status", "Remarks"]
+    assert {row[3] for row in work[1:]} <= {"Yuvaraj", "Srivathsala"} and [row[0] for row in work[1:]] == list(range(1, len(work)))
+    figures = env.client.get("/api/reports/task-report/work", params=PERIOD).json()
+    expected = sum(person["counts"][key] for person in figures["people"] for key in ("stages", "remarks", "added", "custom"))
+    assert len(work) - 1 == expected
+    assert sum(row[4] == "Custom report" for row in work[1:]) == sum(person["counts"]["custom"] for person in figures["people"])
+    assert any(row[4] == "Custom report" and row[3] == "Yuvaraj" and "Visa file checks" in row[11] for row in work[1:])
 
 
 def test_a_recruiters_export_holds_only_their_own_work(env):
     as_user(env, "asha", Role.staff)
     book = load_workbook(BytesIO(export(env).content))
-    assert {row[1].value for row in book["Work by day"].iter_rows(min_row=2)} == {"Yuvaraj"}
+    assert {row[3].value for row in book["Work report"].iter_rows(min_row=2)} == {"Yuvaraj"}
     candidates = [[cell.value for cell in row] for row in book["Candidates"].iter_rows()]
     assert [row[2] for row in candidates[6:]] == ["Yuvaraj"]       # only their own Custom report entries
-    third = next(row for row in book["Work by day"].iter_rows(min_row=2, values_only=True) if str(row[2]).startswith("2026-12-03"))
-    assert third[4] == "Tasks and Custom report" and third[10] == 1 and "Visa file checks" in third[13]
+    third = [row for row in book["Work report"].iter_rows(min_row=2, values_only=True) if str(row[1]).startswith("2026-12-03")]
+    assert {row[4] for row in third} >= {"Custom report"} and any("Visa file checks" in (row[11] or "") for row in third)
     export(env, 403, ownerId="ravi")
 
 
