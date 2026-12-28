@@ -29,7 +29,9 @@ from app.services.attendance_availability import unavailable_staff_ids
 from app.services.parallel_reads import parallel_reads
 from app.core.roles import ADMIN_LEVEL_ROLES, is_admin_level
 
-EMPLOYEE_ROLES = (Role.staff, Role.manager)
+# Everyone with attendance (the same roles as staff_activity.TRACKED_ROLES): recruiters, the MD and the Admin. A person never decides or
+# corrects their own attendance: "A different MD or Admin must make this attendance change".
+EMPLOYEE_ROLES = (Role.staff, Role.manager, Role.admin)
 LEAVE_KINDS = {"paid_leave", "unpaid_leave"}
 MONEY_KINDS = {*LEAVE_KINDS, "extra_ot"}
 HOUR_KINDS = {"late", "early_exit", "early_check_in", "extra_ot"}

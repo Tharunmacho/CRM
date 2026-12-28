@@ -123,7 +123,7 @@ test('the Task report tab draws the Client status sheet titled Task report, and 
   assert.match(page, /tab === 'daily' \? <TaskReport \/>/)
   assert.match(page, /tab === 'lead' \|\| tab === 'todo' \? tab : null/)
   const task = await readFile(new URL('../src/features/reports/task-report.tsx', import.meta.url), 'utf8')
-  assert.match(task, /<ClientStatusReport title="Task report" \/>/)
+  assert.match(task, /<ClientStatusReport title="Task report" taskReport \/>/)
   assert.match(task, /self && <div className="dwr-body">\s*<MyDayCard /)
   assert.match(task, /focus=\{params\.get\('focus'\) === 'myday'\}/)
 })

@@ -116,10 +116,16 @@ def client_status_report(wanted: client_status.Filters = Depends(client_status.q
         raise HTTPException(403, "Only an admin or MD can view client status history.")
     if wanted.owner_id and not is_admin_level(user) and wanted.owner_id != user.id:
         raise HTTPException(403, "Only an admin or MD can choose another recruiter.")
-    rows = client_status.read_rows(db, user, get_settings().agency_timezone,
+    zone = get_settings().agency_timezone
+    rows = client_status.read_rows(db, user, zone,
                                   include_early=wanted.stage is not None, current=wanted.process == "current",
                                   history=wanted.process == "history")
-    return client_status.build(rows, wanted, user)
+    if not (wanted.with_stages and wanted.process == "current"):
+        return client_status.build(rows, wanted, user)
+    # The Task report's stage figures: per stage, completed / stopped in From..To (this month without dates) even if moved on, and in it now.
+    first, last = client_status.report_period(wanted.from_day, wanted.to_day, zone)
+    completed = client_status.read_completed(db, user, zone, first, last)
+    return client_status.build(rows, wanted, user, client_status.stage_block(rows, completed, wanted, first, last), completed)
 
 
 @router.get("")

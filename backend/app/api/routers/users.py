@@ -222,6 +222,17 @@ def delete_summary(user_id: str, db: Session = Depends(get_db), user: User = Dep
     return user_admin.delete_summary(db, user_id)
 
 
+@router.post('/{source_id}/merge-into/{target_id}')
+def merge_into(source_id: str, target_id: str, dry_run: bool = Query(default=True, alias='dryRun'),
+               db: Session = Depends(get_db), user: User = Depends(admin)):
+    """Merge a duplicate account into the person's real account (Admin and MD only). `dryRun=true` (the default) answers what WOULD move
+    without changing anything; `dryRun=false` moves it all in one transaction and soft-deletes the duplicate. See `account_merge.merge`."""
+    from app.services import account_merge
+    if len(source_id) > 36 or len(target_id) > 36:
+        raise HTTPException(404, 'User not found.')
+    return account_merge.merge(db, user, source_id, target_id, dry_run=dry_run)
+
+
 @router.post('/{user_id}/password')
 def password(user_id: str, body: PasswordIn, db: Session = Depends(get_db), user: User = Depends(admin)):
     return user_admin.reset_password(db, user, user_id, body.password)

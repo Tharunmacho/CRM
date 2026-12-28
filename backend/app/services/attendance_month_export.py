@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 from app.services import lead_xlsx
 
-HIDDEN_ROLES = ("admin",)
+HIDDEN_ROLES = ("manager",)   # the MD is never in the attendance workbook; the Admin is (see staff_activity.attendance_report_member)
 SUMMARY_SHEET = "Month overview"
 DAILY_SHEET = "Daily record"
 SUMMARY_COLUMNS = ("Employee", "Scheduled days", "Attended days", "Paid leave days", "Unpaid leave days",

@@ -11,13 +11,19 @@ export interface ClientStatusRow {
   originalPassport: string; offer: string; signedOffer: string; visa: string
   doc: string; status: string; remarks: string
   stageNo: number; travelled: boolean
+  /** The Task report's stage lists only: the stage completed (or stopped) in the period, how, the agency day (06.12.2026) and the result. */
+  completedStage?: number; completedStageLabel?: string; completion?: 'completed' | 'stopped'; completedOn?: string; completedOutcome?: string
 }
+export interface StageFigure { no: number; label: string; completed: number; stopped: number; inStage: number }
+export interface StageBlock { from: string; to: string; counts: StageFigure[]; rows: ClientStatusRow[] }
 export interface ClientStatusCounts { selected: number; offers: number; signedOffers: number; passports: number; visas: number }
 export interface ClientStatusResult {
   columns: string[]; rows: ClientStatusRow[]; total: number; counts: ClientStatusCounts
   clients: { id: string; name: string }[]
   orders: { id: string; label: string; clientId: string }[]
   recruiters: { id: string; name: string }[]
+  /** Sent when asked with `withStages=true` (the Task report). */
+  stages?: StageBlock
 }
 export interface ClientStatusFilters { clientId: string; orderId: string; ownerId: string; stage?: string; from?: string; to?: string; missing?: string }
 export const EMPTY_CLIENT_STATUS_FILTERS: ClientStatusFilters = { clientId: '', orderId: '', ownerId: '' }
@@ -43,9 +49,54 @@ export function cellText(row: ClientStatusRow, key: keyof ClientStatusRow): stri
   return value === null || value === undefined ? '' : String(value)
 }
 
-/** The query string: a choice left at "all" is not sent. */
-export function clientStatusPath(filters: ClientStatusFilters): string {
+/**
+ * The Task report's "Stage status" filter, beside Stage: which candidates of the chosen stage the sheet lists.
+ *   now       = In this stage now: the Current process candidates at that stage today (the sheet as it always was; the default);
+ *   completed = Completed in dates: everyone who completed the stage in From..To, even if they have since moved
+ *               on, stopped later or travelled (so "Prescreening + Completed" counts how many were prescreened);
+ *   stopped   = Stopped in dates: whose placement ended at that stage in From..To (e.g. Failed prescreening); never in Completed.
+ * The filter shows once a date is chosen; Completed and Stopped need a stage; their rows come from GET /api/reports/client-status?withStages=true (stages.rows).
+ */
+export type StageStatus = 'now' | 'completed' | 'stopped'
+export const STAGE_STATUSES: readonly { value: StageStatus; label: string }[] = [
+  { value: 'now', label: 'In this stage now' }, { value: 'completed', label: 'Completed in dates' }, { value: 'stopped', label: 'Stopped in dates' },
+]
+
+/** The chosen stage as a number, or null (no stage, or one of the "not received" statuses). */
+export function stageNumber(filters: ClientStatusFilters): number | null {
+  const no = Number(filters.stage)
+  return filters.stage && Number.isInteger(no) && no > 0 ? no : null
+}
+
+/** Completed / Stopped apply only with a stage and a date chosen; otherwise the sheet is the usual "in this stage now". */
+export function effectiveStageStatus(filters: ClientStatusFilters, status: StageStatus): StageStatus {
+  return status !== 'now' && stageNumber(filters) !== null && !!(filters.from || filters.to) ? status : 'now'
+}
+
+/** The completions (or stops) of one stage, from the period's rows. */
+export function completedRowsFor(rows: readonly ClientStatusRow[], stage: number, status: Exclude<StageStatus, 'now'>): ClientStatusRow[] {
+  return rows.filter(row => row.completedStage === stage && row.completion === status)
+}
+
+/** The sheet's columns: a Completed / Stopped list adds the day, the result and who did it, after Status. */
+export function sheetColumnsFor(status: StageStatus): readonly { key: keyof ClientStatusRow; label: string }[] {
+  if (status === 'now') return CLIENT_STATUS_COLUMNS
+  const at = CLIENT_STATUS_COLUMNS.findIndex(column => column.key === 'status') + 1
+  return [...CLIENT_STATUS_COLUMNS.slice(0, at), { key: 'completedOn', label: status === 'stopped' ? 'Stopped on' : 'Completed on' },
+    { key: 'completedOutcome', label: 'Result' }, { key: 'owner', label: 'Done by' }, ...CLIENT_STATUS_COLUMNS.slice(at)]
+}
+
+/** "2026-12-01" as "01 Dec 2026". */
+export function shortDate(iso: string): string {
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+  const [year, month, day] = iso.split('-').map(Number)
+  return year && month && day ? `${String(day).padStart(2, '0')} ${months[month - 1]} ${year}` : iso
+}
+
+/** The query string: a choice left at "all" is not sent. `stages` asks for the period's stage completions and stops too (the Task report). */
+export function clientStatusPath(filters: ClientStatusFilters, options: { stages?: boolean } = {}): string {
   const query = new URLSearchParams({ process: 'current' })
+  if (options.stages) query.set('withStages', 'true')
   if (filters.clientId) query.set('clientId', filters.clientId)
   if (filters.orderId) query.set('orderId', filters.orderId)
   if (filters.ownerId) query.set('ownerId', filters.ownerId)

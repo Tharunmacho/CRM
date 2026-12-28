@@ -14,7 +14,7 @@ export interface DailyWorkDay {
   custom: DailyWorkCustom[]; customMore: number
 }
 export interface DailyWorkTotals { taskDays: number; customDays: number; bothDays: number; noWorkDays: number }
-export interface DailyWorkPerson { userId: string; name: string; role: 'MD' | 'Recruiter'; totals: DailyWorkTotals; days: DailyWorkDay[] }
+export interface DailyWorkPerson { userId: string; name: string; role: 'Admin' | 'MD' | 'Recruiter'; totals: DailyWorkTotals; days: DailyWorkDay[] }
 export interface DailyWorkResult {
   label: string; from: string; to: string; timezone: string; asOf: string; monthComplete: boolean
   days: string[]; people: DailyWorkPerson[]

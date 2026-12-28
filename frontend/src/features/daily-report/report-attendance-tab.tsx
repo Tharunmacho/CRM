@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarCheck, ChevronLeft, ChevronRight, Clock3, FileSpreadsheet, LogOut, RefreshCw, Timer, TriangleAlert, UserX, X, Loader2 } from 'lucide-react'
-import { compareRecruiterOrder, compareStaffOrder } from '@/shared/model/staff-order'
-import { isAdminLevel } from '@/shared/model/role-labels'
+import { compareStaffOrder } from '@/shared/model/staff-order'
+import { isRealAdmin } from '@/shared/model/role-labels'
 import { useStore } from '@/shared/state/crm-store'
 import { cn } from '@/shared/lib/cn'
 import { downloadApiFile } from '@/shared/api/download'
@@ -10,7 +10,7 @@ import { DatePicker } from '@/shared/ui/date-picker'
 import { Sheet } from '@/shared/ui/overlay'
 import { SummaryCards } from '@/shared/ui/workspace'
 import { dayLabel, monthTitle, shiftMonth, weekdayLabel } from '../attendance/format'
-import { boardFigures, boardFilter, buildAttendanceRows, hoursCardText, type BoardFilter } from './attendance-rows'
+import { NOT_IN_ATTENDANCE, boardFigures, boardFilter, buildAttendanceRows, hoursCardText, type BoardFilter } from './attendance-rows'
 import { buildMonthGrid, monthExportName, monthExportPath } from './attendance-month'
 import { useDayAttendance, useMonthAttendance } from './use-attendance-data'
 import { followDay, useAgencyToday, useNowMs } from './use-agency-today'
@@ -52,7 +52,9 @@ export function AttendanceReportTab() {
     setMonth((current) => followDay(current, previous.slice(0, 7), today.slice(0, 7)))
   }, [today])
 
-  const people = useMemo(() => store.users.filter((user) => !user.deleted && user.role === 'staff' && ['gayathri', 'yuvaraj', 'srivathsala', 'sangeetha'].includes(user.name.trim().toLowerCase())).sort(compareRecruiterOrder), [store.users])
+  // The picker: the Admin (by role, whatever her name) and the named recruiters; never the MD (owner's rule for attendance).
+  const people = useMemo(() => store.users.filter((user) => !user.deleted && !NOT_IN_ATTENDANCE.has(user.role)
+    && (isRealAdmin(user.role) || (user.role === 'staff' && ['yuvaraj', 'srivathsala', 'sangeetha'].includes(user.name.trim().toLowerCase())))).sort(compareStaffOrder), [store.users])
   const changeMonth = useCallback((value: string) => { if (MONTH_RE.test(value) && value >= '2000-01' && value <= '2100-12') setMonth(value) }, [])
 
   const monthState = useMonthAttendance(month, staff, reload)
@@ -62,7 +64,6 @@ export function AttendanceReportTab() {
 
   const nowMs = useNowMs()
   const allRows = useMemo(() => buildAttendanceRows({ day: date, today, staff, attendance: dayState.attendance, month: dayState.month, zone, nowMs })
-    .filter((person) => !isAdminLevel(person.role) && person.name.trim().toLowerCase() !== 'sudhagar')
     .sort(compareStaffOrder), [date, today, staff, dayState.attendance, dayState.month, zone, nowMs])
   const figures = useMemo(() => boardFigures(allRows), [allRows])
   const rows = useMemo(() => boardFilter(allRows, filter), [allRows, filter])

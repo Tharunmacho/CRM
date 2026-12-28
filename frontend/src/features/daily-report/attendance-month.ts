@@ -5,7 +5,7 @@
  * No React, so it can be tested on its own.
  */
 import type { AttendanceCode, EmployeeMonth, MonthlyAttendance, PolicyDay } from '../attendance/policy-model'
-import { NO_OWN_ATTENDANCE, arrivalLateness, minutesText, punctualityText, shiftLabel, type PillTone } from './attendance-rows'
+import { NOT_IN_ATTENDANCE, arrivalLateness, minutesText, punctualityText, shiftLabel, type PillTone } from './attendance-rows'
 
 /** 100 -> "100%", 83.33 -> "83.3%", 90 -> "90%", null -> "–". */
 export function percentText(value: number | null | undefined) {
@@ -81,11 +81,11 @@ export function monthDates(year: number, month: number, today: string): GridDate
 
 const average = (total: number, days: number) => (days ? Math.round(total / days) : 0)
 
-/** The grid of a month: one row per person (the Administrator account is never a row; ordered by name), one cell per date, totals per person and overall. */
+/** The grid of a month: one row per person (the MD is never a row, the Admin is; ordered by name), one cell per date, totals per person and overall. */
 export function buildMonthGrid(month: MonthlyAttendance | null | undefined, today: string, zone: string, only = ''): MonthGrid {
   const dates = month ? monthDates(month.year, month.month, today) : []
   const totals: GridTotals = { present: 0, late: 0, absent: 0, leave: 0, missed: 0, workedDays: 0, totalMinutes: 0, averageMinutes: 0 }
-  const people = (month?.staff ?? []).filter((person) => !NO_OWN_ATTENDANCE.has(person.role) && (!only || person.userId === only)).map((person): GridPerson => {
+  const people = (month?.staff ?? []).filter((person) => !NOT_IN_ATTENDANCE.has(String(person.role).toLowerCase()) && (!only || person.userId === only)).map((person): GridPerson => {
     const byDate = new Map(person.days.map((day) => [day.date.slice(0, 10), day]))
     const row: GridPerson = { userId: person.userId, name: person.name, role: person.role, active: person.active, cells: [], present: 0, late: 0, absent: 0, leave: 0, missed: 0, workedDays: 0, totalMinutes: 0, averageMinutes: 0, percentage: person.summary.attendancePercentage ?? null }
     for (const date of dates) {

@@ -75,9 +75,12 @@ test('Team order puts MD and Administrator first, followed by the requested recr
   const expected = [
     { name: 'MD', role: 'manager' },
     { name: 'Administrator', role: 'admin' },
-    ...['Sudhagar', 'Gayathri', 'Yuvaraj', 'Srivathsala', 'Sangeetha', 'Asha'].map(name => ({ name, role: 'staff' })),
+    ...['Yuvaraj', 'Srivathsala', 'Sangeetha', 'Asha'].map(name => ({ name, role: 'staff' })),
   ]
   assert.deepEqual([...expected].reverse().sort(compareStaffOrder), expected)
+  // Renamed (the MD to Sudhagar, the Admin to Gayathri), they keep the first two places by role.
+  const renamed = [{ name: 'Sudhagar', role: 'manager' }, { name: 'Gayathri', role: 'admin' }, ...expected.slice(2)]
+  assert.deepEqual([...renamed].reverse().sort(compareStaffOrder), renamed)
   const page = await read('screens/users/users.tsx')
   assert.match(page, /useState<SortKey>\('team'\)/)
   assert.match(page, /sort === 'team'\) return compareStaffOrder\(a, b\)/)

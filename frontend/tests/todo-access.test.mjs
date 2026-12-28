@@ -50,7 +50,7 @@ test('Priority navigation and workbook actions are scoped to the the MD account'
   assert.doesNotMatch(toolbar, /\(you\)/)
 })
 
-test('both management pickers use the five named employees in the requested order', async () => {
+test('both management pickers use the five named employees in the requested order; the Admin and the MD keep their slots by role', async () => {
   const asModule = source => {
     const { outputText } = ts.transpileModule(source, {
       compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
@@ -58,17 +58,32 @@ test('both management pickers use the five named employees in the requested orde
     return `data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`
   }
   const helper = asModule(await read('../src/shared/model/staff-order.ts'))
+  const roles = asModule(await read('../src/shared/model/role-labels.ts'))
   const picker = await read('../src/screens/todos/todo-picker.ts')
-  const { todoPickerOptions } = await import(asModule(picker.replace('@/shared/model/staff-order', helper)))
-  const names = ['Sangeetha', 'Sudhagar', ' MD ', 'Other recruiter', 'Gayathri', 'srivathsala', 'Yuvaraj', 'Administrator']
-  const people = names.map((name, id) => ({ id: String(id), name }))
-  assert.deepEqual(todoPickerOptions(people), [
+  const { todoPickerOptions } = await import(asModule(picker.replace('@/shared/model/staff-order', helper).replace('@/shared/model/role-labels', roles)))
+  // Before the rename: the accounts are still called MD and Administrator; the duplicate recruiters Sudhagar and Gayathri stay out.
+  const before = [['Sangeetha', 'staff'], ['Sudhagar', 'staff'], [' MD ', 'manager'], ['Other recruiter', 'staff'], ['Gayathri', 'staff'],
+    ['srivathsala', 'staff'], ['Yuvaraj', 'staff'], ['Administrator', 'admin']].map(([name, role], id) => ({ id: String(id), name, role }))
+  assert.deepEqual(todoPickerOptions(before), [
     { id: '2', name: 'MD' },
     { id: '7', name: 'Administrator' },
     { id: '6', name: 'Yuvaraj' },
     { id: '5', name: 'Srivathsala' },
     { id: '0', name: 'Sangeetha' },
   ])
+  // After the merge and rename: the Admin is called Gayathri and the MD Sudhagar; both keep their own slot, ahead of the recruiters.
+  const after = [['Sangeetha', 'staff'], ['Gayathri', 'admin'], ['Yuvaraj', 'staff'], ['Sudhagar', 'manager'], ['Srivathsala', 'staff'], ['Other recruiter', 'staff']]
+    .map(([name, role], id) => ({ id: String(id), name, role }))
+  assert.deepEqual(todoPickerOptions(after), [
+    { id: '3', name: 'Sudhagar' },
+    { id: '1', name: 'Gayathri' },
+    { id: '2', name: 'Yuvaraj' },
+    { id: '4', name: 'Srivathsala' },
+    { id: '0', name: 'Sangeetha' },
+  ])
+  // A recruiter named like the Admin or the MD is never in the picker.
+  assert.deepEqual(todoPickerOptions([{ id: 'r', name: 'Gayathri', role: 'staff' }, { id: 's', name: 'Sudhagar', role: 'staff' }]), [])
+  assert.doesNotMatch(picker, /'(Gayathri|Sudhagar)'/i)
   for (const file of ['todo-toolbar.tsx', 'todo-report.tsx']) {
     assert.match(await read(`../src/screens/todos/${file}`), /todoPickerOptions\(/)
   }

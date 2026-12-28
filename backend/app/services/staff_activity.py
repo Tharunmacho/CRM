@@ -27,8 +27,9 @@ ABANDONED_AFTER_SECONDS = 30 * 60
 # rest of the day is counted. A deliberate check-out or sign-out is never undone by a heartbeat. False = the strict rule: a heartbeat
 # starts a session only when the person has no session at all today.
 RESTART_AFTER_INACTIVITY = True
-# The roles that have attendance (the same two the Check in button accepts). Administrators have none.
-TRACKED_ROLES = (Role.staff, Role.manager)
+# The roles that have attendance (the same ones the Check in button accepts). The Admin has attendance too (Gayathri works from the
+# Admin account); only recruiters have browser presence tracking. The MD still clocks in, but is never on the attendance roster.
+TRACKED_ROLES = (Role.staff, Role.manager, Role.admin)
 # Where a session came from / went to is kept in the request key (no schema change): a manual press carries a browser uuid.
 LOGIN_KEY, HEARTBEAT_KEY, LOGOUT_KEY, SWEEP_KEY, MISSED_KEY = "login:", "auto:", "logout:", "sweep:", "missed:"
 KEY_SOURCES = ((LOGIN_KEY, "login"), (HEARTBEAT_KEY, "heartbeat"), (LOGOUT_KEY, "logout"), (SWEEP_KEY, "inactivity"), (MISSED_KEY, "missed"))
@@ -50,9 +51,9 @@ def utcnow():
 
 def lock_staff(db, user_id, *, clock=False):
     user = db.scalar(select(User).where(User.id == user_id).with_for_update().execution_options(populate_existing=True))
-    allowed = (Role.staff, Role.manager) if clock else (Role.staff,)
+    allowed = TRACKED_ROLES if clock else (Role.staff,)
     if user is None or not user.active or user.role not in allowed:
-        raise HTTPException(403, "Only active recruiter accounts can clock in or out")
+        raise HTTPException(403, "Only active employee accounts can clock in or out")
     return user
 
 
@@ -68,7 +69,7 @@ def lock_staff_login(db, user, session_id, *, at=None, clock=False):
                            .execution_options(populate_existing=True)).one_or_none()
         if found is not None:
             person, login = found
-            allowed = (Role.staff, Role.manager) if clock else (Role.staff,)
+            allowed = TRACKED_ROLES if clock else (Role.staff,)
             if person.active and person.role in allowed and login.expires_at > now:
                 return now
     lock_staff(db, user.id, clock=clock)
@@ -170,11 +171,23 @@ def staff_summary(user, attendance, presence, start, end, at):
             "sessions": timeline}}
 
 
-ATTENDANCE_REPORT_RECRUITERS = ("gayathri", "yuvaraj", "srivathsala", "sangeetha")
+# The ONE attendance roster (Reports > Attendance and its Excel, the Monthly statement and its Daily work): every Admin account (matched
+# by role, so renaming the Administrator to "Gayathri" changes nothing), then these recruiters in this order (matched on the trimmed,
+# lower-case name of an account with role Recruiter). The MD is never on it. Gayathri is the Admin and Sudhagar the MD, not recruiters:
+# neither name belongs in this list.
+ATTENDANCE_REPORT_RECRUITERS = ("yuvaraj", "srivathsala", "sangeetha")
 
 
 def attendance_report_member():
-    return (User.role == Role.staff) & (func.lower(func.trim(User.name)).in_(ATTENDANCE_REPORT_RECRUITERS))
+    return (User.role == Role.admin) | ((User.role == Role.staff) & (func.lower(func.trim(User.name)).in_(ATTENDANCE_REPORT_RECRUITERS)))
+
+
+def attendance_roster_rank(role, name) -> tuple[int, int]:
+    """Sort key of the roster: the Admin first, then the recruiters in ATTENDANCE_REPORT_RECRUITERS order (anyone else last)."""
+    if str(getattr(role, "value", role)) == Role.admin.value:
+        return (0, 0)
+    text = str(name or "").strip().lower()
+    return (1, ATTENDANCE_REPORT_RECRUITERS.index(text)) if text in ATTENDANCE_REPORT_RECRUITERS else (2, 0)
 
 
 def attendance_report(db, user, day, agency_timezone, staff_id=None, *, at=None):
@@ -183,7 +196,7 @@ def attendance_report(db, user, day, agency_timezone, staff_id=None, *, at=None)
     team = is_admin_level(user)
     if not team and staff_id and staff_id != user.id:
         raise HTTPException(403, "You can view only your own attendance")
-    people = select(User).where(or_(User.role.in_([Role.staff, Role.manager]), User.id.in_(select(Attendance.user_id))), not_deleted_user())
+    people = select(User).where(or_(User.role.in_([Role.staff, Role.manager, Role.admin]), User.id.in_(select(Attendance.user_id))), not_deleted_user())
     if not team: people = people.where(User.id == user.id)
     else:
         if staff_id != user.id:

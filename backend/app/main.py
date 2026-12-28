@@ -30,6 +30,7 @@ from app.api.routers import daily_work_report as daily_work_report_router
 from app.api.routers import custom_reports as custom_reports_router
 from app.api.routers import todo_sheet as todo_sheet_router
 from app.api.routers import monthly_statement as monthly_statement_router
+from app.api.routers import task_report as task_report_router
 from app.api.routers import candidate_exports
 from app.api.routers import remark_templates as remark_templates_router
 from app.api.routers import lead_status_templates as lead_status_templates_router
@@ -184,6 +185,7 @@ app.include_router(inbox.router)
 app.include_router(users.router)
 app.include_router(staff_directory.router)
 app.include_router(monthly_statement_router.router)  # before reports: /api/reports/monthly-statement/export must not be read as /api/reports/{report}/export
+app.include_router(task_report_router.router)  # before reports: /api/reports/task-report/export.xlsx must not be read as /api/reports/{report}/export.xlsx
 app.include_router(daily_work_report_router.router)  # before reports: /api/reports/daily-work/export must not be read as /api/reports/{report}/export
 app.include_router(reports.router)
 app.include_router(reports.dashboard_router)

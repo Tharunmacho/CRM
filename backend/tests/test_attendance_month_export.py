@@ -68,11 +68,12 @@ def test_the_summary_adds_up_the_days():
 
 def month_report():
     return {"year": 2026, "month": 11, "timezone": "Asia/Kolkata", "staff": [
-        {"userId": "u2", "name": "Zed Tester", "role": "manager", "active": True, "summary": {"attendancePercentage": 100.0},
+        {"userId": "u2", "name": "Zed Tester", "role": "staff", "active": True, "summary": {"attendancePercentage": 100.0},
          "days": [day(2, "P", at(2, 10, 5), at(2, 19, 0), 480)]},
         {"userId": "u1", "name": "=Asha Test", "role": "staff", "active": True, "summary": {"attendancePercentage": None},
          "days": [day(2, "A"), day(3, "P", at(3, 9, 50), at(3, 19, 0), 480)]},
-        {"userId": "u0", "name": "Administrator", "role": "admin", "active": True, "summary": {}, "days": [day(2, "P", at(2, 9, 0), at(2, 19, 0), 480)]},
+        {"userId": "u0", "name": "Gayathri", "role": "admin", "active": True, "summary": {}, "days": [day(2, "P", at(2, 9, 0), at(2, 19, 0), 480)]},
+        {"userId": "u3", "name": "Md Boss", "role": "manager", "active": True, "summary": {}, "days": [day(2, "P", at(2, 9, 0), at(2, 19, 0), 480)]},
     ]}
 
 
@@ -82,7 +83,7 @@ def sheets(payload: bytes):
         return {name: archive.read(name).decode() for name in names}
 
 
-def test_the_workbook_has_the_overview_and_the_daily_record_and_never_an_administrator():
+def test_the_workbook_has_the_overview_and_the_daily_record_with_the_admin_and_never_the_md():
     files = sheets(export.xlsx_bytes(month_report(), date(2026, 11, 20)))
     workbook = files["xl/workbook.xml"]
     assert 'name="Month overview"' in workbook and 'name="Daily record"' in workbook
@@ -95,7 +96,8 @@ def test_the_workbook_has_the_overview_and_the_daily_record_and_never_an_adminis
                               "Absent days", "Punches to review (days)", "OT offset (min)", "Net unpaid (min)"]
     assert headers(second) == ["Employee", "Date", "Status", "Punch review", "Login", "Logout", "Covered minutes",
                                "Unpaid minutes before OT"]
-    assert "Administrator" not in first and "Administrator" not in second
+    assert "Md Boss" not in first and "Md Boss" not in second                       # the MD is never in attendance
+    assert "Gayathri" in first and "Gayathri" in second                             # the Admin is
     assert first.index("Asha Test") < first.index("Zed Tester")                      # ordered by name
     assert "&#x27;=Asha Test" in first        # a name that starts like a formula is kept as text
     assert "<f>" not in first and "<f>" not in second

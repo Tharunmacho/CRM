@@ -239,6 +239,20 @@ a.uv-phone:focus-visible { outline: 2px solid var(--primary); outline-offset: 2p
 .uv-delete select { max-width: 100%; }
 @media (max-width: 640px) { .uv-delete .ui-select, .uv-delete select { font-size: 16px; min-height: 44px; } }
 
+/* ---------- Merge into another account: the preview table, the duplicates kept, the typed confirmation (theme tokens only) ---------- */
+.uv-merge-scroll { max-height: 260px; overflow: auto; border: 1px solid var(--border-main); border-radius: 10px; }
+.uv-merge-table { width: 100%; border-collapse: collapse; font-size: 13.5px; color: var(--text-main); }
+.uv-merge-table th { position: sticky; top: 0; background: var(--tint-1); font-weight: 600; text-align: left; color: var(--text-muted); }
+.uv-merge-table :is(th, td) { padding: 8px 12px; border-bottom: 1px solid var(--border-main); }
+.uv-merge-table :is(th, td):last-child { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.uv-merge-table tbody tr:last-child td { border-bottom: 0; }
+.uv-merge-table td:first-child { overflow-wrap: anywhere; }
+.uv-merge-dropped h3 { margin-bottom: 6px; font-size: 13px; font-weight: 600; color: var(--text-main); }
+.uv-merge-dropped ul { display: grid; gap: 6px; font-size: 13px; line-height: 1.5; color: var(--text-main); }
+.uv-merge-dropped li span { display: block; color: var(--text-muted); }
+.uv-merge-confirm { padding: 12px; border: 1px solid var(--error-edge); border-radius: 10px; background: var(--error-fill); }
+.uv-merge-confirm input { width: 100%; }
+
 /* ---------- phones and tablets: 44 px tap targets, and 16 px field text on phones, on User Management and its dialogs ---------- */
 @media (max-width: 820px) {
   .uv :is([class*='ui-button'], .uv-edit, .ui-row-menu-trigger, .ui-page-button, .custom-select-trigger, select, input:not([type='checkbox']):not([type='radio']), [role='tab']) { min-height: 44px !important; }

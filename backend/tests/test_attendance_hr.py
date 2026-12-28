@@ -231,8 +231,8 @@ def test_md_has_the_admin_roster_but_cannot_change_their_own_attendance(workspac
     with workspace() as db:
         manager = db.get(User, "manager")
         settings = hr.settings_report(db, manager, 2026, 10, at=NOW)
-        # An MD sees every employee, another MD included, exactly like an admin.
-        assert {row["id"] for row in settings["employees"]} == {"owner", "other", "manager", "manager2"}
+        # An MD sees every employee, another MD and the Admin (who has attendance too) included, exactly like an admin.
+        assert {row["id"] for row in settings["employees"]} == {"owner", "other", "manager", "manager2", "admin"}
         assert {row["id"] for row in settings["coverColleagues"]} == {"owner", "other"}
         assert hr.month_report(db, manager, 2026, 10, "manager2", at=NOW)["staff"][0]["userId"] == "manager2"
         with pytest.raises(HTTPException):   # but nobody changes their own record: a different MD or Admin must
@@ -307,8 +307,10 @@ def test_api_role_scope_manager_clock_and_schema_validation(workspace, monkeypat
     assert response.status_code == 200 and response.json()["attendance"]["status"] == "checked_in"
     assert client.post("/api/presence/heartbeat", json={"clientId": str(uuid4()), "sequence": 1, "visible": True}).status_code == 403
     assert client.get("/api/attendance/month?year=2026&month=10&staffId=manager2").status_code == 200   # an MD reads any employee, like an admin
-    role[0] = "admin"
-    assert client.post("/api/attendance/check-in", json={"requestKey": str(uuid4())}).status_code == 403
+    role[0] = "admin"   # the Admin has attendance too (Gayathri works from the Admin account) ...
+    client.cookies.set(SESSION_COOKIE, "login-admin")
+    assert client.post("/api/attendance/check-in", json={"requestKey": str(uuid4())}).status_code == 200
+    assert client.post("/api/presence/heartbeat", json={"clientId": str(uuid4()), "sequence": 1, "visible": True}).status_code == 403
     assert client.post("/api/attendance/duty-plans", json={"userId": "owner", "date": "2026-10-21", "reason": "Invalid break",
         "shift": {"start": "10:00", "end": "10:30", "breakMinutes": 60}}).status_code == 422
     role[0] = "owner"
@@ -437,9 +439,56 @@ def test_only_admin_level_roles_can_approve_a_reasoned_emergency_permission_exce
 
 def test_monthly_attendance_roster_excludes_md_and_sudhagar(workspace):
     with workspace() as db:
-        db.get(User, "owner").name = "Gayathri"
+        db.get(User, "owner").name = "Yuvaraj"
         db.get(User, "other").name = "Sudhagar"
         db.commit()
         admin = db.get(User, "admin")
         report = hr.month_report(db, admin, 2026, 10, at=NOW, report_roster=True)
-        assert {row["userId"] for row in report["staff"]} == {"owner"}
+        assert {row["userId"] for row in report["staff"]} == {"admin", "owner"}   # the Admin and the roster recruiter; never the MD
+
+
+def test_the_admin_records_her_own_attendance_but_never_decides_or_corrects_it(workspace, monkeypatch):
+    """Gayathri works from the Admin account: she clocks in and out, sees her own day and month, asks for leave like everyone else,
+    and only the MD or another Admin decides or changes her record (never herself). The MD is never on the attendance roster."""
+    from app.api.routers.attendance import router
+    app = FastAPI(); app.include_router(router)
+    role = ["admin"]
+    def session():
+        with workspace() as db:
+            yield db
+    def user():
+        with workspace() as db:
+            return db.get(User, role[0])
+    app.dependency_overrides[get_db] = session
+    app.dependency_overrides[current_user] = user
+    monkeypatch.setattr(staff_activity, "utcnow", lambda: NOW)
+    client = TestClient(app)
+    client.cookies.set(SESSION_COOKIE, "login-admin")
+    started = client.post("/api/attendance/check-in", json={"requestKey": str(uuid4())})
+    assert started.status_code == 200 and started.json()["attendance"]["status"] == "checked_in"
+    identifier = started.json()["attendance"]["sessionId"]
+    ended = client.post("/api/attendance/check-out", json={"sessionId": identifier, "requestKey": str(uuid4())})
+    assert ended.status_code == 200 and ended.json()["attendance"]["status"] == "checked_out"
+    own_day = client.get("/api/attendance?staffId=admin")
+    assert own_day.status_code == 200 and [row["userId"] for row in own_day.json()["staff"]] == ["admin"]
+    own_month = client.get("/api/attendance/month?year=2026&month=10&staffId=admin")
+    assert own_month.status_code == 200 and [row["userId"] for row in own_month.json()["staff"]] == ["admin"]
+    team = client.get("/api/attendance/month?year=2026&month=10").json()["staff"]
+    assert "admin" in {row["userId"] for row in team} and not {"manager", "manager2"} & {row["userId"] for row in team}
+    with workspace() as db:
+        admin, manager = db.get(User, "admin"), db.get(User, "manager")
+        assert db.scalar(select(StaffAttendanceSession).where(StaffAttendanceSession.user_id == "admin")).checked_out_at is not None
+        with pytest.raises(HTTPException) as own:   # nobody changes their own record: a different MD or Admin must
+            hr.save_work_timing(db, admin, {"userId": "admin", "effectiveFrom": NOW.date(), "shift": {}, "reason": "Own shift change"})
+        assert own.value.status_code == 403
+        db.rollback()
+        hr.save_work_timing(db, manager, {"userId": "admin", "effectiveFrom": NOW.date(), "shift": {}, "reason": "Shift set by the MD"})
+        db.commit()
+        asked, _ = request(db, "admin", kind="late", minutes=30)
+        with pytest.raises(HTTPException) as self_approval:   # never self-approval
+            hr.decide_request(db, db.get(User, "admin"), asked["id"], {"approved": True, "reason": "Own request"}, at=NOW)
+        assert self_approval.value.status_code == 403
+        db.rollback()
+        decided = hr.decide_request(db, db.get(User, "manager"), asked["id"], {"approved": True, "reason": "MD approved"}, at=NOW)
+        db.commit()
+        assert decided["status"] == "approved"

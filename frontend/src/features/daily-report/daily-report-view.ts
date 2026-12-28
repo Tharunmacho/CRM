@@ -483,12 +483,13 @@ export function buildWorkDoneMatrix(report: Pick<DailyReport, 'staff' | 'stages'
   if (!work) return null
   const stages = matrixStages(report)
   const directory = new Map([...roster, ...report.staff].map(row => [row.id, row]))
-  const priority = new Map([['sudhagar', 0], ['gayathri', 1]])
+  // The MD first and the Admin second (by role, so a renamed account keeps its place), then everyone by name.
+  const priority: Record<string, number> = { manager: 0, md: 0, admin: 1 }
+  const rank = (id: string) => priority[String(directory.get(id)?.role ?? '').trim().toLowerCase()] ?? 2
   const people = work.perStaff.filter(item => !staff || item.id === staff)
   const rows = people.map(item => ({ id: item.id, name: directory.get(item.id)?.name ?? item.id,
     cells: item.completed, stopped: item.stopped, total: item.total, lost: item.lost,
-  })).sort((x, y) => (priority.get(x.name.trim().toLowerCase()) ?? 2) - (priority.get(y.name.trim().toLowerCase()) ?? 2)
-    || x.name.localeCompare(y.name, undefined, { sensitivity: 'base' }))
+  })).sort((x, y) => rank(x.id) - rank(y.id) || x.name.localeCompare(y.name, undefined, { sensitivity: 'base' }))
   const sums = staff ? people[0] : work.totals
   return { stages, rows, total: { cells: sums?.completed ?? {}, stopped: sums?.stopped ?? {}, total: sums?.total ?? 0, lost: sums?.lost ?? 0 } }
 }

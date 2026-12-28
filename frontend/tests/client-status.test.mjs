@@ -69,7 +69,7 @@ test('Client status is the Task report, its table has S.No and an Excel file of 
   const statement = await read('../src/features/reports/monthly-statement.tsx')
   assert.doesNotMatch(statement, /ClientStatusReport/)
   const task = await read('../src/features/reports/task-report.tsx')
-  assert.match(task, /<ClientStatusReport title="Task report" \/>/)
+  assert.match(task, /<ClientStatusReport title="Task report" taskReport \/>/)
   const screen = await read('../src/features/reports/client-status.tsx')
   assert.match(screen, /<DataTable /)
   assert.doesNotMatch(screen, /serial=\{false\}/)                 // S.No stays on

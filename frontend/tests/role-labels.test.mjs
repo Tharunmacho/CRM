@@ -92,6 +92,7 @@ test('no screen decides a privilege with role === admin: only the listed people 
     'screens/tasks/tasks.tsx',
     'screens/staff/staff-detail.tsx',                        // the employee being looked at is not an admin
     'shared/model/role-labels.ts',
+    'shared/model/staff-order.ts',                           // the order people are listed in: the MD, the Admin, then recruiters
   ])
   const offenders = []
   for (const file of await sourceFiles()) {

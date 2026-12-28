@@ -1,4 +1,5 @@
-const recruiterOrder = ['sudhagar', 'gayathri', 'yuvaraj', 'srivathsala', 'sangeetha']
+/** The recruiters in the owner's order. The MD and the Admin are ranked by role (whatever their names), never by this list. */
+const recruiterOrder = ['yuvaraj', 'srivathsala', 'sangeetha']
 
 type StaffName = { name: string; role?: string }
 

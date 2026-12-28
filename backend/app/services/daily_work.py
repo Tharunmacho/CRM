@@ -852,7 +852,11 @@ def current_process_counts(db, owner_ids, *predicates, now):
 
 def recruiter_ids(staff_id=None, *, include_admin: bool = False):
     roles = (Role.staff, Role.admin) if include_admin else (Role.staff,)
-    owners = select(User.id).where(User.role.in_(roles), not_deleted_user())
+    listed = User.role.in_(roles)
+    if include_admin:
+        # The MD is listed only while owning candidates (e.g. a recruiter account merged into the MD), so that work never drops out of Tasks.
+        listed = or_(listed, and_(User.role == Role.manager, exists().where(Candidate.owner_id == User.id)))
+    owners = select(User.id).where(listed, not_deleted_user())
     return owners.where(User.id == staff_id) if staff_id else owners
 
 

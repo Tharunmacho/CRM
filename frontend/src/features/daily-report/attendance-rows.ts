@@ -217,15 +217,15 @@ export function buildRow(person: StaffAttendance, policy: PolicyDay | null, day:
   }
 }
 
-/** Roles that have no attendance of their own (an Admin does not clock in; an MD does, like a recruiter). */
-export const NO_OWN_ATTENDANCE = new Set(['admin'])
+/** Roles never listed in the attendance screens (owner's rule, 2026-12-28): the MD (stored `manager`) is left out; the Admin is shown. */
+export const NOT_IN_ATTENDANCE = new Set(['manager', 'md'])
 
 /**
  * The rows of the table: everyone the check-in response lists (or only `staff`), the policy record folded in where it is there, ordered by
- * name. Administrators are left out of an all-recruiters view (they do not clock in); a narrowed or own view is never emptied by that rule.
+ * name. The MD is left out of a whole-team view; a narrowed or own view is never emptied by that rule.
  */
 export function buildAttendanceRows({ day, today, staff = '', attendance, month, zone, nowMs }: { day: string; today: string; staff?: string; attendance: AttendanceResponse | null | undefined; month?: MonthlyAttendance | null; /** The agency's time zone: with it a late arrival is measured against the shift start. */ zone?: string; /** The clock to judge a live reading against (an online page whose last heartbeat is older than 90 s is not online). */ nowMs?: number }): AttendanceRow[] {
-  const shown = (attendance?.staff ?? []).filter((person) => staff ? person.userId === staff : !NO_OWN_ATTENDANCE.has(person.role))
+  const shown = (attendance?.staff ?? []).filter((person) => staff ? person.userId === staff : !NOT_IN_ATTENDANCE.has(String(person.role).toLowerCase()))
   return shown.flatMap((person) => {
     const policy = policyDayOf(month, person.userId, day)
     if (!person.active && !person.attendance.sessions.length && !policy) return []

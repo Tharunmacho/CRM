@@ -108,7 +108,7 @@ test("late minutes: whole minutes after the person's own shift start in agency t
   assert.equal(m.dayLateMinutes(d10(1, 'LT', { checkIn: at(1, 11, 0), lateMinutes: 60 }), undefined), 60)
 })
 
-test('the grid: a row per recruiter with a cell per date, totals per person and overall, the Administrator never a row', () => {
+test('the grid: a row per recruiter and the Admin with a cell per date, totals per person and overall, the MD never a row', () => {
   const days = [
     d10(2, 'P', { checkIn: at(2, 9, 55), checkOut: at(2, 19, 5), workedMinutes: 480 }), d10(3, 'LT', { checkIn: at(3, 10, 30), checkOut: at(3, 19, 30), workedMinutes: 450, lateMinutes: 30 }),
     d10(4, 'A'), d10(5, 'WO'), d10(6, 'PL'), d10(9, 'MP', { checkIn: at(9, 10, 0) }), d10(10, 'P', { checkIn: at(10, 10, 0), checkOut: at(10, 18, 0), workedMinutes: 420 }),
@@ -123,12 +123,13 @@ test('the grid: a row per recruiter with a cell per date, totals per person and 
   assert.deepEqual([grid.dates[0].date, grid.dates[0].day, grid.dates[0].weekday, grid.dates[0].weekend], ['2026-11-01', 1, 'S', true])
   assert.equal(grid.dates[21].future, true)
   assert.equal(grid.dates[19].future, false)
-  assert.deepEqual(grid.people.map((p) => p.name), ['Asha', 'Zed'])
+  assert.deepEqual(grid.people.map((p) => p.name), ['Asha', 'Root'])
   const asha = grid.people[0]
   assert.deepEqual(asha.cells.slice(0, 10).map((c) => c.mark), ['', 'P', 'LT', 'A', 'WO', 'L', '', '', 'M', 'P'])
   assert.deepEqual([asha.present, asha.late, asha.absent, asha.leave, asha.missed, asha.workedDays, asha.totalMinutes, asha.averageMinutes, asha.percentage], [4, 1, 1, 1, 1, 3, 1350, 450, 83.3])
-  assert.deepEqual(grid.totals, { present: 5, late: 1, absent: 1, leave: 1, missed: 1, workedDays: 4, totalMinutes: 1830, averageMinutes: 458 })
-  assert.deepEqual(m.buildMonthGrid(data, TODAY, ZONE, 'z').people.map((p) => p.name), ['Zed'])
+  assert.deepEqual(grid.totals, { present: 8, late: 2, absent: 2, leave: 2, missed: 2, workedDays: 6, totalMinutes: 2700, averageMinutes: 450 })
+  assert.deepEqual(m.buildMonthGrid(data, TODAY, ZONE, 'adm').people.map((p) => p.name), ['Root'])
+  assert.deepEqual(m.buildMonthGrid(data, TODAY, ZONE, 'z').people, [])
   assert.deepEqual(m.buildMonthGrid(null, TODAY, ZONE), { dates: [], people: [], totals: { present: 0, late: 0, absent: 0, leave: 0, missed: 0, workedDays: 0, totalMinutes: 0, averageMinutes: 0 } })
 })
 
@@ -205,7 +206,8 @@ test('the Attendance tab is lean: four summary cards, a filter row, Export Excel
   assert.doesNotMatch(tab, /saveCsv|overviewCsv/)
   assert.match(tab, /aria-label="Recruiter"/)
   assert.match(tab, /type="month"/)
-  assert.match(tab, /!user\.deleted && !NO_OWN_ATTENDANCE\.has\(user\.role\)/) // the Administrator rows stay hidden from the recruiter filter
+  assert.match(tab, /!user\.deleted && !NOT_IN_ATTENDANCE\.has\(user\.role\)/) // the MD stays out of the employee filter
+  assert.match(tab, /isRealAdmin\(user\.role\)/) // the Admin is in it by role, whatever her name
   assert.match(tab, /Sheet open=\{!!employee\}/) // a recruiter's name opens the day-by-day drawer
 })
 

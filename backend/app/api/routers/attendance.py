@@ -15,7 +15,7 @@ from app.services import staff_activity as activity
 
 router = APIRouter(prefix="/api", tags=["attendance"])
 staff = require_role(Role.staff)
-employee = require_role(Role.staff, Role.manager)
+employee = require_role(Role.staff, Role.manager, Role.admin)   # everyone with attendance (staff_activity.TRACKED_ROLES)
 
 
 class CheckIn(BaseModel):

@@ -149,10 +149,10 @@ def test_staff_scope_and_admin_reasoned_correction(workspace):
         activity.check_out(db,user,first.id,'correct-out',auth_session_id='login-owner',at=START+timedelta(hours=1));db.commit()
         second=activity.check_in(db,user,'correct2',auth_session_id='login-owner',at=START+timedelta(hours=2));db.commit()
         assert len(activity.attendance_report(db,user,START.date(),'UTC',at=START+timedelta(hours=3))['staff'])==1
-        user.name = "Gayathri"
+        user.name = "Yuvaraj"
         db.get(User, "other").name = "Sudhagar"
         db.commit()
-        assert {row['userId'] for row in activity.attendance_report(db,manager,START.date(),'UTC',at=START+timedelta(hours=3))['staff']} == {'owner'}
+        assert {row['userId'] for row in activity.attendance_report(db,manager,START.date(),'UTC',at=START+timedelta(hours=3))['staff']} == {'admin', 'owner'}   # never the MD
         with pytest.raises(HTTPException) as forbidden:
             activity.attendance_report(db,user,START.date(),'UTC','other',at=START)
         assert forbidden.value.status_code==403
@@ -221,7 +221,8 @@ def test_api_clock_validation_permissions_and_database_roundtrip(workspace,monke
         assert client.get('/api/attendance').json()['clockContext'] != owner_context
         assert client.post('/api/attendance/check-in', json={'requestKey': str(uuid4()), 'clockContext': owner_context}).status_code == 409
         assert client.post('/api/attendance/check-in',json={'requestKey':str(uuid4())}).status_code==200
-        assert {row['userId'] for row in client.get('/api/attendance').json()['staff']} == {'owner', 'other', 'manager'}
+        # The team view is the attendance roster: the Admin and the named recruiters (none of these test names), never the MD.
+        assert {row['userId'] for row in client.get('/api/attendance').json()['staff']} == {'admin'}
 
 
 def test_every_accepted_checkin_key_replays_original_shift_after_checkout(workspace):

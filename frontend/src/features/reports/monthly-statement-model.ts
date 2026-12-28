@@ -10,7 +10,7 @@ export interface StatementAttendance {
 }
 export interface StatementPay { calendarDays: number; shortMinutes: number; shortDays: number; daysToDeduct: number; payableDays: number }
 export interface StatementPerson {
-  userId: string; name: string; role: 'MD' | 'Recruiter'; active: boolean; trackedFrom: string | null
+  userId: string; name: string; role: 'Admin' | 'MD' | 'Recruiter'; active: boolean; trackedFrom: string | null
   attendance: StatementAttendance; pay: StatementPay; notes: string[]
 }
 export interface StatementResult {

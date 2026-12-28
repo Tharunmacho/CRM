@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { AlertTriangle, CalendarDays, KeyRound, LogOut, Pencil, Plus, RefreshCw, RotateCw, ScrollText, Trash2, UserCheck, UserCog, UserX, Users } from 'lucide-react'
+import { AlertTriangle, CalendarDays, GitMerge, KeyRound, LogOut, Pencil, Plus, RefreshCw, RotateCw, ScrollText, Trash2, UserCheck, UserCog, UserX, Users } from 'lucide-react'
 import { api } from '@/shared/api/client'
 import { useStore } from '@/shared/state/crm-store'
 import type { Role, User } from '@/shared/model/types'
@@ -24,12 +24,14 @@ import { SecurityDialog } from './security-dialog'
 import { UserDialog } from './user-dialog'
 import { DeleteUserDialog } from './delete-user-dialog'
 import { canDeleteUser } from '@/features/staff/delete-user-model'
+import { canMergeUser } from '@/features/staff/merge-user-model'
+import { MergeUserDialog } from './merge-user-dialog'
 import { PanelHead, RolePill, UserAvatar, failureText, roleLabels } from './user-ui'
 import '@/styles/users-v2.css'
 import '@/styles/ops-tables.css'
 import '@/styles/table-theme.css'
 import { compareStaffOrder } from '@/shared/model/staff-order'
-import { ROLE_ORDER, roleLabel } from '@/shared/model/role-labels'
+import { ROLE_ORDER, isAdminLevel, roleLabel } from '@/shared/model/role-labels'
 
 const PAGE_SIZE = 10
 type SortKey = 'team' | 'name' | 'role' | 'work'
@@ -57,6 +59,7 @@ function TeamPage() {
   const [security, setSecurity] = useState<{ user: User; kind: 'password' | 'logout' } | null>(null)
   const [auditFor, setAuditFor] = useState<User | null>(null)
   const [deleting, setDeleting] = useState<User | null>(null)
+  const [merging, setMerging] = useState<User | null>(null)
   const [query, setQuery] = useState('')
   const [roleFilter, setRoleFilter] = useState<'all' | Role>('all')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
@@ -206,6 +209,7 @@ function TeamPage() {
           { label: 'Sign out everywhere', icon: LogOut, onSelect: () => setSecurity({ user: u, kind: 'logout' }) },
           ...(u.active && u.id !== store.me.id ? [{ label: 'Deactivate account', icon: UserX, tone: 'danger' as const, onSelect: () => setEditing({ user: u, deactivate: true }) }] : []),
           ...(canDeleteUser(store.me, u) ? [{ label: 'Delete user', icon: Trash2, tone: 'danger' as const, separated: true, onSelect: () => setDeleting(u) }] : []),
+          ...(canMergeUser(store.me, u, isAdminLevel) ? [{ label: 'Merge into…', icon: GitMerge, tone: 'danger' as const, separated: !canDeleteUser(store.me, u), onSelect: () => setMerging(u) }] : []),
         ]} />
       </div>,
     },
@@ -269,5 +273,7 @@ function TeamPage() {
     {deleting && <DeleteUserDialog key={deleting.id} user={deleting} onClose={() => setDeleting(null)}
       onDeleted={async (message, userId) => { setGoneIds((current) => new Set(current).add(userId)); setDeleting(null); await refreshSaved(message) }}
       onDeactivateInstead={() => { const person = deleting; setDeleting(null); setEditing({ user: person, deactivate: true }) }} />}
+    {merging && <MergeUserDialog key={merging.id} user={merging} onClose={() => setMerging(null)}
+      onMerged={async (message, userId) => { setGoneIds((current) => new Set(current).add(userId)); setMerging(null); await refreshSaved(message) }} />}
   </div>
 }

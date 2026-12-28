@@ -69,12 +69,13 @@ test('Attendance opens on own records for staff and offers the employee roster t
   })
   const users = [
     { id: 'asha', role: 'staff', name: 'Asha', active: true },
-    ...['Sangeetha', 'Srivathsala', 'Yuvaraj', 'Gayathri', 'Sudhagar'].map(name =>
+    ...['Sangeetha', 'Srivathsala', 'Yuvaraj'].map(name =>
       ({ id: name.toLowerCase(), role: 'staff', name, active: true })),
-    { id: 'md', role: 'manager', name: 'Director', active: true },
+    // The MD is called Sudhagar and the Admin Gayathri: attendance lists the Admin (by role) and never the MD.
+    { id: 'md', role: 'manager', name: 'Sudhagar', active: true },
     { id: 'former', role: 'staff', name: 'Former recruiter', active: false },
     { id: 'deleted', role: 'staff', name: 'Deleted recruiter', deleted: true },
-    { id: 'admin', role: 'admin', name: 'Administrator', active: true },
+    { id: 'admin', role: 'admin', name: 'Gayathri', active: true },
   ]
   const require = createRequire(import.meta.url)
   const loadTab = new Function('require', 'module', 'exports', bundle.outputFiles[0].text)
@@ -100,10 +101,10 @@ test('Attendance opens on own records for staff and offers the employee roster t
     const self = me.role === 'staff'
     assert.equal(html.includes('aria-label="Recruiter"'), !self, me.role)
     assert.deepEqual(scopes, self ? { day: me.id, month: me.id } : { day: '', month: '' }, me.role)
-    assert.deepEqual(options, self ? [] : ['', 'sudhagar', 'gayathri', 'yuvaraj', 'srivathsala', 'sangeetha', 'asha', 'md', 'former'], me.role)
+    assert.deepEqual(options, self ? [] : ['', 'admin', 'yuvaraj', 'srivathsala', 'sangeetha'], me.role)
     const board = html.match(/<table[^>]+aria-label="Login and logout for the day">([\s\S]*?)<\/table>/)?.[1] ?? ''
-    const order = [...board.matchAll(/>(Sudhagar|Gayathri|Yuvaraj|Srivathsala|Sangeetha|Asha|Director|Administrator)</g)].map(match => match[1])
-    const expectedBoard = self ? (me.id === 'sudhagar' ? [] : [me.name]) : ['Gayathri', 'Yuvaraj', 'Srivathsala', 'Sangeetha', 'Asha']
+    const order = [...board.matchAll(/>(Sudhagar|Gayathri|Yuvaraj|Srivathsala|Sangeetha|Asha)</g)].map(match => match[1])
+    const expectedBoard = self ? [me.name] : ['Gayathri', 'Yuvaraj', 'Srivathsala', 'Sangeetha', 'Asha']
     assert.deepEqual(order, expectedBoard, me.name)
   }
 })

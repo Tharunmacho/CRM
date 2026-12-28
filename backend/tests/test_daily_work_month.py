@@ -3,7 +3,7 @@
 Runs on the explicitly guarded disposable PostgreSQL DB. Agency zone Asia/Kolkata; "now" is frozen at 2026-12-05 12:00 IST, so November is finished.
 November 2026 starts on a Sunday (weekly off): Sundays are the 1st, 8th, 15th, 22nd and 29th. Everyone is invented.
 
-asha ("Gayathri") is in on every Mon-Sat of 2..30 except the 9th (paid leave). Her November:
+asha ("Yuvaraj") is in on every Mon-Sat of 2..30 except the 9th (paid leave). Her November:
   2nd  Tasks only: a call (twice, the same answer: listed once), a prescreening "yes" call (not repeated: its stage is), a stage, a remark, a candidate added
   3rd  Custom report only (one entry on the current sheet, one on an earlier page)
   4th  both: a stage, and an entry MADE on 2 December but DATED the 4th
@@ -11,7 +11,8 @@ asha ("Gayathri") is in on every Mon-Sat of 2..30 except the 9th (paid leave). H
   6th  55 remarks (50 listed, 5 more);  7th: 52 Custom entries (50 listed, 2 more)
   8th  Sunday, 9th paid leave: off. A deleted remark on the 10th never counts.
   Outside: a stage on 31 Oct 23:50, an entry and a remark at 00:10 on 1 December.
-ravi ("Yuvaraj") has no attendance and one stage on the 10th; the MD ("Md Boss") is not on the attendance report roster.
+ravi ("Srivathsala") has no attendance and one stage on the 10th; the MD ("Md Boss") is not on the attendance report roster;
+the Admin ("Gayathri") is, first, with no attendance and no work.
 """
 import os
 from datetime import date, datetime, time, timezone
@@ -77,8 +78,8 @@ def world():
 def seed(sessions):
     with sessions() as db:
         long_ago = datetime(2026, 1, 1, tzinfo=timezone.utc)
-        for key, name, role in (("admin", "Administrator", Role.admin), ("mdboss", "Md Boss", Role.manager),
-                                ("asha", "Gayathri", Role.staff), ("ravi", "Yuvaraj", Role.staff)):
+        for key, name, role in (("admin", "Gayathri", Role.admin), ("mdboss", "Md Boss", Role.manager),
+                                ("asha", "Yuvaraj", Role.staff), ("ravi", "Srivathsala", Role.staff)):
             db.add(User(id=key, name=name, email=f"{key}@example.test", role=role, active=True, created_at=long_ago, updated_at=long_ago))
         db.add(Client(id="client", name="Mr Contact"))
         db.flush()
@@ -176,7 +177,8 @@ def test_the_answer_has_the_agreed_shape(world):
     assert (report["label"], report["from"], report["to"], report["timezone"], report["asOf"], report["monthComplete"]) == (
         "November 2026", "2026-11-01", "2026-11-30", "Asia/Kolkata", "2026-12-05", True)
     assert report["days"][0] == "2026-11-01" and report["days"][-1] == "2026-11-30" and len(report["days"]) == 30
-    assert [row["name"] for row in report["people"]] == ["Gayathri", "Yuvaraj"]            # the roster, in its order; never the admin
+    assert [row["name"] for row in report["people"]] == ["Gayathri", "Yuvaraj", "Srivathsala"]   # the roster: the Admin first; never the MD
+    assert [row["role"] for row in report["people"]] == ["Admin", "Recruiter", "Recruiter"]
     asha = person(report, "asha")
     assert set(asha) == {"userId", "name", "role", "totals", "days"} and asha["role"] == "Recruiter"
     assert set(asha["totals"]) == {"taskDays", "customDays", "bothDays", "noWorkDays"}
@@ -316,19 +318,20 @@ def test_the_export_opens_with_the_right_sheets_and_headers(client):
     assert book.sheetnames == ["Daily work", "Totals"]
     rows = list(book["Daily work"].values)
     assert list(rows[0]) == ["S.No", "Employee", "Date", "Day", "Worked on", "Tasks", "Custom report"]
-    assert len(rows) == 1 + 2 * 30 and [row[0] for row in rows[1:4]] == [1, 2, 3]
+    assert len(rows) == 1 + 3 * 30 and [row[0] for row in rows[1:4]] == [1, 2, 3]
     by_day = {(row[1], row[2].date()): row for row in rows[1:]}
-    assert by_day[("Gayathri", nov(2))][4] == "Tasks" and by_day[("Gayathri", nov(3))][4] == "Custom report"
-    assert by_day[("Gayathri", nov(4))][4] == "Tasks and Custom report" and by_day[("Gayathri", nov(5))][4] == "No work"
-    assert by_day[("Gayathri", nov(8))][4] == "Off" and by_day[("Gayathri", nov(2))][3] == "Mon"
-    assert by_day[("Gayathri", nov(2))][5].split("\n")[0] == "10:30 Call: Ravi Kumar – Initial call: Interested"
-    assert by_day[("Gayathri", nov(3))][6].split("\n") == ["11:00 Client: ABC Co · Work: Called 5 leads (completed)", "15:00 Note: Old page entry (pending)"]
-    assert by_day[("Gayathri", nov(6))][5].endswith("... and 5 more")
+    assert by_day[("Yuvaraj", nov(2))][4] == "Tasks" and by_day[("Yuvaraj", nov(3))][4] == "Custom report"
+    assert by_day[("Yuvaraj", nov(4))][4] == "Tasks and Custom report" and by_day[("Yuvaraj", nov(5))][4] == "No work"
+    assert by_day[("Yuvaraj", nov(8))][4] == "Off" and by_day[("Yuvaraj", nov(2))][3] == "Mon"
+    assert by_day[("Yuvaraj", nov(2))][5].split("\n")[0] == "10:30 Call: Ravi Kumar – Initial call: Interested"
+    assert by_day[("Yuvaraj", nov(3))][6].split("\n") == ["11:00 Client: ABC Co · Work: Called 5 leads (completed)", "15:00 Note: Old page entry (pending)"]
+    assert by_day[("Yuvaraj", nov(6))][5].endswith("... and 5 more")
     totals = list(book["Totals"].values)
     assert list(totals[0]) == ["S.No", "Employee", "Role", "Days on Tasks", "Days on Custom report", "Both", "No work days"]
-    assert list(totals[1]) == [1, "Gayathri", "Recruiter", 3, 3, 1, 19]
-    # "No work" rows are exactly the No work total (Yuvaraj has no attendance: none of his days is No work)
-    assert [sum(row[4] == "No work" for row in rows[1:] if row[1] == name) for name in ("Gayathri", "Yuvaraj")] == [19, totals[2][6]]
+    assert list(totals[1])[:3] == [1, "Gayathri", "Admin"]
+    assert list(totals[2]) == [2, "Yuvaraj", "Recruiter", 3, 3, 1, 19]
+    # "No work" rows are exactly the No work total (Srivathsala has no attendance: none of her days is No work)
+    assert [sum(row[4] == "No work" for row in rows[1:] if row[1] == name) for name in ("Yuvaraj", "Srivathsala")] == [19, totals[3][6]]
     named = client.get("/api/reports/monthly-statement/daily-work/export?year=2026&month=11&from_date=2026-11-30&to_date=2026-12-01")
     assert named.headers["content-disposition"] == 'attachment; filename="daily-work-2026-11-30-to-2026-12-01.xlsx"'
 

@@ -10,7 +10,7 @@ first record, so the 1st never counts for anyone.
          the monthly 60-minute grace pays it), 5th in 11:30 (90 min short, grace spent: 90 unpaid), 6th nothing (absent), 9th paid leave, 10th unpaid
          leave, 12th in 10:00 never out (a missed check-out the policy has by now turned into an absent day).
   ravi   standard days except the 2nd in 12:00 (120 short: 60 grace, 60 unpaid) and 30 minutes of approved overtime on the 3rd, which cancels 30 of them.
-  mdboss (manager) one full day only; nobody (a recruiter) has no attendance at all; admin has attendance but is never listed.
+  mdboss (manager) one full day only, never listed; nobody (a recruiter) has no attendance at all; admin ("Gayathri") one full day, listed first.
 Work: boundary rows sit at 2026-11-01 00:05, 2026-11-30 23:30 (November) and 2026-12-01 00:10 IST (December).
 Custom report (asha): the current sheet has entries on the 3rd (completed), the 4th (made on 2 Dec, dated the 4th: pending), the 30th 23:30
 (completed) and 1 Dec 00:10 (made on the 5th: December); an earlier page has one more on the 3rd (pending), one on Sunday the 8th (completed)
@@ -81,8 +81,8 @@ def world():
 def seed(sessions):
     with sessions() as db:
         long_ago = datetime(2026, 1, 1, tzinfo=timezone.utc)
-        for key, name, role in (("admin", "Administrator", Role.admin), ("mdboss", "Md Boss", Role.manager), ("asha", "Gayathri", Role.staff),
-                                ("ravi", "Yuvaraj", Role.staff), ("nobody", "Sangeetha", Role.staff), ("sri", "Srivathsala", Role.staff), ("sudhagar", "Sudhagar", Role.staff)):
+        for key, name, role in (("admin", "Gayathri", Role.admin), ("mdboss", "Md Boss", Role.manager), ("asha", "Yuvaraj", Role.staff),
+                                ("ravi", "Srivathsala", Role.staff), ("nobody", "Sangeetha", Role.staff), ("sudhagar", "Sudhagar", Role.staff)):
             db.add(User(id=key, name=name, email=f"{key}@example.test", role=role, active=True, created_at=long_ago, updated_at=long_ago))
         db.add(Client(id="client", name="Mr Contact"))
         db.flush()
@@ -165,7 +165,7 @@ def seed(sessions):
             db.add(TodoSheetRow(owner_id=owner, work_date=day, section="admin", purpose="Call agent", status=status))
         # day closes: the 3rd, the 30th (handed in just after midnight, on December 1st) and December 1st itself
         for day, at in (("2026-11-03", ist(nov(3), 19, 30)), ("2026-11-30", ist(date(2026, 12, 1), 0, 20)), ("2026-12-01", ist(date(2026, 12, 1), 19, 0))):
-            db.add(AuditEntry(actor_id="asha", action="Daily report submitted", target="Gayathri", entity_type="user", entity_id="asha",
+            db.add(AuditEntry(actor_id="asha", action="Daily report submitted", target="Yuvaraj", entity_type="user", entity_id="asha",
                               meta={"date": day}, at=at))
         # Custom report pages: asha's current sheet and an earlier page; ravi's sheet is empty
         db.add_all([CustomReport(id="cr-asha", owner_id="asha", title="Calls", is_primary=True),
@@ -199,10 +199,10 @@ def people(statement):
 
 # ------------------------------------------------------------------ attendance and pay basis
 
-def test_one_line_per_employee_never_the_administrator(world):
+def test_one_line_per_employee_the_admin_first_never_the_md(world):
     statement = build(world)
     assert [person["name"] for person in statement["people"]] == ["Gayathri", "Yuvaraj", "Srivathsala", "Sangeetha"]
-    assert {person["role"] for person in statement["people"]} == {"Recruiter"}
+    assert [person["role"] for person in statement["people"]] == ["Admin", "Recruiter", "Recruiter", "Recruiter"]
     assert statement["label"] == "November 2026" and statement["calendarDays"] == 30 and statement["monthComplete"] is True
     assert statement["workMinutesPerDay"] == 480 and statement["timezone"] == "Asia/Kolkata"
 
@@ -244,7 +244,7 @@ def test_a_person_with_no_attendance_is_listed_with_a_warning_not_a_deduction(wo
 
 
 def test_monthly_statement_has_only_the_attendance_report_roster(world):
-    assert set(people(build(world))) == {"asha", "ravi", "nobody", "sri"}
+    assert set(people(build(world))) == {"admin", "asha", "ravi", "nobody"}
 
 
 def test_a_month_in_progress_is_flagged_provisional(world):
@@ -374,7 +374,7 @@ def test_workbook_has_a_summary_first_then_one_sheet_per_employee(world):
     summary = book["Summary"]
     assert [cell.value for cell in summary[1]][:3] == ["Employee", "Role", "Days in month"]
     assert [summary.cell(row=row, column=1).value for row in range(2, 6)] == ["Gayathri", "Yuvaraj", "Srivathsala", "Sangeetha"]
-    asha = {cell.value: summary.cell(row=2, column=cell.column).value for cell in summary[1]}
+    asha = {cell.value: summary.cell(row=3, column=cell.column).value for cell in summary[1]}
     assert asha["Present days"] == 21 and asha["Absent days"] == 2 and asha["Days to deduct"] == 3.19 and asha["Payable days"] == 26.81
     assert asha["Stages completed"] == 5 and asha["Candidates added"] == 2 and asha["Day reports expected"] == 21
 
@@ -446,9 +446,9 @@ def test_footnote_states_the_pay_rule(world):
 
 
 def test_detail_sheet_lists_the_days_and_the_work(world):
-    sheet = workbook(world)["Gayathri"]
+    sheet = workbook(world)["Yuvaraj"]
     rows = [[cell.value for cell in row] for row in sheet.iter_rows()]
-    assert rows[0][0] == "Gayathri - November 2026"
+    assert rows[0][0] == "Yuvaraj - November 2026"
     header = next(index for index, row in enumerate(rows) if row[0] == "Date")
     assert rows[header][:8] == ["Date", "Day", "Status", "In", "Out", "Late (minutes)", "Hours worked", "Custom report"]
     by_day = {row[0].date() if isinstance(row[0], datetime) else row[0]: row for row in rows[header + 1:header + 30]}
@@ -510,7 +510,7 @@ def test_the_screen_answer_carries_no_detail_rows_and_is_not_cached(client):
     body = response.json()
     assert body["label"] == "November 2026" and len(body["people"]) == 4 and len(body["definitions"]) >= 8
     assert all("days" not in person and "items" not in person for person in body["people"])
-    assert body["people"][0]["pay"]["daysToDeduct"] == 3.19
+    assert body["people"][1]["pay"]["daysToDeduct"] == 3.19
 
 
 def test_export_route_returns_the_workbook_and_is_not_taken_by_the_generic_report_route(client):
@@ -537,9 +537,9 @@ def test_selected_period_spans_months_in_report_and_export(client):
     assert exported.status_code == 200
     assert "2026-11-30-to-2026-12-01" in exported.headers["content-disposition"]
     book = load_workbook(BytesIO(exported.content))
-    header, asha, *_ = book["Summary"].values
+    header, _admin, asha, *_ = book["Summary"].values
     cells = dict(zip(header, asha))
-    assert cells["Employee"] == "Gayathri" and cells["Days in period"] == 2
+    assert cells["Employee"] == "Yuvaraj" and cells["Days in period"] == 2
     assert cells["Salary for period"] is None
     work = people(result)["asha"]["work"]
     assert cells["Candidates added"] == work["candidatesAdded"] == 2
@@ -553,7 +553,7 @@ def test_attendance_only_statement_and_workbook_keep_pay_without_work_metrics(cl
     response = client.get(base, params=params)
     assert response.status_code == 200
     assert all("work" not in person for person in response.json()["people"])
-    assert response.json()["people"][0]["pay"]["daysToDeduct"] == 3.19
+    assert response.json()["people"][1]["pay"]["daysToDeduct"] == 3.19
 
     exported = client.get(base + "/export", params=params)
     assert exported.status_code == 200
@@ -561,5 +561,5 @@ def test_attendance_only_statement_and_workbook_keep_pay_without_work_metrics(cl
     summary = book["Summary"]
     headers = [cell.value for cell in summary[1]]
     assert "Payable salary" in headers and "Stages completed" not in headers
-    assert summary[column(summary, "Payable salary") + "2"].data_type == "f"
-    assert "When" not in {row[0].value for row in book["Gayathri"].iter_rows()}
+    assert summary[column(summary, "Payable salary") + "3"].data_type == "f"
+    assert "When" not in {row[0].value for row in book["Yuvaraj"].iter_rows()}

@@ -44,14 +44,14 @@ from sqlalchemy import func, select
 from app.db import models as m
 from app.domain.stages import STAGES
 from app.services import attendance_hr as hr
-from app.services.staff_activity import ATTENDANCE_REPORT_RECRUITERS
+from app.services.staff_activity import attendance_roster_rank
 from app.services import attendance_month_export as attendance_export
 from app.services import daily_work_report as dwr
 from app.services.daily_work import day_bounds
 from app.services.order_label import order_label_sql
 from app.services.parallel_reads import parallel_reads
 
-ROLE_WORDS = {"manager": "MD", "staff": "Recruiter"}
+ROLE_WORDS = {"admin": "Admin", "staff": "Recruiter"}   # the attendance roster: the Admin and the recruiters, never the MD
 MAX_ITEMS = 6000          # work items listed on the detail sheets (the counts are always exact)
 STAGE_TITLES = {stage.no: stage.title for stage in STAGES}
 
@@ -240,8 +240,7 @@ def roster(db, actor, year: int, month: int, first: date, last: date, custom: bo
     else:
         report = hr.month_report(db, actor, year, month, at=now, report_roster=True)
         people = [row for row in report["staff"] if str(row.get("role")) in ROLE_WORDS]
-    roster_order = {name: index for index, name in enumerate(ATTENDANCE_REPORT_RECRUITERS)}
-    return sorted(people, key=lambda row: (roster_order[str(row["name"]).strip().lower()], row["userId"]))
+    return sorted(people, key=lambda row: (attendance_roster_rank(row["role"], row["name"]), row["userId"]))
 
 
 def build(db, actor, year: int, month: int, *, now: datetime | None = None, from_date: date | None = None, to_date: date | None = None, include_work: bool = True) -> dict:

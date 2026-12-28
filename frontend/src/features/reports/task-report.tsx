@@ -21,7 +21,7 @@ export function TaskReport() {
   const self = !store.can('all_reports')
   const [submissions, setSubmissions] = useState(0)
   return <>
-    <ClientStatusReport title="Task report" />
+    <ClientStatusReport title="Task report" taskReport />
     {self && <div className="dwr-body">
       <MyDayCard today={today} timeZone={timeZone} refreshKey={submissions} onSubmitted={() => setSubmissions(count => count + 1)} focus={params.get('focus') === 'myday'} />
     </div>}

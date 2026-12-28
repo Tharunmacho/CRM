@@ -5,6 +5,10 @@
  */
 .cs, .cs > *, .cs-panel, .cs-table { min-width: 0; max-width: 100%; }
 .cs-filters .ui-search { width: 100%; }
+/* a filter's control never grows past its column (a date box's own minimum width otherwise overflows the panel on a phone) */
+.cs-filters .rm-filter { grid-template-columns: minmax(0, 1fr); }
+/* the Task report's Stage status takes a whole row on a phone, so "Completed in dates" is never cut off */
+@media (max-width: 700px) { .cs-filters .cs-stage-status { flex-basis: 100%; } }
 .cs-filters .ui-search input { height: 36px; }
 .cs-alert { margin: 12px 16px; }
 .cs-table { padding: 12px 16px 0; }

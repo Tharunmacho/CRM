@@ -119,7 +119,9 @@ def custom_text(cells: dict | None, columns: list[dict] | None) -> str:
 
 # ------------------------------------------------------------------ the report
 
-def build(db, actor, year: int, month: int, *, now: datetime | None = None, from_date: date | None = None, to_date: date | None = None) -> dict:
+def build(db, actor, year: int, month: int, *, now: datetime | None = None, from_date: date | None = None, to_date: date | None = None,
+          keep=None) -> dict:
+    """The report; `keep(person)` (a roster entry: userId, name, role...) narrows the people before anything is read (the Task report)."""
     first, last, custom = ms.resolve_period(year, month, from_date, to_date)
     now = (now or ms.utcnow()).astimezone(timezone.utc)
     zone = hr.policy().timezone_name
@@ -128,6 +130,8 @@ def build(db, actor, year: int, month: int, *, now: datetime | None = None, from
     today_text = today.isoformat()
     p = ms._period(first, last, zone)
     people = ms.roster(db, actor, year, month, first, last, custom, now)
+    if keep is not None:
+        people = [person for person in people if keep(person)]
     ids = [person["userId"] for person in people]
     all_days = [(first + timedelta(days=n)).isoformat() for n in range((last - first).days + 1)]
 
@@ -225,6 +229,11 @@ def _lines(items: list[dict], more: int, *, custom: bool = False) -> str:
 
 
 def xlsx_bytes(report: dict) -> bytes:
+    return lead_xlsx.build_workbook(work_sheets(report))
+
+
+def work_sheets(report: dict, name: str = "Daily work") -> list[dict]:
+    """The two sheets of the file: a row per person and day (`name`), and each person's totals ("Totals")."""
     rows: list[list] = [list(WORKED_HEADERS)]
     styles: dict[tuple[int, int], int] = {}
     for person in report["people"]:
@@ -238,7 +247,7 @@ def xlsx_bytes(report: dict) -> bytes:
     for person in report["people"]:
         t = person["totals"]
         totals.append([len(totals), _text(person["name"]), person["role"], t["taskDays"], t["customDays"], t["bothDays"], t["noWorkDays"]])
-    return lead_xlsx.build_workbook([
-        {"name": "Daily work", "rows": rows, "widths": [6, 22, 12, 6, 22, 70, 70], "cell_styles": styles},
+    return [
+        {"name": name, "rows": rows, "widths": [6, 22, 12, 6, 22, 70, 70], "cell_styles": styles},
         {"name": "Totals", "rows": totals, "widths": [6, 24, 12, 14, 20, 10, 14]},
-    ])
+    ]

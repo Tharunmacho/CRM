@@ -120,7 +120,7 @@ test('several sessions: ordered pairs, first login of the first, last logout of 
 
 test('presence figures come through; untracked people are flagged as such', () => {
   const tracked = person('u1', 'Asha', [session('s1', '04:00', '08:00')], { presence: presence({ activeSeconds: 7200, idleSeconds: 600 }) })
-  const manager = person('u2', 'Dev', [], { role: 'manager', presence: presence({ tracked: false }) })
+  const manager = person('u2', 'Dev', [], { role: 'admin', presence: presence({ tracked: false }) })
   const rows = build(attendance(tracked, manager), null)
   assert.deepEqual([rows[0].tracked, rows[0].activeSeconds, rows[0].idleSeconds], [true, 7200, 600])
   assert.equal(rows[1].tracked, false)
@@ -134,15 +134,16 @@ test('counts: present includes late, plus absent and leave; a past-day shift tha
   assert.deepEqual(m.attendanceCounts(build(att, mon)), { present: 3, late: 1, absent: 1, leave: 1, stillIn: 0, total: 5 })
 })
 
-test('who is listed: one person when narrowed, admins and idle inactive accounts left out of the team view, ordered by name', () => {
-  const att = attendance(person('z', 'Zed'), person('b', 'Bea', [session('s', '04:00', '08:00')]), person('adm', 'Admin', [], { role: 'admin' }), person('x', 'Old', [], { active: false }))
-  assert.deepEqual(build(att, null).map((r) => r.name), ['Bea', 'Zed'])
-  assert.deepEqual(build(att, null, { staff: 'adm' }).map((r) => r.name), ['Admin'])
-  const adminHistory = attendance(person('adm', 'Admin', [session('s', '04:00', '08:00')], { role: 'admin' }))
-  const team = build(adminHistory, null)
+test('who is listed: one person when narrowed, the MD and idle inactive accounts left out of the team view, the Admin shown, ordered by name', () => {
+  const att = attendance(person('z', 'Zed'), person('b', 'Bea', [session('s', '04:00', '08:00')]), person('adm', 'Gayathri', [], { role: 'admin' }),
+    person('md', 'Sudhagar', [], { role: 'manager' }), person('x', 'Old', [], { active: false }))
+  assert.deepEqual(build(att, null).map((r) => r.name), ['Bea', 'Gayathri', 'Zed'])
+  assert.deepEqual(build(att, null, { staff: 'adm' }).map((r) => r.name), ['Gayathri'])
+  const mdHistory = attendance(person('md', 'Sudhagar', [session('s', '04:00', '08:00')], { role: 'manager' }))
+  const team = build(mdHistory, null)
   assert.deepEqual(team, [])
   assert.equal(m.boardFigures(team).loggedIn, 0)
-  assert.deepEqual(build(attendance(person('md', 'MD', [], { role: 'manager' })), null).map((r) => r.id), ['md'])
+  assert.deepEqual(build(attendance(person('adm', 'Gayathri', [], { role: 'admin' })), null).map((r) => r.id), ['adm'])
 })
 
 test('an inactive employee with a historical policy record still counts for that day', () => {
@@ -186,10 +187,10 @@ test('"Missed check-out" is only for someone who logged in: nobody who has not c
   assert.equal(m.attendanceCounts([missed]).present, 1)
 })
 
-test('who is listed on the live board: the MD and recruiters, never the Administrator account', () => {
+test('who is listed on the live board: the Admin and recruiters, never the MD', () => {
   const att = attendance(person('md', 'Mahesh', [session('s', '04:00', '08:00')], { role: 'manager' }), person('r', 'Ravi'), person('adm', 'Root', [session('t', '04:00', '08:00')], { role: 'admin' }))
   const names = build(att, null).map((r) => r.name)
-  assert.deepEqual(names, ['Mahesh', 'Ravi'])
+  assert.deepEqual(names, ['Ravi', 'Root'])
   assert.equal(m.attendanceCounts(build(att, null)).total, 2)
 })
 
@@ -209,7 +210,7 @@ test('signed in and using the CRM but not checked in: the board says so live, an
 
 test('no live signal, an untracked role, or a past day keeps the plain "Not clocked in yet"', () => {
   const offline = person('u1', 'Asha', [], { presence: presence({ status: 'offline' }) })
-  const manager = person('u2', 'MD', [], { role: 'manager', presence: presence({ status: 'online', tracked: false }) })
+  const manager = person('u2', 'Gayathri', [], { role: 'admin', presence: presence({ status: 'online', tracked: false }) })
   const [a, b] = m.buildAttendanceRows({ day: TODAY, today: TODAY, attendance: attendance(offline, manager), month: null })
   for (const row of [a, b]) { assert.equal(row.label, 'Not clocked in yet'); assert.equal(row.online, null); assert.deepEqual(m.presenceLabel(row), { label: 'Not clocked in', live: false }) }
   const online = person('u3', 'Cy', [], { presence: presence({ status: 'online' }) })
