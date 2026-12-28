@@ -54,8 +54,9 @@
   .wr .wr-period > .rm-filter { flex: 1 1 0; width: auto; min-width: 0; }
 }
 
-.wr-date { white-space: nowrap; }
-.wr-kind { display: inline-block; max-width: 100%; padding: 2px 9px; border: 1px solid var(--k-edge); border-radius: 999px; background: var(--k-fill); color: var(--k-ink); font-size: 12px; font-weight: 600; line-height: 1.35; white-space: nowrap; }
+.wr-date { display: inline-flex; flex-direction: column; align-items: center; white-space: nowrap; line-height: 1.3; }
+.wr-date small { color: var(--text-muted); font-size: 12px; }
+.wr-kind { display: inline-block; max-width: 100%; padding: 2px 8px; text-align: center; border: 1px solid var(--k-edge); border-radius: 999px; background: var(--k-fill); color: var(--k-ink); font-size: 12px; font-weight: 600; line-height: 1.35; white-space: normal; }
 .wr-kind.is-tasks { --k-ink: var(--primary); --k-fill: color-mix(in srgb, var(--primary) 10%, var(--bg-card)); --k-edge: color-mix(in srgb, var(--primary) 30%, var(--bg-card)); }
 .wr-kind.is-custom { --k-ink: var(--chart-5, #7c5cdb); --k-fill: color-mix(in srgb, var(--chart-5, #7c5cdb) 10%, var(--bg-card)); --k-edge: color-mix(in srgb, var(--chart-5, #7c5cdb) 30%, var(--bg-card)); }
 .wr-status { font-weight: 600; }
@@ -68,3 +69,21 @@
   .wr .wr-period > :is(button, .ui-icon-button) { width: 28px; min-width: 28px; padding: 0; }
   .wr .wr-period input[type="date"] { padding-left: 8px; padding-right: 4px; font-size: 13px; min-width: 0; }
 }
+
+/* The Work report fits the screen: cells wrap instead of widening the table; padding is tighter than the Task report's. */
+.wr .cs-table :is(th, td) { padding-left: 8px; padding-right: 8px; overflow-wrap: break-word; word-break: normal; hyphens: none; }
+.wr .cs-table thead th { overflow-wrap: normal; }
+/* Header filter lists (Task report and Work report): left-aligned rows, box beside its words, normal weight. */
+.cs-table thead th .absolute { text-align: left; font-weight: 400; text-transform: none; letter-spacing: normal; }
+.cs-table thead th .absolute label { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; }
+/* Headings wrap (label, then its sort and filter marks) rather than widening the table. */
+.wr .cs-table thead th, .wr .cs-table thead th > * { white-space: normal; }
+.wr .cs-table thead th > * { flex-wrap: wrap; justify-content: center; row-gap: 2px; }
+/* Laptop and wider: a fixed layout of shares, no sideways scrolling. Below 900 px the table keeps a readable width and scrolls in its box. */
+:root:root:root .wr .cs-table .ui-data-table .ui-table-scroll > table, :root:root:root .wr .cs-table .ui-data-table.is-grid table { table-layout: fixed; width: 100%; min-width: 0; }
+@media (max-width: 899px) { :root:root:root .wr .cs-table .ui-data-table .ui-table-scroll > table, :root:root:root .wr .cs-table .ui-data-table.is-grid table { min-width: 980px; } }
+.wr .wr-kind, .wr .wr-status { overflow-wrap: normal; }
+/* Tighter cells than the shared table so names and words keep whole at laptop width. */
+:root:root:root .wr .cs-table .ui-data-table :is(th, td) { padding-left: 6px; padding-right: 6px; }
+:root:root:root .wr .cs-table .ui-data-table td { font-size: 13px; }
+:root:root:root .wr .cs-table .ui-data-table th { font-size: 12px; }

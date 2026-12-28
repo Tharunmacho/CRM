@@ -24,20 +24,23 @@ const TOPICS = ['reports', 'tasks', 'remarks', 'candidates', 'applications'] as 
 
 /** Columns with few distinct values get the table's own header filter; the long ones keep their room. */
 const FILTERED = new Set<keyof WorkRow>(['date', 'employee', 'work', 'client', 'stage', 'status', 'jobTitle'])
-const WIDTHS: Partial<Record<keyof WorkRow, string>> = { candidate: '10rem', jobTitle: '9rem', client: '10rem', stage: '9rem', remarks: '16rem' }
+// Shares of the table's width (fixed layout): every column fits the screen and words wrap only between words; the time sits under the date.
+const WIDTHS: Partial<Record<keyof WorkRow, string>> = {
+  date: '9%', employee: '8.5%', work: '10%', candidate: '11%', passport: '8.5%', jobTitle: '10%', client: '10%', stage: '10.5%', status: '8.5%', remarks: '14%',
+}
 
-const COLUMNS: Column<WorkRow>[] = WORK_COLUMNS.map(({ key, label }) => ({
+const COLUMNS: Column<WorkRow>[] = WORK_COLUMNS.filter(({ key }) => key !== 'time').map(({ key, label }) => ({
   key, header: label, sortable: true, filterable: FILTERED.has(key),
   // Date sorts by the day and time (the cell shows "01 Dec 2026"); every other column by its words.
   value: key === 'date' ? (row: WorkRow) => `${row.date} ${row.time}` : (row: WorkRow) => String(row[key] ?? ''),
-  ...(key === 'date' ? { exportValue: (row: WorkRow) => dateText(row.date), render: (row: WorkRow) => <span className="wr-date">{dateText(row.date)}</span> } : {}),
+  ...(key === 'date' ? { exportValue: (row: WorkRow) => dateText(row.date), render: (row: WorkRow) => <span className="wr-date">{dateText(row.date)}<small className="tnum">{row.time}</small></span> } : {}),
   ...(key === 'time' ? { render: (row: WorkRow) => <span className="tnum">{row.time}</span> } : {}),
   ...(key === 'work' ? { render: (row: WorkRow) => <span className={cn('wr-kind', row.group === 'custom' ? 'is-custom' : 'is-tasks')}>{row.work}</span> } : {}),
   ...(key === 'candidate' ? { render: (row: WorkRow) => row.candidate ? <strong className="cs-name">{row.candidate}</strong> : '—' } : {}),
   ...(key === 'status' ? { render: (row: WorkRow) => row.status
     ? <span className={cn('wr-status', row.group === 'custom' && (row.status === 'Completed' ? 'is-done' : 'is-pending'))}>{row.status}</span> : '—' } : {}),
   ...(key === 'remarks' ? { align: 'text' as const } : {}),
-  ...(WIDTHS[key] ? { minWidth: WIDTHS[key] } : {}),
+  ...(WIDTHS[key] ? { width: WIDTHS[key] } : {}),
 }))
 
 interface Props {
@@ -93,6 +96,8 @@ export function DailyWorkReport({ today, switcher }: Props) {
     { label: 'No work days', value: totals ? totals.noWorkDays : '–', icon: UserX, tone: totals && totals.noWorkDays > 0 ? 'amber' as const : 'green' as const, title: 'Working days (not off) with neither Tasks nor Custom report work' },
   ]
 
+  // One person's list needs no Employee column (a recruiter, or one employee picked).
+  const columns = useMemo(() => admin && !filters.userId ? COLUMNS : COLUMNS.filter(column => column.key !== 'employee'), [admin, filters.userId])
   const narrowed = !!(filters.userId || filters.kind || filters.status || filters.q.trim())
   const exportFile = async () => {
     setExporting(true)
@@ -159,7 +164,7 @@ export function DailyWorkReport({ today, switcher }: Props) {
       {error && <div role="alert" className="rm-alert cs-alert"><span><TriangleAlert size={15} aria-hidden="true" />{error}</span><button type="button" onClick={refresh}>Try again</button></div>}
       {data && <div className="rm-foot" aria-live="polite"><span>{countLine(shown)}{shown.length !== all.length && ` (of ${all.length.toLocaleString('en-IN')})`}</span></div>}
       <div className="cs-table">
-        <DataTable compact gridLines sticky maxHeight="72vh" pageSize={100} paginationPosition="top" loading={loading} rows={shown} columns={COLUMNS}
+        <DataTable compact gridLines sticky maxHeight="72vh" pageSize={100} paginationPosition="top" loading={loading} rows={shown} columns={columns}
           rowKey={row => row.id} onView={view.onView} resetPageKey={`${range.from}:${range.to}:${filters.userId}:${filters.kind}:${filters.status}:${filters.q}`}
           empty={<EmptyState icon={<ClipboardList size={20} strokeWidth={1.6} />} title={narrowed ? 'No work matches these filters' : 'No work in these dates'}
             description={narrowed ? 'Clear a filter to see more.' : 'Stages completed, remarks, candidates added and Custom report entries appear here.'}
