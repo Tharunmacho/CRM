@@ -14,6 +14,10 @@ WORK DONE is counted over the agency-time month (00:00 on the 1st to 00:00 on th
 * Candidates added: candidates the person entered (`created_by`) in the month. Candidates assigned: candidates created in the month whose
   recruiter at intake (`intake_owner_id`) is the person.
 * To-dos belong to the month of the original worksheet date or the legacy personal due date. Counts use current status.
+* Custom report: the entries a person wrote in their Custom Reports pages (all of them, the current sheet and earlier pages), by the entry's
+  "Date & time" (its owner's time, else when it was made) in the agency zone. Read in every statement, attendance-only included, because
+  the MD pays for that work too: the days present with at least one entry, the present days before today with none ("days missed"),
+  and the entries completed and still pending (current status).
 * Daily report: days with a day-close submission (the "Daily report submitted" audit entry, one per person and day) against the days expected,
   which is the days the person was present. The MD does not close a day, so nothing is expected of the MD.
 
@@ -57,6 +61,8 @@ DEFINITIONS = (
     "Days to deduct = absent days + unpaid leave days + short time in working days. Payable days = days in the {period} - days to deduct.",
     "Short time: unpaid part-day minutes (late arrival, early exit, permission beyond the monthly allowance) after approved overtime is set against "
     "them, divided by the working minutes of a day ({work} minutes). A whole absent or unpaid-leave day counts once, as one day, never again as minutes.",
+    "Custom report: entries written in the person's Custom Reports pages, by each entry's date and time. Days done: days present with at least one "
+    "entry. Days missed: days present before today with none. Completed and pending reflect each entry's current status.",
     "Weekly offs, holidays and paid leave are paid. A missed check-out is a day worked until its fix-up window closes; after that the policy charges it as absent.",
     "A day still waiting for a missed punch to be fixed is not charged yet. Days after today are not counted, so a month in progress is provisional.",
 )
@@ -167,6 +173,25 @@ def _read_added_items(session, p: dwr.Period):
         C.created_by.is_not(None), C.created_at >= p.start, C.created_at < p.end).order_by(C.created_at, C.id).limit(MAX_ITEMS)).all()
 
 
+def _read_custom_entries(session, p: dwr.Period, zone: str):
+    """(person, agency day, entries, completed): Custom report entries per owner and day of their "Date & time"."""
+    R, Row = m.CustomReport, m.CustomReportRow
+    at = func.coalesce(Row.entry_at, Row.created_at)
+    day = func.date(func.timezone(zone, at))
+    return session.execute(select(R.owner_id, day, func.count(), func.count().filter(Row.status == "completed"))
+                           .join(R, R.id == Row.report_id).where(at >= p.start, at < p.end).group_by(R.owner_id, day)).all()
+
+
+def custom_report_work(days: list[dict], entries: dict[str, tuple[int, int]], today: str, zone: ZoneInfo) -> dict:
+    """A person's Custom report figures for the statement. `entries` maps an agency day ("2026-12-03") to (entries, completed)."""
+    present = {str(day["date"])[:10] for day in days if attendance_export.day_mark(day, today, zone) in ("P", "LT", "M")}
+    written = {when for when, (count, _done) in entries.items() if count}
+    total = sum(count for count, _done in entries.values())
+    done = sum(done for _count, done in entries.values())
+    return {"daysWithEntries": len(present & written), "daysMissed": len({when for when in present - written if when < today}),
+            "entries": total, "completed": done, "pending": total - done}
+
+
 # ------------------------------------------------------------------ the statement
 
 def _notes(person: dict, tracked_from: str | None, first: date, complete: bool, open_days: int) -> list[str]:
@@ -226,6 +251,9 @@ def build(db, actor, year: int, month: int, *, now: datetime | None = None, from
         lambda s: dwr.read_leads(s, p, zone, None, now), lambda s: _read_stage_items(s, p), lambda s: _read_call_items(s, p),
         lambda s: _read_added_items(s, p)) if include_work else [()] * 10
     added, assigned, todos, submitted, stages, flow, leads, stage_items, call_items, added_items = work_reads
+    custom_entries: dict[str, dict[str, tuple[int, int]]] = defaultdict(dict)
+    for uid, when, count, done in _read_custom_entries(db, p, zone):
+        custom_entries[uid][str(when)[:10]] = (int(count), int(done))
 
     added, assigned = dict(added), dict(assigned)
     todo = {uid: (due, done) for uid, due, done in todos}
@@ -279,6 +307,7 @@ def build(db, actor, year: int, month: int, *, now: datetime | None = None, from
                 "workedMinutes": int(summary.get("workedMinutes") or 0), "unpaidMinutes": int(summary.get("unpaidMinutes") or 0), "openDays": open_days,
             },
             "pay": {key: pay[key] for key in ("calendarDays", "shortMinutes", "shortDays", "daysToDeduct", "payableDays")},
+            "customReport": custom_report_work(days, custom_entries.get(uid, {}), today_text, zone_info),
             **({"work": {
                 "candidatesAdded": int(added.get(uid, 0)), "candidatesAssigned": int(assigned.get(uid, 0)), "leadsContacted": int(contacted.get(uid, 0)),
                 "prescreened": int(mine.get("prescreened", 0)), "forwarded": int(mine.get("forwarded", 0)), "shortlisted": int(mine.get("shortlisted", 0)),
@@ -292,7 +321,8 @@ def build(db, actor, year: int, month: int, *, now: datetime | None = None, from
             "days": [{"date": str(day["date"])[:10], "status": attendance_export.status_word(attendance_export.day_mark(day, today_text, zone_info), day),
                       "mark": attendance_export.day_mark(day, today_text, zone_info), "checkIn": attendance_export._clock(day.get("checkIn"), zone_info),
                       "checkOut": attendance_export._clock(day.get("checkOut"), zone_info), "lateMinutes": attendance_export.late_minutes(day, zone_info),
-                      "workedMinutes": int(day.get("workedMinutes") or 0)} for day in days],
+                      "workedMinutes": int(day.get("workedMinutes") or 0),
+                      "customEntries": custom_entries.get(uid, {}).get(str(day["date"])[:10], (0, 0))[0]} for day in days],
             **({"items": sorted(items.get(uid, []), key=lambda item: item["at"])} if include_work else {}),
         })
     return {"year": year, "month": month, "customPeriod": custom, "label": f"{first} to {last}" if custom else month_label(year, month), "timezone": zone, "from": first.isoformat(), "to": last.isoformat(),

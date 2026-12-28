@@ -62,17 +62,19 @@ test('the search finds a name, passport or ref, and a phone typed with spaces', 
   assert.equal(m.cellText(row({ offer: null }), 'offer'), '')
 })
 
-test('Client status is inside Monthly statement, its table has S.No and an Excel file of the rows on screen, and recruiters get no Recruiter picker', async () => {
+test('Client status is the Task report, its table has S.No and an Excel file of the rows on screen, and recruiters get no Recruiter picker', async () => {
   const tabs = await load('../src/features/reports/report-tabs.ts')
   assert.ok(!tabs.pageTabs(true).some(tab => tab.key === 'client-status'))
-  assert.equal(tabs.candidateActivityRedirect(new URLSearchParams('tab=client-status'), true).toString(),
-    'tab=statement&view=candidate-activity')
+  assert.equal(tabs.candidateActivityRedirect(new URLSearchParams('tab=client-status')).toString(), '')
   const statement = await read('../src/features/reports/monthly-statement.tsx')
-  assert.match(statement, /<ClientStatusReport \/>/)
+  assert.doesNotMatch(statement, /ClientStatusReport/)
+  const task = await read('../src/features/reports/task-report.tsx')
+  assert.match(task, /<ClientStatusReport title="Task report" \/>/)
   const screen = await read('../src/features/reports/client-status.tsx')
   assert.match(screen, /<DataTable /)
   assert.doesNotMatch(screen, /serial=\{false\}/)                 // S.No stays on
-  assert.match(screen, /dataTableExcel\(excelFileName\('Client status'\), COLUMNS, view\.rows\(\)/)
+  assert.match(screen, /title = 'Client status'/)
+  assert.match(screen, /dataTableExcel\(excelFileName\(title\), COLUMNS, view\.rows\(\)/)
   assert.match(screen, /\{admin && <label className="rm-filter">\s*<span>Recruiter<\/span>/)
   const css = await read('../src/styles/client-status.css')
   assert.match(css, /min-width: 0; max-width: 100%/)                // nothing pushes the page wider than a phone

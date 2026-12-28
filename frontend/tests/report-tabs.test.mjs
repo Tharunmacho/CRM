@@ -107,3 +107,23 @@ test('the code of the removed reports is kept: only their tabs are gated by one 
   assert.match(other, /next\.set\('tab', key\)/)
   assert.ok(t.ACCOUNT_TABS.includes('collections') && t.ACCOUNT_TABS.includes('advance') && t.ACCOUNT_TABS.length === 2)
 })
+
+test('old Client status bookmarks open the Task report for everyone, and the rest of the address is kept', () => {
+  assert.equal(t.candidateActivityRedirect(q('tab=client-status')).toString(), '')
+  assert.equal(t.candidateActivityRedirect(q('tab=statement&view=candidate-activity')).toString(), '')
+  assert.equal(t.candidateActivityRedirect(q('tab=client-status&client=acme')).toString(), 'client=acme')
+  assert.equal(t.candidateActivityRedirect(q('tab=statement')), null)        // the Monthly statement itself is not moved
+  assert.equal(t.candidateActivityRedirect(q('')), null)
+  assert.equal(t.candidateActivityRedirect(q('from=2026-11-20&to=2026-11-20')), null)
+  assert.equal(t.pageTabFromParams(q('tab=client-status'), true, false, true), 'daily')   // even for an Admin or MD
+})
+
+test('the Task report tab draws the Client status sheet titled Task report, and the My day card for a recruiter', async () => {
+  const page = await readFile(new URL('../src/screens/reports/reports.tsx', import.meta.url), 'utf8')
+  assert.match(page, /tab === 'daily' \? <TaskReport \/>/)
+  assert.match(page, /tab === 'lead' \|\| tab === 'todo' \? tab : null/)
+  const task = await readFile(new URL('../src/features/reports/task-report.tsx', import.meta.url), 'utf8')
+  assert.match(task, /<ClientStatusReport title="Task report" \/>/)
+  assert.match(task, /self && <div className="dwr-body">\s*<MyDayCard /)
+  assert.match(task, /focus=\{params\.get\('focus'\) === 'myday'\}/)
+})

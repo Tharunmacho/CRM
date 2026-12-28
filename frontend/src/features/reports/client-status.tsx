@@ -39,8 +39,9 @@ const COLUMNS: Column<ClientStatusRow>[] = CLIENT_STATUS_COLUMNS.map(column => (
  * the client "how many passports and visas we have". Five count cards (Selected, Offers, Signed offers, Passports, Visas: a click keeps the
  * rows that have it, a second click clears it), Client / Job / Recruiter pickers (Recruiter for the Admin and MD only; a recruiter sees their
  * own candidates), a text search, the table in the recruiter's sheet order, and its Excel file with the same headings.
+ * It is the Reports screen's Task report: `title` names the panel, its filters and the Excel file there ("Task report").
  */
-export function ClientStatusReport() {
+export function ClientStatusReport({ title = 'Client status' }: { title?: string } = {}) {
   const store = useStore()
   const admin = isAdminLevel(store.me.role)
   const [filters, setFilters] = useState<ClientStatusFilters>(EMPTY_CLIENT_STATUS_FILTERS)
@@ -67,15 +68,15 @@ export function ClientStatusReport() {
 
   return <div className="rm cs">
     <div className="rm-cards"><SummaryCards items={cards} /></div>
-    <section className="rm-panel cs-panel" aria-label="Client status" aria-busy={refreshing}>
+    <section className="rm-panel cs-panel" aria-label={title} aria-busy={refreshing}>
       <div className="rm-head">
-        <div><h2><ClipboardCheck size={16} aria-hidden="true" /> Client status</h2></div>
+        <div><h2><ClipboardCheck size={16} aria-hidden="true" /> {title}</h2></div>
         <div className="rm-filters-end">
           <Button size="sm" icon={<RefreshCw size={14} className={refreshing ? 'rm-spin' : undefined} />} disabled={refreshing} onClick={refresh}>{refreshing ? 'Refreshing' : 'Refresh'}</Button>
-          <ExcelButton size="sm" disabled={!shown.length} table={() => dataTableExcel(excelFileName('Client status'), COLUMNS, view.rows(), 'Client status')} />
+          <ExcelButton size="sm" disabled={!shown.length} table={() => dataTableExcel(excelFileName(title), COLUMNS, view.rows(), title)} />
         </div>
       </div>
-      <div className="rm-filters cs-filters" role="group" aria-label="Client status filters">
+      <div className="rm-filters cs-filters" role="group" aria-label={`${title} filters`}>
         <label className="rm-filter">
           <span>Client</span>
           <Select compact aria-label="Client" value={filters.clientId} onChange={event => choose({ clientId: event.target.value, orderId: '' })}>

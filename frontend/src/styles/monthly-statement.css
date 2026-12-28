@@ -1,7 +1,7 @@
 /*
- * Reports > Monthly statement. The page frame, cards, panel, month stepper, view switcher and the table are the report-management look
+ * Reports > Monthly statement. The page frame, cards, panel, month stepper and the table are the report-management look
  * (report-mgmt-tabs.css, .rm-*): a primary-blue header band, figures centred under their heading, the name left, horizontal scrolling on narrow screens. The table is fixed-layout with a width per column (monthly-statement-model.ts), so at a 1366px laptop it fits without sideways scroll.
- * Here: the name cell's warnings, the two figures that carry the pay, and the definitions under the table.
+ * Here: the name cell's warnings, the two figures that carry the pay, the Custom Reports columns' narrow padding, and the definitions under the table.
  */
 .ms { min-width: 0; }
 /* The month stepper (arrow, month, arrow = 252px) is wider than the shared 196px filter column: without this the next-month arrow sat under the From date. */
@@ -32,6 +32,10 @@
   word-break: normal;
   overflow-wrap: anywhere;
 }
+/* Sixteen figure columns (attendance, pay and the Custom Reports work) of 42-58px: the headings and figures take a 3px side padding and an
+   11px heading so they fit, and the whole table (S.No + 9rem name + 818px) stays inside a 1366px laptop beside the widest sidebar. */
+:root:root:root .ms-table thead th:not(.is-left) { padding-inline: 3px; font-size: 11px; }
+:root:root:root .ms-table tbody td { padding-inline: 3px; }
 @media screen {
-  :root:root:root .ms-table { min-width: 62rem; }
+  :root:root:root .ms-table { min-width: 64rem; }
 }

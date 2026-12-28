@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { CalendarX2, ChevronLeft, ChevronRight, ClipboardList, Clock3, FileSpreadsheet, Loader2, RefreshCw, TriangleAlert, Users } from 'lucide-react'
+import { CalendarX2, ChevronLeft, ChevronRight, ClipboardList, ClipboardX, Clock3, FileSpreadsheet, Loader2, RefreshCw, TriangleAlert, Users } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
 import { cn } from '@/shared/lib/cn'
 import { downloadApiFile } from '@/shared/api/download'
@@ -9,10 +8,9 @@ import { SerialCell, SerialCol, SerialHead } from '@/shared/ui/table-serial'
 import { SummaryCards } from '@/shared/ui/workspace'
 import { monthTitle } from '../attendance/format'
 import { useAgencyToday } from '../daily-report/use-agency-today'
-import { ClientStatusReport } from './client-status'
 import { useReportData } from './report-api'
 import {
-  STATEMENT_VIEWS, PAY_COLUMNS, daysText, defaultStatementMonth, isStatementMonth, shiftMonth, statementExportPath, statementFileName, statementPath, statementTotals,
+  PAY_COLUMNS, daysText, defaultStatementMonth, isStatementMonth, shiftMonth, statementExportPath, statementFileName, statementPath, statementTotals,
   type StatementResult,
 } from './monthly-statement-model'
 import '@/styles/report-mgmt-tabs.css'
@@ -30,10 +28,8 @@ export function MonthlyStatementReport() {
   const [to, setTo] = useState('')
   const [range, setRange] = useState<{ from: string; to: string } | null>(null)
   const dates = range ? `&from_date=${range.from}&to_date=${range.to}` : ''
-  const [params, setParams] = useSearchParams()
-  const view = params.get('view') === 'candidate-activity' ? 'candidate-activity' : 'pay'
   const [exporting, setExporting] = useState(false)
-  const { data, error, refresh, refreshing } = useReportData<StatementResult>(view === 'pay' ? statementPath(month) + dates : null, store.me.id, '', ['reports', 'attendance', 'tasks'])
+  const { data, error, refresh, refreshing } = useReportData<StatementResult>(statementPath(month) + dates, store.me.id, '', ['reports', 'attendance', 'tasks'])
 
   const people = data?.people ?? NO_PEOPLE
   const columns = PAY_COLUMNS
@@ -41,11 +37,14 @@ export function MonthlyStatementReport() {
   const title = range ? `${range.from} to ${range.to}` : monthTitle(month)
   const change = (value: string) => { if (isStatementMonth(value)) { setMonth(value); setRange(null); setFrom(''); setTo('') } }
   const loading = !data && !error
+  const customKnown = !!data && people.some(person => person.customReport)   // an older server sends no Custom Reports figures
 
   const cards = [
     { label: 'Employees', value: data ? totals.people : '–', icon: Users, tone: 'blue' as const },
     { label: 'Days to deduct', value: data ? daysText(totals.daysToDeduct) : '–', icon: CalendarX2, tone: data && totals.daysToDeduct ? 'amber' as const : 'green' as const },
     { label: 'Late days', value: data ? totals.lateDays : '–', icon: Clock3, tone: data && totals.lateDays ? 'amber' as const : 'blue' as const },
+    { label: 'Custom report days missed', value: customKnown ? totals.customDaysMissed : '–', icon: ClipboardX, tone: customKnown && totals.customDaysMissed ? 'amber' as const : 'green' as const,
+      title: 'Days present (before today) with no Custom Reports entry, added up for everyone' },
   ]
 
   const exportFile = async () => {
@@ -53,22 +52,6 @@ export function MonthlyStatementReport() {
     try { await downloadApiFile(statementExportPath(month) + dates, range ? `statement-${range.from}-to-${range.to}.xlsx` : statementFileName(month)) }
     catch (failure) { notify(failure instanceof Error ? failure.message : 'The file could not be created. Please try again.', 'warn') }
     finally { setExporting(false) }
-  }
-
-  const switcher = <div className="rm-tabs" role="tablist" aria-label="View">
-    {STATEMENT_VIEWS.map((entry) => <button key={entry.key} type="button" role="tab" aria-selected={view === entry.key} className={cn('rm-tab', view === entry.key && 'is-on')} onClick={() => setParams(previous => {
-      const next = new URLSearchParams(previous)
-      if (entry.key === 'pay') next.delete('view')
-      else next.set('view', entry.key)
-      return next
-    })}>{entry.label}</button>)}
-  </div>
-
-  if (view === 'candidate-activity') {
-    return <div className="rm ms">
-      <div className="rm-head">{switcher}</div>
-      <ClientStatusReport />
-    </div>
   }
 
   return <div className="rm ms">
@@ -79,7 +62,6 @@ export function MonthlyStatementReport() {
         <div>
           <h2><ClipboardList size={16} aria-hidden="true" /> Monthly statement, {title}{data && !data.monthComplete && ' (provisional)'}</h2>
         </div>
-        {switcher}
       </div>
       <div className="rm-filters" role="group" aria-label="Statement month">
         <div className="rm-filter" role="group" aria-labelledby="ms-month-label"><span id="ms-month-label">Month</span>

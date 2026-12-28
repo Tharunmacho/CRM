@@ -55,20 +55,42 @@ test('the address and file name of a month, with the month as the server reads i
   assert.equal(m.statementFileName('2026-11'), 'monthly-statement-2026-11.xlsx')
 })
 
-test('Client status replaces Work done and the pay view ends in the days to deduct and the payable days', () => {
-  assert.deepEqual(m.STATEMENT_VIEWS.map((view) => view.key), ['pay', 'candidate-activity'])
-  assert.deepEqual(m.STATEMENT_VIEWS.map((view) => view.label), ['Attendance and pay', 'Client status'])
+test('the statement is attendance and pay only (no Client status view), and the Custom Reports work follows the payable days', () => {
+  assert.equal(m.STATEMENT_VIEWS, undefined)
   const keys = m.PAY_COLUMNS.map((column) => column.key)
   assert.equal(new Set(keys).size, keys.length)
   for (const column of m.PAY_COLUMNS) assert.ok(column.label && column.title && column.width > 0, column.key)
-  assert.deepEqual(m.PAY_COLUMNS.slice(-2).map((column) => column.key), ['deduct', 'payable'])
-  assert.ok(m.PAY_COLUMNS.slice(-2).every((column) => column.strong))
+  const payable = keys.indexOf('payable')
+  assert.deepEqual(keys.slice(payable - 1, payable + 1), ['deduct', 'payable'])
+  assert.ok(m.PAY_COLUMNS.slice(payable - 1, payable + 1).every((column) => column.strong))
+  assert.deepEqual(keys.slice(payable + 1), ['customDays', 'customMissed', 'customDone', 'customPending'])
+  assert.deepEqual(m.PAY_COLUMNS.slice(payable + 1).map((column) => column.label), ['Custom report days', 'Days missed', 'Entries done', 'Entries pending'])
+})
+
+test('the Custom Reports columns read the server figures, warn on missed days and pending entries, and show a dash for an older server', () => {
+  const work = { daysWithEntries: 18, daysMissed: 2, entries: 40, completed: 35, pending: 5 }
+  const cell = (key, p) => m.PAY_COLUMNS.find((column) => column.key === key).text(p)
+  const warns = (key, p) => !!m.PAY_COLUMNS.find((column) => column.key === key).warn?.(p)
+  const p = person({ customReport: work })
+  assert.deepEqual(['customDays', 'customMissed', 'customDone', 'customPending'].map((key) => cell(key, p)), ['18', '2', '35', '5'])
+  assert.equal(warns('customMissed', p), true)
+  assert.equal(warns('customPending', p), true)
+  assert.equal(warns('customDays', p), false)
+  const clean = person({ customReport: { ...work, daysMissed: 0, pending: 0 } })
+  assert.equal(warns('customMissed', clean), false)
+  assert.equal(warns('customPending', clean), false)
+  for (const key of ['customDays', 'customMissed', 'customDone', 'customPending']) {
+    assert.equal(cell(key, person()), '–', key)
+    assert.equal(warns(key, person()), false, key)
+  }
 })
 
 test('the table fits a 1366px laptop without sideways scroll: the fixed column widths leave room for the name', () => {
   const available = 1366 - 280 - 2 * 32 - 2   // window, the widest sidebar, the page's side gutters, the panel frame
   const total = m.PAY_COLUMNS.reduce((sum, column) => sum + column.width, 0)
-  assert.ok(available - total >= 170, `${total}px of columns leaves ${available - total}px for the name`)
+  const serialAndName = 56 + 144               // SERIAL_WIDTH and the 9rem Employee column
+  assert.ok(available - total >= serialAndName, `${total}px of columns leaves ${available - total}px for S.No and the name`)
+  for (const column of m.PAY_COLUMNS) assert.ok(column.width >= 42 && column.width <= 72, `${column.key}: ${column.width}px`)
 })
 
 test('the cells read the figures as the server sent them', () => {
@@ -90,9 +112,10 @@ test('amber marks what costs something: absence, lateness, and deductions', () =
 })
 
 test('the cards add up the people', () => {
-  const second = person({ userId: 'u2', pay: { ...person().pay, daysToDeduct: 0.06 }, attendance: { ...person().attendance, lateDays: 0 } })
-  assert.deepEqual(m.statementTotals([person(), second]), { people: 2, daysToDeduct: 3.25, lateDays: 3 })
-  assert.deepEqual(m.statementTotals([]), { people: 0, daysToDeduct: 0, lateDays: 0 })
+  const second = person({ userId: 'u2', pay: { ...person().pay, daysToDeduct: 0.06 }, attendance: { ...person().attendance, lateDays: 0 },
+    customReport: { daysWithEntries: 10, daysMissed: 3, entries: 12, completed: 9, pending: 3 } })
+  assert.deepEqual(m.statementTotals([person(), second]), { people: 2, daysToDeduct: 3.25, lateDays: 3, customDaysMissed: 3 })
+  assert.deepEqual(m.statementTotals([]), { people: 0, daysToDeduct: 0, lateDays: 0, customDaysMissed: 0 })
 })
 
 test('the Monthly statement tab follows the Client tracker and only an Admin or MD is offered it', () => {
@@ -118,6 +141,8 @@ test('the Reports page wires the tab for the Admin and the MD only, and the scre
   assert.match(screen, /From date/)
   assert.match(screen, /To date/)
   assert.doesNotMatch(screen, /Monthly salary|Per-day amount|Payable salary/)   // salary lives only in the Excel file: no amount on screen
+  assert.doesNotMatch(screen, /ClientStatusReport|STATEMENT_VIEWS|candidate-activity/)  // Client status moved to the Task report
+  assert.match(screen, /Custom report days missed/)
 })
 
 test('the screen and the server agree on the address, and the server limits it to an Admin or MD', async () => {

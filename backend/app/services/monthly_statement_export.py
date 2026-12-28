@@ -25,9 +25,13 @@ ATTENDANCE_HEADERS = ("Employee", "Role", "Days in month", "Working days", "Pres
                       "Weekly offs and holidays", "Missed check-outs", "Hours worked", "Short time (hours)", "Days to deduct", "Payable days")
 WORK_HEADERS = ("Candidates added", "Candidates assigned", "Leads contacted", "Stages completed", "Prescreened", "Forwarded to client", "Shortlisted",
                 "Interviews", "Offers", "Visas", "Travelled", "To-dos total", "To-dos done", "To-dos pending", "Day reports submitted", "Day reports expected", "Notes")
-SUMMARY_COLUMNS = ATTENDANCE_HEADERS + SALARY_HEADERS + WORK_HEADERS
-WIDTHS = [26, 11, 10, 10, 10, 8, 9, 10, 10, 13, 12, 10, 11, 10, 10, 16, 14, 13, 16] + [11, 12, 10, 11, 11, 12, 11, 10, 8, 8, 10, 9, 9, 10, 12, 12, 52]
-DETAIL_WIDTHS = [20, 16, 30, 26, 40, 14, 12]
+# The Custom report work (read in every statement): after the salary, before the work counts and the notes.
+CUSTOM_HEADERS = ("Custom report days done", "Custom report days missed", "Custom report entries completed", "Custom report entries pending")
+SUMMARY_COLUMNS = ATTENDANCE_HEADERS + SALARY_HEADERS + CUSTOM_HEADERS + WORK_HEADERS
+BASE_WIDTHS = [26, 11, 10, 10, 10, 8, 9, 10, 10, 13, 12, 10, 11, 10, 10, 16, 14, 13, 16]
+CUSTOM_WIDTHS = [13, 13, 14, 13]
+WIDTHS = BASE_WIDTHS + CUSTOM_WIDTHS + [11, 12, 10, 11, 11, 12, 11, 10, 8, 8, 10, 9, 9, 10, 12, 12, 52]
+DETAIL_WIDTHS = [20, 16, 30, 26, 40, 14, 12, 16]
 # Column letters the formulas refer to.
 SALARY, PER_DAY, DEDUCTION, PAYABLE = (column_name(len(ATTENDANCE_HEADERS) + i) for i in range(4))
 DAYS_IN_MONTH, DAYS_TO_DEDUCT = column_name(2), column_name(13)
@@ -53,6 +57,8 @@ def summary_row(person: dict, row: int) -> list:
     attendance = [_cell(person["name"]), person["role"], p["calendarDays"], a["workingDays"], a["presentDays"], a["lateDays"], a["absentDays"], a["paidLeaveDays"],
             a["unpaidLeaveDays"], a["offDays"], a["missedCheckOuts"], _hours(a["workedMinutes"]), _hours(p["shortMinutes"]), p["daysToDeduct"], p["payableDays"],
             None, *salary_formulas(row)]
+    c = person.get("customReport") or {}
+    attendance += [c.get("daysWithEntries", 0), c.get("daysMissed", 0), c.get("completed", 0), c.get("pending", 0)]
     w = person.get("work")
     notes = _cell(" ".join(person["notes"]))
     if w is None:
@@ -68,7 +74,7 @@ def _lines(text: str, width: int = 170) -> int:
 
 def summary_sheet(statement: dict) -> dict:
     attendance_only = statement.get("attendanceOnly", False)
-    headers = [*ATTENDANCE_HEADERS, *SALARY_HEADERS, "Notes"] if attendance_only else list(SUMMARY_COLUMNS)
+    headers = [*ATTENDANCE_HEADERS, *SALARY_HEADERS, *CUSTOM_HEADERS, "Notes"] if attendance_only else list(SUMMARY_COLUMNS)
     custom = statement.get("customPeriod", False)
     if custom:
         headers[headers.index("Days in month")] = "Days in period"
@@ -102,7 +108,7 @@ def summary_sheet(statement: dict) -> dict:
         merges.append(f"A{number}:L{number}")
         heights[number] = 15 * _lines(line) + 4
         styles[(number - 1, 0)] = BOLD if index == 0 else WRAP
-    return {"name": SUMMARY_SHEET, "rows": rows, "widths": [*WIDTHS[:len(ATTENDANCE_HEADERS + SALARY_HEADERS)], WIDTHS[-1]] if attendance_only else WIDTHS, "header": True, "freeze": True, "filter": False,
+    return {"name": SUMMARY_SHEET, "rows": rows, "widths": [*BASE_WIDTHS, *CUSTOM_WIDTHS, WIDTHS[-1]] if attendance_only else WIDTHS, "header": True, "freeze": True, "filter": False,
             "cell_styles": styles, "merges": merges, "heights": heights}
 
 
@@ -110,13 +116,15 @@ def detail_sheet(statement: dict, person: dict) -> dict:
     a, p = person["attendance"], person["pay"]
     rows: list[list] = [[_cell(f"{person['name']} - {statement['label']}")]]
     styles: dict[tuple[int, int], int] = {(0, 0): TITLE}
-    merges, heights = ["A1:G1"], {1: 26}
+    merges, heights = ["A1:H1"], {1: 26}
+    c = person.get("customReport") or {}
     line = (f"{person['role']}. Present {a['presentDays']}, late {a['lateDays']}, absent {a['absentDays']}, paid leave {a['paidLeaveDays']}, unpaid leave "
             f"{a['unpaidLeaveDays']}, weekly offs and holidays {a['offDays']}, missed check-outs {a['missedCheckOuts']}. Days to deduct {p['daysToDeduct']}, payable days "
-            f"{p['payableDays']} of {p['calendarDays']}." + ("  " + " ".join(person["notes"]) if person["notes"] else ""))
+            f"{p['payableDays']} of {p['calendarDays']}. Custom report: done on {c.get('daysWithEntries', 0)} days, missed {c.get('daysMissed', 0)}, "
+            f"{c.get('completed', 0)} entries completed, {c.get('pending', 0)} pending." + ("  " + " ".join(person["notes"]) if person["notes"] else ""))
     rows.append([_cell(line)])
     styles[(1, 0)] = WRAP
-    merges.append("A2:G2")
+    merges.append("A2:H2")
     heights[2] = 15 * _lines(line, 120) + 4
     rows.append([])
 
@@ -125,11 +133,14 @@ def detail_sheet(statement: dict, person: dict) -> dict:
         for column in range(len(texts)):
             styles[(len(rows) - 1, column)] = HEADER
 
-    heading(("Date", "Day", "Status", "In", "Out", "Late (minutes)", "Hours worked"))
+    heading(("Date", "Day", "Status", "In", "Out", "Late (minutes)", "Hours worked", "Custom report"))
     for day in person["days"]:
         when = date.fromisoformat(day["date"])
+        present = day.get("mark") in ("P", "LT", "M")
+        entries = int(day.get("customEntries") or 0)
+        custom = f"{entries} {'entry' if entries == 1 else 'entries'}" if entries else ("Not done" if present and day["date"] < statement["asOf"] else "")
         rows.append([when, when.strftime("%a"), _cell(day["status"]), day["checkIn"], day["checkOut"], day["lateMinutes"] or "",
-                     _hours(day["workedMinutes"]) if day["checkIn"] or day["workedMinutes"] else ""])
+                     _hours(day["workedMinutes"]) if day["checkIn"] or day["workedMinutes"] else "", custom])
     if not person["days"]:
         rows.append(["No attendance record for this month."])
     if not statement.get("attendanceOnly"):

@@ -9,6 +9,7 @@ import { candidateActivityRedirect, pageTabFromParams, pageTabs, paramsForPageTa
 import { isAdminLevel } from '@/shared/model/role-labels'
 import { ClientTrackerReport } from '@/features/reports/client-tracker'
 import { MonthlyStatementReport } from '@/features/reports/monthly-statement'
+import { TaskReport } from '@/features/reports/task-report'
 import '@/styles/tasks-page.css'
 import '@/styles/daily-work.css'
 import '@/styles/daily-report.css'
@@ -26,17 +27,18 @@ function ReportsWorkspace() {
   const [params, setParams] = useSearchParams()
   const accounts = store.can('view_invoices')
   const statement = isAdminLevel(store.me.role)   // the Monthly statement (what salaries are based on) is the Admin's and the MD's alone
-  const redirect = candidateActivityRedirect(params, statement)
+  const redirect = candidateActivityRedirect(params)   // old Client status bookmarks now open the Task report
   if (redirect) return <Navigate to={{ search: redirect.toString() }} replace />
   const tab = pageTabFromParams(params, accounts, undefined, statement)
   const choose = (key: string) => setParams(paramsForPageTab(params, key as PageTab))
   const tabs = <Tabs className="dw-tabs" tabs={withStatementTab(pageTabs(accounts), statement)} active={tab} onChange={choose} />
-  // One DailyReportPage element for the period views: its period, staff and client choices survive moving between them.
-  const view: ReportView | null = tab === 'daily' || tab === 'lead' || tab === 'todo' ? tab : null
+  // One DailyReportPage element for the period views: its period, staff and client choices survive moving between them. The Task report is the
+  // client's candidate sheet (no number matrices), drawn below with the other tabs.
+  const view: ReportView | null = tab === 'lead' || tab === 'todo' ? tab : null
   if (view) return <DailyReportPage view={view} tabs={tabs} />
   return <div className="tk dw">
     <ReportsHeader />
     {tabs}
-    {tab === 'custom' ? <CustomReports /> : tab === 'attendance' ? <AttendanceReportTab /> : tab === 'tracker' ? <ClientTrackerReport /> : tab === 'statement' ? <MonthlyStatementReport /> : <OtherReports embedded />}
+    {tab === 'daily' ? <TaskReport /> : tab === 'custom' ? <CustomReports /> : tab === 'attendance' ? <AttendanceReportTab /> : tab === 'tracker' ? <ClientTrackerReport /> : tab === 'statement' ? <MonthlyStatementReport /> : <OtherReports embedded />}
   </div>
 }

@@ -12,6 +12,9 @@ first record, so the 1st never counts for anyone.
   ravi   standard days except the 2nd in 12:00 (120 short: 60 grace, 60 unpaid) and 30 minutes of approved overtime on the 3rd, which cancels 30 of them.
   mdboss (manager) one full day only; nobody (a recruiter) has no attendance at all; admin has attendance but is never listed.
 Work: boundary rows sit at 2026-11-01 00:05, 2026-11-30 23:30 (November) and 2026-12-01 00:10 IST (December).
+Custom report (asha): the current sheet has entries on the 3rd (completed), the 4th (made on 2 Dec, dated the 4th: pending), the 30th 23:30
+(completed) and 1 Dec 00:10 (made on the 5th: December); an earlier page has one more on the 3rd (pending), one on Sunday the 8th (completed)
+and one on 31 Oct 23:50 (October). ravi has an empty current sheet.
 """
 import os
 from datetime import date, datetime, time, timedelta, timezone
@@ -29,7 +32,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.core.deps import current_user
 from app.db.models import (
-    Application, ApplicationStage, ApplicationStatus, AttendanceCalendarDay, AttendanceHRRequest, AuditEntry, Candidate, Client, Company,
+    Application, ApplicationStage, ApplicationStatus, AttendanceCalendarDay, AttendanceHRRequest, AuditEntry, Candidate, Client, Company, CustomReport, CustomReportRow,
     Designation, Order, Role, Source, StaffAttendanceSession, TodoItem, TodoSheetRow, User,
 )
 from app.db.session import get_db
@@ -164,6 +167,19 @@ def seed(sessions):
         for day, at in (("2026-11-03", ist(nov(3), 19, 30)), ("2026-11-30", ist(date(2026, 12, 1), 0, 20)), ("2026-12-01", ist(date(2026, 12, 1), 19, 0))):
             db.add(AuditEntry(actor_id="asha", action="Daily report submitted", target="Gayathri", entity_type="user", entity_id="asha",
                               meta={"date": day}, at=at))
+        # Custom report pages: asha's current sheet and an earlier page; ravi's sheet is empty
+        db.add_all([CustomReport(id="cr-asha", owner_id="asha", title="Calls", is_primary=True),
+                    CustomReport(id="cr-asha-old", owner_id="asha", title="Calls (earlier)", is_primary=False),
+                    CustomReport(id="cr-ravi", owner_id="ravi", title="Calls", is_primary=True)])
+        db.flush()
+        for report, status, made, dated in (("cr-asha", "completed", ist(nov(3), 11), None),
+                                             ("cr-asha", "pending", ist(date(2026, 12, 2), 10), ist(nov(4), 12)),   # entry_at wins over created_at
+                                             ("cr-asha", "completed", ist(nov(30), 23, 30), None),
+                                             ("cr-asha", "completed", ist(nov(5), 12), ist(date(2026, 12, 1), 0, 10)),   # dated December
+                                             ("cr-asha-old", "pending", ist(nov(3), 15), None),
+                                             ("cr-asha-old", "completed", ist(nov(8), 12), None),                     # a Sunday
+                                             ("cr-asha-old", "completed", ist(date(2026, 10, 31), 23, 50), None)):    # October
+            db.add(CustomReportRow(report_id=report, cells={}, status=status, entry_at=dated, created_at=made, updated_at=made))
         db.commit()
 
 
@@ -307,6 +323,41 @@ def test_detail_inputs_hold_every_day_and_every_work_item(world):
     assert not any("candidateId" in item for item in asha["items"])                                                     # no generated candidate ID
 
 
+# ------------------------------------------------------------------ custom report
+
+def test_custom_report_entries_count_by_their_date_across_every_page(world):
+    november = people(build(world))
+    report = november["asha"]["customReport"]
+    # the 3rd (two, one per page), the 4th (entry_at, not the December created_at), the 30th at 23:30 and Sunday the 8th; not 1 Dec, not 31 Oct
+    assert (report["entries"], report["completed"], report["pending"]) == (5, 3, 2)
+    assert report["daysWithEntries"] == 3                             # the 3rd, 4th and 30th; the 8th is a weekly off, not a day present
+    # every past day she came in (21 present plus the missed check-out on the 12th) less the three days with entries
+    assert report["daysMissed"] == 22 - 3
+    days = {day["date"]: day for day in november["asha"]["days"]}
+    assert days["2026-11-03"]["customEntries"] == 2 and days["2026-11-04"]["customEntries"] == 1 and days["2026-11-05"]["customEntries"] == 0
+    assert november["ravi"]["customReport"] == {"daysWithEntries": 0, "daysMissed": 25, "entries": 0, "completed": 0, "pending": 0}
+    assert november["nobody"]["customReport"] == {"daysWithEntries": 0, "daysMissed": 0, "entries": 0, "completed": 0, "pending": 0}
+    december = people(build(world, 2026, 12))["asha"]["customReport"]
+    assert (december["entries"], december["completed"], december["pending"]) == (1, 1, 0)
+
+
+def test_custom_report_days_missed_count_only_days_before_today():
+    zone = ZoneInfo("Asia/Kolkata")
+    days = [{"date": f"2026-11-{n:02d}", "status": "P", "checkIn": ist(nov(n), 10), "checkOut": ist(nov(n), 19)} for n in (2, 3, 4)]
+    days.append({"date": "2026-11-05", "status": "A"})
+    work = statement_service.custom_report_work(days, {"2026-11-02": (2, 1), "2026-11-05": (1, 0)}, "2026-11-04", zone)
+    # the 2nd has entries; the 3rd is missed; the 4th is today (not missed yet); the 5th was absent (its entry still counts)
+    assert work == {"daysWithEntries": 1, "daysMissed": 1, "entries": 3, "completed": 1, "pending": 2}
+
+
+def test_custom_report_is_in_the_screen_view_also_when_attendance_only(client):
+    for params in ({"year": 2026, "month": 11}, {"year": 2026, "month": 11, "attendance_only": True}):
+        body = client.get("/api/reports/monthly-statement", params=params).json()
+        asha = next(person for person in body["people"] if person["userId"] == "asha")
+        assert asha["customReport"] == {"daysWithEntries": 3, "daysMissed": 19, "entries": 5, "completed": 3, "pending": 2}
+        assert any(line.startswith("Custom report:") for line in body["definitions"])
+
+
 # ------------------------------------------------------------------ the workbook
 
 def workbook(world):
@@ -326,6 +377,34 @@ def test_workbook_has_a_summary_first_then_one_sheet_per_employee(world):
     asha = {cell.value: summary.cell(row=2, column=cell.column).value for cell in summary[1]}
     assert asha["Present days"] == 21 and asha["Absent days"] == 2 and asha["Days to deduct"] == 3.19 and asha["Payable days"] == 26.81
     assert asha["Stages completed"] == 5 and asha["Candidates added"] == 2 and asha["Day reports expected"] == 21
+
+
+def test_summary_has_the_custom_report_columns_after_the_salary(world):
+    summary = workbook(world)["Summary"]
+    headers = [cell.value for cell in summary[1]]
+    at = headers.index("Payable salary")
+    assert headers[at + 1:at + 5] == list(export.CUSTOM_HEADERS) and headers[at + 5] == "Candidates added" and headers[-1] == "Notes"
+    assert len(export.WIDTHS) == len(headers)
+    # the formulas still point at the same columns: salary P, per-day Q, deduction R, payable S
+    assert (export.SALARY, export.PER_DAY, export.DEDUCTION, export.PAYABLE) == ("P", "Q", "R", "S")
+    assert [column(summary, h) for h in ("Monthly salary", "Per-day amount", "Deduction", "Payable salary")] == ["P", "Q", "R", "S"]
+    assert summary["Q2"].value == '=IF(P2="","",P2/C2)' and summary["R2"].value == '=IF(P2="","",ROUND(N2*Q2,2))' and summary["S2"].value == '=IF(P2="","",P2-R2)'
+    asha = {cell.value: summary.cell(row=2, column=cell.column).value for cell in summary[1]}
+    assert [asha[h] for h in export.CUSTOM_HEADERS] == [3, 19, 3, 2]
+
+
+def test_attendance_only_summary_keeps_the_custom_report_columns():
+    statement = {"attendanceOnly": True, "customPeriod": False, "label": "November 2026", "monthComplete": True, "definitions": [],
+                 "people": [{"name": "A", "role": "Recruiter", "notes": [], "customReport": {"daysWithEntries": 4, "daysMissed": 1, "completed": 6, "pending": 2},
+                             "attendance": {key: 0 for key in ("workingDays", "presentDays", "lateDays", "absentDays", "paidLeaveDays", "unpaidLeaveDays",
+                                                               "offDays", "missedCheckOuts", "workedMinutes")},
+                             "pay": {"calendarDays": 30, "shortMinutes": 0, "daysToDeduct": 0, "payableDays": 30}}]}
+    sheet = export.summary_sheet(statement)
+    headers, row = sheet["rows"][0], sheet["rows"][1]
+    assert headers == [*export.ATTENDANCE_HEADERS, *export.SALARY_HEADERS, *export.CUSTOM_HEADERS, "Notes"]
+    assert len(sheet["widths"]) == len(headers) == len(row)
+    assert row[len(export.ATTENDANCE_HEADERS) + 4:-1] == [4, 1, 6, 2]
+    assert row[len(export.ATTENDANCE_HEADERS) + 1:len(export.ATTENDANCE_HEADERS) + 4] == ['IF(P2="","",P2/C2)', 'IF(P2="","",ROUND(N2*Q2,2))', 'IF(P2="","",P2-R2)']
 
 
 def test_salary_cells_are_blank_and_yellow_and_the_rest_are_real_formulas(world):
@@ -373,8 +452,12 @@ def test_detail_sheet_lists_the_days_and_the_work(world):
     rows = [[cell.value for cell in row] for row in sheet.iter_rows()]
     assert rows[0][0] == "Gayathri - November 2026"
     header = next(index for index, row in enumerate(rows) if row[0] == "Date")
-    assert rows[header][:7] == ["Date", "Day", "Status", "In", "Out", "Late (minutes)", "Hours worked"]
+    assert rows[header][:8] == ["Date", "Day", "Status", "In", "Out", "Late (minutes)", "Hours worked", "Custom report"]
     by_day = {row[0].date() if isinstance(row[0], datetime) else row[0]: row for row in rows[header + 1:header + 30]}
+    assert by_day[date(2026, 11, 3)][7] == "2 entries" and by_day[date(2026, 11, 4)][7] == "1 entry" and by_day[date(2026, 11, 5)][7] == "Not done"
+    assert by_day[date(2026, 11, 6)][7] is None and by_day[date(2026, 11, 8)][7] == "1 entry"     # absent: nothing asked; Sunday's entry still shown
+    assert "Custom report: done on 3 days, missed 19, 3 entries completed, 2 pending." in rows[1][0]
+    assert "A1:H1" in sheet.merged_cells and "A2:H2" in sheet.merged_cells
     fifth = by_day[date(2026, 11, 5)]
     assert fifth[3] == "11:30" and fifth[4] == "19:00" and fifth[5] == 90 and fifth[2] == "Late"
     assert by_day[date(2026, 11, 6)][2] == "Absent" and by_day[date(2026, 11, 12)][2] == "Missed check-out" and by_day[date(2026, 11, 9)][2] == "Paid leave"

@@ -72,14 +72,14 @@ export function withStatementTab(tabs: { key: PageTab; label: string }[], adminL
 }
 
 /**
- * Which tab the address asks for. No `?tab=` is the Task report (so the end-of-day link /reports?from=..&to=.. keeps working), and so is
- * the former Candidate monitoring (`?tab=stages`). `collections` and `advance` (and `accounts`) belong to Accounts, for the admin only.
+ * Which tab the address asks for. No `?tab=` is the Task report (so the end-of-day link /reports?from=..&to=.. keeps working), and so are
+ * the former Candidate monitoring (`?tab=stages`) and Client status (`?tab=client-status`). `collections` and `advance` (and `accounts`) belong to Accounts, for the admin only.
  * An old report key opens the Task report unless the legacy reports are switched on. `statement` (the Monthly statement) is only for an Admin or MD: anyone else is sent to the Task report.
  */
 export function pageTabFromParams(params: URLSearchParams, accounts: boolean, legacy: boolean = SHOW_LEGACY_REPORTS, statement = false): PageTab {
   const tab = params.get('tab')
   if (tab === 'lead' || tab === 'todo' || tab === 'custom' || tab === 'attendance' || tab === 'tracker') return tab
-  if (tab === 'statement' || tab === 'client-status') return statement ? 'statement' : 'daily'   // the Admin's and the MD's alone
+  if (tab === 'statement') return statement ? 'statement' : 'daily'   // the Admin's and the MD's alone
   if (tab === 'accounts' || tab === 'collections' || tab === 'advance') return accounts ? 'accounts' : 'daily'
   if (legacy && (isReportTab(tab) || (tab == null && params.get('staff')))) return 'legacy'
   return 'daily'
@@ -104,11 +104,17 @@ export function staffReportRedirect(search: string, legacy: boolean = SHOW_LEGAC
   return text ? `/reports?${text}` : '/reports'
 }
 
-/** Forward old Client status bookmarks for users with access to Monthly statement. */
-export function candidateActivityRedirect(params: URLSearchParams, statement: boolean): URLSearchParams | null {
-  if (!statement || params.get('tab') !== 'client-status') return null
+/**
+ * Forward old Client status bookmarks. The Client status sheet is now the Task report itself, for everyone, so `?tab=client-status` and the
+ * Monthly statement's former Client status view (`?tab=statement&view=candidate-activity`) open the Task report (no `tab`).
+ * Null when the address needs no change.
+ */
+export function candidateActivityRedirect(params: URLSearchParams): URLSearchParams | null {
+  const tab = params.get('tab')
+  const old = tab === 'client-status' || (tab === 'statement' && params.get('view') === 'candidate-activity')
+  if (!old) return null
   const next = new URLSearchParams(params)
-  next.set('tab', 'statement')
-  next.set('view', 'candidate-activity')
+  next.delete('tab')
+  next.delete('view')
   return next
 }
