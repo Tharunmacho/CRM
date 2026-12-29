@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { AlertCircle, MessageSquareText, X } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
 import { Button } from '@/shared/ui/primitives'
@@ -17,11 +18,11 @@ const NO_ROWS: ClientStatusRow[] = []
 const WIDE = new Set<keyof ClientStatusRow>(['name', 'position'])
 
 /**
- * The Reports search bar: type a question ("passport to be collect", "visa in progress", "Al Noor visa", "all client wise") and the answer
- * opens under it, read from the Task report's rows (Current process, and Travelled), with S.No and Excel like every list. A recruiter's
+ * The Reports search bar, in the Reports heading row beside the title: type a question ("passport to be collect", "visa in progress", "Al Noor visa", "all client wise") and the answer
+ * opens in `slot` under the heading (a portal, so the bar stays in the heading row), read from the Task report's rows (Current process, and Travelled), with S.No and Excel like every list. A recruiter's
  * answers hold their own candidates, the Admin's and MD's everyone's (the Task report's own rule). See report-ask-model.ts for the words.
  */
-export function ReportAsk() {
+export function ReportAsk({ slot }: { slot: HTMLElement | null }) {
   const store = useStore()
   const [text, setText] = useState('')
   const [answer, setAnswer] = useState<AskAnswer | null>(null)
@@ -59,7 +60,7 @@ export function ReportAsk() {
   return <section className="ra" aria-label="Ask a report">
     <form className="ra-bar" role="search" onSubmit={submit}>
       <MessageSquareText size={17} aria-hidden="true" className="ra-icon" />
-      <input className="ra-input" value={text} placeholder="Ask a report: passport to be collected, visa in progress, all client wise…"
+      <input className="ra-input" value={text} placeholder="Ask: passport, visa, client wise…"
         aria-label="Ask a report" autoComplete="off" onFocus={() => { setUsed(true); setOpen(true) }}
         onBlur={() => setTimeout(() => setOpen(false), 150)} onChange={event => { setText(event.target.value); setOpen(true) }} />
       {text && <button type="button" className="ra-clear" aria-label="Clear" onClick={close}><X size={15} /></button>}
@@ -70,10 +71,7 @@ export function ReportAsk() {
         </li>)}
       </ul>}
     </form>
-    {!shown && !notUnderstood && <div className="ra-chips" aria-label="Ready questions">
-      {SUGGESTIONS.slice(0, 6).map(item => <button key={item} type="button" className="ra-chip" onClick={() => ask(item)}>{item}</button>)}
-      <button type="button" className="ra-chip" onClick={() => ask('All client wise')}>All client wise</button>
-    </div>}
+    {slot && createPortal(<>
     {notUnderstood && <div role="status" className="ra-miss">
       <span><AlertCircle size={15} aria-hidden="true" /> “{notUnderstood}” was not understood. Try one of these:</span>
       <div className="ra-chips">{SUGGESTIONS.map(item => <button key={item} type="button" className="ra-chip" onClick={() => ask(item)}>{item}</button>)}</div>
@@ -90,6 +88,7 @@ export function ReportAsk() {
         <button type="button" onClick={() => { current.refresh(); travelled.refresh() }}>Try again</button></div>}
       <ListTable rows={rows} loading={!ready && !error} byClient={shown.kind === 'clients'} />
     </div>}
+    </>, slot)}
   </section>
 }
 

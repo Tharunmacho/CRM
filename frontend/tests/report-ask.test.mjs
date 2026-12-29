@@ -85,8 +85,10 @@ test('suggestions follow what is typed; the screen sits above the Reports tabs',
   assert.equal(a.suggestionsFor('', CLIENTS).length, a.SUGGESTIONS.length)
   assert.deepEqual(a.suggestionsFor('visa', CLIENTS), ['Visa in progress'])
   assert.deepEqual(a.suggestionsFor('gulf', CLIENTS), ['Gulf Star Hospital'])
-  const screen = await read('../src/screens/reports/reports.tsx')
-  assert.match(screen, /const tabs = <><ReportAsk \/><Tabs /)
+  // in the Reports heading row, beside the title, on every tab; the answer opens in the slot under the heading
+  const header = await read('../src/features/daily-report/reports-header.tsx')
+  assert.match(header, /<PageHeader title="Reports" actions=\{<><ReportAsk slot=\{slot\} \/>\{actions\}<\/>\} \/>/)
+  assert.match(header, /<div ref=\{setSlot\} className="ra-slot" \/>/)
   const ui = await read('../src/features/reports/report-ask.tsx')
   assert.match(ui, /\/reports\/client-status\?process=current/)
   assert.match(ui, /\/reports\/client-status\?travelled=true/)
