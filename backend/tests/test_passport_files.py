@@ -235,3 +235,20 @@ def test_deferred_duplicate_failed_file_waits_for_explicit_retry(desk):
     with desk.sessions() as db:
         assert db.get(DocumentExtractionJob, jobs[files[0]["id"]]).status == "pending"
         assert db.scalar(select(func.count()).select_from(DocumentExtractionJob)) == 2
+
+
+def test_a_file_read_inside_an_intake_never_waits_on_the_form(desk):
+    """WhatsApp/email intake reads the sender's photo and files it as passport.pdf with a read proof (document_reading.record_read), no
+    job of its own. The form must not say "Reading documents…" for ever: the reader never queues it again (queue_unread skips proven files)."""
+    from app.db.models import Candidate
+    from app.services.document_reading import record_read
+    files, _ = uploaded_pages(desk, deferred=True)
+    assert all(file["extractionPending"] for file in form(desk)["documents"]["passport"]["files"])
+    with desk.sessions() as db:
+        candidate = db.get(Candidate, "candidate")
+        for file in files:
+            record_read(db, candidate, db.get(Attachment, file["id"]), {"whatsapp_message_id": "synthetic"})
+        db.commit()
+    passport = form(desk)["documents"]["passport"]
+    assert not passport["extractionPending"]
+    assert all(file["extractionPending"] is False for file in passport["files"])

@@ -490,11 +490,43 @@ def set_document_status(db: Session, user: User, candidate_id: str, slot: str, u
     announce_document_status(db, candidate_id)
 
 
-def _file_reading(row, jobs):
+def _file_reading(row, jobs, packets: dict[str, str] | None = None):
+    # A piece cut from an intake packet (a WhatsApp photo filed as passport.pdf) was read as that packet: its source's job is its reading.
+    source = (packets or {}).get(row.id)
     job = next((job for job in jobs if job.attachment_id == row.id or row.id in ((job.draft or {}).get("packetPieceIds") or [])
                 or row.id in
                 (((job.draft or {}).get("applicationForm") or {}).get("attachedDocuments") or {}).values()), None)
+    if job is None and source:
+        job = next((job for job in jobs if job.attachment_id == source), None)
     return extraction_view(job)
+
+
+# What the intake records about a file it read for itself (document_reading.READ_PROOF, the cut of a combined upload) and which intake
+# packet a cut file came from (document_reading.PACKET_LINK): the same proofs `queue_unread` uses, so a file it will never queue again is
+# never shown as "Reading documents…" for ever.
+READ_PROOF_ACTIONS = ("Separated a document from a combined upload", "Read document in intake packet")
+PACKET_LINK_ACTION = "Indexed document packet"
+
+
+def read_proofs_statement(candidate_id: str):
+    return select(AuditEntry.action.label("action"), AuditEntry.meta["attachment_id"].astext.label("attachment_id"),
+                  AuditEntry.meta["source_attachment_id"].astext.label("source_attachment_id")).where(
+        AuditEntry.entity_type == "candidate", AuditEntry.entity_id == candidate_id,
+        AuditEntry.action.in_((*READ_PROOF_ACTIONS, PACKET_LINK_ACTION)))
+
+
+def read_proofs(rows) -> tuple[set[str], dict[str, str]]:
+    """(files read inside an intake, piece -> its packet's original) from `read_proofs_statement` rows."""
+    proven, packets = set(), {}
+    for item in rows or ():
+        if not item.get("attachment_id"):
+            continue
+        if item.get("action") == PACKET_LINK_ACTION:
+            if item.get("source_attachment_id"):
+                packets.setdefault(item["attachment_id"], item["source_attachment_id"])
+        else:
+            proven.add(item["attachment_id"])
+    return proven, packets
 
 
 def _combined_reading(files):
@@ -571,9 +603,14 @@ def refiled_uploads(attachments: list, upload_metas, names: dict[str, str]) -> d
 
 
 def document_slots(attachments: list, jobs: list, names: dict[str, str], stage: int | None = None,
-                   manual_records: dict | None = None, splits: dict[str, dict] | None = None, upload_metas=None) -> dict:
+                   manual_records: dict | None = None, splits: dict[str, dict] | None = None, upload_metas=None,
+                   proofs: tuple[set[str], dict[str, str]] | None = None) -> dict:
     """All document slots in order. `stage` is the shown application's current stage (None: no application, only the always-counted ones are required)."""
     moved = refiled_uploads(attachments, upload_metas, names) if upload_metas else {}
+    proven, packets = proofs or (set(), {})
+    read = lambda row: _file_reading(row, jobs, packets)      # noqa: E731
+    # A file with no job of its own that an intake read for itself (or cut from a file it read) is read: it waits for nothing.
+    waits = lambda row, reading: readable and row.id not in proven and (reading is None or reading["status"] == "failed")  # noqa: E731
     by_slot: dict[str, list] = {slot: [] for slot in SLOTS}
     for row in attachments:
         slot = LEGACY_SLOTS.get(row.slot, row.slot)
@@ -584,21 +621,21 @@ def document_slots(attachments: list, jobs: list, names: dict[str, str], stage: 
         # Newest first. Versions count per stored slot key, so a folded legacy slot is ordered by upload time instead.
         rows = sorted(by_slot[slot], key=lambda r: (r.uploaded_at, r.version), reverse=True)
         current = rows[0] if rows else None
-        files = [{**_document(row, names, splits), "extraction": _file_reading(row, jobs) if readable else None} for row in rows] if multiple else []
-        for file in files:
+        files = [{**_document(row, names, splits), "extraction": read(row) if readable else None} for row in rows] if multiple else []
+        for row, file in zip(rows if multiple else [], files):
             file["identityMismatch"] = file["identityMismatch"] or bool((file["extraction"] or {}).get("identityMismatch"))
-            file["extractionPending"] = readable and (file["extraction"] is None or file["extraction"]["status"] == "failed")
+            file["extractionPending"] = waits(row, file["extraction"])
             if file["identityMismatch"]:
                 file["extractionPending"] = False
-        reading = _combined_reading(files) if multiple and readable else _file_reading(current, jobs) if current is not None and readable else None
-        current_read = _file_reading(current, jobs) if current is not None and readable else None
-        current_pending = readable and (current_read is None or current_read["status"] == "failed")
+        reading = _combined_reading(files) if multiple and readable else read(current) if current is not None and readable else None
+        current_read = read(current) if current is not None and readable else None
+        current_pending = bool(current is not None and waits(current, current_read))
         current_view = {**_document(current, names, splits), "extractionPending": current_pending} if current else None
         if current_view:
             current_view["identityMismatch"] = current_view["identityMismatch"] or bool((current_read or {}).get("identityMismatch"))
             if current_view["identityMismatch"]:
                 current_view["extractionPending"] = False
-        rejected = [row for row in rows if getattr(row, "identity_mismatch", False) or bool((_file_reading(row, jobs) or {}).get("identityMismatch"))]
+        rejected = [row for row in rows if getattr(row, "identity_mismatch", False) or bool((read(row) or {}).get("identityMismatch"))]
         accepted = len(rows) > len(rejected)
         required = always or (from_stage is not None and stage is not None and stage >= from_stage)
         manual = (manual_records or {}).get(slot)
@@ -744,12 +781,12 @@ def build_form(db: Session, candidate_id: str, user: User, *, application_id: st
             MailAttachment.content_hash.in_(own_hashes), EmailIngestionJob.candidate_id == candidate_id, EmailIngestionJob.status == "completed",
             EmailIngestionJob.state[MailAttachment.id]["output"]["alreadyFiled"]["candidateId"].astext == candidate_id)
         row = session.execute(select(_rows("manual", latest_statement([candidate_id])), _rows("uploads", upload_sources_statement(candidate_id)),
-                                     _rows("receipts", same_holder))).mappings().one()
+                                     _rows("receipts", same_holder), _rows("proofs", read_proofs_statement(candidate_id)))).mappings().one()
         return (statuses_by_candidate(row["manual"]).get(candidate_id, {}), [item["meta"] for item in row["uploads"] or []],
-                {item["content_hash"]: item["file_name"] for item in row["receipts"] or [] if item["content_hash"]})
+                {item["content_hash"]: item["file_name"] for item in row["receipts"] or [] if item["content_hash"]}, read_proofs(row["proofs"]))
 
     # Every read is one statement, and there are no more of them than parallel_reads has slots, so the whole form is one round trip.
-    found, application_rows, attachments, jobs, stages, names, feedback_items, tasks, job_rows, (agencies, recruiters), (manual_records, upload_metas, receipts) = parallel_reads(
+    found, application_rows, attachments, jobs, stages, names, feedback_items, tasks, job_rows, (agencies, recruiters), (manual_records, upload_metas, receipts, proofs) = parallel_reads(
         db, read_candidate, read_applications, read_attachments, read_jobs, read_stages, read_names, read_feedback, read_tasks,
         lambda session: form_assignment.read_job_options(session, candidate_id), read_lists, read_audit)
     if found is None:
@@ -765,7 +802,8 @@ def build_form(db: Session, candidate_id: str, user: User, *, application_id: st
 
     sources = fx.sources_of(candidate)
     slots = document_slots(selected_document_attachments(attachments, application.id if application else None),
-                           jobs, names, application.current_stage if application is not None else None, manual_records, split_sources(upload_metas), upload_metas)
+                           jobs, names, application.current_stage if application is not None else None, manual_records, split_sources(upload_metas), upload_metas,
+                           proofs)
     if not show_invoice:
         slots.pop(INVOICE_SLOT, None)
     listing = _applications(application_rows)
