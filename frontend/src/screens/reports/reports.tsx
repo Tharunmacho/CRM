@@ -10,6 +10,7 @@ import { isAdminLevel } from '@/shared/model/role-labels'
 import { ClientTrackerReport } from '@/features/reports/client-tracker'
 import { MonthlyStatementReport } from '@/features/reports/monthly-statement'
 import { TaskReport } from '@/features/reports/task-report'
+import { ReportAsk } from '@/features/reports/report-ask'
 import '@/styles/tasks-page.css'
 import '@/styles/daily-work.css'
 import '@/styles/daily-report.css'
@@ -31,7 +32,8 @@ function ReportsWorkspace() {
   if (redirect) return <Navigate to={{ search: redirect.toString() }} replace />
   const tab = pageTabFromParams(params, accounts, undefined, statement)
   const choose = (key: string) => setParams(paramsForPageTab(params, key as PageTab))
-  const tabs = <Tabs className="dw-tabs" tabs={withStatementTab(pageTabs(accounts), statement)} active={tab} onChange={choose} />
+  // The search bar ("passport to be collected", "all client wise") sits above the tabs on every tab; its answer opens under it.
+  const tabs = <><ReportAsk /><Tabs className="dw-tabs" tabs={withStatementTab(pageTabs(accounts), statement)} active={tab} onChange={choose} /></>
   // One DailyReportPage element for the period views: its period, staff and client choices survive moving between them. The Task report is the
   // client's candidate sheet (no number matrices), drawn below with the other tabs.
   const view: ReportView | null = tab === 'lead' || tab === 'todo' ? tab : null
