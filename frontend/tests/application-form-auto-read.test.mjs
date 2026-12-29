@@ -78,9 +78,9 @@ test('the form has no Extract details button, no "Add all pages, then extract" n
   assert.doesNotMatch(await readFile(new URL('../src/shared/model/document-slots.ts', import.meta.url), 'utf8'), /extract the details/)
 })
 
-test('both document panels say "Reading documents…" for an unread file and offer Read again only after a failure', async () => {
+test('both document panels show no loading box for an unread file and offer Read again only after a failure', async () => {
   const note = await formSource('components/slot-reading.tsx')
-  assert.match(note, /Reading documents…/)
+  assert.doesNotMatch(note, /Reading documents…|is-running/)   // no loading box: the reading runs quietly
   assert.match(note, /slotReadState\(slot\)\.unread/)
   const row = await formSource('components/documents-section.tsx')
   assert.match(row, /<SlotReadingNote slot=\{slot\} enabled=\{canUpload && Boolean\(onExtract\)\}/)
