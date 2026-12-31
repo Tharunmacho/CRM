@@ -33,7 +33,7 @@ const cus = (filters) => w.filterCustom(CUSTOM, F(filters)).map((r) => r.id)
 test('two tables: Current process with the Task report columns after Employee and Last work, and the Custom report with its own columns', async () => {
   assert.deepEqual([...w.CURRENT_LEAD_COLUMNS, ...cs.CLIENT_STATUS_COLUMNS].map((c) => c.label),
     ['Employee', 'Last work', 'DOC', 'Client', 'Candidate', 'Passport', 'Job title', 'Agency', 'Status', 'Remarks'])
-  assert.deepEqual(w.WORK_VIEWS.map((v) => v.label), ['All', 'Current process', 'Custom report'])
+  assert.deepEqual(w.WORK_VIEWS.map((v) => v.label), ['All', 'Day by day', 'Current process', 'Custom report'])
   assert.deepEqual(w.customColumnNames(CUSTOM), ['Work', 'Client', 'Note'])
   const service = await read('../../backend/app/services/daily_work_month.py')
   assert.match(service, /CURRENT_HEADERS = \("S\.No", "Employee", "Last work", "DOC", "Client", "Candidate", "Passport", "Job title", "Agency", "Status", "Remarks"\)/)
@@ -101,15 +101,15 @@ test('the addresses and the Excel request: the period, the filters and the rows 
 
 test('the screen: two Task report tables (DataTable, S.No, sortable headings with filters, 100 a page), the filters above them, the server Excel', async () => {
   const screen = await read('../src/features/reports/daily-work.tsx')
-  assert.equal(screen.match(/<DataTable compact gridLines sticky maxHeight="72vh" pageSize=\{100\} paginationPosition="top"/g)?.length, 2)
+  assert.equal(screen.match(/<DataTable compact gridLines sticky maxHeight="72vh" pageSize=\{100\} paginationPosition="top"/g)?.length, 3)
   assert.match(screen, /\[\.\.\.CURRENT_LEAD_COLUMNS, \.\.\.CLIENT_STATUS_COLUMNS\]/)                  // the Task report's own columns
   assert.match(screen, /sortable: true, filterable: CURRENT_FILTERED\.has\(field\)/)
-  assert.equal(screen.match(/className="cs-table"/g)?.length, 2)
+  assert.equal(screen.match(/className="cs-table"/g)?.length, 3)
   assert.match(screen, /Current process \(\{current\.length/)
   assert.match(screen, /Custom report \(\{custom\.length/)
   for (const label of ['From date', 'To date', 'Employee', 'All employees', 'Show', 'Status', 'Search', 'Previous month', 'Next month']) assert.ok(screen.includes(label), label)
   assert.match(screen, /\{admin && <label className="rm-filter">\s*<span>Employee<\/span>/)          // a recruiter sees only their own work
-  assert.match(screen, /downloadApiFile\(WORK_EXPORT_PATH, workFileName\(range\), 90_000, workExportBody\(range, filters, currentView\.rows\(\), customView\.rows\(\)\)\)/)
+  assert.match(screen, /downloadApiFile\(WORK_EXPORT_PATH, workFileName\(range\), 90_000, workExportBody\(range, filters, currentView\.rows\(\), customView\.rows\(\), daysView\.rows\(\)\)\)/)
   assert.match(screen, /countLine\(current, custom\)/)
   for (const label of ['Days on Tasks', 'Days on Custom report', "'Both'", 'No work days']) assert.ok(screen.includes(label), label)
   assert.doesNotMatch(screen, /FigureDetail|DrilldownDrawer|SerialHead|tfoot|Calls|Work type|wr-kind/)   // no event list, no count grid, no Calls
@@ -124,4 +124,25 @@ test('the look uses theme tokens only (dark mode follows); on a phone the two da
   assert.doesNotMatch(own.replace(/var\(--[a-z0-9-]+, #[0-9a-f]+\)/gi, ''), /#[0-9a-f]{3,6}\b/i)
   assert.doesNotMatch(css, /\.dwk/)
   assert.match(own, /@media \(max-width: 700px\) \{\s*\.wr \.wr-period \{ flex: 1 1 100%; flex-wrap: nowrap; \}/)
+})
+
+
+const day = (over = {}) => ({ id: 'u1:2026-12-05', userId: 'u1', employee: 'Yuvaraj', date: '2026-12-05', workedOn: 'Tasks', tasks: 3, custom: 0, ...over })
+const DAYS = [
+  day(), day({ id: 'u1:2026-12-06', date: '2026-12-06', workedOn: 'Off', tasks: 0 }),
+  day({ id: 'u1:2026-12-22', date: '2026-12-22', workedOn: 'No work', tasks: 0 }), day({ id: 'u1:2026-12-08', date: '2026-12-08', workedOn: 'No work', tasks: 0 }),
+  day({ id: 'u2:2026-12-05', userId: 'u2', employee: 'Srivathsala', workedOn: 'Custom report', tasks: 0, custom: 2 }),
+]
+
+test('Day by day: the dates someone did not work, by employee and search, in date order; it has no status', () => {
+  assert.deepEqual(w.filterDays(DAYS, F({ userId: 'u1', q: ' NO  work ' })).map((r) => r.date), ['2026-12-22', '2026-12-08'])
+  assert.deepEqual(w.filterDays(DAYS, F({ q: 'srivathsala' })).map((r) => r.id), ['u2:2026-12-05'])
+  assert.deepEqual(w.noWorkDates(DAYS), ['08 Dec', '22 Dec'])                       // oldest first, whatever the order given
+  assert.deepEqual(w.noWorkDates([DAYS[0]]), [])
+  assert.equal(w.weekday('2026-12-05'), 'Sat')
+  assert.equal(w.weekday('nonsense'), '')
+  assert.ok(w.shows(F(), 'days') && w.shows(F({ view: 'days' }), 'days') && !w.shows(F({ view: 'current' }), 'days'))
+  assert.ok(!w.shows(F({ status: 'Pending' }), 'days') && !w.shows(F({ view: 'days' }), 'current') && !w.shows(F({ view: 'days' }), 'custom'))
+  const range = { from: '2026-12-01', to: '2026-12-28' }
+  assert.deepEqual(w.workExportBody(range, F(), [], [], [DAYS[2], DAYS[0]]).dayIds, ['u1:2026-12-22', 'u1:2026-12-05'])
 })

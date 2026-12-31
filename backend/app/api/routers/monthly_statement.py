@@ -7,6 +7,8 @@ today; agency days, at most a year), two lists:
   title, Agency, Status, Remarks) and `lastWork`, the day of the latest of that work. Declined, rejected, stopped and not interested
   candidates are never listed.
 * `custom`: the Custom report entries of the period, oldest first, with their own columns (`fields`) and status.
+* `daily`: Day by day, one row per employee and day up to today in date order, with what the day was (Tasks, Custom report, both, Off or
+  No work) and its counts: the dates someone did not work are the "No work" rows.
 Who: a recruiter only themself (another userId is refused; Current process is the Task report's, so their own candidates); the Admin / MD
 everyone on the statement's roster, or the one `userId` names. The work is services/daily_work_month.build(detail=True): the same statements
 and days as the Daily work figures (`people`, the cards).
@@ -76,6 +78,7 @@ def work_report(db: Session, user: User, from_date: date | None, to_date: date |
     else:
         keep = None
     report = daily_work_month.build(db, user, first.year, first.month, from_date=first, to_date=last, keep=keep, detail=True)
+    report["daily"] = daily_work_month.day_rows(report["people"], report["asOf"])
     report["people"] = [{key: person[key] for key in ("userId", "name", "role", "totals", "counts")} for person in report["people"]]
     report.pop("days", None)
     work = report.pop("rows")
@@ -99,12 +102,13 @@ class WorkReportExportIn(BaseModel):
     to: date | None = None
     userId: str | None = Field(default=None, max_length=64)
     # The screen's Show (all / current / custom), Status and Search.
-    view: Literal["", "current", "custom"] = ""
+    view: Literal["", "days", "current", "custom"] = ""
     status: str = Field(default="", max_length=60)
     q: str = Field(default="", max_length=200)
     # Each table as the screen lists it (its column filters and sort applied): the rows' ids in that order. Absent: every row the filters keep.
     currentIds: list[str] | None = Field(default=None, max_length=50_000)
     customIds: list[str] | None = Field(default=None, max_length=50_000)
+    dayIds: list[str] | None = Field(default=None, max_length=50_000)
 
 
 def _listed(rows: list[dict], ids: list[str] | None) -> list[dict]:
@@ -116,9 +120,11 @@ def _listed(rows: list[dict], ids: list[str] | None) -> list[dict]:
 
 @router.post("/work-report/export.xlsx")
 def work_report_export(body: WorkReportExportIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> Response:
-    """One workbook, the tables the screen shows: "Current process" and "Custom report" (each only when the screen lists it)."""
+    """One workbook, the tables the screen shows: "Day by day", "Current process" and "Custom report" (each only when the screen lists it)."""
     report = work_report(db, user, body.from_, body.to, body.userId)
     sheets = []
+    if daily_work_month.shows(body.view, body.status, "days"):
+        sheets.append(daily_work_month.day_sheet(_listed(daily_work_month.filter_days(report["daily"], body.q), body.dayIds)))
     if daily_work_month.shows(body.view, body.status, "current"):
         rows = _listed(daily_work_month.filter_current(report["current"], body.status, body.q), body.currentIds)
         sheets.append(daily_work_month.current_sheet(rows))

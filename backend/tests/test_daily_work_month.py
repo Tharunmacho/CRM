@@ -476,7 +476,7 @@ def test_the_work_report_route_and_its_scope(client):
     answer = client.get("/api/reports/monthly-statement/work-report", params=period)
     assert answer.status_code == 200 and answer.headers["cache-control"] == "private, no-store"
     body = answer.json()
-    assert set(body) == {"label", "from", "to", "timezone", "asOf", "monthComplete", "people", "current", "custom"}
+    assert set(body) == {"label", "from", "to", "timezone", "asOf", "monthComplete", "people", "current", "custom", "daily"}
     assert [p["name"] for p in body["people"]] == ["Gayathri", "Yuvaraj", "Srivathsala"] and "days" not in body["people"][0]
     # c1 (Yuvaraj's stages and remarks) and c3 (Srivathsala's stage) are in Current process; c2's only stage is October's: not worked on
     assert {(r["userId"], r["candidateId"]) for r in body["current"]} == {("asha", "c1"), ("ravi", "c3")}
@@ -505,7 +505,10 @@ def test_the_work_report_excel(client):
     assert response.status_code == 200 and response.headers["content-type"].startswith(XLSX)
     assert 'filename="work-report-2026-11-01-to-2026-11-30.xlsx"' in response.headers["content-disposition"]
     book = load_workbook(BytesIO(response.content))
-    assert book.sheetnames == ["Current process", "Custom report"]
+    assert book.sheetnames == ["Day by day", "Current process", "Custom report"]
+    days = list(book["Day by day"].values)
+    assert list(days[0]) == ["S.No", "Date", "Day", "Employee", "Worked on", "Tasks", "Custom report"] and len(days) == 1 + len(body["daily"])
+    assert days[1][1].date().isoformat() == body["daily"][0]["date"] and days[1][4] == body["daily"][0]["workedOn"]
     assert book["Current process"].freeze_panes == "A2" and book["Current process"]["A1"].font.b
     current = list(book["Current process"].values)
     assert list(current[0]) == ["S.No", "Employee", "Last work", "DOC", "Client", "Candidate", "Passport", "Job title", "Agency", "Status", "Remarks"]
@@ -525,6 +528,39 @@ def test_the_work_report_excel(client):
                                                json={**period, "customIds": picked, "currentIds": []}).content))
     assert len(list(chosen["Current process"].values)) == 2            # none listed: the "no candidates" line
     assert [row[1].date().isoformat() for row in list(chosen["Custom report"].values)[1:]] == [body["custom"][5]["date"], body["custom"][0]["date"]]
+    no_work = load_workbook(BytesIO(client.post("/api/reports/monthly-statement/work-report/export.xlsx",
+                                                json={**period, "view": "days", "q": "no work"}).content))
+    assert no_work.sheetnames == ["Day by day"] and {row[4] for row in list(no_work["Day by day"].values)[1:]} <= {"No work", None}
     assert client.post("/api/reports/monthly-statement/work-report/export.xlsx", json={**period, "kind": "custom"}).status_code == 422
     client.role[0] = "asha"
     assert client.post("/api/reports/monthly-statement/work-report/export.xlsx", json={**period, "userId": "ravi"}).status_code == 403
+
+
+def test_day_by_day_lists_every_judged_day_in_date_order_and_names_the_no_work_dates(client):
+    period = {"from": "2026-11-01", "to": "2026-11-30"}
+    body = client.get("/api/reports/monthly-statement/work-report", params=period).json()
+    daily, people = body["daily"], body["people"]
+    order = [p["userId"] for p in people]
+    assert daily == sorted(daily, key=lambda r: (r["date"], order.index(r["userId"])))        # date order, then the roster's
+    assert len({r["id"] for r in daily}) == len(daily) and all(r["date"] <= body["asOf"] for r in daily)
+    assert set(daily[0]) == {"id", "userId", "employee", "date", "workedOn", "tasks", "custom"}
+    for person in people:                                   # the "No work" rows are exactly the No work days the card counts
+        mine = [r for r in daily if r["userId"] == person["userId"]]
+        assert sum(r["workedOn"] == "No work" for r in mine) == person["totals"]["noWorkDays"]
+        assert sum(r["workedOn"] in ("Tasks", "Tasks and Custom report") for r in mine) == person["totals"]["taskDays"]
+        assert sum(r["workedOn"] in ("Custom report", "Tasks and Custom report") for r in mine) == person["totals"]["customDays"]
+    yuvaraj = {r["date"]: r for r in daily if r["userId"] == "asha"}
+    assert yuvaraj["2026-11-08"]["workedOn"] == "Off"                                           # Sunday
+    assert yuvaraj["2026-11-06"]["tasks"] > 0 and yuvaraj["2026-11-06"]["workedOn"].startswith("Tasks")
+    assert service.shows("", "", "days") and service.shows("days", "", "days") and not service.shows("current", "", "days")
+    assert not service.shows("", "Pending", "days") and not service.shows("days", "", "current")
+    assert [r["id"] for r in service.filter_days(daily, "  NO   work ")] == [r["id"] for r in daily if r["workedOn"] == "No work"]
+
+
+def test_current_rows_of_an_employee_follow_the_days_worked():
+    work = [{"group": "tasks", "candidateId": c, "userId": "asha", "employee": "Yuvaraj", "at": at, "date": at[:10]}
+            for c, at in (("c1", "2026-12-22T10:00:00+05:30"), ("c2", "2026-12-05T10:00:00+05:30"), ("c3", "2026-12-15T10:00:00+05:30"))]
+    placed = [{"candidateId": c, "applicationId": None, "clientId": None, "client": client, "name": c, "position": "", "passportNo": "",
+               "contact": "", "ref": "", "doc": "", "status": "Prescreening", "remarks": "", "stageNo": 1, "travelled": False}
+              for c, client in (("c1", "Alpha"), ("c2", "Zeta"), ("c3", "Beta"))]
+    assert [r["lastWork"] for r in service.current_rows(work, placed)] == ["2026-12-05", "2026-12-15", "2026-12-22"]

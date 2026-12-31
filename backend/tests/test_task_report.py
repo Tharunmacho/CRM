@@ -429,7 +429,7 @@ def test_the_work_report_excel_has_the_current_process_and_custom_report_sheets(
     response = statement.post("/api/reports/monthly-statement/work-report/export.xlsx", json=PERIOD)
     assert response.status_code == 200, response.text
     book = load_workbook(BytesIO(response.content))
-    assert book.sheetnames == ["Current process", "Custom report"]
+    assert book.sheetnames == ["Day by day", "Current process", "Custom report"]
     current = list(book["Current process"].values)
     assert list(current[0]) == ["S.No", "Employee", "Last work", *client_status.COLUMNS[1:]]
     assert [(row[1], row[5]) for row in current[1:]] == [(row["employee"], row["name"]) for row in body["current"]]

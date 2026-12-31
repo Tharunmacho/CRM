@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { CalendarCheck2, ChevronLeft, ChevronRight, ClipboardList, Download, ListChecks, NotebookPen, RefreshCw, TriangleAlert, UserCheck, UserX } from 'lucide-react'
+import { CalendarCheck2, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Download, ListChecks, NotebookPen, RefreshCw, TriangleAlert, UserCheck, UserX } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
 import { cn } from '@/shared/lib/cn'
 import { isAdminLevel } from '@/shared/model/role-labels'
@@ -11,9 +11,10 @@ import { DataTable, useTableView, type Column } from '@/shared/ui/table'
 import { useReportData } from './report-api'
 import { CLIENT_STATUS_COLUMNS } from './client-status-model'
 import {
-  CURRENT_LEAD_COLUMNS, CUSTOM_STATUSES, NO_WORK_FILTERS, WORK_EXPORT_PATH, WORK_VIEWS, addTotals, countLine, currentStatuses, customColumnNames,
-  dateText, defaultWorkRange, filterCurrent, filterCustom, isWorkRange, monthWorkRange, rangeText, shiftWorkMonth, shows, workExportBody,
-  workFileName, workReportPath, type CurrentRow, type CustomRow, type WorkFilters, type WorkPerson, type WorkRange, type WorkReportResult, type WorkView,
+  CURRENT_LEAD_COLUMNS, CUSTOM_STATUSES, NO_WORK, NO_WORK_FILTERS, WORK_EXPORT_PATH, WORK_VIEWS, addTotals, countLine, currentStatuses, customColumnNames,
+  dateText, defaultWorkRange, filterCurrent, filterCustom, filterDays, isWorkRange, monthWorkRange, noWorkDates, rangeText, shiftWorkMonth, shows,
+  weekday, workExportBody, workFileName, workReportPath, type CurrentRow, type CustomRow, type DayRow, type WorkFilters, type WorkPerson, type WorkRange,
+  type WorkReportResult, type WorkView,
 } from './daily-work-model'
 import '@/styles/report-mgmt-tabs.css'
 import '@/styles/client-status.css'
@@ -22,6 +23,7 @@ import '@/styles/monthly-statement.css'
 const NO_CURRENT: CurrentRow[] = []
 const NO_CUSTOM: CustomRow[] = []
 const NO_PEOPLE: WorkPerson[] = []
+const NO_DAYS: DayRow[] = []
 const TOPICS = ['reports', 'tasks', 'remarks', 'candidates', 'applications', 'orders', 'companies', 'designations', 'reference_agencies', 'users'] as const
 
 /**
@@ -45,6 +47,20 @@ const CURRENT_COLUMNS: Column<CurrentRow>[] = [...CURRENT_LEAD_COLUMNS, ...CLIEN
   }
 })
 
+/** Day by day: a row per employee and day, in date order; "No work" in amber so the dates someone did not work stand out. */
+const DAY_COLUMNS: Column<DayRow>[] = [
+  { key: 'date', header: 'Date', sortable: true, filterable: true, width: '15%', value: row => row.date, exportValue: row => dateText(row.date),
+    render: row => <span className="wr-date">{dateText(row.date)}</span> },
+  { key: 'day', header: 'Day', sortable: true, filterable: true, width: '9%', value: row => weekday(row.date) },
+  { key: 'employee', header: 'Employee', sortable: true, filterable: true, width: '21%', value: row => row.employee },
+  { key: 'workedOn', header: 'Worked on', sortable: true, filterable: true, width: '24%', value: row => row.workedOn,
+    render: row => <span className={cn('wr-status', row.workedOn === NO_WORK ? 'is-pending' : row.workedOn === 'Off' ? undefined : 'is-done')}>{row.workedOn}</span> },
+  { key: 'tasks', header: 'Tasks', sortable: true, width: '11%', value: row => row.tasks, render: row => row.tasks || '—' },
+  { key: 'custom', header: 'Custom report', sortable: true, width: '14%', value: row => row.custom, render: row => row.custom || '—' },
+]
+
+const ONE_DAY_WIDTHS: Record<string, string> = { date: '21%', day: '13%', workedOn: '29%', tasks: '15%', custom: '16%' }
+
 /** The Custom report table's first columns; each page's own columns follow. */
 const CUSTOM_LEAD: Column<CustomRow>[] = [
   { key: 'date', header: 'Date', sortable: true, filterable: true, width: '9%', value: row => row.at, exportValue: row => dateText(row.date),
@@ -63,6 +79,7 @@ interface Props {
 
 /**
  * Monthly statement > Work report, two tables read like the Task report (S.No, sortable headings with their own filters, 100 rows a page):
+ * "Day by day", a row per employee and day in date order with what the day was (the dates someone did not work are its "No work" rows),
  * "Current process", the candidates each employee worked on in the dates that are in Current process now (one row per employee and
  * candidate, the Task report's columns; declined, rejected and stopped candidates never show), and "Custom report", the entries of the
  * dates with their own columns. Above them the filters (From / To dates with month arrows, Employee, Show, Status, Search), a count line,
@@ -81,6 +98,10 @@ export function DailyWorkReport({ today, switcher }: Props) {
   const people = data?.people ?? NO_PEOPLE
   const allCurrent = data?.current ?? NO_CURRENT
   const allCustom = data?.custom ?? NO_CUSTOM
+  const allDays = data?.daily ?? NO_DAYS
+  const showDays = shows(filters, 'days')
+  const days = useMemo(() => showDays ? filterDays(allDays, filters) : NO_DAYS, [allDays, filters, showDays])
+  const daysView = useTableView(days)
   const showCurrent = shows(filters, 'current')
   const showCustom = shows(filters, 'custom')
   const current = useMemo(() => showCurrent ? filterCurrent(allCurrent, filters) : NO_CURRENT, [allCurrent, filters, showCurrent])
@@ -118,6 +139,11 @@ export function DailyWorkReport({ today, switcher }: Props) {
   // One person's list needs no Employee column (a recruiter, or one employee picked).
   const oneName = !(admin && !filters.userId)
   const currentColumns = useMemo(() => oneName ? CURRENT_COLUMNS.filter(column => column.key !== 'employee') : CURRENT_COLUMNS, [oneName])
+  // One person's days have no Employee column: the other columns share its room, so S.No stays narrow.
+  const dayColumns = useMemo(() => oneName
+    ? DAY_COLUMNS.filter(column => column.key !== 'employee').map(column => ({ ...column, width: ONE_DAY_WIDTHS[column.key] ?? column.width }))
+    : DAY_COLUMNS, [oneName])
+  const missed = useMemo(() => noWorkDates(days), [days])
   const customColumns = useMemo(() => {
     const own: Column<CustomRow>[] = customColumnNames(custom).map(name => ({
       key: `field:${name}`, header: name, sortable: true, filterable: true,
@@ -129,7 +155,7 @@ export function DailyWorkReport({ today, switcher }: Props) {
   const narrowed = !!(filters.userId || filters.view || filters.status || filters.q.trim())
   const exportFile = async () => {
     setExporting(true)
-    try { await downloadApiFile(WORK_EXPORT_PATH, workFileName(range), 90_000, workExportBody(range, filters, currentView.rows(), customView.rows())) }
+    try { await downloadApiFile(WORK_EXPORT_PATH, workFileName(range), 90_000, workExportBody(range, filters, currentView.rows(), customView.rows(), daysView.rows())) }
     catch (failure) { store.notify(failure instanceof Error && failure.message ? failure.message : 'The Excel file could not be created. Please try again.', 'warn') }
     finally { setExporting(false) }
   }
@@ -193,13 +219,26 @@ export function DailyWorkReport({ today, switcher }: Props) {
         <div className="rm-filters-end">
           {narrowed && <Button size="sm" variant="ghost" onClick={() => setFilters(NO_WORK_FILTERS)}>Clear filters</Button>}
           <Button size="sm" icon={<RefreshCw size={14} className={refreshing ? 'rm-spin' : undefined} />} disabled={refreshing} onClick={refresh}>{refreshing ? 'Refreshing' : 'Refresh'}</Button>
-          <Button size="sm" variant="secondary" icon={<Download aria-hidden="true" />} disabled={exporting || !data || !(current.length || custom.length)} aria-busy={exporting || undefined}
+          <Button size="sm" variant="secondary" icon={<Download aria-hidden="true" />} disabled={exporting || !data || !(current.length || custom.length || days.length)} aria-busy={exporting || undefined}
             onClick={() => void exportFile()} title="Download the tables listed (these filters, this order) as an Excel file">{exporting ? 'Preparing Excel…' : 'Excel'}</Button>
         </div>
       </div>
 
       {error && <div role="alert" className="rm-alert cs-alert"><span><TriangleAlert size={15} aria-hidden="true" />{error}</span><button type="button" onClick={refresh}>Try again</button></div>}
       {data && <div className="rm-foot" aria-live="polite"><span>{countLine(current, custom)}</span></div>}
+
+      {showDays && <section className="wr-section" aria-label="Day by day">
+        <h3 className="wr-section-head"><CalendarDays size={15} aria-hidden="true" /> Day by day
+          {oneName && data && <span className={cn('wr-status', missed.length ? 'is-pending' : 'is-done')}>
+            {missed.length ? ` · No work on ${missed.join(', ')}` : ' · No missed working day'}</span>}
+        </h3>
+        <div className="cs-table">
+          <DataTable compact gridLines sticky maxHeight="72vh" pageSize={100} paginationPosition="top" loading={loading} rows={days} columns={dayColumns}
+            rowKey={row => row.id} onView={daysView.onView} resetPageKey={pageKey}
+            empty={<EmptyState icon={<CalendarDays size={20} strokeWidth={1.6} />} title={narrowed ? 'No days match these filters' : 'No days in these dates'}
+              description={narrowed ? 'Clear a filter to see more.' : 'Each working day of the dates appears here, with what was done.'} action={clear} />} />
+        </div>
+      </section>}
 
       {showCurrent && <section className="wr-section" aria-label="Current process">
         <h3 className="wr-section-head"><UserCheck size={15} aria-hidden="true" /> Current process ({current.length.toLocaleString('en-IN')} {noun(current.length)})</h3>

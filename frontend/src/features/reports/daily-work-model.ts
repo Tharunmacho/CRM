@@ -4,6 +4,8 @@
  *     Task report's Current process now, one row per employee and candidate, with the Task report's columns (DOC, Client, Candidate,
  *     Passport, Job title, Agency, Status, Remarks) after Employee and Last work. Declined, rejected and stopped candidates never show.
  *   Custom report: the period's Custom report entries with their own columns (Date, Employee, Status, then each page's columns).
+ *   Day by day: one row per employee and day up to today, in date order, with what the day was (Tasks, Custom report, both, Off or No work):
+ *     the dates someone did not work are its "No work" rows.
  * The server (GET /api/reports/monthly-statement/work-report) builds both lists; this file is the screen's side: the types, the period
  * rules, the filters (the server's `filter_current` / `filter_custom` / `shows`, the same words), the count line and the Excel request.
  * Pure: no imports, so the tests read it directly.
@@ -38,10 +40,14 @@ export function customColumnNames(rows: readonly CustomRow[]): string[] {
 
 export interface WorkCounts { stages: number; remarks: number; added: number; custom: number; customCompleted: number; customPending: number }
 export interface WorkTotals { taskDays: number; customDays: number; bothDays: number; noWorkDays: number }
+/** Day by day: an employee's day ("2026-12-05"), what it was (the server's words, NO_WORK when nothing was done) and its counts. */
+export interface DayRow { id: string; userId: string; employee: string; date: string; workedOn: string; tasks: number; custom: number }
+export const NO_WORK = 'No work'
+
 export interface WorkPerson { userId: string; name: string; role: 'Admin' | 'MD' | 'Recruiter'; totals: WorkTotals; counts: WorkCounts }
 export interface WorkReportResult {
   label: string; from: string; to: string; timezone: string; asOf: string; monthComplete: boolean
-  people: WorkPerson[]; current: CurrentRow[]; custom: CustomRow[]
+  people: WorkPerson[]; current: CurrentRow[]; custom: CustomRow[]; daily?: DayRow[]
 }
 
 export interface WorkRange { from: string; to: string }
@@ -52,9 +58,9 @@ export const CURRENT_LEAD_COLUMNS: readonly { key: 'employee' | 'lastWork'; labe
 ]
 
 /** Show: both tables, or one. The values are the server's. */
-export type WorkView = '' | 'current' | 'custom'
+export type WorkView = '' | 'days' | 'current' | 'custom'
 export const WORK_VIEWS: readonly { value: WorkView; label: string }[] = [
-  { value: '', label: 'All' }, { value: 'current', label: 'Current process' }, { value: 'custom', label: 'Custom report' },
+  { value: '', label: 'All' }, { value: 'days', label: 'Day by day' }, { value: 'current', label: 'Current process' }, { value: 'custom', label: 'Custom report' },
 ]
 
 /** The Custom report's statuses; any other status is a Current process candidate's. */
@@ -74,8 +80,9 @@ const words = (value: unknown) => String(value ?? '').toLowerCase().split(/\s+/)
 const isCustomStatus = (status: string) => CUSTOM_STATUSES.some(word => word.toLowerCase() === words(status))
 
 /** Whether a table is listed (the server's `shows`): Show allows it, and a chosen status is one of its statuses. */
-export function shows(filters: Pick<WorkFilters, 'view' | 'status'>, group: 'current' | 'custom'): boolean {
+export function shows(filters: Pick<WorkFilters, 'view' | 'status'>, group: 'days' | 'current' | 'custom'): boolean {
   if (filters.view && filters.view !== group) return false
+  if (group === 'days') return !words(filters.status)   // Day by day has no status: a chosen status hides it
   return !words(filters.status) || isCustomStatus(filters.status) === (group === 'custom')
 }
 
@@ -93,6 +100,25 @@ export function filterCustom(rows: readonly CustomRow[], filters: WorkFilters): 
   const status = words(filters.status), wanted = words(filters.q)
   return rows.filter(row => (!filters.userId || row.userId === filters.userId) && (!status || words(row.status) === status)
     && (!wanted || words([row.employee, row.status, ...Object.values(row.fields ?? {})].join(' ')).includes(wanted)))
+}
+
+/** Employee and Search over the Day by day rows (the server's `filter_days`: the employee and what the day was). */
+export function filterDays(rows: readonly DayRow[], filters: WorkFilters): DayRow[] {
+  const wanted = words(filters.q)
+  return rows.filter(row => (!filters.userId || row.userId === filters.userId) && (!wanted || words(`${row.employee} ${row.workedOn}`).includes(wanted)))
+}
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+/** "2026-12-05" as its weekday ("Sat"). */
+export function weekday(date: string): string {
+  const at = Date.parse(`${date}T00:00:00Z`)
+  return Number.isFinite(at) ? WEEKDAYS[new Date(at).getUTCDay()] : ''
+}
+
+/** The No work dates of these rows, oldest first, as "05 Dec, 22 Dec". */
+export function noWorkDates(rows: readonly DayRow[]): string[] {
+  return rows.filter(row => row.workedOn === NO_WORK).map(row => row.date).sort().map(date => dateText(date).slice(0, 6))
 }
 
 const n = (value: number) => value.toLocaleString('en-IN')
@@ -162,10 +188,10 @@ export function workReportPath(range: WorkRange): string {
 export const WORK_EXPORT_PATH = '/reports/monthly-statement/work-report/export.xlsx'
 
 /** The Excel request: the period, the filters, and each table's rows' ids in the order it lists them (its sort and column filters). */
-export function workExportBody(range: WorkRange, filters: WorkFilters, current: readonly CurrentRow[], custom: readonly CustomRow[]) {
+export function workExportBody(range: WorkRange, filters: WorkFilters, current: readonly CurrentRow[], custom: readonly CustomRow[], days?: readonly DayRow[]) {
   return {
     from: range.from, to: range.to, userId: filters.userId || null, view: filters.view, status: filters.status, q: filters.q,
-    currentIds: current.map(row => row.id), customIds: custom.map(row => row.id),
+    currentIds: current.map(row => row.id), customIds: custom.map(row => row.id), ...(days ? { dayIds: days.map(row => row.id) } : {}),
   }
 }
 

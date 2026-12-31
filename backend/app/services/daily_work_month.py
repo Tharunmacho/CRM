@@ -407,7 +407,7 @@ CURRENT_KEEP = ("candidateId", "applicationId", "clientId", "client", "name", "p
 CURRENT_WIDTHS = [6, 20, 12, 12, 24, 24, 13, 22, 20, 26, 50]
 CURRENT_SEARCH = ("employee", "name", "position", "passportNo", "contact", "ref", "client", "status", "remarks")
 CUSTOM_STATUSES = ("completed", "pending")
-VIEWS = ("", "current", "custom")
+VIEWS = ("", "days", "current", "custom")
 
 
 def current_rows(work: list[dict], placed: list[dict]) -> list[dict]:
@@ -428,8 +428,50 @@ def current_rows(work: list[dict], placed: list[dict]) -> list[dict]:
         found = by_candidate[cid]
         out.append({**{key: found.get(key) for key in CURRENT_KEEP}, "id": f"{uid}:{cid}", "userId": uid, "employee": item["employee"],
                     "lastWork": item["date"], "lastAt": item["at"]})
-    out.sort(key=lambda r: (r["employee"].lower(), r["userId"], r["client"].lower(), r["position"].lower(), r["name"].lower(), r["candidateId"]))
+    # Each employee's candidates in the order of the days they were worked on (oldest first), as the owner reads them.
+    out.sort(key=lambda r: (r["employee"].lower(), r["userId"], r["lastAt"], r["client"].lower(), r["position"].lower(), r["name"].lower(),
+                            r["candidateId"]))
     return out
+
+
+DAY_HEADERS = ("S.No", "Date", "Day", "Employee", "Worked on", "Tasks", "Custom report")
+NO_WORK = "No work"
+
+
+def day_rows(people: list[dict], as_of: str) -> list[dict]:
+    """The Work report's Day by day: one row per employee and day of the period up to `as_of` (today), in date order and then the roster
+    order, with what the day was ("Tasks", "Custom report", "Tasks and Custom report", "Off" or "No work": `worked_on`, the No work total's
+    own days) and its Tasks items and Custom report entries. A day the No work total does not judge (today with nothing yet, a day before
+    attendance was recorded) is left out, so the owner can answer "which dates did he not work" from the "No work" rows alone."""
+    order = {person["userId"]: index for index, person in enumerate(people)}
+    out = []
+    for person in people:
+        for day in person.get("days") or ():
+            label = worked_on(day)
+            if day["date"] > as_of or label == "—":
+                continue
+            counts = _counts(day)
+            out.append({"id": f"{person['userId']}:{day['date']}", "userId": person["userId"], "employee": person["name"], "date": day["date"],
+                        "workedOn": label, "tasks": sum(counts[key] for key in FIGURE_KEYS), "custom": counts["custom"]})
+    out.sort(key=lambda row: (row["date"], order[row["userId"]]))
+    return out
+
+
+def filter_days(rows: list[dict], q: str = "") -> list[dict]:
+    """Search over the Day by day rows: the employee and what the day was (spacing and case ignored)."""
+    words = _words(q)
+    return [row for row in rows if not words or words in _words(f"{row['employee']} {row['workedOn']}")]
+
+
+def day_sheet(rows: list[dict], name: str = "Day by day") -> dict:
+    """Day by day as the screen lists it: S.No, Date (a real date), Day, Employee, Worked on, Tasks, Custom report."""
+    out: list[list] = [list(DAY_HEADERS)]
+    for row in rows:
+        when = date.fromisoformat(row["date"])
+        out.append([len(out), when, when.strftime("%a"), _text(row["employee"]), row["workedOn"], row["tasks"], row["custom"]])
+    if len(out) == 1:
+        out.append(["", "No days in this period."])
+    return {"name": name, "rows": out, "widths": [6, 12, 6, 22, 24, 8, 14]}
 
 
 def custom_entries(work: list[dict]) -> list[dict]:
@@ -439,10 +481,12 @@ def custom_entries(work: list[dict]) -> list[dict]:
 
 def shows(view: str, status: str, group: str) -> bool:
     """Whether a table is listed: the view allows it, and a chosen status is one of its statuses (Completed / Pending: the Custom report;
-    any other: a Current process status)."""
+    any other: a Current process status). Day by day has no status, so a chosen status hides it."""
     status = (status or "").strip().lower()
     if view and view != group:
         return False
+    if group == "days":
+        return not status
     return not status or (status in CUSTOM_STATUSES) == (group == "custom")
 
 
