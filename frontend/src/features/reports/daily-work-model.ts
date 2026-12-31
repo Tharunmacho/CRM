@@ -43,6 +43,13 @@ export interface WorkTotals { taskDays: number; customDays: number; bothDays: nu
 /** Day by day: an employee's day ("2026-12-05"), what it was (the server's words, NO_WORK when nothing was done) and its counts. */
 export interface DayRow { id: string; userId: string; employee: string; date: string; workedOn: string; tasks: number; custom: number }
 export const NO_WORK = 'No work'
+const BOTH_DAY = 'Current process and Custom report'
+
+/** The Status filter's Day by day choices and the days each keeps (the server's DAY_STATUSES). */
+export const DAY_STATUSES: readonly { label: string; keeps: readonly string[] }[] = [
+  { label: 'Current process days', keeps: ['Current process', BOTH_DAY] }, { label: 'Custom report days', keeps: ['Custom report', BOTH_DAY] },
+  { label: 'Both', keeps: [BOTH_DAY] }, { label: 'No work', keeps: [NO_WORK] }, { label: 'Off', keeps: ['Off'] },
+]
 
 export interface WorkPerson { userId: string; name: string; role: 'Admin' | 'MD' | 'Recruiter'; totals: WorkTotals; counts: WorkCounts }
 export interface WorkReportResult {
@@ -60,7 +67,7 @@ export const CURRENT_LEAD_COLUMNS: readonly { key: 'employee' | 'lastWork'; labe
 /** Show: both tables, or one. The values are the server's. */
 export type WorkView = '' | 'days' | 'current' | 'custom'
 export const WORK_VIEWS: readonly { value: WorkView; label: string }[] = [
-  { value: '', label: 'All' }, { value: 'days', label: 'Day by day' }, { value: 'current', label: 'Current process' }, { value: 'custom', label: 'Custom report' },
+  { value: '', label: 'All' }, { value: 'current', label: 'Current process' }, { value: 'custom', label: 'Custom report' }, { value: 'days', label: 'Day by day' },
 ]
 
 /** The Custom report's statuses; any other status is a Current process candidate's. */
@@ -78,11 +85,13 @@ export const NO_WORK_FILTERS: WorkFilters = { userId: '', view: '', status: '', 
 
 const words = (value: unknown) => String(value ?? '').toLowerCase().split(/\s+/).filter(Boolean).join(' ')
 const isCustomStatus = (status: string) => CUSTOM_STATUSES.some(word => word.toLowerCase() === words(status))
+const dayStatus = (status: string) => DAY_STATUSES.find(choice => choice.label.toLowerCase() === words(status))
 
 /** Whether a table is listed (the server's `shows`): Show allows it, and a chosen status is one of its statuses. */
 export function shows(filters: Pick<WorkFilters, 'view' | 'status'>, group: 'days' | 'current' | 'custom'): boolean {
   if (filters.view && filters.view !== group) return false
-  if (group === 'days') return !words(filters.status)   // Day by day has no status: a chosen status hides it
+  if (group === 'days') return !words(filters.status) || !!dayStatus(filters.status)
+  if (dayStatus(filters.status)) return false             // a Day by day choice lists only Day by day
   return !words(filters.status) || isCustomStatus(filters.status) === (group === 'custom')
 }
 
@@ -102,10 +111,11 @@ export function filterCustom(rows: readonly CustomRow[], filters: WorkFilters): 
     && (!wanted || words([row.employee, row.status, ...Object.values(row.fields ?? {})].join(' ')).includes(wanted)))
 }
 
-/** Employee and Search over the Day by day rows (the server's `filter_days`: the employee and what the day was). */
+/** Employee, Status (a Day by day choice) and Search over the Day by day rows (the server's `filter_days`: the employee and what the day was). */
 export function filterDays(rows: readonly DayRow[], filters: WorkFilters): DayRow[] {
-  const wanted = words(filters.q)
-  return rows.filter(row => (!filters.userId || row.userId === filters.userId) && (!wanted || words(`${row.employee} ${row.workedOn}`).includes(wanted)))
+  const wanted = words(filters.q), keeps = dayStatus(filters.status)?.keeps
+  return rows.filter(row => (!filters.userId || row.userId === filters.userId) && (!keeps || keeps.includes(row.workedOn))
+    && (!wanted || words(`${row.employee} ${row.workedOn}`).includes(wanted)))
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']

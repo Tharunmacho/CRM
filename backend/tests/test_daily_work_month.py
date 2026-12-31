@@ -505,9 +505,9 @@ def test_the_work_report_excel(client):
     assert response.status_code == 200 and response.headers["content-type"].startswith(XLSX)
     assert 'filename="work-report-2026-11-01-to-2026-11-30.xlsx"' in response.headers["content-disposition"]
     book = load_workbook(BytesIO(response.content))
-    assert book.sheetnames == ["Day by day", "Current process", "Custom report"]
+    assert book.sheetnames == ["Current process", "Custom report", "Day by day"]
     days = list(book["Day by day"].values)
-    assert list(days[0]) == ["S.No", "Date", "Day", "Employee", "Worked on", "Tasks", "Custom report"] and len(days) == 1 + len(body["daily"])
+    assert list(days[0]) == ["S.No", "Date", "Day", "Employee", "Worked on", "Current process", "Custom report"] and len(days) == 1 + len(body["daily"])
     assert days[1][1].date().isoformat() == body["daily"][0]["date"] and days[1][4] == body["daily"][0]["workedOn"]
     assert book["Current process"].freeze_panes == "A2" and book["Current process"]["A1"].font.b
     current = list(book["Current process"].values)
@@ -529,7 +529,7 @@ def test_the_work_report_excel(client):
     assert len(list(chosen["Current process"].values)) == 2            # none listed: the "no candidates" line
     assert [row[1].date().isoformat() for row in list(chosen["Custom report"].values)[1:]] == [body["custom"][5]["date"], body["custom"][0]["date"]]
     no_work = load_workbook(BytesIO(client.post("/api/reports/monthly-statement/work-report/export.xlsx",
-                                                json={**period, "view": "days", "q": "no work"}).content))
+                                                json={**period, "status": "No work"}).content))
     assert no_work.sheetnames == ["Day by day"] and {row[4] for row in list(no_work["Day by day"].values)[1:]} <= {"No work", None}
     assert client.post("/api/reports/monthly-statement/work-report/export.xlsx", json={**period, "kind": "custom"}).status_code == 422
     client.role[0] = "asha"
@@ -547,14 +547,19 @@ def test_day_by_day_lists_every_judged_day_in_date_order_and_names_the_no_work_d
     for person in people:                                   # the "No work" rows are exactly the No work days the card counts
         mine = [r for r in daily if r["userId"] == person["userId"]]
         assert sum(r["workedOn"] == "No work" for r in mine) == person["totals"]["noWorkDays"]
-        assert sum(r["workedOn"] in ("Tasks", "Tasks and Custom report") for r in mine) == person["totals"]["taskDays"]
-        assert sum(r["workedOn"] in ("Custom report", "Tasks and Custom report") for r in mine) == person["totals"]["customDays"]
+        assert sum(r["workedOn"] in ("Current process", "Current process and Custom report") for r in mine) == person["totals"]["taskDays"]
+        assert sum(r["workedOn"] in ("Custom report", "Current process and Custom report") for r in mine) == person["totals"]["customDays"]
     yuvaraj = {r["date"]: r for r in daily if r["userId"] == "asha"}
     assert yuvaraj["2026-11-08"]["workedOn"] == "Off"                                           # Sunday
-    assert yuvaraj["2026-11-06"]["tasks"] > 0 and yuvaraj["2026-11-06"]["workedOn"].startswith("Tasks")
+    assert yuvaraj["2026-11-06"]["tasks"] > 0 and yuvaraj["2026-11-06"]["workedOn"].startswith("Current process")
     assert service.shows("", "", "days") and service.shows("days", "", "days") and not service.shows("current", "", "days")
     assert not service.shows("", "Pending", "days") and not service.shows("days", "", "current")
-    assert [r["id"] for r in service.filter_days(daily, "  NO   work ")] == [r["id"] for r in daily if r["workedOn"] == "No work"]
+    assert service.shows("", "No work", "days") and not service.shows("", "No work", "current") and not service.shows("", "Off", "custom")
+    assert [r["id"] for r in service.filter_days(daily, q="  NO   work ")] == [r["id"] for r in daily if r["workedOn"] == "No work"]
+    assert [r["id"] for r in service.filter_days(daily, "no WORK")] == [r["id"] for r in daily if r["workedOn"] == "No work"]
+    assert {r["workedOn"] for r in service.filter_days(daily, "Current process days")} <= {"Current process", "Current process and Custom report"}
+    assert len(service.filter_days(daily, "Custom report days")) == sum(p["totals"]["customDays"] for p in people)
+    assert {r["workedOn"] for r in service.filter_days(daily, "Off")} == {"Off"}
 
 
 def test_current_rows_of_an_employee_follow_the_days_worked():

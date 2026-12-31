@@ -33,7 +33,7 @@ const cus = (filters) => w.filterCustom(CUSTOM, F(filters)).map((r) => r.id)
 test('two tables: Current process with the Task report columns after Employee and Last work, and the Custom report with its own columns', async () => {
   assert.deepEqual([...w.CURRENT_LEAD_COLUMNS, ...cs.CLIENT_STATUS_COLUMNS].map((c) => c.label),
     ['Employee', 'Last work', 'DOC', 'Client', 'Candidate', 'Passport', 'Job title', 'Agency', 'Status', 'Remarks'])
-  assert.deepEqual(w.WORK_VIEWS.map((v) => v.label), ['All', 'Day by day', 'Current process', 'Custom report'])
+  assert.deepEqual(w.WORK_VIEWS.map((v) => v.label), ['All', 'Current process', 'Custom report', 'Day by day'])
   assert.deepEqual(w.customColumnNames(CUSTOM), ['Work', 'Client', 'Note'])
   const service = await read('../../backend/app/services/daily_work_month.py')
   assert.match(service, /CURRENT_HEADERS = \("S\.No", "Employee", "Last work", "DOC", "Client", "Candidate", "Passport", "Job title", "Agency", "Status", "Remarks"\)/)
@@ -111,6 +111,7 @@ test('the screen: two Task report tables (DataTable, S.No, sortable headings wit
   assert.match(screen, /\{admin && <label className="rm-filter">\s*<span>Employee<\/span>/)          // a recruiter sees only their own work
   assert.match(screen, /downloadApiFile\(WORK_EXPORT_PATH, workFileName\(range\), 90_000, workExportBody\(range, filters, currentView\.rows\(\), customView\.rows\(\), daysView\.rows\(\)\)\)/)
   assert.match(screen, /countLine\(current, custom\)/)
+  assert.ok(screen.indexOf('aria-label="Custom report"') < screen.indexOf('aria-label="Day by day"'), 'Day by day comes after the Custom report')
   for (const label of ['Days on Tasks', 'Days on Custom report', "'Both'", 'No work days']) assert.ok(screen.includes(label), label)
   assert.doesNotMatch(screen, /FigureDetail|DrilldownDrawer|SerialHead|tfoot|Calls|Work type|wr-kind/)   // no event list, no count grid, no Calls
   assert.match(screen, /max=\{today \|\| undefined\}/)                                                    // no day after today
@@ -127,16 +128,25 @@ test('the look uses theme tokens only (dark mode follows); on a phone the two da
 })
 
 
-const day = (over = {}) => ({ id: 'u1:2026-12-05', userId: 'u1', employee: 'Yuvaraj', date: '2026-12-05', workedOn: 'Tasks', tasks: 3, custom: 0, ...over })
+const day = (over = {}) => ({ id: 'u1:2026-12-05', userId: 'u1', employee: 'Yuvaraj', date: '2026-12-05', workedOn: 'Current process', tasks: 3, custom: 0, ...over })
 const DAYS = [
   day(), day({ id: 'u1:2026-12-06', date: '2026-12-06', workedOn: 'Off', tasks: 0 }),
   day({ id: 'u1:2026-12-22', date: '2026-12-22', workedOn: 'No work', tasks: 0 }), day({ id: 'u1:2026-12-08', date: '2026-12-08', workedOn: 'No work', tasks: 0 }),
   day({ id: 'u2:2026-12-05', userId: 'u2', employee: 'Srivathsala', workedOn: 'Custom report', tasks: 0, custom: 2 }),
+  day({ id: 'u2:2026-12-08', userId: 'u2', employee: 'Srivathsala', date: '2026-12-08', workedOn: 'Current process and Custom report', custom: 1 }),
 ]
 
-test('Day by day: the dates someone did not work, by employee and search, in date order; it has no status', () => {
+test('Day by day: the dates someone did not work, by employee, Status (a kind of day) and search, in date order', () => {
   assert.deepEqual(w.filterDays(DAYS, F({ userId: 'u1', q: ' NO  work ' })).map((r) => r.date), ['2026-12-22', '2026-12-08'])
-  assert.deepEqual(w.filterDays(DAYS, F({ q: 'srivathsala' })).map((r) => r.id), ['u2:2026-12-05'])
+  assert.deepEqual(w.filterDays(DAYS, F({ q: 'srivathsala' })).map((r) => r.id), ['u2:2026-12-05', 'u2:2026-12-08'])
+  const kept = (status) => w.filterDays(DAYS, F({ status })).map((r) => r.id)
+  assert.deepEqual(kept('Current process days'), ['u1:2026-12-05', 'u2:2026-12-08'])
+  assert.deepEqual(kept('Custom report days'), ['u2:2026-12-05', 'u2:2026-12-08'])
+  assert.deepEqual(kept('Both'), ['u2:2026-12-08'])
+  assert.deepEqual(kept('No work'), ['u1:2026-12-22', 'u1:2026-12-08'])
+  assert.deepEqual(kept('Off'), ['u1:2026-12-06'])
+  assert.ok(w.shows(F({ status: 'No work' }), 'days') && !w.shows(F({ status: 'No work' }), 'current') && !w.shows(F({ status: 'Off' }), 'custom'))
+  assert.deepEqual(w.DAY_STATUSES.map((c) => c.label), ['Current process days', 'Custom report days', 'Both', 'No work', 'Off'])
   assert.deepEqual(w.noWorkDates(DAYS), ['08 Dec', '22 Dec'])                       // oldest first, whatever the order given
   assert.deepEqual(w.noWorkDates([DAYS[0]]), [])
   assert.equal(w.weekday('2026-12-05'), 'Sat')

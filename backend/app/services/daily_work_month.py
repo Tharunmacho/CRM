@@ -407,7 +407,7 @@ CURRENT_KEEP = ("candidateId", "applicationId", "clientId", "client", "name", "p
 CURRENT_WIDTHS = [6, 20, 12, 12, 24, 24, 13, 22, 20, 26, 50]
 CURRENT_SEARCH = ("employee", "name", "position", "passportNo", "contact", "ref", "client", "status", "remarks")
 CUSTOM_STATUSES = ("completed", "pending")
-VIEWS = ("", "days", "current", "custom")
+VIEWS = ("", "current", "custom", "days")
 
 
 def current_rows(work: list[dict], placed: list[dict]) -> list[dict]:
@@ -434,8 +434,14 @@ def current_rows(work: list[dict], placed: list[dict]) -> list[dict]:
     return out
 
 
-DAY_HEADERS = ("S.No", "Date", "Day", "Employee", "Worked on", "Tasks", "Custom report")
+DAY_HEADERS = ("S.No", "Date", "Day", "Employee", "Worked on", "Current process", "Custom report")
 NO_WORK = "No work"
+BOTH_DAY = "Current process and Custom report"
+# The Day by day words of a day (`worked_on`'s Tasks is the Current process work the owner reads on this page).
+DAY_WORDS = {"Tasks": "Current process", "Tasks and Custom report": BOTH_DAY}
+# The Status filter's Day by day choices and the days each keeps.
+DAY_STATUSES = {"current process days": ("Current process", BOTH_DAY), "custom report days": ("Custom report", BOTH_DAY), "both": (BOTH_DAY,),
+                "no work": (NO_WORK,), "off": ("Off",)}
 
 
 def day_rows(people: list[dict], as_of: str) -> list[dict]:
@@ -452,15 +458,17 @@ def day_rows(people: list[dict], as_of: str) -> list[dict]:
                 continue
             counts = _counts(day)
             out.append({"id": f"{person['userId']}:{day['date']}", "userId": person["userId"], "employee": person["name"], "date": day["date"],
-                        "workedOn": label, "tasks": sum(counts[key] for key in FIGURE_KEYS), "custom": counts["custom"]})
+                        "workedOn": DAY_WORDS.get(label, label), "tasks": sum(counts[key] for key in FIGURE_KEYS), "custom": counts["custom"]})
     out.sort(key=lambda row: (row["date"], order[row["userId"]]))
     return out
 
 
-def filter_days(rows: list[dict], q: str = "") -> list[dict]:
-    """Search over the Day by day rows: the employee and what the day was (spacing and case ignored)."""
-    words = _words(q)
-    return [row for row in rows if not words or words in _words(f"{row['employee']} {row['workedOn']}")]
+def filter_days(rows: list[dict], status: str = "", q: str = "") -> list[dict]:
+    """Status (a Day by day choice: Current process days, Custom report days, Both, No work, Off) and Search (the employee and what the day
+    was; spacing and case ignored) over the Day by day rows."""
+    keep, words = DAY_STATUSES.get(_words(status)), _words(q)
+    return [row for row in rows if (not keep or row["workedOn"] in keep)
+            and (not words or words in _words(f"{row['employee']} {row['workedOn']}"))]
 
 
 def day_sheet(rows: list[dict], name: str = "Day by day") -> dict:
@@ -481,12 +489,14 @@ def custom_entries(work: list[dict]) -> list[dict]:
 
 def shows(view: str, status: str, group: str) -> bool:
     """Whether a table is listed: the view allows it, and a chosen status is one of its statuses (Completed / Pending: the Custom report;
-    any other: a Current process status). Day by day has no status, so a chosen status hides it."""
-    status = (status or "").strip().lower()
+    any other: a Current process status; Current process days, Custom report days, Both, No work, Off: Day by day)."""
+    status = _words(status)
     if view and view != group:
         return False
     if group == "days":
-        return not status
+        return not status or status in DAY_STATUSES
+    if status in DAY_STATUSES:
+        return False
     return not status or (status in CUSTOM_STATUSES) == (group == "custom")
 
 

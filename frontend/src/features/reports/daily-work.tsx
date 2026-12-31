@@ -11,7 +11,7 @@ import { DataTable, useTableView, type Column } from '@/shared/ui/table'
 import { useReportData } from './report-api'
 import { CLIENT_STATUS_COLUMNS } from './client-status-model'
 import {
-  CURRENT_LEAD_COLUMNS, CUSTOM_STATUSES, NO_WORK, NO_WORK_FILTERS, WORK_EXPORT_PATH, WORK_VIEWS, addTotals, countLine, currentStatuses, customColumnNames,
+  CURRENT_LEAD_COLUMNS, CUSTOM_STATUSES, DAY_STATUSES, NO_WORK, NO_WORK_FILTERS, WORK_EXPORT_PATH, WORK_VIEWS, addTotals, countLine, currentStatuses, customColumnNames,
   dateText, defaultWorkRange, filterCurrent, filterCustom, filterDays, isWorkRange, monthWorkRange, noWorkDates, rangeText, shiftWorkMonth, shows,
   weekday, workExportBody, workFileName, workReportPath, type CurrentRow, type CustomRow, type DayRow, type WorkFilters, type WorkPerson, type WorkRange,
   type WorkReportResult, type WorkView,
@@ -55,7 +55,7 @@ const DAY_COLUMNS: Column<DayRow>[] = [
   { key: 'employee', header: 'Employee', sortable: true, filterable: true, width: '21%', value: row => row.employee },
   { key: 'workedOn', header: 'Worked on', sortable: true, filterable: true, width: '24%', value: row => row.workedOn,
     render: row => <span className={cn('wr-status', row.workedOn === NO_WORK ? 'is-pending' : row.workedOn === 'Off' ? undefined : 'is-done')}>{row.workedOn}</span> },
-  { key: 'tasks', header: 'Tasks', sortable: true, width: '11%', value: row => row.tasks, render: row => row.tasks || '—' },
+  { key: 'tasks', header: 'Current process', sortable: true, width: '11%', value: row => row.tasks, render: row => row.tasks || '—' },
   { key: 'custom', header: 'Custom report', sortable: true, width: '14%', value: row => row.custom, render: row => row.custom || '—' },
 ]
 
@@ -79,10 +79,10 @@ interface Props {
 
 /**
  * Monthly statement > Work report, two tables read like the Task report (S.No, sortable headings with their own filters, 100 rows a page):
- * "Day by day", a row per employee and day in date order with what the day was (the dates someone did not work are its "No work" rows),
  * "Current process", the candidates each employee worked on in the dates that are in Current process now (one row per employee and
  * candidate, the Task report's columns; declined, rejected and stopped candidates never show), and "Custom report", the entries of the
- * dates with their own columns. Above them the filters (From / To dates with month arrows, Employee, Show, Status, Search), a count line,
+ * dates with their own columns, then "Day by day", a row per employee and day in date order with what the day was (the dates someone
+ * did not work are its "No work" rows). Above them the filters (From / To dates with month arrows, Employee, Show, Status, Search), a count line,
  * and one Excel file with a sheet per table listed.
  */
 export function DailyWorkReport({ today, switcher }: Props) {
@@ -202,13 +202,16 @@ export function DailyWorkReport({ today, switcher }: Props) {
         <label className="rm-filter">
           <span>Status</span>
           <Select compact aria-label="Status" value={filters.status} onChange={event => choose({ status: event.target.value })}
-            title="A Current process candidate's status, or a Custom report entry's Completed / Pending">
+            title="A Current process candidate's status, a Custom report entry's Completed / Pending, or a kind of day">
             <option value="">All statuses</option>
-            {filters.view !== 'custom' && statuses.length > 0 && <optgroup label="Current process">
+            {filters.view !== 'custom' && filters.view !== 'days' && statuses.length > 0 && <optgroup label="Current process">
               {statuses.map(status => <option key={status} value={status}>{status}</option>)}
             </optgroup>}
-            {filters.view !== 'current' && <optgroup label="Custom report">
+            {filters.view !== 'current' && filters.view !== 'days' && <optgroup label="Custom report">
               {CUSTOM_STATUSES.map(status => <option key={status} value={status}>{status}</option>)}
+            </optgroup>}
+            {(!filters.view || filters.view === 'days') && <optgroup label="Day by day">
+              {DAY_STATUSES.map(choice => <option key={choice.label} value={choice.label}>{choice.label}</option>)}
             </optgroup>}
           </Select>
         </label>
@@ -226,19 +229,6 @@ export function DailyWorkReport({ today, switcher }: Props) {
 
       {error && <div role="alert" className="rm-alert cs-alert"><span><TriangleAlert size={15} aria-hidden="true" />{error}</span><button type="button" onClick={refresh}>Try again</button></div>}
       {data && <div className="rm-foot" aria-live="polite"><span>{countLine(current, custom)}</span></div>}
-
-      {showDays && <section className="wr-section" aria-label="Day by day">
-        <h3 className="wr-section-head"><CalendarDays size={15} aria-hidden="true" /> Day by day
-          {oneName && data && <span className={cn('wr-status', missed.length ? 'is-pending' : 'is-done')}>
-            {missed.length ? ` · No work on ${missed.join(', ')}` : ' · No missed working day'}</span>}
-        </h3>
-        <div className="cs-table">
-          <DataTable compact gridLines sticky maxHeight="72vh" pageSize={100} paginationPosition="top" loading={loading} rows={days} columns={dayColumns}
-            rowKey={row => row.id} onView={daysView.onView} resetPageKey={pageKey}
-            empty={<EmptyState icon={<CalendarDays size={20} strokeWidth={1.6} />} title={narrowed ? 'No days match these filters' : 'No days in these dates'}
-              description={narrowed ? 'Clear a filter to see more.' : 'Each working day of the dates appears here, with what was done.'} action={clear} />} />
-        </div>
-      </section>}
 
       {showCurrent && <section className="wr-section" aria-label="Current process">
         <h3 className="wr-section-head"><UserCheck size={15} aria-hidden="true" /> Current process ({current.length.toLocaleString('en-IN')} {noun(current.length)})</h3>
@@ -259,6 +249,19 @@ export function DailyWorkReport({ today, switcher }: Props) {
             empty={<EmptyState icon={<NotebookPen size={20} strokeWidth={1.6} />} title={narrowed ? 'No entries match these filters' : 'No Custom report entries in these dates'}
               description={narrowed ? 'Clear a filter to see more.' : 'Entries written in Custom Reports appear here.'}
               action={clear} />} />
+        </div>
+      </section>}
+
+      {showDays && <section className="wr-section" aria-label="Day by day">
+        <h3 className="wr-section-head"><CalendarDays size={15} aria-hidden="true" /> Day by day
+          {oneName && data && <span className={cn('wr-status', missed.length ? 'is-pending' : 'is-done')}>
+            {missed.length ? ` · No work on ${missed.join(', ')}` : ' · No missed working day'}</span>}
+        </h3>
+        <div className="cs-table">
+          <DataTable compact gridLines sticky maxHeight="72vh" pageSize={100} paginationPosition="top" loading={loading} rows={days} columns={dayColumns}
+            rowKey={row => row.id} onView={daysView.onView} resetPageKey={pageKey}
+            empty={<EmptyState icon={<CalendarDays size={20} strokeWidth={1.6} />} title={narrowed ? 'No days match these filters' : 'No days in these dates'}
+              description={narrowed ? 'Clear a filter to see more.' : 'Each working day of the dates appears here, with what was done.'} action={clear} />} />
         </div>
       </section>}
     </section>

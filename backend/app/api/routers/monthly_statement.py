@@ -102,7 +102,7 @@ class WorkReportExportIn(BaseModel):
     to: date | None = None
     userId: str | None = Field(default=None, max_length=64)
     # The screen's Show (all / current / custom), Status and Search.
-    view: Literal["", "days", "current", "custom"] = ""
+    view: Literal["", "current", "custom", "days"] = ""
     status: str = Field(default="", max_length=60)
     q: str = Field(default="", max_length=200)
     # Each table as the screen lists it (its column filters and sort applied): the rows' ids in that order. Absent: every row the filters keep.
@@ -120,17 +120,17 @@ def _listed(rows: list[dict], ids: list[str] | None) -> list[dict]:
 
 @router.post("/work-report/export.xlsx")
 def work_report_export(body: WorkReportExportIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> Response:
-    """One workbook, the tables the screen shows: "Day by day", "Current process" and "Custom report" (each only when the screen lists it)."""
+    """One workbook, the tables the screen shows: "Current process", "Custom report" and "Day by day" (each only when the screen lists it)."""
     report = work_report(db, user, body.from_, body.to, body.userId)
     sheets = []
-    if daily_work_month.shows(body.view, body.status, "days"):
-        sheets.append(daily_work_month.day_sheet(_listed(daily_work_month.filter_days(report["daily"], body.q), body.dayIds)))
     if daily_work_month.shows(body.view, body.status, "current"):
         rows = _listed(daily_work_month.filter_current(report["current"], body.status, body.q), body.currentIds)
         sheets.append(daily_work_month.current_sheet(rows))
     if daily_work_month.shows(body.view, body.status, "custom"):
         rows = _listed(daily_work_month.filter_custom(report["custom"], body.status, body.q), body.customIds)
         sheets.append(daily_work_month.custom_sheet(rows))
+    if daily_work_month.shows(body.view, body.status, "days"):
+        sheets.append(daily_work_month.day_sheet(_listed(daily_work_month.filter_days(report["daily"], body.status, body.q), body.dayIds)))
     if not sheets:      # a status of one table with Show set to the other: nothing is listed
         sheets.append(daily_work_month.current_sheet([]))
     name = daily_work_month.work_export_name(date.fromisoformat(report["from"]), date.fromisoformat(report["to"]))
