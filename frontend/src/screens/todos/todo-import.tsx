@@ -27,11 +27,10 @@ interface Props {
  */
 export function TodoImportDialog({ date, userId, priority, personName, onClose, onImported }: Props) {
   const store = useStore()
-  const management = store.can('all_reports')
   const input = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<ImportResult | null>(null)
-  const [create, setCreate] = useState(management)
+  const [create, setCreate] = useState(true)
   const [busy, setBusy] = useState<'reading' | 'adding' | null>(null)
   const [error, setError] = useState('')
   const [done, setDone] = useState<ImportResult | null>(null)

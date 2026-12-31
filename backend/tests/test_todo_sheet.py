@@ -82,21 +82,24 @@ def seed(workspace, owner, day, section, status="pending", completed_at=None, cl
 
 # ------------------------------------------------------------------------------------------------------------------- columns
 
-def test_nothing_is_preset_and_only_management_shapes_the_columns(sheet_client):
+def test_nothing_is_preset_and_everybody_shapes_the_shared_columns(sheet_client):
     sheet = sheet_client.get(URL).json()
     assert sheet["columns"] == {key: [] for key in todo_sheet.SECTION_KEYS} and sheet["rows"] == [] and sheet["catalog"] == []
     assert "activities" not in sheet["sections"][0]
     body = {"section": "admin", "name": "Staff", "kind": "text"}
-    for uid in ("owner", "other"):                                           # recruiters get 403 on every column write
-        sheet_client.sign_in(uid)
-        assert sheet_client.post(f"{URL}/columns", json=body).status_code == 403
-    made = column(sheet_client, "admin", "Staff")
-    sheet_client.sign_in("other")
-    assert sheet_client.patch(f"{URL}/columns/{made['id']}", json={"name": "Hack"}).status_code == 403
-    assert sheet_client.put(f"{URL}/columns/order", json={"section": "admin", "ids": [made["id"]]}).status_code == 403
-    assert sheet_client.delete(f"{URL}/columns/{made['id']}").status_code == 403
-    seen = sheet_client.get(URL).json()                                      # but they read the columns (to fill them) and never the catalog
-    assert [c["name"] for c in seen["columns"]["admin"]] == ["Staff"] and seen["catalog"] == []
+    sheet_client.sign_in("owner")                                            # a recruiter shapes the shared boxes too (the owner asked for it)
+    made = sheet_client.post(f"{URL}/columns", json=body)
+    assert made.status_code == 201
+    made = made.json()
+    sheet_client.sign_in("other")                                            # every recruiter sees it, and may rename, reorder and delete it
+    seen = sheet_client.get(URL).json()
+    assert [c["name"] for c in seen["columns"]["admin"]] == ["Staff"] and seen["catalog"] == ["Staff"]
+    assert sheet_client.patch(f"{URL}/columns/{made['id']}", json={"name": "Staff list"}).status_code == 200
+    assert sheet_client.put(f"{URL}/columns/order", json={"section": "admin", "ids": [made["id"]]}).status_code == 200
+    assert sheet_client.delete(f"{URL}/columns/{made['id']}").status_code == 204
+    assert [d["name"] for d in sheet_client.get(URL).json()["deletedColumns"]] == ["Staff list"]
+    assert sheet_client.post(f"{URL}/columns/{made['id']}/restore").status_code == 200
+    assert sheet_client.patch(f"{URL}/columns/{made['id']}", json={"name": "Staff"}).status_code == 200
     sheet_client.sign_in("manager")                                           # the MD (manager) shapes columns too
     assert sheet_client.post(f"{URL}/columns", json={"section": "admin", "name": "Office"}).status_code == 201
     assert sheet_client.get(URL, params={"userId": "owner"}).json()["catalog"] == ["Office", "Staff"]
@@ -166,9 +169,8 @@ def test_a_deleted_column_is_not_resurrected_by_a_new_one_but_can_be_restored_on
     assert sheet_client.get(URL, params={"userId": "owner"}).json()["rows"][0]["cells"] == {old["id"]: "Medical centre"}   # the values are back
     assert [d["id"] for d in sheet_client.get(URL).json()["deletedColumns"]] == [again["id"]]
     assert sheet_client.post(f"{URL}/columns/nothing/restore").status_code == 404
-    sheet_client.sign_in("owner")
-    assert sheet_client.post(f"{URL}/columns/{old['id']}/restore").status_code == 403
-    assert sheet_client.get(URL).json()["deletedColumns"] == []
+    sheet_client.sign_in("owner")                                            # a recruiter sees the deleted columns too (to bring one back)
+    assert [d["id"] for d in sheet_client.get(URL).json()["deletedColumns"]] == [again["id"]]
     with workspace() as db:
         assert db.get(TodoSheetRow, line["id"]).cells == {old["id"]: "Medical centre"}
 
@@ -548,7 +550,7 @@ def test_import_the_clients_real_file_creating_the_missing_columns(sheet_client,
     assert other["imported"] == 5 and other["missingColumns"] == []
 
 
-def test_import_matches_columns_by_name_and_creates_none_for_staff(sheet_client, workspace):
+def test_import_matches_columns_by_name_and_creates_none_unless_asked(sheet_client, workspace):
     vendor = column(sheet_client, "payables", "Vendor")
     amount = column(sheet_client, "payables", "Amount", "number")
     pick = column(sheet_client, "payables", "Mode", "dropdown", ["Cash", "Bank"])
@@ -556,11 +558,10 @@ def test_import_matches_columns_by_name_and_creates_none_for_staff(sheet_client,
                            ["Courier", "50", "Maybe", "", ""], ["", "", "", "", ""], ["Taxi", "10", "", "Barter", ""], ["Office", 25, "Pending", "cash", ""]],
                           heading=["vendor", "AMOUNT", "Status", "Mode", "Remarks"])
     staff = upload(sheet_client, data).json()                                 # a recruiter previews; the unknown "Remarks" heading is left out, not created
-    assert (staff["total"], staff["importable"], staff["unplaced"]) == (5, 2, 3) and staff["canCreateColumns"] is False
+    assert (staff["total"], staff["importable"], staff["unplaced"]) == (5, 2, 3) and staff["canCreateColumns"] is True
     assert [m["name"] for m in staff["missingColumns"]] == ["Remarks"] and any("Left out" in n for n in staff["notes"])
     reasons = {r["row"]: r["reason"] for r in staff["unplacedRows"]}
     assert "must be a number" in reasons[3] and "must be Pending or Completed" in reasons[4] and "choose one of the options" in reasons[6]
-    assert upload(sheet_client, data, dry=False, create=True).status_code == 403
     done = upload(sheet_client, data, dry=False).json()
     assert done["imported"] == 2 and done["createdColumns"] == 0
     lines = sheet_client.get(URL, params={"date": TODAY.isoformat()}).json()["rows"]
@@ -747,7 +748,8 @@ def test_passport_box_comes_with_the_register_headings_as_shared_columns(passpor
         assert len(stored) == 11 and all(c.owner_id is None and c.created_by_id is None and not c.deleted for c in stored)
     passport_client.sign_in("other")                                          # every recruiter sees the same columns
     assert [c["id"] for c in passport_client.get(URL).json()["columns"]["passport"]] == [c["id"] for c in columns]
-    assert passport_client.post(f"{URL}/columns", json={"section": "passport", "name": "Visa"}).status_code == 403
+    assert passport_client.post(f"{URL}/columns", json={"section": "passport", "name": "Visa"}).status_code == 201    # a recruiter adds one too
+    assert passport_client.delete(f"{URL}/columns/{passport_client.get(URL).json()['columns']['passport'][-1]['id']}").status_code == 204
     extra = column(passport_client, "passport", "Visa No")                    # the Admin/MD shapes it like any other box
     passport_client.sign_in("admin")
     assert passport_client.patch(f"{URL}/columns/{columns[2]['id']}", json={"name": "Candidate Name"}).status_code == 200

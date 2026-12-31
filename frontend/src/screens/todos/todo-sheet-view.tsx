@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { AlertCircle, ArrowDown, ArrowLeft, ArrowUp, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
-import { useStore } from '@/shared/state/crm-store'
 import { Button, IconButton, SearchInput, Select } from '@/shared/ui/primitives'
 import { fitTextarea } from '@/shared/ui/use-auto-grow'
 import {
@@ -40,8 +39,8 @@ const MIN_COLUMN = 120 // below this a column would be unreadable: the grid then
 
 /** One box opened as an Excel-like sheet: header (back, title, the hop pills), the day controls, then ONE table to write in. */
 export function TodoSheetView({ box, sections, show, date, today, onDate, person, timeZone, onBox, onBack, toolbar }: Props) {
-  const store = useStore()
-  const management = store.can('all_reports') // only Admin and MD shape the columns
+  // Everybody shapes the columns of the shared boxes (the owner asked that recruiters can add, rename and delete them too); Priority only opens in the MD's own organizer.
+  const management = true
   const sheet = useSheet(date, person || undefined)
   const info = sections.find(section => section.key === box) ?? sections[0]
   const columns = sheet.columns[info.key]

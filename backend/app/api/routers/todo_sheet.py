@@ -3,12 +3,12 @@
 All days are agency-time `YYYY-MM-DD`. Camel-case JSON. The six regular boxes are shared across employees. Priority is private to the MD's own sheet and workbook.
 
 GET    /api/todo-sheet?date=&userId=            one person's sheet for a day: {date, today, userId, userName, sections, columns: {box: [column]}, catalog, deletedColumns, rows, summary}
-                                                 (the day's lines plus earlier Pending ones, `carried`/`overdue` flagged; `catalog` (names used in any box) for Admin/MD only)
-POST   /api/todo-sheet/columns                   {section, name, kind: text|longtext|dropdown|date|number, options?} -> the column (201)      Admin/MD only
-PATCH  /api/todo-sheet/columns/{id}              {name?, options?} -> the column                                                               Admin/MD only
-PUT    /api/todo-sheet/columns/order             {section, ids: [every live column id of the box, in the new order]} -> the box's columns     Admin/MD only
-DELETE /api/todo-sheet/columns/{id}              204; the column is hidden, its cell values stay on the lines                                  Admin/MD only
-POST   /api/todo-sheet/columns/{id}/restore      brings a deleted column back, with the values it held (its name must be free again)         Admin/MD only
+                                                 (the day's lines plus earlier Pending ones, `carried`/`overdue` flagged; `catalog`: the names used in any box)
+POST   /api/todo-sheet/columns                   {section, name, kind: text|longtext|dropdown|date|number, options?} -> the column (201)      everybody
+PATCH  /api/todo-sheet/columns/{id}              {name?, options?} -> the column                                                               everybody
+PUT    /api/todo-sheet/columns/order             {section, ids: [every live column id of the box, in the new order]} -> the box's columns     everybody
+DELETE /api/todo-sheet/columns/{id}              204; the column is hidden, its cell values stay on the lines                                  everybody
+POST   /api/todo-sheet/columns/{id}/restore      brings a deleted column back, with the values it held (its name must be free again)         everybody
 POST   /api/todo-sheet/rows                      {workDate, section, cells: {columnId: value}, status, userId?} -> the line (201)
 PATCH  /api/todo-sheet/rows/{id}                 any of {cells (merged; an empty value clears a cell), status} -> the line
 POST   /api/todo-sheet/rows/{id}/move            {direction: up|down} -> {items: [moved line, neighbour?]}: swaps it with the line next to it in its box and day
@@ -19,9 +19,10 @@ GET    /api/todo-sheet/report/export?from=&to=&userId=   the same report as an .
 GET    /api/todo-sheet/register/export?from=&to=&userId=  the lines as an .xlsx with one sheet per box: that box's own columns, then Status
 POST   /api/todo-sheet/import                    multipart {file, date, userId?, dryRun, createColumns}: read a workbook whose sheets/headings match the boxes/columns;
                                                  dryRun=true (default) only previews {total, importable, skipped, unplaced, byModule, missingColumns, rows, ...},
-                                                 dryRun=false adds the importable lines (createColumns=true first creates the missing columns: Admin/MD only)
+                                                 dryRun=false adds the importable lines (createColumns=true first creates the missing columns)
 
-Who: everybody reads and writes their own sheet. An Admin or MD (role admin / manager) reads and writes anybody's, defines the columns and sees the whole
+Who: everybody reads and writes their own sheet and shapes the shared boxes' columns (add, rename, reorder, delete, restore: the owner asked that
+recruiters can do it too; Priority stays the MD's own). An Admin or MD (role admin / manager) reads and writes anybody's sheet and sees the whole
 team in the report; anybody else naming another person gets 403, and a line that is not theirs is 404 (its existence is not revealed).
 """
 from __future__ import annotations
@@ -160,11 +161,6 @@ def _complete(row: TodoSheetRow, new: str, user: User, now: datetime) -> None:
     row.completed_at, row.completed_by_id = (now, user.id) if new == "completed" else (None, None)
 
 
-def _admin(user: User) -> None:
-    if not is_admin_level(user):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an Admin or MD can change the columns.")
-
-
 def _checked(call: Callable[[], Any]) -> Any:
     try:
         return call()
@@ -216,8 +212,8 @@ def read_sheet(date_: str | None = Query(None, alias="date", pattern=DAY), userI
         "SELECT last_value + CASE WHEN is_called THEN 1 ELSE 0 END FROM todo_passport_serial"
     ))
     return {"nextPassportSerial": next_serial, "date": day.isoformat(), "today": sheet.agency_today().isoformat(), "userId": person.id, "userName": person.name,
-            "sections": list(sections), "columns": columns, "catalog": sheet.catalog(db, keys, priority_owner) if is_admin_level(user) else [],
-            "deletedColumns": sheet.deleted_columns(db, keys, priority_owner) if is_admin_level(user) else [],
+            "sections": list(sections), "columns": columns, "catalog": sheet.catalog(db, keys, priority_owner),
+            "deletedColumns": sheet.deleted_columns(db, keys, priority_owner),
             "rows": rows, "summary": sheet.tally(rows)}
 
 
@@ -225,7 +221,6 @@ def read_sheet(date_: str | None = Query(None, alias="date", pattern=DAY), userI
 
 @router.post("/columns", status_code=status.HTTP_201_CREATED)
 def add_column(body: ColumnIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
-    _admin(user)
     owner_id = _priority_owner(db, user, body.section)
     column = _new_column(db, user, body.section, owner_id, body.name, body.kind, body.options)
     db.commit()
@@ -234,7 +229,6 @@ def add_column(body: ColumnIn, user: User = Depends(current_user), db: Session =
 
 @router.patch("/columns/{column_id}")
 def change_column(column_id: str, body: ColumnPatch, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
-    _admin(user)
     column = db.scalar(select(TodoSheetColumn).where(sheet.column_access(user.id if _can_use_priority(user) else None), TodoSheetColumn.id == column_id, TodoSheetColumn.deleted.is_(False)).with_for_update())
     if column is None:
         raise HTTPException(404, "Column not found.")
@@ -259,7 +253,6 @@ def change_column(column_id: str, body: ColumnPatch, user: User = Depends(curren
 
 @router.post("/columns/{column_id}/restore")
 def restore_column(column_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
-    _admin(user)
     column = db.scalar(select(TodoSheetColumn).where(sheet.column_access(user.id if _can_use_priority(user) else None), TodoSheetColumn.id == column_id).with_for_update())
     if column is None:
         raise HTTPException(404, "Column not found.")
@@ -277,7 +270,6 @@ def restore_column(column_id: str, user: User = Depends(current_user), db: Sessi
 
 @router.put("/columns/order")
 def order_columns(body: ColumnOrder, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
-    _admin(user)
     owner_id = _priority_owner(db, user, body.section)
     live = list(db.scalars(select(TodoSheetColumn).where(
         TodoSheetColumn.section == body.section, TodoSheetColumn.owner_id == owner_id,
@@ -296,7 +288,6 @@ def order_columns(body: ColumnOrder, user: User = Depends(current_user), db: Ses
 
 @router.delete("/columns/{column_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
 def delete_column(column_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    _admin(user)
     column = db.scalar(select(TodoSheetColumn).where(sheet.column_access(user.id if _can_use_priority(user) else None), TodoSheetColumn.id == column_id).with_for_update())
     if column is None or column.deleted:
         return Response(status_code=204)
@@ -522,8 +513,6 @@ def import_register(file: UploadFile = File(...), date_: str = Form(..., alias="
     day = _day(date_, "date")
     if abs((day - sheet.agency_today()).days) > 400:
         raise HTTPException(422, "Choose a date within a year of today.")
-    if createColumns and not is_admin_level(user):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an Admin or MD can create columns.")
     priority_owner = _priority_owner(db, user, section, userId)
     person = _target(db, user, userId)
     data = file.file.read(sheet.MAX_IMPORT_BYTES + 1)
@@ -569,7 +558,7 @@ def import_register(file: UploadFile = File(...), date_: str = Form(..., alias="
     result = todo_register.plan(parsed, columns, taken, createColumns)
     fresh = result.pop("fresh")
     result.update(userId=person.id, userName=person.name, date=day.isoformat(), imported=0, createdColumns=0,
-                  remarksRestored=remarks_restored, canCreateColumns=is_admin_level(user))
+                  remarksRestored=remarks_restored, canCreateColumns=True)
     if dryRun or not fresh:
         if remarks_restored and not dryRun:
             db.commit()
