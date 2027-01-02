@@ -219,7 +219,7 @@ def workbook(inspection: Inspection, listing: dict | None = None) -> bytes:
                    ["Generated at (UTC)", listing["generatedAt"]], ["Scope", listing["scope"]], ["Document policy", listing["filePolicy"]],
                    ["Document status", "Attached files and explicit manual confirmations are identified separately. A manual confirmation does not create a downloadable file. The ZIP verifies every included file can be read."],
                    ["Task visibility", "Task history includes tasks visible to the exporting user: all candidate tasks for MDs and administrators, or the recruiter's own tasks."],
-                   ["Missing before deployment", ", ".join(item["label"] for item in listing["missingRequiredBeforeDeployment"])]]),
+                   ["Missing before travel", ", ".join(item["label"] for item in listing["missingRequiredBeforeDeployment"])]]),
         ("Personal", [["Field", "Value"], *details({**{key: value for key, value in form["candidate"].items() if key not in ("canEdit", "canWork", "ref", "careId", "travellerId")},   # no generated ID is shown: not the Data Bank ID, not the CRM reference, and the Traveller number only on the Travelled export
                     **form["personal"], "createdAt": plain(candidate.created_at)})]),
         ("Contact", [["Field", "Value"], *details({key: form["personal"].get(key) for key in
@@ -262,7 +262,7 @@ def workbook(inspection: Inspection, listing: dict | None = None) -> bytes:
     remark_rows = [["Note ID", "Task ID", "Note", "Author", "Created at"]]
     remark_rows.extend([row.id, row.task_id, row.body, names.get(row.author_id, ""), plain(row.created_at)]
                        for row in inspection.remarks)
-    checklist_rows = [["Document", "Mandatory before deployment", "Required now", "Required from stage", "Status", "Current file", "Version", "Uploaded at", "Uploaded by",
+    checklist_rows = [["Document", "Mandatory before travel", "Required now", "Required from stage", "Status", "Current file", "Version", "Uploaded at", "Uploaded by",
                        "File attached", "Manual status", "Marked by", "Marked at", "Manual note"]]
     for item in listing["checklist"]:
         current = item["current"] or {}

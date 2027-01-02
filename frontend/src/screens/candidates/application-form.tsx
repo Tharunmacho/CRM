@@ -20,7 +20,7 @@ import { candidateSubtitle, candidateTitle, completeText, visibleMissing } from 
 import { DEFAULT_TAB, availableTabs, hashForTab, isDetailTab, missingByTab, tabForMissing, tabForSection, tabFromHash, visibleCards, type FormTab } from '@/features/application-form/form-tabs'
 import { FormTabs, type TabBadge } from '@/features/application-form/components/form-tabs'
 import { ContextStrip } from '@/features/application-form/components/context-strip'
-import { RecruitmentStages, StageControl } from '@/features/application-form/components/recruitment-stages'
+import { INVOICE_STAGE, RecruitmentStages, StageControl } from '@/features/application-form/components/recruitment-stages'
 import { PrescreeningPanel } from '@/features/application-form/components/prescreening-panel'
 import type { PrescreenState } from '@/features/application-form/prescreening'
 import type { DocumentKind, FeedbackData, FormDraft, MissingItem, TrackingRow } from '@/features/application-form/types'
@@ -339,8 +339,12 @@ export default function ApplicationFormPage() {
                     jobTitleControl={<CandidateJobTitleField key={form.candidate.id} candidate={form.candidate} onSave={state.saveJobTitle} />}
                     stageControl={<><StageControl form={form} canOpen={Boolean(application) && !stageBusy} onOpen={selectStage} /><CommencementField ctx={ctx.fill} canWork={canWork} /><CandidateClassificationFields ctx={ctx.fill} saving={saving} /></>} />
                   <div className="af-stage-workbench">
-                  <RecruitmentStages form={form} canOpen={Boolean(application) && !stageBusy} selectedStage={selectedStage} onOpen={selectStage} prescreenOpen={!application} prescreenState={prescreenState} />
-                  {application && selectedStage && <div className="af-stage-feedback" id="af-stage-feedback">
+                  <RecruitmentStages form={form} canOpen={Boolean(application) && !stageBusy} selectedStage={selectedStage} onOpen={selectStage} prescreenOpen={!application} prescreenState={prescreenState} showInvoice={canSeeInvoice} />
+                  {/* Stage 14, the admin's and the MD's: the invoice, typed in and generated where a stage's form opens. */}
+                  {application && canSeeInvoice && selectedStage === INVOICE_STAGE && <div className="af-stage-feedback" id="af-stage-feedback">
+                    <InvoiceCard candidateId={id} applicationId={application.id} clientName={application.clientName} jobTitle={application.position} canWork={canWork} onChanged={() => void state.reload(true)} />
+                  </div>}
+                  {application && selectedStage && selectedStage !== INVOICE_STAGE && <div className="af-stage-feedback" id="af-stage-feedback">
                     <StageModal key={`${application.id}-${selectedStage}`} embedded applicationId={application.id} open focusStage={selectedStage}
                       onDirtyChange={setStageDirty} onBusyChange={setStageBusy}
                       onStageChanged={() => { setStageDirty(false); setOpenStage(null); void state.reload(true) }}

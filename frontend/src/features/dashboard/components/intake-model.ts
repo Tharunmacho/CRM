@@ -18,7 +18,7 @@ export interface IntakeOverview {
   verified: number
   unit: BucketUnit
   buckets: IntakeBucket[]
-  /** Candidates per source in the chosen period / in the period of the same length before it / of those, how many reached Deployed. */
+  /** Candidates per source in the chosen period / in the period of the same length before it / of those, how many reached Travelled. */
   sources: Record<string, number>
   previous: Record<string, number>
   placed: Record<string, number>

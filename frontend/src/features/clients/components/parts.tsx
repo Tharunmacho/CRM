@@ -102,11 +102,11 @@ export function demandByClient(companies: Company[], orders: Order[], applicatio
   return byClient
 }
 
-/** Deployed against openings as a labelled bar. */
+/** Travelled against openings as a labelled bar. */
 export function Progress({ done, total, label, className }: { done: number; total: number; label?: ReactNode; className?: string }) {
   const share = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0
   return (
-    <span className={cn('cl-progress', className)} role="img" aria-label={`${done} of ${total} openings deployed`}>
+    <span className={cn('cl-progress', className)} role="img" aria-label={`${done} of ${total} openings filled`}>
       <span className="cl-bar" aria-hidden="true"><i style={{ width: `${share}%` }} /></span>
       {label !== undefined && <small>{label}</small>}
     </span>
@@ -120,7 +120,7 @@ export function DemandCell({ demand, empty }: { demand?: Demand; empty: ReactNod
     <span className="cl-demand">
       <b className="tnum">{demand.orders} {demand.orders === 1 ? 'job' : 'jobs'}</b>
       <Progress done={demand.deployed} total={demand.openings} />
-      <small className="tnum">{demand.deployed} of {demand.openings} deployed</small>
+      <small className="tnum">{demand.deployed} of {demand.openings} travelled</small>
     </span>
   )
 }

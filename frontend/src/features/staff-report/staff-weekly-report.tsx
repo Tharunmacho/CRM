@@ -112,7 +112,7 @@ const COLUMNS: { key: SortKey; label: string; title?: string }[] = [
   { key: 'name', label: 'Recruiter' }, { key: 'absent', label: 'Days', title: 'Days worked and days absent' },
   { key: 'hours', label: 'Hours', title: 'Hours worked against hours expected' }, { key: 'completion', label: 'Daily tasks' },
   { key: 'moves', label: 'Stage moves' }, { key: 'forwarded', label: 'Sent to client' }, { key: 'visa', label: 'Visa' },
-  { key: 'deployed', label: 'Deployed' }, { key: 'stuck', label: 'Stuck' }, { key: 'score', label: 'Score' },
+  { key: 'deployed', label: 'Travelled' }, { key: 'stuck', label: 'Stuck' }, { key: 'score', label: 'Score' },
 ]
 
 export function StaffWeeklyBody({ weekly, staffId, onOpenStaff }: { weekly: StaffWeekly; staffId: string; onOpenStaff: (id: string) => void }) {
@@ -139,7 +139,7 @@ export function StaffWeeklyBody({ weekly, staffId, onOpenStaff }: { weekly: Staf
         { label: 'Daily tasks completed', value: data.summary.tasksAvailable && data.summary.tasksAssigned ? formatPercent(data.summary.taskCompletionPercent) : 'No data yet', detail: data.summary.tasksAssigned ? `${data.summary.tasksCompleted} of ${data.summary.tasksAssigned} done, ${data.summary.tasksPostponed} postponed, ${data.summary.tasksOverdue} overdue` : 'No daily tasks were handed out in this period', icon: CheckCircle2, tone: 'violet' },
         { label: 'Sent to client', value: data.summary.forwarded.toLocaleString(), detail: `${data.summary.interviewsScheduled} interviews set, ${data.summary.selected} selected`, icon: Send, tone: 'amber' },
         { label: 'Visa received', value: data.summary.visaReceived.toLocaleString(), detail: `${data.summary.visaStamped} stamped, ${data.summary.stageMoves} stage moves in all`, icon: GitBranch, tone: 'blue' },
-        { label: 'Deployed', value: data.summary.deployed.toLocaleString(), detail: data.summary.averageScore == null ? 'No team score yet' : `Team score ${data.summary.averageScore} of 100`, icon: Plane, tone: 'green' },
+        { label: 'Travelled', value: data.summary.deployed.toLocaleString(), detail: data.summary.averageScore == null ? 'No team score yet' : `Team score ${data.summary.averageScore} of 100`, icon: Plane, tone: 'green' },
         ...(leadCards ? [
           { label: 'Leads worked', value: leadCards.worked.value, detail: leadCards.worked.detail, icon: PhoneCall, tone: 'blue' as const },
           { label: 'Leads converted', value: leadCards.converted.value, detail: leadCards.converted.detail, icon: UserCheck, tone: 'green' as const },
@@ -239,7 +239,7 @@ function StaffLine({ row, n, notes, onOpen }: { row: StaffRow; n: number; notes:
     <td className="num" data-label="Stage moves">{row.stages.moves || <span className="sw-muted">0</span>}</td>
     <td className="num" data-label="Sent to client">{row.outcomes.forwarded}</td>
     <td className="num" data-label="Visa">{row.outcomes.visaReceived}{row.outcomes.visaStamped ? <small>{row.outcomes.visaStamped} stamped</small> : null}</td>
-    <td className="num" data-label="Deployed">{row.outcomes.deployed}</td>
+    <td className="num" data-label="Travelled">{row.outcomes.deployed}</td>
     <td className="num" data-label="Stuck">{row.stuck.count ? <span className="sw-bad">{row.stuck.count}<small>oldest {row.stuck.oldestDays} d</small></span> : <span className="sw-muted">0</span>}</td>
     <td className="num" data-label="Score"><span className={`sw-score-pill is-${scoreTone(row.score)}`} title={row.scoreParts.map(p => `${p.label}: ${p.detail}`).join('\n')}>{row.score ?? '-'}</span></td>
   </tr>

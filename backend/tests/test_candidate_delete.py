@@ -238,7 +238,7 @@ def test_withdraw_flag_never_overrides_a_deployed_placement(env):
     env.db.commit()
     response = env.http().delete(f"/api/candidates/{cid}?withdrawFromOrders=true")
     assert response.status_code == 409
-    assert "deployed through Welder · Employer" in response.json()["detail"]
+    assert "travelled through Welder · Employer" in response.json()["detail"]
     assert env.db.get(m.Candidate, cid) is not None and count(env.db, m.Application, m.Application.candidate_id == cid) == 2
     assert count(env.db, m.AuditEntry, m.AuditEntry.action == "Deleted candidate") == 0
 
@@ -276,7 +276,7 @@ def test_deployed_candidate_cannot_be_deleted(env):
     env.db.commit()
     response = env.http().delete(f"/api/candidates/{cid}")
     assert response.status_code == 409
-    assert response.json()["detail"] == ("This candidate was deployed through Welder · Employer, and a deployed placement is kept on record. "
+    assert response.json()["detail"] == ("This candidate travelled through Welder · Employer, and a travelled placement is kept on record. "
                                          "They cannot be deleted.")
     assert env.db.get(m.Candidate, cid) is not None and env.db.get(m.Application, "a-dep") is not None
     assert count(env.db, m.AuditEntry, m.AuditEntry.action == "Deleted candidate") == 0

@@ -63,7 +63,7 @@ export function buildActivity(cand: Candidate, apps: Application[], look: Activi
         tone: record.reopenedReason ? 'warn' : negative ? 'bad' : 'ok',
       })
     }
-    if (app.status === 'deployed') events.push({ id: `end-${app.id}`, at: app.updatedAt, title: `Deployed through ${order}`, tone: 'ok' })
+    if (app.status === 'deployed') events.push({ id: `end-${app.id}`, at: app.updatedAt, title: `Travelled through ${order}`, tone: 'ok' })
     else if (app.status === 'closed') events.push({ id: `end-${app.id}`, at: app.updatedAt, title: `${order} closed${app.closureReason ? `: ${look.closureLabel(app.closureReason)}` : ''}`, tone: 'bad' })
   }
   return events.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())

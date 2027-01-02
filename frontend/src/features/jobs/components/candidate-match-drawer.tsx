@@ -146,7 +146,7 @@ export function CandidateMatchDrawer({ onClose, orderId }: { onClose: () => void
       </div>
     </fieldset>
     <div className="jv-match-bar">
-      <span><strong>{coverage.loading ? '…' : coverage.data?.total ?? '—'}</strong> candidates available. Candidates already on a job or deployed are not shown. Each candidate needs an active recruiter.</span>
+      <span><strong>{coverage.loading ? '…' : coverage.data?.total ?? '—'}</strong> candidates available. Candidates already on a job or travelled are not shown. Each candidate needs an active recruiter.</span>
       <ExcelButton size="sm" table={exportMatches} disabled={saving || !ready || !result.total} />
       {ready && result.items.length > 0 && orderOpen &&
         <Button size="sm" disabled={saving || !workable.length} onClick={() => setPicked(allOnPage ? [] : workable.map(candidate => candidate.id))}>

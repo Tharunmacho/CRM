@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Route } from 'lucide-react'
+import { Check, ChevronRight, ReceiptText, Route } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { TOTAL_STAGES } from '@/shared/workflow/stages'
 import { Select } from '@/shared/ui/primitives'
@@ -10,6 +10,11 @@ import type { ApplicationFormData } from '../types'
 type StageForm = Pick<ApplicationFormData, 'tracking' | 'application' | 'documents' | 'deployment'>
 type StageProps = { form: StageForm; canOpen: boolean; onOpen: (stage: number) => void }
 
+/** The tile after the 13 stages, for the admin and the MD only: the candidate's invoice (typed in, generated automatically). */
+export const INVOICE_STAGE = TOTAL_STAGES + 1
+export const invoiceDone = (form: Pick<ApplicationFormData, 'tracking'>) =>
+  form.tracking.rows.some(row => row.key === 'invoice_generated' && row.status === 'completed')
+
 /** The sixth assignment field, directly beside Recruiter. Opening it never moves a stage. */
 export function StageControl({ form, canOpen, onOpen }: StageProps) {
   const application = form.application
@@ -18,7 +23,7 @@ export function StageControl({ form, canOpen, onOpen }: StageProps) {
   const closed = application && !['active', '', 'deployed'].includes(application.status)
   // A job the candidate was only moved off (unmapped, or swapped for another job) is not a rejection or a decline: say what happened.
   const movedOff = closed && ['unmapped', 'changed_job'].includes(application?.closureReason ?? '')
-  const label = !application ? 'Prescreening (no job needed)' : deployed ? 'Deployed' : movedOff ? 'Removed from this job' : closed ? 'Application closed' : STAGE_NAMES[current] || `Stage ${current}`
+  const label = !application ? 'Prescreening (no job needed)' : deployed ? 'Travelled' : movedOff ? 'Removed from this job' : closed ? 'Application closed' : STAGE_NAMES[current] || `Stage ${current}`
   return (
     <div className="af-assign-field af-stage-field" data-assign="stage">
       <div className="af-assign-label"><label htmlFor="af-assign-stage">Current stage</label><span className="af-stage-manual">Manual</span></div>
@@ -33,10 +38,12 @@ export function StageControl({ form, canOpen, onOpen }: StageProps) {
 }
 
 /** Selecting any stage replaces its feedback card in place. */
-export function RecruitmentStages({ form, canOpen, onOpen, selectedStage, prescreenOpen = false, prescreenState = 'not_started' }: StageProps & { selectedStage: number | null; prescreenOpen?: boolean; prescreenState?: PrescreenState }) {
+export function RecruitmentStages({ form, canOpen, onOpen, selectedStage, prescreenOpen = false, prescreenState = 'not_started', showInvoice = false }: StageProps & { selectedStage: number | null; prescreenOpen?: boolean; prescreenState?: PrescreenState; showInvoice?: boolean }) {
   // With no job Prescreening (stage 1) is the open stage; stages 2-13 stay locked (a client and a job are required from stage 2).
   const rows = prescreenRows(stageRows(form, canOpen), prescreenOpen && !form.application, prescreenState)
   const current = selectedStage || form.tracking.summary.currentStage || form.application?.currentStage || 1
+  const invoice = showInvoice && !!form.application
+  const invoiceIsDone = invoice && invoiceDone(form)
   return (
     <section className="af-recruitment-stages" id="af-process" aria-labelledby="af-process-title">
       <div className="af-recruitment-heading">
@@ -46,6 +53,7 @@ export function RecruitmentStages({ form, canOpen, onOpen, selectedStage, prescr
         <label htmlFor="af-stage-picker">Stage</label>
         <Select id="af-stage-picker" aria-label="Choose recruitment stage" value={String(current)} disabled={!form.application || !canOpen} onChange={(event) => onOpen(Number(event.target.value))}>
           {rows.map((row) => <option key={row.stage} value={row.stage} disabled={!row.openable}>{row.stage}. {row.name}{row.key === 'current' ? ' · In progress' : row.key === 'done' ? ' · Completed' : row.key === 'failed' ? ' · Closed' : ''}</option>)}
+          {invoice && <option value={INVOICE_STAGE}>{INVOICE_STAGE}. Invoice{invoiceIsDone ? ' · Generated' : ''}</option>}
         </Select>
       </div>
       <ol className="af-stage-grid">
@@ -60,6 +68,14 @@ export function RecruitmentStages({ form, canOpen, onOpen, selectedStage, prescr
             </button>
           </li>
         ))}
+        {invoice && <li data-stage={INVOICE_STAGE}>
+          <button type="button" className={cn('af-stage-tile af-stage-invoice', invoiceIsDone ? 'is-done' : undefined, selectedStage === INVOICE_STAGE && 'is-selected')}
+            disabled={!canOpen} onClick={() => onOpen(INVOICE_STAGE)} aria-pressed={selectedStage === INVOICE_STAGE} aria-controls="af-stage-feedback"
+            aria-label={`Open the invoice${invoiceIsDone ? ', generated' : ''}`}>
+            <span className="af-stage-tile-number" aria-hidden="true">{invoiceIsDone ? <Check /> : <ReceiptText />}</span>
+            <span className="af-stage-tile-copy"><b>Invoice</b></span>
+          </button>
+        </li>}
       </ol>
     </section>
   )

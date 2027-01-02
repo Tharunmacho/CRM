@@ -347,7 +347,7 @@ def perform_map(db: Session, user: User, candidate_id: str, order_id: str, *, re
     if order.status != OrderStatus.open:
         raise HTTPException(409, "Open this order before matching candidates.")
     if candidate.status == CandidateStatus.deployed:
-        raise HTTPException(409, "This candidate already has a deployed placement.")
+        raise HTTPException(409, "This candidate has already travelled on another placement.")
     if db.scalar(select(Application.id).where(
         Application.candidate_id == candidate.id, Application.status == ApplicationStatus.active,
     )):
@@ -579,7 +579,7 @@ def reopen_stage(application_id: str, body: ReopenIn, db: Session = Depends(get_
             Application.candidate_id == candidate.id, Application.id != app.id,
             Application.status.in_([ApplicationStatus.active, ApplicationStatus.deployed]),
         )):
-            raise HTTPException(409, "This candidate has another active or deployed placement. Resolve that placement first.")
+            raise HTTPException(409, "This candidate has another active placement or has already travelled. Resolve that placement first.")
         records = list(db.scalars(select(ApplicationStage).where(
             ApplicationStage.application_id == app.id, ApplicationStage.stage >= body.stage,
             ApplicationStage.reopened_reason.is_(None),

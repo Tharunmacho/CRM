@@ -184,7 +184,7 @@ def test_a_deployed_placement_blocks_even_with_the_flag(env):
     for suffix in ("", "?withdrawApplications=true"):
         response = env.http().delete(f"/api/orders/o1{suffix}")
         assert response.status_code == 409
-        assert response.json()["detail"] == ("Can't delete Welder · Employer: Person placed was deployed through this job, and a deployed "
+        assert response.json()["detail"] == ("Can't delete Welder · Employer: Person placed travelled through this job, and a travelled "
                                              "placement is kept on record. Close the job instead.")
     assert env.db.get(m.Order, "o1") is not None and env.db.get(m.Application, "a-dep") is not None
     assert count(env.db, m.AuditEntry) == 0

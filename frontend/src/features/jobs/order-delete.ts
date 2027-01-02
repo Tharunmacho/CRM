@@ -31,7 +31,7 @@ export function orderDeleteBlocker(
   if (deployed) {
     const who = candidateName(deployed.candidateId) ?? 'A candidate'
     return {
-      message: `${who} was deployed through ${label}, and a deployed placement is kept on record. This job cannot be deleted. Close it instead.`,
+      message: `${who} travelled through ${label}, and a travelled placement is kept on record. This job cannot be deleted. Close it instead.`,
       canWithdraw: false, candidates, active,
     }
   }

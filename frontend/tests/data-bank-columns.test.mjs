@@ -72,9 +72,9 @@ test('the Status cell is only the status chip, never a profile-issue link', () =
     assert.equal((html.match(/data-tone=/g) ?? []).length, 1)
     assert.doesNotMatch(html, /issue|<button|Needs review|Phone number missing/)
   }
-  assert.deepEqual(status.candidateStatus({ status: 'deployed' }), { label: 'Deployed', tone: 'ok' })
+  assert.deepEqual(status.candidateStatus({ status: 'deployed' }), { label: 'Travelled', tone: 'ok' })
   assert.deepEqual(status.candidateStatus({ status: 'in_process' }), { label: 'In process', tone: 'info' })
-  assert.match(renderStatus({ status: 'deployed', needsReview: false, phone: '' }), /^<span[^>]*>Deployed<\/span>$/)
+  assert.match(renderStatus({ status: 'deployed', needsReview: false, phone: '' }), /^<span[^>]*>Travelled<\/span>$/)
 })
 
 test('a needs-review candidate reads as New regardless of recruiter', () => {

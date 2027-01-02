@@ -108,7 +108,7 @@ test('Reports (legacy tabs): the weekly staff report tables keep their column wi
   assert.doesNotMatch(css, /\.sw-scroll [^{]*(?:thead|tr) \{[^}]*(?:clip: rect|display: grid)/)
   assert.ok(!/overflow-wrap: anywhere/.test(css))
   const tsx = await read('features/staff-report/staff-weekly-report.tsx')
-  for (const label of ['Recruiter', 'Days', 'Hours', 'Daily tasks', 'Stage moves', 'Sent to client', 'Visa', 'Deployed', 'Stuck', 'Score', 'Assigned', 'Interested', 'Calls', 'Resumes', 'Converted', 'Overdue']) {
+  for (const label of ['Recruiter', 'Days', 'Hours', 'Daily tasks', 'Stage moves', 'Sent to client', 'Visa', 'Travelled', 'Stuck', 'Score', 'Assigned', 'Interested', 'Calls', 'Resumes', 'Converted', 'Overdue']) {
     assert.ok(tsx.includes(`data-label="${label}"`), `${label} cell is labelled`)
   }
   assert.match(tsx, /data-label=\{`Stage \$\{stage\.stage\}`\}/)

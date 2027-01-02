@@ -579,7 +579,7 @@ test('already deployed candidates show all stages complete without inventing mis
 })
 
 test('the last stage says whether the candidate is ready to deploy; an older server says nothing', () => {
-  assert.deepEqual(stages.deploymentText({ ready: true, missing: [] }), { text: 'Ready to deploy', tone: 'ready' })
+  assert.deepEqual(stages.deploymentText({ ready: true, missing: [] }), { text: 'Ready to travel', tone: 'ready' })
   assert.deepEqual(stages.deploymentText({ ready: false, missing: [{ slot: 'medical', label: 'Medical' }, { slot: 'visa', label: 'Visa' }] }), { text: 'Needs: Medical, Visa', tone: 'needs' })
   assert.equal(stages.deploymentText(undefined), null)
   const withBlock = model.normalizeForm(v2({ deployment: { ready: false, missing: [{ slot: 'medical', label: 'Medical report' }, { slot: 'visa' }] } }))

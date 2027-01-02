@@ -112,7 +112,7 @@ const manual = (outcome = 'Completed manually'): StageEvaluation => ({ canComple
 /**
  * The stopping exit of every stage (mirrors STOP_EXITS in backend/app/domain/stages.py): choice -> closure reason, closure label
  * and the outcome written on the stage record. Rejected and Declined are offered at stages 1-12, each stage adds its own wording,
- * and stage 13 (the air ticket) only has Not travelling (completing it is the one way to Deployed). An explicit stop wins over the stage's answers.
+ * and stage 13 (the air ticket) only has Not travelling (completing it is the one way to Travelled). An explicit stop wins over the stage's answers.
  */
 type StopExit = { value: string; label: string; reason: ClosureReason; closure: string; outcome: string }
 const GENERIC_STOPS: StopExit[] = [
@@ -672,7 +672,7 @@ export const STAGES: StageDef[] = [
     key: 'air_ticket',
     title: 'Air ticket',
     taskTitle: 'Book the air ticket',
-    summary: 'Confirm travel and attach the ticket. This deploys the candidate.',
+    summary: 'Confirm travel and attach the ticket. This marks the candidate as travelled.',
     closer: false,
     fields: [
       {

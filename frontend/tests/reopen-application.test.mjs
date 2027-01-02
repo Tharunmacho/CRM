@@ -32,7 +32,7 @@ test('the dialog names the stage the candidate goes back to and the Tasks Curren
 
 test('the line under an empty stage matches what is true: open, deployed, closed with the button, closed without it', () => {
   assert.equal(m.emptyStageHint('active', 4, true), 'Complete stage 4 to continue in order.')
-  assert.match(m.emptyStageHint('deployed', 13, true), /deployed/)
+  assert.match(m.emptyStageHint('deployed', 13, true), /travelled/)
   assert.match(m.emptyStageHint('closed', 1, true), /Choose Reopen application/)
   const noButton = m.emptyStageHint('closed', 1, false)
   assert.doesNotMatch(noButton, /Choose Reopen application/)

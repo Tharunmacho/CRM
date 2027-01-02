@@ -29,11 +29,11 @@ type TabKey = 'active' | 'deployed' | 'closed'
 
 const STATUS_TEXT: Record<string, string> = {
   active: 'Active',
-  deployed: 'Deployed',
+  deployed: 'Travelled',
   closed: 'Closed',
 }
 
-const TAB_TITLE: Record<TabKey, string> = { active: 'In progress', deployed: 'Deployed', closed: 'Closed' }
+const TAB_TITLE: Record<TabKey, string> = { active: 'In progress', deployed: 'Travelled', closed: 'Closed' }
 const PAGE_SIZE = 20
 const COLUMN_GROUPS = ['Person', 'Order', 'Workflow'] as const
 const Dash = () => <span className="db-muted" aria-label="None">–</span>
@@ -261,7 +261,7 @@ export default function MappedCandidatesPage() {
       <KpiCards
         items={[
           { label: 'In progress', value: buckets.active.length, detail: 'Being worked on now', icon: GitBranch, ...history.active, active: tab === 'active' && !overdueOnly, onSelect: () => { setTab('active'); setOverdueOnly(false) } },
-          { label: 'Deployed', value: buckets.deployed.length, detail: 'Placed in a job abroad', icon: CircleCheck, tone: 'ok', ...history.deployed, active: tab === 'deployed', onSelect: () => { setTab('deployed'); setOverdueOnly(false) } },
+          { label: 'Travelled', value: buckets.deployed.length, detail: 'Placed in a job abroad', icon: CircleCheck, tone: 'ok', ...history.deployed, active: tab === 'deployed', onSelect: () => { setTab('deployed'); setOverdueOnly(false) } },
           { label: 'Closed', value: buckets.closed.length, detail: 'Ended before a placement', icon: Clock3, tone: 'quiet', ...history.closed, active: tab === 'closed', onSelect: () => { setTab('closed'); setOverdueOnly(false) } },
           { label: 'Overdue tasks', value: overdueTasks, detail: 'Past their 48-hour deadline', icon: TimerOff, tone: 'bad', active: tab === 'active' && overdueOnly, onSelect: () => { setTab('active'); setOverdueOnly((value) => (tab === 'active' ? !value : true)) } },
         ]}

@@ -115,7 +115,7 @@ export function DeleteRecordDialog({
                 <li key={a.id}>
                   {a.status === 'active'
                     ? `${who} is still active on ${ref}. Their history is kept.`
-                    : `${who} was deployed through ${ref}. Deployed candidates stay on record.`}
+                    : `${who} travelled through ${ref}. Candidates who travelled stay on record.`}
                 </li>
               )
             })}

@@ -36,9 +36,9 @@ test('a job with candidates can be deleted only after the admin confirms removin
 test('a deployed candidate blocks the delete with a plain message and no override', () => {
   const blocked = orderDeleteBlocker([{ status: 'active', candidateId: 'c1' }, { status: 'deployed', candidateId: 'c2' }], 'Rigger · Doha Projects', (id) => (id === 'c2' ? 'Asha' : undefined))
   assert.equal(blocked.canWithdraw, false)
-  assert.match(blocked.message, /^Asha was deployed through Rigger · Doha Projects, and a deployed placement is kept on record/)
+  assert.match(blocked.message, /^Asha travelled through Rigger · Doha Projects, and a travelled placement is kept on record/)
   assert.match(blocked.message, /Close it instead\.$/)
-  assert.match(orderDeleteBlocker([{ status: 'deployed', candidateId: 'x' }], 'Rigger · Doha Projects').message, /^A candidate was deployed through Rigger · Doha Projects/)
+  assert.match(orderDeleteBlocker([{ status: 'deployed', candidateId: 'x' }], 'Rigger · Doha Projects').message, /^A candidate travelled through Rigger · Doha Projects/)
 })
 
 test('the delete request carries the confirmation only when the admin gave it', () => {

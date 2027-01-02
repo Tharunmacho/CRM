@@ -33,7 +33,7 @@ import '@/styles/ops-tables.css'
 interface JobRow { order: Order; title: string; company: string; profiles: number; matched: number; selected: number; deployed: number }
 interface CandidateRow { app: Application; candidate: Candidate; title: string; company: string; owner: string }
 
-const APP_STATUS_TEXT: Record<Application['status'], string> = { active: 'Active', deployed: 'Deployed', closed: 'Closed' }
+const APP_STATUS_TEXT: Record<Application['status'], string> = { active: 'Active', deployed: 'Travelled', closed: 'Closed' }
 const STATUS_RANK: Record<Application['status'], number> = { active: 0, deployed: 1, closed: 2 }
 /** Where a candidate's application stands, in words: the stage, or why it closed. */
 const stageText = (app: Application) => app.status === 'closed' && app.closureReason

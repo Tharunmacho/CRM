@@ -131,7 +131,7 @@ export default function TravelledPage() {
     </>}>
     </PageHeader>
     {data && <SummaryCards items={[
-      { label: 'Travelled', value: data.total.toLocaleString(), detail: data.total === 1 ? 'candidate deployed' : 'candidates deployed', icon: Plane, tone: 'green' },
+      { label: 'Travelled', value: data.total.toLocaleString(), detail: data.total === 1 ? 'candidate placed abroad' : 'candidates placed abroad', icon: Plane, tone: 'green' },
       { label: data.summary.byClient.length === 1 ? 'Client' : 'Clients', value: data.summary.byClient.length.toLocaleString(), detail: 'employers they flew to', icon: Building2 },
       { label: countries === 1 ? 'Country' : 'Countries', value: countries.toLocaleString(), detail: 'where they went', icon: Globe2 },
       { label: agencies === 1 ? 'Agency' : 'Agencies', value: agencies.toLocaleString(), detail: 'recorded referral agencies', icon: Users },
@@ -208,7 +208,7 @@ export default function TravelledPage() {
         {data.rows.length === 0
           ? <section className="tv-card"><EmptyState icon={<Plane size={20} strokeWidth={1.6} />}
             title={chips.length ? 'No one matches these filters' : 'No one has travelled yet'}
-            description={chips.length ? 'Remove a filter to see more.' : 'Confirmed travelled candidates appear here with their placement marked Deployed.'}
+            description={chips.length ? 'Remove a filter to see more.' : 'Candidates confirmed as travelled appear here.'}
             action={chips.length ? <Button size="sm" onClick={clearAll}>Clear all filters</Button> : undefined} /></section>
           : <TravelTable rows={data.rows} total={data.total} page={page} pageSize={pageSize} filtered={chips.length > 0}
             canEditDoc={store.can('work_any_candidate')}

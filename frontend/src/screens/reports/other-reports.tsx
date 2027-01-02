@@ -142,7 +142,7 @@ export default function OtherReports({ embedded = false }: { embedded?: boolean 
           ? <SummaryCards items={[
             { label: 'Matched to orders', value: data.summary.applications.toLocaleString(), detail: 'Candidates in this period', icon: GitBranch, tone: 'blue' },
             { label: 'Still in progress', value: data.summary.active.toLocaleString(), detail: 'Of those matched to orders', icon: Activity, tone: 'violet' },
-            { label: 'Deployed', value: data.summary.deployed.toLocaleString(), detail: 'Of those matched to orders', icon: Plane, tone: 'green' },
+            { label: 'Travelled', value: data.summary.deployed.toLocaleString(), detail: 'Of those matched to orders', icon: Plane, tone: 'green' },
             { label: 'Candidates added', value: data.summary.intake.toLocaleString(), detail: 'New in this period, with your filters', icon: Users, tone: 'amber' },
           ]} />
           : !error && <div className="rv-skeleton" role="status" aria-label="Loading reports"><div className="rv-skeleton-tiles">{[0, 1, 2, 3].map(i => <i key={i} />)}</div></div>)}

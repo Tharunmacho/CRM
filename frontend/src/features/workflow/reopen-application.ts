@@ -18,7 +18,7 @@ export const reopenExplanation = (stageTitle: string) =>
 /** The line under an empty stage: it says what is true of the application, and names the button when there is one. */
 export function emptyStageHint(status: string | null | undefined, currentStage: number, canReopen: boolean): string {
   if (status === 'active') return `Complete stage ${currentStage} to continue in order.`
-  if (status === 'deployed') return 'This placement is deployed, so there are no more stages to work on.'
+  if (status === 'deployed') return 'This candidate has travelled, so there are no more stages to work on.'
   return canReopen
     ? 'This application is closed. Choose Reopen application to continue working on its stages.'
     : 'This application is closed. Only the candidate\'s recruiter, an admin or the MD can reopen it.'

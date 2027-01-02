@@ -53,7 +53,7 @@ export function StageRail({
 
 /** The stage number and name beside a slim rail, e.g. "3 Interview scheduling". */
 export function StageCaption({ no, status }: { no: number; status: ApplicationStatus }) {
-  if (status === 'deployed') return <span className="sr-caption">Deployed · all 13 stages</span>
+  if (status === 'deployed') return <span className="sr-caption">Travelled · all 13 stages</span>
   const title = stageByNo(no).title
   return <span className="sr-caption"><b className="tnum">{no}</b>{title}{status === 'closed' ? ' · closed here' : ''}</span>
 }

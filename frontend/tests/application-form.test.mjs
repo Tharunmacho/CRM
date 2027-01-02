@@ -517,14 +517,14 @@ test('the merge dialog state: checking, ready, refused, confirmable refusal, mer
   assert.deepEqual([ready.confirmEnabled, ready.blocked, ready.needsIdentityConfirm], [true, false, false])
   assert.deepEqual(ready.skipped, ['cv.pdf: The same file is already on CI-139.'])
   assert.equal(ready.lines.length, 1)                                                      // no deployed notice for an ordinary target
-  const deployed = merge.parseMergePlan({ ...PLAN, targetDeployed: true, notice: 'CI-139 is deployed: documents and empty details are added, its stages are not touched.',
-    skipped: [{ kind: 'placement', name: 'Welder · Al Noor', reason: 'CI-139 is deployed, so its stages are not touched: the active placement on Welder · Al Noor is not carried over and goes with CI-167.' }] })
+  const deployed = merge.parseMergePlan({ ...PLAN, targetDeployed: true, notice: 'CI-139 has travelled: documents and empty details are added, its stages are not touched.',
+    skipped: [{ kind: 'placement', name: 'Welder · Al Noor', reason: 'CI-139 has travelled, so its stages are not touched: the active placement on Welder · Al Noor is not carried over and goes with CI-167.' }] })
   const deployedView = merge.mergeDialogView({ phase: 'ready', plan: deployed }, labels)
-  assert.equal(deployedView.lines[0], 'CI-139 is deployed: documents and empty details are added, its stages are not touched.')
+  assert.equal(deployedView.lines[0], 'CI-139 has travelled: documents and empty details are added, its stages are not touched.')
   assert.match(deployedView.lines[1], /^12 documents, 3 notes, 1 task will be moved to CI-139/)
   assert.equal(deployedView.confirmEnabled, true)
-  assert.match(deployedView.skipped[0], /^Welder · Al Noor: CI-139 is deployed/)
-  assert.equal(merge.mergeDialogView({ phase: 'ready', plan: merge.parseMergePlan({ ...PLAN, targetDeployed: true }) }, labels).lines[0], 'CI-139 is deployed: documents and empty details are added, its stages are not touched.')   // an older server's answer still says it
+  assert.match(deployedView.skipped[0], /^Welder · Al Noor: CI-139 has travelled/)
+  assert.equal(merge.mergeDialogView({ phase: 'ready', plan: merge.parseMergePlan({ ...PLAN, targetDeployed: true }) }, labels).lines[0], 'CI-139 has travelled: documents and empty details are added, its stages are not touched.')   // an older server's answer still says it
   const hard = merge.parseMergePlan({ allowed: false, refusals: [{ code: 'kept_on_record', message: 'CI-139 has travelled.', canConfirm: false }] })
   const refused = merge.mergeDialogView({ phase: 'ready', plan: hard, identityConfirmed: true }, labels)
   assert.deepEqual([refused.blocked, refused.confirmEnabled, refused.needsIdentityConfirm, refused.cancelLabel, refused.lines], [true, false, false, 'Close', ['CI-139 has travelled.']])

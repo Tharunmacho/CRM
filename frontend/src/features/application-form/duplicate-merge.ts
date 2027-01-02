@@ -141,7 +141,7 @@ export function mergeDialogView(
   }
   return {
     ...base, confirmEnabled: true,
-    lines: [...(plan.notice ? [plan.notice] : plan.targetDeployed ? [`${labels.target} is deployed: documents and empty details are added, its stages are not touched.`] : []),
+    lines: [...(plan.notice ? [plan.notice] : plan.targetDeployed ? [`${labels.target} has travelled: documents and empty details are added, its stages are not touched.`] : []),
       mergeConfirmText(plan, labels.source, labels.target)],
     skipped: plan.skipped.map((item) => item.name ? `${item.name}: ${item.reason}` : item.reason).filter(Boolean),
   }

@@ -43,7 +43,7 @@ def reopen_application(application_id: str, body: ReopenApplicationIn, db: Sessi
         if app.status == ApplicationStatus.active:
             raise HTTPException(409, "This application is already open. Refresh the page to see the latest.")
         if app.status != ApplicationStatus.closed:
-            raise HTTPException(409, "A deployed placement cannot be reopened here.")
+            raise HTTPException(409, "A travelled placement cannot be reopened here.")
         base._check_version(app, body.lock_version)
         base._owner(db, candidate)
         if db.scalar(select(Application.id).where(

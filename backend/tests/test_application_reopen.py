@@ -164,4 +164,4 @@ def test_a_second_click_and_a_deployed_placement_get_plain_refusals(reopen):
     assert again.status_code == 409 and "already open" in again.text
     set_application(reopen, apps["c1"], stage=13, status="deployed", candidate_status="deployed")
     deployed = do_reopen(reopen, apps["c1"])
-    assert deployed.status_code == 409 and "deployed" in deployed.text
+    assert deployed.status_code == 409 and "travelled" in deployed.text

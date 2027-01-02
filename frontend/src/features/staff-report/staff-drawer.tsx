@@ -13,7 +13,7 @@ import {
 
 const FILTERS: { key: CandidateFilter; label: string }[] = [
   { key: 'all', label: 'All' }, { key: 'active', label: 'In progress' }, { key: 'stuck', label: 'Stuck' },
-  { key: 'moved', label: 'Moved this period' }, { key: 'closed', label: 'Closed' }, { key: 'deployed', label: 'Deployed' },
+  { key: 'moved', label: 'Moved this period' }, { key: 'closed', label: 'Closed' }, { key: 'deployed', label: 'Travelled' },
 ]
 
 /** The twelve stages as a row of marks: filled up to the furthest stage reached, the current one outlined. */
@@ -112,7 +112,7 @@ export function StaffDrawer({ row, report, onClose }: { row: StaffRow; report: S
 
       <section aria-label="Candidates end to end">
         <div className="sw-section-head">
-          <h3>Candidates, prescreening to visa and deployment</h3>
+          <h3>Candidates, prescreening to visa and travel</h3>
           <div className="sw-pills" role="group" aria-label="Show candidates">
             {FILTERS.map(item => <button key={item.key} type="button" aria-pressed={filter === item.key} onClick={() => setFilter(item.key)}>{item.label}</button>)}
           </div>
@@ -120,7 +120,7 @@ export function StaffDrawer({ row, report, onClose }: { row: StaffRow; report: S
         {error && !candidates && <p className="sw-empty" role="alert">{error}</p>}
         {!candidates && !error && <p className="sw-empty">Loading candidates...</p>}
         {candidates && <>
-          <p className="sw-note">{candidates.total > candidates.shown ? `Showing ${candidates.shown} of ${candidates.total}: in-progress candidates first, then deployed and closed.` : `${candidates.total} candidate${candidates.total === 1 ? '' : 's'} placed on orders.`}</p>
+          <p className="sw-note">{candidates.total > candidates.shown ? `Showing ${candidates.shown} of ${candidates.total}: in-progress candidates first, then travelled and closed.` : `${candidates.total} candidate${candidates.total === 1 ? '' : 's'} placed on orders.`}</p>
           {shown.length === 0 ? <p className="sw-empty">No candidates match this filter.</p> : <div className="sw-scroll"><table className="sw-table sw-candidates">
             <thead><tr><SerialHead /><th>Candidate</th><th>Job</th><th>Progress through the 13 stages</th><th>Now</th><th className="num">Days there</th><th className="num">Moved</th></tr></thead>
             <tbody>{shown.map((item, index) => <tr key={item.applicationId} className={item.status === 'active' && (item.daysInStage ?? 0) >= report.thresholds.stuckDays ? 'is-flag' : undefined}>
@@ -128,7 +128,7 @@ export function StaffDrawer({ row, report, onClose }: { row: StaffRow; report: S
               <td><button type="button" className="sw-link" onClick={() => navigate(`/candidates/${item.candidateId}`)}>{item.candidate}<ExternalLink size={12} aria-hidden="true" /></button></td>
               <td>{item.designation || 'Job'}<small>{item.client}</small></td>
               <td><Track item={item} labels={labels} /></td>
-              <td>{item.status === 'deployed' ? <span className="sw-chip is-good">Deployed</span> : item.status === 'closed' ? <span className="sw-chip is-bad" title={item.closureReason ? CLOSURE_LABEL[item.closureReason] : undefined}>Closed</span> : item.stageLabel}
+              <td>{item.status === 'deployed' ? <span className="sw-chip is-good">Travelled</span> : item.status === 'closed' ? <span className="sw-chip is-bad" title={item.closureReason ? CLOSURE_LABEL[item.closureReason] : undefined}>Closed</span> : item.stageLabel}
                 {item.status === 'closed' && item.closureReason && <small>{CLOSURE_LABEL[item.closureReason] ?? item.closureReason}</small>}</td>
               <td className="num">{item.daysInStage ?? ''}</td>
               <td className="num">{item.movedInRange || ''}</td>

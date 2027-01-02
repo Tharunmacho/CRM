@@ -124,7 +124,7 @@ def _blockers(db: Session, candidate: Candidate) -> list[str]:
     that is merged INTO (the target) is only added to, never changed in its stages."""
     reasons: list[str] = []
     if _is_deployed(db, candidate):
-        reasons.append(f"{_label(candidate)} has been deployed or has travelled. That is kept on record, so it cannot be merged away. "
+        reasons.append(f"{_label(candidate)} has travelled. That is kept on record, so it cannot be merged away. "
                        "Merge the other candidate into it instead.")
     financial = db.scalar(select(exists().where(
         CandidateInvoice.candidate_id == candidate.id,
@@ -175,7 +175,7 @@ def _plan(db: Session, source: Candidate, target: Candidate, confirm: bool) -> S
     # empty details, notes and links are added. The duplicate's own placements and work are then not carried over.
     plan.move_work = not plan.target_deployed
     if plan.target_deployed:
-        plan.notice = f"{_short(target)} is deployed: documents and empty details are added, its stages are not touched."
+        plan.notice = f"{_short(target)} has travelled: documents and empty details are added, its stages are not touched."
 
     active = {candidate.id: db.execute(
         select(Application.id, order_label_sql(Designation.title, Company.name)).join(Order, Order.id == Application.order_id)
@@ -218,13 +218,13 @@ def _plan(db: Session, source: Candidate, target: Candidate, confirm: bool) -> S
     if not plan.move_work:
         # Nothing of the duplicate's work is put on a deployed candidate: applications, stages, tasks, daily work, invoices.
         for state, order_ref in source_apps:
-            plan.skipped.append({"kind": "placement", "name": order_ref, "reason": f"{_short(target)} is deployed, so its stages are not touched: "
-                                 f"the {state.value} placement on {order_ref} is not carried over and goes with {_short(source)}."})
+            plan.skipped.append({"kind": "placement", "name": order_ref, "reason": f"{_short(target)} has travelled, so its stages are not touched: "
+                                 f"the {'travelled' if state is ApplicationStatus.deployed else state.value} placement on {order_ref} is not carried over and goes with {_short(source)}."})
         plan.withdraw = any(state is ApplicationStatus.active for state, _ in source_apps)
         skipped_tasks = db.scalar(select(func.count()).select_from(Task).where(Task.candidate_id == source.id)) or 0
         if skipped_tasks:
             plan.skipped.append({"kind": "task", "name": f"{skipped_tasks} task{'s' if skipped_tasks != 1 else ''}",
-                                 "reason": f"{_short(target)} is deployed, so the duplicate's tasks are not added to it."})
+                                 "reason": f"{_short(target)} has travelled, so the duplicate's tasks are not added to it."})
     # Tasks: all move with their remarks and daily-work items, except a second open "initial call" (the target has its own).
     target_has_call = bool(db.scalar(select(exists().where(
         Task.candidate_id == target.id, Task.kind == TaskKind.initial_call, Task.completed_at.is_(None), Task.cancelled_at.is_(None)))))

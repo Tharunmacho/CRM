@@ -291,6 +291,7 @@ def test_review_filter_includes_flagged_pipeline_statuses_without_replacing_them
     assert ids(bank, 'needs review') == expected
     assert pool_counts(bank)['needs_review'] == 2
     assert ids(bank, '', column_filters='{"status":"Deployed"}') == {'flagged', 'complete'}
+    assert ids(bank, '', column_filters='{"status":"Travelled"}') == {'flagged', 'complete'}
     assert ids(bank, '', pool='needs_review', column_filters='{"status":"deployed"}') == {'flagged'}
     rows = search_candidates(bank, Search(sort='status', direction='asc'), 0, 50)['items']
     assert len(rows) == 4 and next(row for row in rows if row['id'] == 'flagged')['status'] == 'deployed'

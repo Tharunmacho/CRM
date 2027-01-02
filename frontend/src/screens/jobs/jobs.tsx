@@ -69,7 +69,7 @@ function Location({ country, city, query }: { country: string; city: string; que
 
 /** "3 of 5 filled" over a slim bar. */
 function Openings({ row }: { row: JobRow }) {
-  return <span className="js-openings" title={`${row.deployed} deployed, ${row.order.openings} openings`}>
+  return <span className="js-openings" title={`${row.deployed} travelled, ${row.order.openings} openings`}>
     <span className="cs-tnum">{openingsText(row.deployed, row.order.openings)}</span>
     <Progress done={row.deployed} total={row.order.openings} />
   </span>

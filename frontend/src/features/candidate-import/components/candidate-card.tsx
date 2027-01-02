@@ -82,7 +82,7 @@ const NAME_FROM = {
 } as const
 
 function placementText(plan: ImportPlan): string {
-  if (plan.action === 'deploy') return 'All 13 stages recorded, deployed'
+  if (plan.action === 'deploy') return 'All 13 stages recorded, travelled'
   if (plan.action === 'in_progress') {
     return plan.completedThrough > 0 ? `Stages 1-${plan.completedThrough} recorded, continue at stage ${plan.currentStage}` : 'Starts at stage 1 (prescreening)'
   }
@@ -91,7 +91,7 @@ function placementText(plan: ImportPlan): string {
 }
 
 function resultText(result: ImportResult): string {
-  if (result.action === 'deploy') return 'All 13 stages recorded, deployed'
+  if (result.action === 'deploy') return 'All 13 stages recorded, travelled'
   if (result.action === 'in_progress') {
     return (result.completedThrough ?? 0) > 0 ? `Stages 1-${result.completedThrough} recorded, continue at stage ${result.currentStage}` : 'Starts at stage 1 (prescreening)'
   }
@@ -354,7 +354,7 @@ export const CandidateCard = memo(function CandidateCard({ plan, actions, state,
                 {state?.result?.candidateId
                   ? <Link to={`/candidates/${state.result.candidateId}`} className="ic-link"><ExternalLink aria-hidden="true" />Open candidate</Link>
                   : null}
-                {state?.result?.action === 'deploy' && <Plane className="ic-deployed" aria-label="Deployed" />}
+                {state?.result?.action === 'deploy' && <Plane className="ic-deployed" aria-label="Travelled" />}
               </span>
               {stageText && <span className="ic-muted">{stageText}</span>}
             </div>

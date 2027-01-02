@@ -29,7 +29,7 @@ def unassign_refusals(db: Session, candidates: list[Candidate]) -> dict[str, str
     out: dict[str, str] = {}
     for c in candidates:
         if c.status == CandidateStatus.deployed:
-            out[c.id] = "is deployed and stays with their recruiter"
+            out[c.id] = "has travelled and stays with their recruiter"
         elif c.id in mapped:
             out[c.id] = f"is mapped to {mapped[c.id]}: reassign them to another recruiter instead"
         elif c.id in staged:

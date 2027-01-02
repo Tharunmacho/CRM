@@ -156,14 +156,14 @@ export function validateJob(form: JobForm, counts: JobCounts = { deployed: 0, ac
   const floor = Math.max(1, counts.deployed)
   if (form.openings.trim() === '' || !Number.isInteger(openings) || openings < 1) errors.openings = 'Enter how many people are needed, a whole number of at least 1.'
   else if (openings > MAX_OPENINGS) errors.openings = `Openings can be at most ${MAX_OPENINGS.toLocaleString('en-US')}.`
-  else if (openings < floor) errors.openings = `${counts.deployed} ${counts.deployed === 1 ? 'person is' : 'people are'} already deployed, so openings cannot be lower.`
+  else if (openings < floor) errors.openings = `${counts.deployed} ${counts.deployed === 1 ? 'person is' : 'people have'} already travelled, so openings cannot be lower.`
   if (form.salary.trim() !== '') {
     const salary = Number(form.salary)
     if (!Number.isFinite(salary) || salary < 0 || salary > MAX_SALARY) errors.salary = 'Enter the monthly salary as a number, zero or more.'
   }
   if (!form.currency) errors.currency = 'Choose a currency.'
   if (form.interviewDate && form.deadline && form.interviewDate > form.deadline) errors.interviewDate = 'The interview date must be on or before the deadline.'
-  if (form.status === 'filled' && !errors.openings && counts.deployed < openings) errors.status = 'Filled needs every opening to be deployed.'
+  if (form.status === 'filled' && !errors.openings && counts.deployed < openings) errors.status = 'Filled needs a travelled candidate for every opening.'
   if (form.status === 'closed' && counts.active > 0) errors.status = 'Finish or remove the active candidates before closing this job.'
   return errors
 }

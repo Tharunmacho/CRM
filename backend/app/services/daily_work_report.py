@@ -174,7 +174,7 @@ METRICS: tuple[tuple[str, str, str], ...] = (
     ("visas", "Visas received",
      "Visa stage completed as arrived in the period. 'Visa rejected' is not counted."),
     ("travelled", "Workers travelled",
-     "Air ticket stage completed in the period, which deploys the candidate and gives the Traveller ID. "
+     "Air ticket stage completed in the period, which marks the candidate as travelled and gives the Traveller ID. "
      "'Not travelling' is not counted."),
 )
 METRIC_KEYS = tuple(key for key, _label, _definition in METRICS)

@@ -107,7 +107,7 @@ export function MailboxShare({ accounts }: { accounts: { account: string; count:
 const RUNGS = [
   { key: 'matched', label: 'Matched', colour: SERIES.primary },
   { key: 'selected', label: 'Selected', colour: SERIES.violet },
-  { key: 'deployed', label: 'Deployed', colour: SERIES.teal },
+  { key: 'deployed', label: 'Travelled', colour: SERIES.teal },
 ] as const
 
 /** One card per order: openings are the full width of the ladder and each rung fills against them. */

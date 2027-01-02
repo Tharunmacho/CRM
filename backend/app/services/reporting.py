@@ -287,7 +287,7 @@ def pipeline_overview(data, apps, candidates, now):
                 "orderId": app["order_id"], "order": _order_label(order, companies, designations),
                 "designation": designations.get(order.get("designation_id"), {}).get("title", ""),
                 "company": company.get("name", ""), "client": clients.get(company.get("client_id"), {}).get("name", ""),
-                "stage": stage_no, "stageLabel": "Deployed" if status == "deployed" else STAGES[stage_no - 1],
+                "stage": stage_no, "stageLabel": "Travelled" if status == "deployed" else STAGES[stage_no - 1],
                 "status": status, "state": state, "ownerId": candidate.get("owner_id"),
                 "owner": users.get(candidate.get("owner_id"), {}).get("name", ""),
                 "since": since.isoformat(), "days": days}

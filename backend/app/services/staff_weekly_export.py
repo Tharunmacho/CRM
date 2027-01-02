@@ -14,7 +14,7 @@ STATE_LABELS = {"present": "Present", "absent": "Absent", "leave": "Leave", "off
 SUMMARY_COLUMNS = [
     "Recruiter", "Attendance", "Days worked", "Days absent", "Hours worked", "Hours expected", "Active hours in CRM",
     "Daily tasks assigned", "Daily tasks completed", "Completion %", "Postponed", "Overdue", "Backlog (earlier days)",
-    "Stage moves", "Forwarded to client", "Interviews scheduled", "Selected", "Visa received", "Visa stamped", "Deployed",
+    "Stage moves", "Forwarded to client", "Interviews scheduled", "Selected", "Visa received", "Visa stamped", "Travelled",
     "Candidates in progress", "Stuck candidates", "Score",
     "Leads assigned", "Assigned leads called", "Lead calls logged", "Leads worked", "Leads interested", "Resumes received",
     "Leads converted", "Lead conversion %", "Lead follow-ups overdue",

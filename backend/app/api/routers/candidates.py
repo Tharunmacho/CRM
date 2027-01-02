@@ -1230,7 +1230,7 @@ def delete_candidate(candidate_id: str, background: BackgroundTasks,
         deployed = next((order_ref for state, order_ref in placements if state is ApplicationStatus.deployed), None)
         if deployed:
             raise HTTPException(status.HTTP_409_CONFLICT,
-                                f"This candidate was deployed through {deployed}, and a deployed placement is kept on record. They cannot be deleted.")
+                                f"This candidate travelled through {deployed}, and a travelled placement is kept on record. They cannot be deleted.")
     # A fresh statement after acquiring the candidate lock sees any invoice/receipt committed while
     # the lock was being awaited. Invoice and receipt writes take this same candidate lock first.
     financial_history = db.scalar(select(exists().where(

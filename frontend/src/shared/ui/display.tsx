@@ -133,7 +133,7 @@ const STATUS_LABEL: Record<string, string> = {
   new: 'New',
   in_process: 'In process',
   not_interested: 'Not interested',
-  deployed: 'Deployed',
+  deployed: 'Travelled',
   needs_review: 'Needs review',
   active: 'Active',
   closed: 'Closed',

@@ -336,7 +336,7 @@ def test_a_deployed_travelled_or_invoiced_duplicate_is_never_merged_away(env):
     with env.sessions() as db:
         db.add(m.Application(id="gone", candidate_id=SRC, order_id="o1", owner_id="staff", status=m.ApplicationStatus.deployed))
         db.commit()
-    refused(env, "deployed or has travelled", confirmIdentity=True)
+    refused(env, "has travelled. That is kept on record", confirmIdentity=True)
     with env.sessions() as db:
         db.delete(db.get(m.Application, "gone"))
         db.add(m.CandidateInvoice(id="inv", candidate_id=SRC, scope_key="", number="INV-1"))
@@ -346,7 +346,7 @@ def test_a_deployed_travelled_or_invoiced_duplicate_is_never_merged_away(env):
         person(db, "traveller", care_id="CI-300", name="Rashid Khan", phone="9000000001", traveller_id="CI 01")
         db.commit()
     response = merge(env, source="traveller", target=TGT)
-    assert response.status_code == 409 and "deployed or has travelled" in response.json()["detail"]
+    assert response.status_code == 409 and "has travelled. That is kept on record" in response.json()["detail"]
 
 
 def deploy_target(env):
@@ -385,7 +385,7 @@ def test_a_deployed_existing_candidate_only_receives_documents_and_empty_details
     before = target_state(env)
     plan = merge(env, dryRun=True).json()
     assert plan["allowed"] is True and plan["targetDeployed"] is True
-    assert plan["notice"] == "Rashid Khan is deployed: documents and empty details are added, its stages are not touched."
+    assert plan["notice"] == "Rashid Khan has travelled: documents and empty details are added, its stages are not touched."
     assert plan["moved"]["applications"] == 0 and plan["moved"]["tasks"] == 0 and plan["moved"]["documents"] == 3
     assert [item["kind"] for item in plan["skipped"] if item["kind"] in ("placement", "task")] == ["placement", "task"]
     assert any("Fitter · Employer" in item["reason"] and "not carried over" in item["reason"] for item in plan["skipped"])

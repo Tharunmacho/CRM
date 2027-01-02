@@ -912,9 +912,9 @@ def _order_requirements(db, body, row=None):
         raise HTTPException(409, "An order that already has candidates must keep its company and job title")
     deployed = counts.get(ApplicationStatus.deployed, 0)
     if body.openings < deployed:
-        raise HTTPException(409, f"This order already has {deployed} deployments; openings cannot be lower")
+        raise HTTPException(409, f"This order already has {deployed} travelled candidate{'s' if deployed != 1 else ''}; openings cannot be lower")
     if body.status == OrderStatus.filled and deployed < body.openings:
-        raise HTTPException(409, "An order can be marked Filled only when every opening has a deployed candidate")
+        raise HTTPException(409, "An order can be marked Filled only when every opening has a travelled candidate")
     if body.status == OrderStatus.open and deployed >= body.openings:
         raise HTTPException(409, "All openings are filled. Add more openings before you reopen this order")
     if body.status == OrderStatus.closed and counts.get(ApplicationStatus.active, 0):
@@ -1105,7 +1105,7 @@ def _refuse_if_placed(db: Session, order_ids: list[str]) -> None:
     if state is ApplicationStatus.active:
         reason = f"{name} is active on {ref}. Unmap them first."
     else:
-        reason = f"{name} was deployed through {ref}, and a deployed placement is kept on record."
+        reason = f"{name} travelled through {ref}, and a travelled placement is kept on record."
     more = f" ({len(placed) - 1} more candidate{'s' if len(placed) > 2 else ''} too.)" if len(placed) > 1 else ""
     raise HTTPException(
         status.HTTP_409_CONFLICT,
@@ -1160,7 +1160,7 @@ def delete_order(order_id: str, background: BackgroundTasks,
         deployed = next((row[3] for row in placed if row[1] is ApplicationStatus.deployed), None)
         if deployed:
             raise HTTPException(status.HTTP_409_CONFLICT,
-                                f"Can't delete {ref}: {deployed} was deployed through this job, and a deployed placement is kept on record. Close the job instead.")
+                                f"Can't delete {ref}: {deployed} travelled through this job, and a travelled placement is kept on record. Close the job instead.")
         # Read after the candidate locks above: invoice and receipt writes take the same candidate lock first.
         money_app = db.scalar(select(CandidateInvoice.application_id).where(
             CandidateInvoice.application_id.in_(app_ids),

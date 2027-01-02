@@ -361,8 +361,8 @@ function ApplicationHeader({ app, effective, reopenAction }: { app: Application;
     ['expiry', 'Passport expiry', BookUser, cand.passportExpiry ? dateLabel(cand.passportExpiry) : ''],
   ]
   const statusTone = app.status === 'closed' ? 'stamp' : app.status === 'deployed' ? 'green' : 'navy'
-  const statusLabel = app.status === 'active' ? 'Active' : app.status === 'deployed' ? 'Deployed' : 'Closed'
-  const progressLead = app.status === 'active' ? `Stage ${app.currentStage} of ${STAGES.length} · ${stageByNo(app.currentStage).title}` : app.status === 'deployed' ? 'Deployed' : `Closed at stage ${app.currentStage}${app.closureReason ? ` · ${closureLabels[app.closureReason]}` : ''}`
+  const statusLabel = app.status === 'active' ? 'Active' : app.status === 'deployed' ? 'Travelled' : 'Closed'
+  const progressLead = app.status === 'active' ? `Stage ${app.currentStage} of ${STAGES.length} · ${stageByNo(app.currentStage).title}` : app.status === 'deployed' ? 'Travelled' : `Closed at stage ${app.currentStage}${app.closureReason ? ` · ${closureLabels[app.closureReason]}` : ''}`
   return (
     <>
       <header className="sm-head">
@@ -644,7 +644,7 @@ function CurrentStage({
     const destination = result.repeats ? 'save this medical attempt and plan another medical'
       : result.closes ? `stop here and close this order for the candidate (${result.closes.label}). This candidate will not go to the next stage`
       : def.no < STAGES.length ? `move to stage ${def.no + 1}: ${stageByNo(def.no + 1).title}`
-      : 'mark this candidate as Deployed'
+      : 'mark this candidate as travelled'
     if (!window.confirm(`Confirm ${def.title} and ${destination}?`)) return
     setBusy(true)
     setError(''); setConflict(null)
@@ -746,7 +746,7 @@ function CurrentStage({
               disabled={!canWork || busy || uploading || completed || refreshRequired || !ownerActive}
               icon={result.closes ? <CircleSlash className="h-4 w-4" /> : <Check className="h-4 w-4" />}
             >
-              {busy ? 'Saving…' : result.repeats ? 'Save feedback and plan another medical' : result.closes ? data.stop === 'declined' ? 'Save as declined' : 'Save and close order' : def.no === STAGES.length ? 'Save and mark Deployed' : 'Save and move'}
+              {busy ? 'Saving…' : result.repeats ? 'Save feedback and plan another medical' : result.closes ? data.stop === 'declined' ? 'Save as declined' : 'Save and close order' : def.no === STAGES.length ? 'Save and mark as travelled' : 'Save and move'}
             </Button>}
           </div>
         </footer>

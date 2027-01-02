@@ -36,12 +36,12 @@ import '@/styles/jobs.css'
 import '@/styles/ops-tables.css'
 
 type AppFilter = 'all' | 'active' | 'selected' | 'deployed' | 'closed'
-const FILTERS: [AppFilter, string][] = [['all', 'All'], ['active', 'Active'], ['selected', 'Selected'], ['deployed', 'Deployed'], ['closed', 'Closed']]
+const FILTERS: [AppFilter, string][] = [['all', 'All'], ['active', 'Active'], ['selected', 'Selected'], ['deployed', 'Travelled'], ['closed', 'Closed']]
 /** Plain wording for why a candidate's application closed. */
 const closureText = (reason: ClosureReason) => (reason === 'unmapped' ? 'Removed from this job' : closureLabels[reason])
 const APP_STATUS: Record<Application['status'], { text: string; tone: string }> = {
   active: { text: 'Active', tone: 's-open' },
-  deployed: { text: 'Deployed', tone: 's-filled' },
+  deployed: { text: 'Travelled', tone: 's-filled' },
   closed: { text: 'Closed', tone: 's-closed' },
 }
 
@@ -135,12 +135,12 @@ function OrderDetail({ id }: { id?: string }) {
   const copyShortlist = async () => {
     const lines = apps.filter((a) => a.status !== 'closed').map((a, index) => {
       const candidate = store.candidate(a.candidateId)
-      const stage = a.status === 'deployed' ? 'Deployed' : `Stage ${a.currentStage}, ${stageByNo(a.currentStage).title}`
+      const stage = a.status === 'deployed' ? 'Travelled' : `Stage ${a.currentStage}, ${stageByNo(a.currentStage).title}`
       return `${index + 1}. ${candidate?.name ?? 'Candidate'}${candidate?.phone ? ` (${candidate.phone})` : ''} · ${stage} · Recruiter ${store.user(candidate?.ownerId ?? '')?.name ?? 'unassigned'}`
     })
     const text = [
       `Shortlist for ${designation.title}, ${client.name}`,
-      `Openings: ${order.openings} · Deployed: ${deployedCount} · Matched: ${counts.matched} · Selected: ${counts.selected}`,
+      `Openings: ${order.openings} · Travelled: ${deployedCount} · Matched: ${counts.matched} · Selected: ${counts.selected}`,
       '',
       ...(lines.length ? lines : ['No candidates are matched to this job yet.']),
     ].join('\n')
@@ -285,9 +285,9 @@ function OrderDetail({ id }: { id?: string }) {
         <div className="jv-meta">
           <OrderStatusText order={order} today={today} />
           <DueChip order={order} today={today} />
-          <span className="jv-meta-progress" title={`${deployedCount} of ${order.openings} openings deployed`}>
+          <span className="jv-meta-progress" title={`${deployedCount} of ${order.openings} openings filled`}>
             <span className="jv-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, order.openings ? (deployedCount / order.openings) * 100 : 0)}%` }} /></span>
-            {deployedCount} of {order.openings} deployed
+            {deployedCount} of {order.openings} travelled
           </span>
         </div>
       </PageHeader>
@@ -317,7 +317,7 @@ function OrderDetail({ id }: { id?: string }) {
           { label: 'Openings', value: order.openings, detail: 'People needed', icon: Users },
           { label: 'Matched', value: counts.matched, detail: 'Active applications', icon: Link2, onSelect: () => setFilter(filter === 'active' ? 'all' : 'active'), active: filter === 'active' },
           { label: 'Selected', value: counts.selected, detail: 'Past the interview stage', icon: Target, onSelect: () => setFilter(filter === 'selected' ? 'all' : 'selected'), active: filter === 'selected' },
-          { label: 'Deployed', value: deployedCount, detail: `${counts.closed} closed`, icon: UserCheck, onSelect: () => setFilter(filter === 'deployed' ? 'all' : 'deployed'), active: filter === 'deployed' },
+          { label: 'Travelled', value: deployedCount, detail: `${counts.closed} closed`, icon: UserCheck, onSelect: () => setFilter(filter === 'deployed' ? 'all' : 'deployed'), active: filter === 'deployed' },
         ]}
       />
 

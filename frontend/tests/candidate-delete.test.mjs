@@ -48,10 +48,10 @@ test('a candidate on an order can be deleted only after the admin confirms remov
 
 test('a deployed candidate is blocked with a plain message and no override, even if also on an active order', () => {
   const deployed = deleteCandidateBlocker([{ status: 'deployed', orderLabel: 'Rigger · Doha Projects' }])
-  assert.match(deployed.message, /deployed through Rigger · Doha Projects, and a deployed placement is kept on record/)
+  assert.match(deployed.message, /travelled through Rigger · Doha Projects, and a travelled placement is kept on record/)
   assert.equal(deployed.canWithdraw, false)
-  assert.match(deleteCandidateBlocker([{ status: 'deployed' }]).message, /^This candidate was deployed, and/)
+  assert.match(deleteCandidateBlocker([{ status: 'deployed' }]).message, /^This candidate travelled, and/)
   const both = deleteCandidateBlocker([{ status: 'active', orderLabel: 'Cook · Gulf Builders' }, { status: 'deployed', orderLabel: 'Rigger · Doha Projects' }])
   assert.equal(both.canWithdraw, false)
-  assert.match(both.message, /deployed through Rigger · Doha Projects/)
+  assert.match(both.message, /travelled through Rigger · Doha Projects/)
 })

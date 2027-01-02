@@ -25,7 +25,7 @@ from app.services.report_exports import xlsx_rows
 
 Pool = Literal["all", "unmapped", "not_interested", "unassigned", "needs_review", "declined", "rejected"]
 OUTCOME_POOLS = ("declined", "rejected")
-STATUS_LABELS = {"new": "New", "in_process": "In process", "not_interested": "Not interested", "deployed": "Deployed", "needs_review": "Needs review"}
+STATUS_LABELS = {"new": "New", "in_process": "In process", "not_interested": "Not interested", "deployed": "Travelled", "needs_review": "Needs review"}
 UNASSIGNED_LABEL = "Needs assignment"
 # Extra column_filters keys: a range on Experience (whole years) and on Date added (YYYY-MM-DD, agency timezone).
 # "experience" (exact years) and "added" (one day, or text) keep working as before.

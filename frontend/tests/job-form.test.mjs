@@ -129,7 +129,7 @@ test('the form validates in plain English', () => {
 
 test('editing: openings cannot go below the deployed seats, Filled and Closed follow the candidates', () => {
   const ok = { ...f.emptyJobForm('co1', 'AED'), title: 'Cook', openings: '2' }
-  assert.match(f.validateJob(ok, { deployed: 3, active: 0 }).openings, /3 people are already deployed/)
+  assert.match(f.validateJob(ok, { deployed: 3, active: 0 }).openings, /3 people have already travelled/)
   assert.match(f.validateJob({ ...ok, openings: '5', status: 'filled' }, { deployed: 3, active: 0 }).status, /every opening/)
   assert.deepEqual(f.validateJob({ ...ok, openings: '3', status: 'filled' }, { deployed: 3, active: 0 }), {})
   assert.match(f.validateJob({ ...ok, status: 'closed' }, { deployed: 0, active: 1 }).status, /active candidates/)
@@ -198,7 +198,7 @@ test('server errors land on the right box', () => {
   assert.equal(a.fields.interviewDate, 'The interview date must be on or before the order deadline.')
   assert.equal(a.general, 'Something else.')
   assert.equal(f.jobErrorsFromApi('Activate the company and its client before opening an order').fields.companyId, 'Activate the company and its client before opening an order.')
-  assert.ok(f.jobErrorsFromApi('This order already has 3 deployments; openings cannot be lower').fields.openings)
+  assert.ok(f.jobErrorsFromApi('This order already has 3 travelled candidates; openings cannot be lower').fields.openings)
   assert.ok(f.jobErrorsFromApi('All openings are filled. Add more openings before you reopen this order').fields.openings)
   assert.ok(f.jobErrorsFromApi('Unmap or finish the active candidates before closing this order').fields.status)
   assert.deepEqual(f.jobErrorsFromApi('The record could not be saved. Please try again.'), { fields: {}, general: 'The record could not be saved. Please try again.' })

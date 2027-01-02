@@ -164,15 +164,15 @@ export function SourceReport({ data }: { data: Data }) {
 
 export function OrdersReport({ data, go }: { data: Data; go: Go }) {
   const store = useStore()
-  const series: Series[] = [{ key: 'matched', name: 'Matched', colour: SERIES.primary }, { key: 'selected', name: 'Selected', colour: SERIES.violet }, { key: 'deployed', name: 'Deployed', colour: SERIES.teal }]
+  const series: Series[] = [{ key: 'matched', name: 'Matched', colour: SERIES.primary }, { key: 'selected', name: 'Selected', colour: SERIES.violet }, { key: 'deployed', name: 'Travelled', colour: SERIES.teal }]
   const shown = data.orders.slice(0, 12)
   const openings = data.orders.reduce((t, o) => t + o.openings, 0)
   const deployed = data.orders.reduce((t, o) => t + o.deployed, 0)
   const filled = data.orders.filter(o => o.openings > 0 && o.deployed >= o.openings).length
   return <>
-    <ChartCard title="Orders and how far each one is filled" legend={series} hint={data.orders.length > shown.length ? `Showing the first ${shown.length} of ${data.orders.length} orders; the table lists all.` : 'Each ladder is measured against the order’s openings: matched, then selected, then deployed.'} empty={!shown.length}
+    <ChartCard title="Orders and how far each one is filled" legend={series} hint={data.orders.length > shown.length ? `Showing the first ${shown.length} of ${data.orders.length} orders; the table lists all.` : 'Each ladder is measured against the order’s openings: matched, then selected, then travelled.'} empty={!shown.length}
       emptyHint="No order matches these filters. Clear the client, order or job title filter." summary={`${data.orders.length} orders.`}
-      insight={openings > 0 ? <><b>{num(deployed)} of {num(openings)}</b> openings are deployed across these orders; {plural(filled, 'order')} {filled === 1 ? 'is' : 'are'} fully filled.</> : 'These orders have no openings set.'}>
+      insight={openings > 0 ? <><b>{num(deployed)} of {num(openings)}</b> openings are filled by travelled candidates across these orders; {plural(filled, 'order')} {filled === 1 ? 'is' : 'are'} fully filled.</> : 'These orders have no openings set.'}>
       <OrderLadders orders={shown} country={id => store.order(id)?.country} onOpen={id => go(`/orders/${id}`)} />
     </ChartCard>
     <RTable field="orders" rows={data.orders} rowKey={r => r.id} onRowClick={r => go(`/orders/${r.id}`)} title="Order detail" caption="Select a row to open the order."
@@ -181,7 +181,7 @@ export function OrdersReport({ data, go }: { data: Data; go: Go }) {
         c.col('client', 'Client', '15%', r => r.client), c.col('company', 'Company', '18%', r => r.company),
         c.col('status', 'Status', '10%', r => r.status, { render: r => <StatusPill status={r.status} /> }),
         c.num('openings', 'Openings', '8%', r => r.openings), c.num('matched', 'Matched', '8%', r => r.matched), c.num('selected', 'Selected', '8%', r => r.selected),
-        c.num('deployed', 'Deployed', '10%', r => r.deployed, r => <span className="rv-deployed"><span className="tnum">{r.deployed.toLocaleString()}</span><FillBar value={r.deployed} total={r.openings} tone="success" /></span>),
+        c.num('deployed', 'Travelled', '10%', r => r.deployed, r => <span className="rv-deployed"><span className="tnum">{r.deployed.toLocaleString()}</span><FillBar value={r.deployed} total={r.openings} tone="success" /></span>),
       ]} />
   </>
 }

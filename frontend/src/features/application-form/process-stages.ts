@@ -47,9 +47,9 @@ export interface StageRow {
 /** "Ready to deploy", or "Needs: Medical, Visa"; null when the server does not send the deployment block (an older server). */
 export function deploymentText(deployment: ApplicationFormData['deployment'] | null | undefined): Readiness | null {
   if (!deployment) return null
-  if (deployment.ready) return { text: 'Ready to deploy', tone: 'ready' }
+  if (deployment.ready) return { text: 'Ready to travel', tone: 'ready' }
   const names = deployment.missing.map((item) => documentLabel(item.slot))
-  return { text: names.length ? `Needs: ${names.join(', ')}` : 'Not ready to deploy', tone: 'needs' }
+  return { text: names.length ? `Needs: ${names.join(', ')}` : 'Not ready to travel', tone: 'needs' }
 }
 
 /**

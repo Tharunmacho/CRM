@@ -95,7 +95,7 @@ function PlacementJourney() {
   return (
     <div className="lg-journey" aria-hidden="true">
       <div className="lg-j-head">
-        <span className="lg-j-count">{arrived ? 'Deployed' : `Stage ${shown} of ${total}`}</span>
+        <span className="lg-j-count">{arrived ? 'Travelled' : `Stage ${shown} of ${total}`}</span>
       </div>
 
       <div className="lg-j-map">

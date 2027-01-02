@@ -45,7 +45,7 @@ const STATUS_VIEW: Record<string, { label: string; tone: DotTone }> = {
   new: { label: 'New', tone: 'info' },
   in_process: { label: 'In process', tone: 'info' },
   not_interested: { label: 'Closed', tone: 'quiet' },
-  deployed: { label: 'Deployed', tone: 'ok' },
+  deployed: { label: 'Travelled', tone: 'ok' },
   needs_review: { label: 'New', tone: 'info' },
 }
 

@@ -16,7 +16,7 @@ export const REPORTS: { key: ReportKey; label: string; question: string; title: 
     key: 'funnel', label: 'Pipeline', question: 'Where do we lose people?', title: 'Pipeline funnel',
     how: [
       'Reached: candidates matched to an order in the period who got to this stage or went past it.',
-      'Active or waiting: still sitting at this stage, not ended. Moved on: now at a later stage, or deployed. Ended here: the application was closed at this stage.',
+      'Active or waiting: still sitting at this stage, not ended. Moved on: now at a later stage, or travelled. Ended here: the application was closed at this stage.',
       'Lost before next stage: candidates who reached this stage but never reached the next one (reached here minus reached next). It also includes people still waiting, so it can shrink as they move on.',
       'Average hours per stage: time from when a task is created to when its stage is finished. Stages with no finished task have no average; they are not counted as zero.',
     ],
@@ -41,7 +41,7 @@ export const REPORTS: { key: ReportKey; label: string; question: string; title: 
     key: 'orders', label: 'Order status', question: 'Are orders getting filled?', title: 'Order status',
     how: [
       'Openings: how many people the order needs.',
-      'Matched, selected and deployed count candidates who were added to the order during the chosen dates, so matched can be higher than openings.',
+      'Matched, selected and travelled count candidates who were added to the order during the chosen dates, so matched can be higher than openings.',
       'The client, order and job title filters choose which orders are listed.',
     ],
   },

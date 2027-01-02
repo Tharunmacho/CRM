@@ -35,7 +35,9 @@ test('the application form renders the Invoice card (fee, CGST/SGST, payments, P
   assert.match(form, /const canSeeInvoice = store\.can\('view_invoices'\)/)
   assert.match(form, /availableTabs\(\{ invoice: canSeeInvoice,/)
   assert.match(form, /\{canSeeInvoice && \(\s*<div[^>]*id="af-pane-invoice"[^>]*>\s*<InvoiceCard /)
-  assert.equal([...form.matchAll(/<InvoiceCard/g)].length, 1)
+  // the Invoice tab, and stage 14 (the Invoice tile after the 13 stages): both behind the same capability
+  assert.equal([...form.matchAll(/<InvoiceCard/g)].length, 2)
+  assert.match(form, /canSeeInvoice && selectedStage === INVOICE_STAGE && <div[^>]*>\s*<InvoiceCard /)
 })
 
 test('profile and stage documents render through a list that hides the Invoice row without the capability', async () => {

@@ -53,7 +53,7 @@ export function deleteCandidateBlocker(
   const deployed = applications.find((application) => application.status === 'deployed')
   if (deployed) {
     return {
-      message: `This candidate was deployed${deployed.orderLabel ? ` through ${deployed.orderLabel}` : ''}, and a deployed placement is kept on record. They cannot be deleted.`,
+      message: `This candidate travelled${deployed.orderLabel ? ` through ${deployed.orderLabel}` : ''}, and a travelled placement is kept on record. They cannot be deleted.`,
       canWithdraw: false,
       orderLabels: [],
     }

@@ -13,7 +13,7 @@ import { SOURCE_LABEL } from '@/features/candidates/components/data-bank-columns
 import type { SkillCoverage } from '@/features/candidates/use-skill-facets'
 import '@/styles/data-bank-top.css'
 
-/** Nobody in the Data Bank is on a job or has travelled, so "In process" and "Deployed" are never offered here. */
+/** Nobody in the Data Bank is on a job or has travelled, so "In process" and "Travelled" are never offered here. */
 const STATUS_LABEL: Record<string, string> = {
   new: 'New',
   not_interested: 'Closed',

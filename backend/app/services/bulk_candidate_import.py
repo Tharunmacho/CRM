@@ -862,7 +862,7 @@ def plan_candidate(db: Session, ctx: Context, *, folder: str, files: list[dict],
                 notes.append(f"{ctx.label(order)} has no free opening, so the last stage is left for you to finish after raising the openings.")
             elif gaps and not ctx.historical:
                 completed = TOTAL_STAGES - 1
-                notes.append("The last stage is left open: these documents are still needed before deploying: " + ", ".join(g["label"] for g in gaps) + ".")
+                notes.append("The last stage is left open: these documents are still needed before travel: " + ", ".join(g["label"] for g in gaps) + ".")
             else:
                 action = "deploy"
     if action == "deploy" and order is not None:
