@@ -297,6 +297,29 @@ def _form_slot(draft) -> str | None:
     return slot if isinstance(slot, str) else None
 
 
+def chosen_single_slot(slot) -> str | None:
+    """The field a person put the file in, when that field holds ONE file (Resume, Education certificate, Signed offer ...): the pages
+    of such a file that nothing recognised stay with it. None for the fields that keep several files (Passport, Aadhaar, Other
+    documents), the ones no piece of a scan is filed in, and anything that is not a field."""
+    from app.services import document_splitting
+    from app.services.application_form import SLOTS
+    if not isinstance(slot, str) or slot not in SLOTS or slot in document_splitting.MULTI_SLOTS or slot in document_splitting.NEVER_FILED:
+        return None
+    return slot
+
+
+def pages_kept_with(own, identified, page_count: int) -> list[int]:
+    """The pages of the chosen field's document together with the pages nothing placed that come straight after (or between) them, the
+    rule of `document_splitting._keep_with_claim`: a 3-page offer letter whose last page has no marks of its own stays 3 pages. Pages in
+    `identified` (recognised as another document) never join; unplaced pages elsewhere in the file are left where they were."""
+    mine = {number for number in own if type(number) is int}
+    taken = set(identified)
+    for number in range(1, (page_count or 0) + 1):
+        if number not in mine and number not in taken and number - 1 in mine:
+            mine.add(number)
+    return sorted(mine)
+
+
 # ------------------------------------------------------------------ timings of a reading, a dropped connection, parallel uploads
 
 TIMING_RUNS = 6                  # attempts whose timings stay in a job's state
@@ -590,6 +613,22 @@ def process_job(identifier, *, sessions, settings, claimed_by=None):
                     if slot != "other":
                         selected_by_slot[slot] = sorted(set(selected_by_slot.get(slot, [])) | {int(number)})
         current_extractions = output.get("extractions") or {}
+        # A file a person put in a field that holds ONE file (a 3-page resume in Resume) keeps, in that field's document, the pages
+        # nothing recognised that come straight after its own: they are not cut away into Other documents (and the whole file is not
+        # moved to the source evidence because of them). Pages recognised as another document are still filed in their own field.
+        grown: tuple[str, set[int]] | None = None
+        kept = chosen_single_slot(form_slot) if form_candidate else None
+        if kept and selected_by_slot.get(kept):
+            whole = output["inspection"].get("page_count")
+            if type(whole) is not int or whole < 1:
+                from app.services import document_splitting
+                whole = document_splitting._page_count(data)
+            identified = {number for kind, pages in selected_by_slot.items() if kind != kept for number in pages or []}
+            identified |= {number for kind, pages in (kinds or {}).items() if kind not in ("other", kept) for number in pages or []}
+            merged = pages_kept_with(selected_by_slot[kept], identified, whole)
+            if len(merged) > len(set(selected_by_slot[kept])):
+                grown = (kept, set(merged) - set(selected_by_slot[kept]))
+                selected_by_slot[kept] = merged
         for kind, document in list(documents.items()):
             selected = selected_by_slot.get(kind)
             if not selected or document.get("selected_pages") != selected:
@@ -601,7 +640,7 @@ def process_job(identifier, *, sessions, settings, claimed_by=None):
             for kind, selected in selected_by_slot.items():
                 if kind in documents:
                     continue
-                if local and kind not in intake_documents.IDENTITY:
+                if (local and kind not in intake_documents.IDENTITY) or (grown and kind == grown[0]):
                     content = inspected.pdf_for_pages(selected, allow_unresolved=True)
                 else:
                     try:
@@ -624,6 +663,8 @@ def process_job(identifier, *, sessions, settings, claimed_by=None):
                     # in those fields when the reading is applied (`application_form.file_other_documents`), not twice.
                     own = document_splitting.own_field_pages(kinds)
                     rest = [number for number in rest if number not in own]
+                if grown:   # kept with the chosen field's document (above), not filed a second time
+                    rest = [number for number in rest if number not in grown[1]]
                 if rest:
                     content = inspected.pdf_for_pages(rest, allow_unresolved=True) if local else cut_pdf_pages(data, rest)
                     cut.append(("other", rest, content, hashlib.sha256(content).hexdigest()))

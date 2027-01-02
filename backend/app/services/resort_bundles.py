@@ -401,6 +401,20 @@ def _apply(sessions, settings, identifier: str, claimed_by, candidate_id: str, a
         db.commit()
 
 
+# The audit marks of a stored file that a person did NOT put in its field themselves: an import, a piece cut from a scan, a kept original.
+_NOT_CHOSEN = ("bulk_import", "split_pages", "source_attachment_id", "kept_original", "resorted", "corrected_page")
+
+
+def _chosen_by_person(db, row: Attachment) -> bool:
+    """Whether a person uploaded this stored file to its field themselves (the profile or application-form upload), as opposed to an
+    import, a piece cut from a scan, or a file of the Add-candidate documents zone (every file there is sent as a "resume", so its
+    field is no choice). One statement."""
+    metas = db.scalars(select(AuditEntry.meta).where(
+        AuditEntry.entity_type == "candidate", AuditEntry.entity_id == row.entity_id, AuditEntry.action == "Uploaded document",
+        AuditEntry.meta["attachment_id"].astext == row.id)).all()
+    return bool(metas) and all(isinstance(meta, dict) and not any(meta.get(mark) for mark in _NOT_CHOSEN) for meta in metas)
+
+
 def process_resort(identifier: str, *, sessions, settings, claimed_by=None) -> None:
     """Run one re-sort job (called by `manual_extraction.process_job`, from the reading worker). Never raises for a file's own trouble."""
     from app.services.manual_extraction import READY, _hand_back, now as claim_time
@@ -424,7 +438,12 @@ def process_resort(identifier: str, *, sessions, settings, claimed_by=None) -> N
             if row is None or candidate is None or row.entity_id != candidate_id or row.content_hash != digest:
                 found = None
             else:
-                found = SimpleNamespace(slot=row.slot, name=row.file_name or "file", key=row.object_key, kb=row.size_kb or 0)
+                found = SimpleNamespace(slot=row.slot, name=row.file_name or "file", key=row.object_key, kb=row.size_kb or 0, claim=None)
+                # A file a person put in a field that holds ONE file (Resume) is sorted with that field as its claim, like an upload: the
+                # pages nothing recognised straight after its own stay with it instead of being cut away into Other documents.
+                from app.services.manual_extraction import chosen_single_slot
+                if chosen_single_slot(row.slot) and _chosen_by_person(db, row):
+                    found.claim = row.slot
         if found is None:
             return _complete(sessions, identifier, claimed_by, "file_changed")
         if found.kb > RESORT_MAX_KB:
@@ -448,7 +467,7 @@ def process_resort(identifier: str, *, sessions, settings, claimed_by=None) -> N
         # A scan is sorted page by page: every finished page is saved in this job, so a long file continues over several passes (the job
         # goes back to the queue between them) and a crash loses at most one unit. A file with a text layer is sorted whole, in seconds.
         plan, complete = page_sort.sort_plan(found.name, data, settings, state=saved_state, store=page_sort.JobPageStore(sessions, identifier, claimed_by, settings),
-                                             document_timeout=RESORT_DOCUMENT_TIMEOUT)
+                                             document_timeout=RESORT_DOCUMENT_TIMEOUT, claim=found.claim)
         if not complete:
             return _postpone(sessions, identifier, claimed_by, "The pages could not all be read in time.")
         if plan is None:

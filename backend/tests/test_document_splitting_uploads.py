@@ -511,3 +511,36 @@ def test_unplaced_pages_follow_the_chosen_field_only_when_it_was_not_found_elsew
     assert splitting._targets(["other"], None, {"passport"}) == ["other"]
     assert splitting._targets(["photo", "invoice"], "passport", set()) == ["other"]    # never a field that cannot take a cut PDF
     assert splitting._targets(["passport", "aadhaar"], "passport", {"passport", "aadhaar"}) == ["passport", "aadhaar"]
+
+
+def test_a_page_nothing_was_found_on_stays_with_the_document_chosen_in_one_file_even_when_that_document_was_recognised():
+    """A 3-page offer letter put in Signed offer: pages 1-2 read as the offer, page 3 (terms, signatures) shows nothing. It stays a 3-page
+    Signed offer, not 2 pages there and 1 in Other documents (the recruiter's report, 2 Jan 2027). A page recognised as another document
+    still goes to that field, and without a chosen field nothing changes."""
+    scan = composite_pdf(["unrelated", "unrelated", "unrelated", "passport"])
+    read = bulk.SplitResult([bulk.Piece(["signed_offer"], b"%PDF-offer", [1, 2]), bulk.Piece(["other"], b"%PDF-rest", [3]),
+                             bulk.Piece(["passport"], b"%PDF-passport", [4])], True, "note")
+    with patch.object(bulk, "split_by_content", return_value=read), patch.object(splitting, "_page_count", return_value=4):
+        plan = splitting.plan_split("signed_offer", "offer.pdf", scan)
+    assert [(piece.slots, piece.pages) for piece in plan.pieces] == [(["signed_offer"], [1, 2, 3]), (["passport"], [4])]
+    with fitz.open(stream=plan.pieces[0].data, filetype="pdf") as offer:
+        assert offer.page_count == 3                                    # one file of the three pages
+    only_offer = bulk.SplitResult([bulk.Piece(["signed_offer"], b"%PDF-offer", [1, 2]), bulk.Piece(["other"], b"%PDF-rest", [3])], True, "n")
+    with patch.object(bulk, "split_by_content", return_value=only_offer), patch.object(splitting, "_page_count", return_value=3):
+        assert splitting.plan_split("signed_offer", "offer.pdf", composite_pdf(["unrelated"] * 3)) is None   # one document: stored whole
+    assert [piece.slots for piece in splitting._plan_of(read, None).pieces] == [["signed_offer"], ["other"], ["passport"]]  # no field chosen
+
+
+def test_only_the_unplaced_pages_right_after_the_chosen_document_join_it_and_a_page_that_is_two_documents_stays_filed_for_both():
+    scan = composite_pdf(["unrelated"] * 6)
+    read = bulk.SplitResult([bulk.Piece(["signed_offer"], b"%PDF-a", [1]), bulk.Piece(["signed_offer", "visa"], b"%PDF-b", [2]),
+                             bulk.Piece(["other"], b"%PDF-c", [3]), bulk.Piece(["passport"], b"%PDF-d", [4]),
+                             bulk.Piece(["other"], b"%PDF-e", [5, 6])], True, "note")
+    with patch.object(bulk, "split_by_content", return_value=read), patch.object(splitting, "_page_count", return_value=6):
+        plan = splitting.plan_split("signed_offer", "offer.pdf", scan)
+    assert [(piece.slots, piece.pages) for piece in plan.pieces] == [
+        (["signed_offer"], [1, 2, 3]),   # the offer, its two-document page and the blank page after it: one file
+        (["visa"], [2]),                 # the page that is also a visa stays filed as the visa
+        (["passport"], [4]),
+        (["other"], [5, 6]),             # unplaced pages after the passport are not pulled into the offer
+    ]

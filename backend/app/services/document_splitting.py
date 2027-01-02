@@ -130,13 +130,46 @@ def _targets(kinds: list[str], claim: str | None, found: set[str]) -> list[str]:
     return slots
 
 
-def _plan_of(result, slot: str | None) -> SplitPlan | None:
+def _keep_with_claim(pieces: list[PlannedPiece], claim: str | None, found: set[str], result, data: bytes | None) -> list[PlannedPiece]:
+    """Pages the reader could not place that come straight after the pages of the document the person chose stay with it, in ONE file:
+    a 3-page offer letter put in Signed offer whose last page (terms, signatures) has no marks of its own stays a 3-page Signed offer,
+    not 2 pages there and 1 in Other documents. Only pages directly after (or between) the chosen document's pages join it; unplaced
+    pages elsewhere in the scan, and pages recognised as another document, are filed as before. A page that is the chosen document
+    and another one is in the file and stays filed for the other one too. The fields that keep several files (passport front/back,
+    Other documents) are left as they are."""
+    if not (claim and data and claim in found and claim in SLOTS and claim not in NEVER_FILED and claim not in MULTI_SLOTS):
+        return pieces
+    order = sorted(zip(pieces, result.pieces), key=lambda pair: min(pair[0].pages or [0]))
+    mine = {number for piece, _ in order if claim in piece.slots for number in piece.pages}
+    joined: set[int] = set()
+    for piece, read in order:
+        if set(read.kinds) == {"other"} and piece.pages and min(piece.pages) - 1 in mine | joined:
+            joined.update(piece.pages)
+    if not joined:
+        return pieces
+    pages = sorted(mine | joined)
+    try:
+        merged = PlannedPiece([claim], bulk.cut_pdf_pages(data, pages), pages, result.reads_for(pages))
+    except Exception:
+        return pieces
+    kept: list[PlannedPiece] = []
+    for piece in pieces:
+        if set(piece.pages) <= joined or piece.slots == [claim]:
+            continue
+        if claim in piece.slots:   # a page that is two documents: filed for the other one as well
+            piece = PlannedPiece([slot for slot in piece.slots if slot != claim], piece.data, piece.pages, piece.facts)
+        kept.append(piece)
+    return sorted([*kept, merged], key=lambda piece: min(piece.pages))
+
+
+def _plan_of(result, slot: str | None, data: bytes | None = None) -> SplitPlan | None:
     """The plan for what `split_by_content` found: the pieces to file in their own fields, or None when the scan is one document."""
     if not result.split:
         return None
     found = {kind for piece in result.pieces for kind in piece.kinds if kind != "other"}
     pieces = [PlannedPiece(_targets(piece.kinds, slot, found), piece.data, list(piece.pages), result.reads_for(piece.pages))
               for piece in result.pieces]
+    pieces = _keep_with_claim(pieces, slot, found, result, data)
     if len(pieces) < 2 or any(not piece.pages for piece in pieces):
         return None   # a single piece is the whole scan: stored whole, byte for byte
     return SplitPlan(pieces, result.note)
@@ -149,7 +182,7 @@ def plan_split(slot: str | None, filename: str, data: bytes, content_type: str =
     if not worth_analysing(slot, filename, content_type, data):
         return None
     try:
-        return _plan_of(bulk.split_by_content(data, content_type, [], filename), slot)
+        return _plan_of(bulk.split_by_content(data, content_type, [], filename), slot, data)
     except Exception:
         return None
 
@@ -213,7 +246,7 @@ def plan_split_saved(slot: str | None, filename: str, data: bytes, report: dict 
             return False, None
         result = bulk._split_inspected(reading, data, [], filename)
         result.page_reads = {}   # a restored reading holds no page text: the duplicate check reads the few pages it needs itself
-        return True, _plan_of(result, slot)
+        return True, _plan_of(result, slot, data)
     except Exception:
         return False, None
 

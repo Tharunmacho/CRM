@@ -84,6 +84,22 @@ def _place_page(state: dict, page: int, kind: str) -> None:
         state["inspection"] = deepcopy(report)
 
 
+def _with_pages_already_filed(db, versions, kind: str, page: int, filename: str, count: int) -> list[int]:
+    """The pages the corrected page is filed with. A field that holds ONE file (Signed offer, Visa ...) whose current file was cut from
+    this same scan gets the page ADDED to its pages (page 3 of an offer letter put with pages 1-2: one 3-page file), never a new
+    version of the one page that would push the other pages into the version history. Fields that keep several files, or whose
+    file came from elsewhere, get the page on its own as before."""
+    from app.services import document_splitting
+    if kind in document_splitting.MULTI_SLOTS or not versions:
+        return [page]
+    meta = db.scalar(select(AuditEntry.meta).where(AuditEntry.action == "Uploaded document", AuditEntry.entity_type == "candidate",
+                                                   AuditEntry.meta["attachment_id"].astext == versions[0].id).order_by(AuditEntry.at.desc()).limit(1))
+    old = meta.get("split_pages") if isinstance(meta, dict) and meta.get("original_name") == filename else None
+    if not (isinstance(old, list) and old and all(isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= count for n in old)):
+        return [page]
+    return sorted(set(old) | {page})
+
+
 def correct_page(db, user, job_id: str, page: int, kind: str, settings) -> dict:
     from app.core.deps import ensure_can_work_candidate
     from app.services import application_form, document_splitting
@@ -110,10 +126,11 @@ def correct_page(db, user, job_id: str, page: int, kind: str, settings) -> dict:
     text_hash = _summary_page(state, page).get("textHash") or ""
     filed = queued = False
     if candidate is not None:
-        piece = bulk.cut_pdf_pages(data, [page])
-        digest = hashlib.sha256(piece).hexdigest()
         versions = db.scalars(select(Attachment).where(Attachment.entity_type == "candidate", Attachment.entity_id == candidate.id,
                                                        Attachment.slot == kind).order_by(Attachment.version.desc())).all()
+        pages = _with_pages_already_filed(db, versions, kind, page, job.filename, count)
+        piece = bulk.cut_pdf_pages(data, pages)
+        digest = hashlib.sha256(piece).hexdigest()
         if not any(row.content_hash == digest for row in versions):
             written: list[str] = []
             name = document_splitting.derived_file_name(candidate, kind, set(), job.filename)
@@ -125,7 +142,7 @@ def correct_page(db, user, job_id: str, page: int, kind: str, settings) -> dict:
                 db.add(row)
                 db.add(AuditEntry(actor_id=user.id, action="Uploaded document", target=name, entity_type="candidate", entity_id=candidate.id,
                                   meta={"attachment_id": row.id, "slot": kind, "version": row.version, "original_name": job.filename,
-                                        "split_pages": [page], "document_job_id": job.id, "corrected_page": page}))
+                                        "split_pages": pages, "document_job_id": job.id, "corrected_page": page}))
                 db.flush()
                 filed = True
                 if kind in application_form.READ_SLOTS:

@@ -984,8 +984,10 @@ def split_by_content(data: bytes, content_type: str, kinds_from_name: list[str],
     One piece per identity document found (passport, Aadhaar, resume: its pages in original order; a page that is both goes to
     both). The other pages are then sorted by their content too (`kind_classifier`): one piece per kind found (signed offer, visa,
     medical, police clearance, air ticket, certificates ...); a page that is an education certificate or an application form
-    stays with the resume it is read with and is also filed in its own field. A page with no confident kind of its own (a poor
-    scan, an unfamiliar document) is left over. The left-over pages are filed under the kinds the file name gave that no page
+    stays with the resume it is read with and is also filed in its own field. A readable page with no kind of its own that comes
+    right after a page of a multi-page document (the terms and signature page of an offer letter, a visa's second page) is the rest
+    of that document and goes with it, listed as a page to check. Any other page with no confident kind of its own (a poor scan, an
+    unfamiliar document, a page that was not read) is left over. The left-over pages are filed under the kinds the file name gave that no page
     showed (the name is the person's claim, so it keeps what nobody else claimed), "other" when there are none. A name that
     claims a kind the reader did not find on any page, with no page left over, keeps the whole scan under it, so a misread never
     empties a slot. A photo or blank page stays next to the document it follows. Pieces covering the same pages are one piece
@@ -1123,8 +1125,8 @@ def _split_pieces(inspected, data: bytes, named: list[str], original_name: str) 
     parts = "; ".join(f"{' + '.join(KIND_LABELS.get(kind, kind) for kind in piece.kinds)} (page{'s' if len(piece.pages) != 1 else ''} "
                       f"{_page_list(piece.pages)})" for piece in pieces)
     borrowed = sorted(number for number, guess in content.items() if guess.inherited)
-    careful = (f" Page{'s' if len(borrowed) != 1 else ''} {_page_list(borrowed)} took the kind of the page before "
-               "(a continuation of the same document) and should be checked." if borrowed else "")
+    careful = (f" Page{'s' if len(borrowed) != 1 else ''} {_page_list(borrowed)} showed no kind of {'their' if len(borrowed) != 1 else 'its'} own and took the kind of the page before "
+               "(the rest of the same document) and should be checked." if borrowed else "")
     kinds_of = {number: {"kind": guess.kind, "confidence": guess.confidence, "reason": guess.reason, "inherited": guess.inherited}
                 for number, guess in content.items()}
     return SplitResult(pieces, True, f"{short} holds several documents and was split by what is on each page: {parts}.{careful}", kinds_of)

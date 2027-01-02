@@ -1295,6 +1295,16 @@ def _attach_read_documents(db: Session, job: DocumentExtractionJob, output: dict
     else:
         mixed = sum(bool(inspection.get(kind + "_pages")) for kind in fx.SLOT_KINDS) > 1 or other_document is not None
     attached = dict(meta.get("attachedDocuments") or {})
+    # A file a person put in a field that holds ONE file, whose only other pages are pages nothing recognised straight after its own (a
+    # reading saved before `manual_extraction.process_job` kept such pages with the document): the file IS that document, stored as it
+    # came. Nothing is cut from it into Other documents and it is not moved to the source evidence.
+    from app.services.manual_extraction import chosen_single_slot, pages_kept_with
+    kept = chosen_single_slot(source.slot)
+    own_document = documents.get(kept) if kept else None
+    if (isinstance(own_document, dict) and other_document is not None and set(documents) <= {kept, "other"} and isinstance(whole, int)
+            and own_document.get("selected_pages") and other_document.get("selected_pages")
+            and set(other_document["selected_pages"]) <= set(pages_kept_with(own_document["selected_pages"], set(), whole))):
+        return attached
     candidate = db.get(Candidate, job.candidate_id)
     settings = get_settings()
     taken: set[str] = set()

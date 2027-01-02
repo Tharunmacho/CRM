@@ -764,19 +764,30 @@ def inspect_resumable(data: bytes, settings, *, state: dict, worker: str | None 
 
 
 def sort_plan(name: str, data: bytes, settings, *, state: dict, store: "PageStore", reader: Reader | None = None,
-              document_timeout: float | None = None):
+              document_timeout: float | None = None, claim: str | None = None):
     """`document_splitting.sort_pages` for a stored file, resumable: (plan or None, complete). Raises `SortContinues` / `JobLost` like
     `sort_file`. A file with a text layer on every page (and not longer than the whole-file reader's page cap) is sorted whole, in
-    seconds, with nothing saved."""
+    seconds, with nothing saved. `claim` is the field a person put the file in (see `resort_bundles.process_resort`): as in an upload,
+    the pages nothing recognised straight after that document's pages stay with it (`document_splitting._plan_of`)."""
     from app.services import bulk_candidate_import as bulk
     from app.services import document_splitting as splitting
     limits = limits_from(settings)
     if reader is None and _page_count(data) <= bulk.SPLIT_MAX_PAGES and not splitting.costs_ocr(data):
-        return splitting.sort_pages(name, data, document_timeout=document_timeout)
+        if claim is None:
+            return splitting.sort_pages(name, data, document_timeout=document_timeout)
+        try:   # `sort_pages` with the claim: the same reading, never raises
+            if document_timeout:
+                result = bulk.split_by_content(data, "application/pdf", [], name, document_timeout=document_timeout)
+            else:
+                result = bulk.split_by_content(data, "application/pdf", [], name)
+            complete = not (getattr(result, "cut_short", False) or getattr(result, "failed", False))
+            return splitting._plan_of(result, claim, data), complete
+        except Exception:
+            return None, False
     inspected = sort_file(data, state, store, limits, reader=reader, worker=getattr(store, "name", None))
     result = bulk._split_inspected(inspected, data, [], name)
     complete = not (result.cut_short or result.failed)
-    return splitting._plan_of(result, None), complete
+    return (splitting._plan_of(result, None) if claim is None else splitting._plan_of(result, claim, data)), complete
 
 
 def summary_from_inspection(inspection, settings=None, *, seconds: float = 0.0) -> dict | None:

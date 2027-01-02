@@ -186,6 +186,7 @@ def test_a_scan_of_several_documents_is_cut_into_one_piece_per_kind_by_content()
                       "Minutes of the garden committee. Agenda: bench repairs and the summer picnic. Next meeting Monday evening."])
     result = bulk.split_by_content(scan, "application/pdf", [], "scan0001.pdf")
     pieces = _by_kind(result)
+    # a bundle of several documents: the last page, with nothing of its own, may be any paper, so it goes to Other documents
     assert result.split and {kind: piece.pages for kind, piece in pieces.items()} == {
         "signed_offer": [1], "passport": [2], "visa": [3], "medical": [4], "pcc": [5], "air_ticket": [6], "other": [7]}
     assert all(_pages(piece.data) == len(piece.pages) for piece in result.pieces)
@@ -226,7 +227,7 @@ def test_a_claim_with_no_page_left_over_keeps_the_whole_scan_as_before():
 def test_an_identity_guess_with_no_evidence_of_its_own_gives_way_to_a_confident_content_kind():
     data = _text_pdf(["x"] * 3)
     rows = [("read", "aadhaar", texts.TICKET + "\nContact 2345 6789 0124"), ("read", "aadhaar", texts.TICKET.replace("AB12CD", "ZZ99XX")),
-            ("read", "unknown", "nothing to see on this page, it holds only a few ordinary words and a signature line here")]
+            ("unread", "unknown", "")]   # (a page read with nothing of its own would be the rest of the ticket)
     result = bulk._split_inspected(_fake_text(data, rows, inherited=(2,)), data, ["air_ticket", "aadhaar"], "Itinerary.pdf")
     pieces = _by_kind(result)
     assert pieces["air_ticket"].pages == [1, 2] and pieces["aadhaar"].pages == [3]   # the name's claim keeps only the page nobody claimed
@@ -362,3 +363,39 @@ def test_form_with_checklist_and_titled_job_form_precede_resume():
     summary = final_summary({"pages": [{"page": n} for n in range(1, 4)]}, {"resume_pages": [2, 3]}, groups)
     assert [page["kind"] for page in summary["pages"]] == ["interview_form", "application_form", "resume"]
     assert summary["pagesSorted"] == 3
+
+
+# ---- the last page of a multi-page document, with nothing of its own, stays in that document ---------------------------------------
+
+def test_a_three_page_offer_letter_whose_last_page_shows_nothing_of_its_own_is_one_signed_offer_of_three_pages():
+    scan = _text_pdf([texts.OFFER, texts.OFFER.replace("Picker", "Packer"), texts.OFFER_TERMS])
+    result = bulk.split_by_content(scan, "application/pdf", [], "Offer Letter.pdf")
+    assert [piece.kinds for piece in result.pieces] == [["signed_offer"]]
+    assert not result.split and result.pieces[0].data == scan                  # the whole file, untouched, is the signed offer
+    # beside another document (a bundle) the page may be any paper: it goes to Other documents, as before (an upload into the
+    # Signed offer field keeps it with the offer: document_splitting._keep_with_claim)
+    scan = _text_pdf([texts.OFFER, texts.OFFER.replace("Picker", "Packer"), texts.OFFER_TERMS, texts.PCC])
+    result = bulk.split_by_content(scan, "application/pdf", [], "Offer Letter.pdf")
+    pieces = _by_kind(result)
+    assert pieces["signed_offer"].pages == [1, 2] and pieces["pcc"].pages == [4] and pieces["other"].pages == [3]
+    _assert_nothing_lost(result, 4)
+
+
+def test_a_page_that_was_not_read_after_an_offer_is_not_taken_for_the_offer_and_goes_to_other():
+    data = _text_pdf(["x"] * 4)
+    rows = [("read", "unknown", texts.OFFER), ("unread", "unknown", texts.OFFER_TERMS), ("read", "unknown", texts.PCC),
+            ("read", "unknown", texts.OFFER_TERMS)]
+    result = bulk._split_inspected(_fake_text(data, rows), data, [], "scan.pdf")
+    pieces = _by_kind(result)
+    assert pieces["signed_offer"].pages == [1] and pieces["pcc"].pages == [3] and pieces["other"].pages == [2, 4]
+    _assert_nothing_lost(result, 4)
+
+
+def test_a_page_with_nothing_of_its_own_after_a_passport_is_not_taken_for_the_passport():
+    data = _text_pdf(["x"] * 3)
+    rows = [("read", "passport", "\n".join(texts.passport_lines(1))), ("read", "unknown", texts.OFFER_TERMS), ("read", "unknown", texts.MEDICAL)]
+    result = bulk._split_inspected(_fake_text(data, rows), data, [], "scan.pdf")
+    pieces = _by_kind(result)
+    assert pieces["passport"].pages == [1] and pieces["other"].pages == [2] and pieces["medical"].pages == [3]
+    assert 2 not in result.page_kinds
+    _assert_nothing_lost(result, 3)

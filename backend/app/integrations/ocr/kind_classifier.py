@@ -10,8 +10,10 @@ clearly beat every other kind, and a page that fails either test is `None`: the 
 or "other"). Filing a page in the wrong field is worse than leaving it unclassified.
 
     classify_kind(text)      one page
-    classify_kinds(texts)    a document's pages; a page with no evidence of its own may take the kind of the page before it,
-                             but only when both carry the same "Page N of M" marker (flagged ``inherited``)
+    classify_kinds(texts)    a document's pages; a page with no evidence of its own may take the kind of the page before it
+                             (flagged ``inherited``): when both carry the same "Page N of M" marker, when it is a readable page
+                             with nothing recognised right after a page of a multi-page document (offer, visa, medical ...), or
+                             an unreadable page inside a run of certificates
 """
 from __future__ import annotations
 
@@ -42,7 +44,8 @@ class KindGuess:
     kind: str | None
     confidence: float = 0.0
     reason: str = ""
-    # The page had no evidence of its own and took the kind of the previous page of the same "Page N of M" document.
+    # The page had no evidence of its own and took the kind of the page before it (the same "Page N of M" document, the rest of a
+    # multi-page document, or an unreadable page in a run of certificates); it is listed for a person to check.
     inherited: bool = False
     # classification.py took this page for a passport or an Aadhaar card on evidence that is not the document itself (a visa's
     # machine-readable zone, a checksum-valid number on a flight itinerary); this kind is better supported.
@@ -600,12 +603,33 @@ def _page_marker(text: str) -> tuple[int, int] | None:
 # has nothing of its own to judge (as against a close call between two kinds, which is not a page to fill in).
 _RUN_KINDS = {"experience_certificate", "education_certificate"}
 _NO_EVIDENCE = "No document kind has enough evidence"
+_TOO_LITTLE = "Too little text to tell."
+# The kinds whose next page, when it shows nothing of its own, is the rest of the same document (an offer letter's terms and signature
+# page, a visa's second page, a medical report's results). Every content kind runs over pages except a Google review (a screenshot)
+# and an advance receipt (one slip); the one-page identity documents (passport, Aadhaar, photo) and the resume are decided by
+# classification.py and never reach here as a kind.
+_CONTINUED_KINDS = set(KINDS) - {"google_review", "advance_receipt"}
+# The reasons `classify_kind` gives a page it left to the identity reader (a resume, passport or Aadhaar page): the file is a bundle.
+_IDENTITY_PAGE = re.compile(r"(Resume|Passport|Aadhaar) page\b")
+
+
+def _identity_on_page(text: str) -> bool:
+    """Hard evidence that a page is a passport or an Aadhaar card whatever the rest of it says: a check-digit-valid zone or number, a
+    machine-readable zone, a passport title or back page, the Aadhaar card's structure. (Not a mere "passport" or "date of birth": an
+    offer letter's terms name those.) Never raises."""
+    try:
+        evidence = _identity._evidence(text)
+        return bool(evidence["passport"] or evidence["aadhaar"] or _identity._mrz(text) or _identity._PASSPORT_TITLE.search(text)
+                    or _identity._aadhaar_structure(text) or _identity._passport_back_page(text))
+    except Exception:
+        return True
 
 
 def classify_kinds(texts: Sequence[str]) -> list[KindGuess]:
     """`classify_kind` for each page of a document. A page with no kind of its own takes the kind of the page just before it only
-    when both carry a "Page N of M" marker with the same M and consecutive numbers (a continuation of the same document); that
-    guess is flagged ``inherited`` and never outranks a page's own evidence."""
+    when both carry a "Page N of M" marker with the same M and consecutive numbers (a continuation of the same document), when it
+    reads like language but shows nothing of its own right after a page of a multi-page document (`_CONTINUED_KINDS`), or when it is
+    an unreadable page in a run of certificates. That guess is flagged ``inherited`` and never outranks a page's own evidence."""
     guesses = [classify_kind(text) for text in texts]
     markers = [_page_marker(text) for text in texts]
     for index in range(1, len(texts)):
@@ -637,4 +661,28 @@ def classify_kinds(texts: Sequence[str]) -> list[KindGuess]:
                 previous, confidence=round(min(previous.confidence, 0.55), 2), inherited=True, overrides_identity=False,
                 reason=f"Unreadable page after a {previous.kind} page" + (" and before another" if both_sides else "")
                        + "; no wording of its own to judge, so it is taken as part of that run (check it).")
+    # A page that reads like language but shows no kind of its own, directly after a page of a document that runs over several pages
+    # (the terms and signature page of an offer letter, the second page of a visa, a contract or a medical report), is the rest of
+    # that document: it takes that kind, flagged ``inherited`` so a person checks it. A chain of such pages all join it. Never a page
+    # that was not read (the callers pass "" for it), one the identity classifier took for a passport / Aadhaar / resume page, one
+    # that is two documents at once (a close call), or a page that does not read like language (the certificate-run rule above is the
+    # one that may take those). Only in a file that holds that ONE document (an offer letter scanned on its own): in a bundle of several
+    # documents (a resume, a passport, certificates, a medical ...) a page with nothing of its own may just as well be an unrelated
+    # paper, so it is left for Other documents as before (the upload into a chosen field keeps it with that field instead, see
+    # document_splitting._keep_with_claim).
+    own = {guess.kind for guess in guesses if guess.kind and not guess.inherited}
+    if len(own) != 1 or any(guess.kind is None and _IDENTITY_PAGE.match(guess.reason or "") for guess in guesses):
+        return guesses
+    for index in range(1, len(texts)):
+        previous, here = guesses[index - 1], guesses[index]
+        if (here.kind is not None or previous.kind not in _CONTINUED_KINDS or previous.alongside_identity
+                or not (texts[index] or "").strip() or _unreadable(texts[index])
+                or not (here.reason.startswith(_NO_EVIDENCE) or here.reason == _TOO_LITTLE)):
+            continue
+        if _identity_on_page(texts[index]):
+            continue
+        guesses[index] = replace(
+            previous, confidence=round(min(previous.confidence, 0.55), 2), inherited=True, overrides_identity=False,
+            reason=f"Page with no document kind of its own right after a {previous.kind} page; taken as the rest of that document "
+                   "(check it).")
     return guesses

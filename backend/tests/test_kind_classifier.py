@@ -269,12 +269,13 @@ def test_a_continuation_page_with_the_same_page_marker_takes_the_kind_of_the_pag
     assert guesses[2].kind == "medical" and guesses[2].inherited      # chains through the same document
 
 
-def test_a_page_without_the_marker_or_with_another_total_never_inherits():
+def test_a_page_without_the_marker_or_with_another_total_is_not_a_marked_continuation():
+    # Such a page is still the rest of the document it follows (the multi-page rule below), but not on the marker's evidence.
     plain = "Result normal remarks none thank you for choosing our centre signature and stamp of the examining doctor."
-    assert classify_kinds(["Page 1 of 3\n" + MEDICAL, plain])[1].kind is None
-    assert classify_kinds(["Page 1 of 3\n" + MEDICAL, "Page 2 of 5\n" + plain])[1].kind is None
-    assert classify_kinds(["Page 1 of 3\n" + MEDICAL, "Page 3 of 3\n" + plain])[1].kind is None     # not the next number
-    assert classify_kinds([MEDICAL, "Page 2 of 3\n" + plain])[1].kind is None                         # the first carries no marker
+    for pages in (["Page 1 of 3\n" + MEDICAL, plain], ["Page 1 of 3\n" + MEDICAL, "Page 2 of 5\n" + plain],
+                  ["Page 1 of 3\n" + MEDICAL, "Page 3 of 3\n" + plain], [MEDICAL, "Page 2 of 3\n" + plain]):
+        guess = classify_kinds(pages)[1]
+        assert guess.kind == "medical" and guess.inherited and "continues page" not in guess.reason and "check it" in guess.reason
 
 
 def test_a_page_with_a_kind_of_its_own_keeps_it_whatever_the_marker_says():
@@ -459,11 +460,9 @@ def test_an_unreadable_page_after_the_last_certificate_of_a_run_is_taken_with_it
     assert classify_kinds([SSLC, GIBBERISH])[1].kind == "education_certificate"
 
 
-def test_the_inherited_page_does_not_pass_the_kind_on_and_a_readable_unknown_page_is_never_filled_in():
+def test_an_unreadable_page_does_not_pass_the_run_on_and_nothing_before_the_first_page_is_continued():
     guesses = classify_kinds([INTERN_TRAINING, GIBBERISH, GIBBERISH])
     assert guesses[1].inherited and guesses[2].kind is None
-    plain = "Result normal remarks none thank you for choosing our centre signature and stamp of the examining doctor. " * 3
-    assert classify_kinds([INTERN_TRAINING, plain])[1].kind is None
     assert classify_kinds([GIBBERISH, INTERN_TRAINING])[0].kind is None          # nothing before it to continue
 
 
@@ -716,3 +715,57 @@ def test_interview_form_recognized_with_noisy_or_missing_heading():
                  "CV Ref No\nPosition Accepted by Candidate: Accepted Salary: Candidate Signature:"):
         assert classify_kind(text).kind == "interview_form"
     assert classify_kind("CV Ref No").kind != "interview_form"
+
+
+
+# ---- a page with nothing of its own right after a page of a multi-page document is the rest of that document -------------------
+
+OFFER_TERMS = """Terms and conditions of employment
+1. The employee shall abide by the rules and regulations in force and by the laws of the State of Kuwait.
+2. Date of birth and nationality as stated in the passport of the employee shall be the ones recorded.
+3. Either party may end the employment by giving one month of notice in writing to the other party.
+Accepted and agreed
+Employee signature ______________________    Date ____________
+For the company ______________________
+"""
+
+
+def test_the_terms_and_signature_page_of_a_three_page_offer_letter_is_part_of_the_offer():
+    guesses = classify_kinds([OFFER, OFFER.replace("Picker", "Packer"), OFFER_TERMS])
+    assert classify_kind(OFFER_TERMS).kind is None                                  # nothing of its own on the page
+    assert [g.kind for g in guesses] == ["signed_offer"] * 3
+    assert not guesses[0].inherited and not guesses[1].inherited
+    assert guesses[2].inherited and guesses[2].confidence <= 0.55 and "check it" in guesses[2].reason
+
+
+def test_a_chain_of_pages_with_nothing_of_their_own_all_join_the_document_before_them():
+    guesses = classify_kinds([EVISA, OFFER_TERMS, "Signature of the sponsor and the stamp of the office"])
+    assert [g.kind for g in guesses] == ["visa", "visa", "visa"]
+    assert guesses[1].inherited and guesses[2].inherited
+    # in a bundle of several documents such a page may be any paper: it keeps no kind (it goes to Other documents)
+    bundle = classify_kinds([EVISA, OFFER_TERMS, MEDICAL])
+    assert [g.kind for g in bundle] == ["visa", None, "medical"] and not bundle[1].inherited
+
+
+def test_a_page_with_nothing_of_its_own_after_a_passport_or_a_resume_or_first_in_the_file_takes_no_kind():
+    assert classify_kinds([PASSPORT_PAGE, OFFER_TERMS])[1].kind is None
+    assert classify_kinds([CV, OFFER_TERMS])[1].kind is None
+    assert classify_kinds([OFFER_TERMS, OFFER])[0].kind is None
+    assert classify_kinds([OFFER, PASSPORT_PAGE])[1].kind is None and classify_kinds([OFFER, CV])[1].kind is None
+
+
+def test_a_page_that_was_not_read_is_never_taken_as_the_rest_of_the_document():
+    for blank in ("", "   \n "):       # the callers pass "" for a page that could not be read in time
+        guess = classify_kinds([OFFER, blank])[1]
+        assert guess.kind is None and not guess.inherited
+
+
+def test_a_page_with_its_own_kind_or_two_documents_or_a_passport_after_an_offer_is_not_taken_for_the_offer():
+    guesses = classify_kinds([OFFER, MEDICAL, PCC + "\n" + EVISA, PASSPORT_PAGE, "\n".join(aadhaar_lines(1))])
+    assert [g.kind for g in guesses] == ["signed_offer", "medical", None, None, None]
+    assert not any(g.inherited for g in guesses)
+
+
+def test_a_one_slip_document_passes_nothing_on():
+    assert classify_kinds([GOOGLE_REVIEW, OFFER_TERMS])[1].kind is None
+    assert classify_kinds([RECEIPT, OFFER_TERMS])[1].kind is None
