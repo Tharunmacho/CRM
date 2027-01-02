@@ -15,7 +15,7 @@ const CLIENTS = ['Al Noor Contracting', 'Google Systems LLC', 'Gulf Star Hospita
 const ask = (text) => a.understand(text, CLIENTS)
 
 test('the owner\'s questions: passport to be collected, visa in progress, all client wise', () => {
-  assert.deepEqual(ask('List passport to be collect ?'), { kind: 'list', stages: [7], travelled: false, client: '', title: 'Waiting for passport' })
+  assert.deepEqual(ask('List passport to be collect ?'), { kind: 'list', stages: [7], travelled: false, client: '', owner: '', position: '', group: '', search: [], title: 'Waiting for passport' })
   assert.deepEqual(ask('List of visa in progress ?').stages, [10])
   assert.equal(ask('All client wise').kind, 'clients')
   assert.equal(ask('client wise').kind, 'clients')
@@ -41,13 +41,13 @@ test('every stage by its words, spelling slips forgiven', () => {
   assert.deepEqual(stages('air ticket pending'), [13])
   assert.deepEqual(stages('passport and visa'), [7, 10])
   assert.equal(ask('travelled').travelled, true)
-  assert.deepEqual(ask('current process'), { kind: 'list', stages: [], travelled: false, client: '', title: 'Current process' })
+  assert.deepEqual(ask('current process'), { kind: 'list', stages: [], travelled: false, client: '', owner: '', position: '', group: '', search: [], title: 'Current process' })
   // "progress" is not "process": "visa in progress" is the visa list, not all of Current process
   assert.equal(ask('medical in progress').title, 'Medical in progress')
 })
 
 test('a client in the question narrows to it; its own words are not topics', () => {
-  assert.deepEqual(ask('Al Noor visa'), { kind: 'list', stages: [10], travelled: false, client: 'Al Noor Contracting', title: 'Waiting for visa · Al Noor Contracting' })
+  assert.deepEqual(ask('Al Noor visa'), { kind: 'list', stages: [10], travelled: false, client: 'Al Noor Contracting', owner: '', position: '', group: '', search: [], title: 'Waiting for visa · Al Noor Contracting' })
   assert.deepEqual(ask('noor passport').client, 'Al Noor Contracting')
   const google = ask('google systems')
   assert.equal(google.client, 'Google Systems LLC')
@@ -56,9 +56,52 @@ test('a client in the question narrows to it; its own words are not topics', () 
   assert.equal(ask('gulf star medical').client, 'Gulf Star Hospital')
 })
 
-test('nothing understood: null, so the bar offers the ready questions', () => {
-  assert.equal(ask('hello there'), null)
+test('nothing understood: only filler words give null; any other word is searched in the rows', () => {
   assert.equal(ask('   '), null)
+  assert.equal(ask('of the to'), null)
+  assert.equal(ask('show me the list').title, 'Current process')
+  assert.deepEqual(ask('hello there').search, ['hello', 'there'])
+})
+
+const NAMES = { recruiters: ['Yuvaraj', 'Srivathsala', 'Sangeetha Ramesh'], positions: ['Welder', 'Captain', 'Commis Chef'] }
+const say = (text) => a.understand(text, CLIENTS, NAMES)
+
+test('any question: a recruiter, a job title, grouping and searched words, in any order, spelling slips forgiven', () => {
+  const q = say('Passport to be collected yuvaraj')
+  assert.deepEqual([q.stages, q.owner, q.search], [[7], 'Yuvaraj', []])
+  const c = say('list of clients collected by yuvraj')           // "collected by" names the recruiter, not the passport stage
+  assert.deepEqual([c.kind, c.group, c.owner, c.stages], ['clients', 'client', 'Yuvaraj', []])
+  const w = say('welder visa recruiter wise')
+  assert.deepEqual([w.position, w.stages, w.group], ['Welder', [10], 'recruiter'])
+  assert.equal(say('Sangeetha al noor medical').owner, 'Sangeetha Ramesh')
+  assert.equal(say('Sangeetha al noor medical').client, 'Al Noor Contracting')
+  assert.equal(say('stage wise srivathsala').group, 'stage')
+  assert.equal(say('job wise').group, 'job')
+  assert.equal(say('visa staff').group, '')                               // grouping needs "wise" or "by"
+  assert.deepEqual(say('ravi kumar').search, ['ravi', 'kumar'])       // a candidate's name
+  assert.deepEqual(say('T1234567').search, ['t1234567'])              // a passport number
+  assert.deepEqual(say('how many travelled by yuvaraj').stages, [])
+  assert.equal(say('how many travelled by yuvaraj').travelled, true)
+})
+
+test('the rows: the recruiter, the job title and the searched words narrow; a search alone looks at the travelled too; groups sort', () => {
+  const rows = [row({ id: 'a', owner: 'Yuvaraj', position: 'Welder', name: 'Ravi Kumar', stageNo: 7 }), row({ id: 'b', owner: 'Srivathsala', position: 'Captain', name: 'Arun', stageNo: 10 }),
+    row({ id: 'c', owner: 'Yuvaraj', position: 'Captain', name: 'Mani', stageNo: 10, client: 'Gulf Star Hospital' })]
+  const flown = [row({ id: 't', owner: 'Yuvaraj', position: 'Welder', name: 'Ravi Shankar', stageNo: 13, travelled: true })]
+  const ids = (text) => a.answerRows(say(text), rows, flown).map(r => r.candidateId)
+  assert.deepEqual(ids('yuvaraj'), ['a', 'c'])
+  assert.deepEqual(ids('yuvaraj visa'), ['c'])
+  assert.deepEqual(ids('captain'), ['b', 'c'])
+  assert.deepEqual(ids('ravi'), ['a', 't'])
+  assert.deepEqual(ids('ravi kumar'), ['a'])
+  assert.deepEqual(ids('travelled yuvaraj'), ['t'])
+  assert.deepEqual(ids('recruiter wise'), ['b', 'a', 'c'])
+  assert.deepEqual(ids('clients by yuvaraj'), ['a', 'c'])
+  const names = a.namesOf([...rows, ...flown], ['Sangeetha'])
+  assert.deepEqual(names.recruiters, ['Sangeetha', 'Srivathsala', 'Yuvaraj'])
+  assert.deepEqual(names.positions, ['Captain', 'Welder'])
+  assert.ok(a.suggestionsFor('yuv', CLIENTS, 8, NAMES).includes('Yuvaraj'))
+  assert.ok(a.suggestionsFor('passport yuv', CLIENTS, 8, NAMES).includes('passport Yuvaraj'))
 })
 
 const row = (over) => ({ candidateId: over.id, client: 'Al Noor Contracting', clientId: 'c1', stageNo: 7, travelled: false, ...over })

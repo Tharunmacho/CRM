@@ -10,7 +10,7 @@ import { dataTableExcel } from '@/shared/ui/table-excel'
 import { excelFileName } from '@/shared/lib/excel-table'
 import { useReportData } from './report-api'
 import { CLIENT_STATUS_COLUMNS, cellText, type ClientStatusResult, type ClientStatusRow } from './client-status-model'
-import { NO_CLIENT, SUGGESTIONS, answerRows, clientCount, clientWiseRows, suggestionsFor, understand, type AskAnswer } from './report-ask-model'
+import { NO_CLIENT, SUGGESTIONS, answerRows, clientCount, groupKey, namesOf, suggestionsFor, understand, type AskAnswer, type AskGroup } from './report-ask-model'
 import '@/styles/report-ask.css'
 
 const TOPICS = ['applications', 'candidates', 'orders', 'companies', 'designations', 'reference_agencies', 'users', 'tasks', 'remarks'] as const
@@ -36,6 +36,9 @@ export function ReportAsk({ slot }: { slot: HTMLElement | null }) {
   const currentRows = current.data?.rows ?? NO_ROWS
   const travelledRows = travelled.data?.rows ?? NO_ROWS
   const clients = useMemo(() => [...new Set([...currentRows, ...travelledRows].map(row => row.client).filter(Boolean))].sort(), [currentRows, travelledRows])
+  // the recruiters and job titles on the rows, so "yuvaraj passport" or "welder visa" is understood
+  const names = useMemo(() => namesOf([...currentRows, ...travelledRows], [...(current.data?.recruiters ?? []), ...(travelled.data?.recruiters ?? [])].map(person => person.name)),
+    [currentRows, travelledRows, current.data, travelled.data])
   const ready = !!current.data && !!travelled.data
   const error = current.error || travelled.error
 
@@ -43,24 +46,27 @@ export function ReportAsk({ slot }: { slot: HTMLElement | null }) {
     setUsed(true)
     setOpen(false)
     setText(question)
-    const found = understand(question, clients)
+    setAsked(question)
+    const found = understand(question, clients, names)
     setAnswer(found)
     setNotUnderstood(found ? '' : question)
   }
   const submit = (event: FormEvent) => { event.preventDefault(); if (text.trim()) ask(text) }
   // A question asked before the client names arrived is read again once they are in ("Al Noor visa" then finds Al Noor).
-  const shown = useMemo(() => answer && answer.kind === 'list' && !answer.client && ready ? understand(text, clients) ?? answer : answer,
-    [answer, ready, text, clients])
+  // (and a recruiter's or a job's name, read as searched words until the names are in)
+  const [asked, setAsked] = useState('')
+  const shown = useMemo(() => answer && ready ? understand(asked, clients, names) ?? answer : answer,
+    [answer, ready, asked, clients, names])
   // the candidates themselves, by name; "All client wise" is the whole Current process grouped by client
-  const rows = useMemo(() => !shown ? NO_ROWS : shown.kind === 'clients' ? clientWiseRows(currentRows) : answerRows(shown, currentRows, travelledRows),
+  const rows = useMemo(() => !shown ? NO_ROWS : answerRows(shown, currentRows, travelledRows),
     [shown, currentRows, travelledRows])
   const close = () => { setAnswer(null); setNotUnderstood(''); setText('') }
-  const hints = suggestionsFor(text, clients)
+  const hints = suggestionsFor(text, clients, 8, names)
 
   return <section className="ra" aria-label="Ask a report">
     <form className="ra-bar" role="search" onSubmit={submit}>
       <MessageSquareText size={17} aria-hidden="true" className="ra-icon" />
-      <input className="ra-input" value={text} placeholder="Ask: passport, visa, client wise…"
+      <input className="ra-input" value={text} placeholder="Ask anything: yuvaraj passport, welder visa, recruiter wise, a name…"
         aria-label="Ask a report" autoComplete="off" onFocus={() => { setUsed(true); setOpen(true) }}
         onBlur={() => setTimeout(() => setOpen(false), 150)} onChange={event => { setText(event.target.value); setOpen(true) }} />
       {text && <button type="button" className="ra-clear" aria-label="Clear" onClick={close}><X size={15} /></button>}
@@ -86,7 +92,7 @@ export function ReportAsk({ slot }: { slot: HTMLElement | null }) {
       </div>
       {error && <div role="alert" className="rm-alert cs-alert"><span><AlertCircle size={15} aria-hidden="true" />{error}</span>
         <button type="button" onClick={() => { current.refresh(); travelled.refresh() }}>Try again</button></div>}
-      <ListTable rows={rows} loading={!ready && !error} byClient={shown.kind === 'clients'} />
+      <ListTable rows={rows} loading={!ready && !error} group={shown.group} searched={shown.search.length > 0} />
     </div>}
     </>, slot)}
   </section>
@@ -100,16 +106,19 @@ const COLUMNS: Column<ClientStatusRow>[] = CLIENT_STATUS_COLUMNS.map(column => (
   ...(column.key === 'name' ? { render: (row: ClientStatusRow) => <strong className="cs-name">{row.name}</strong> } : {}),
 }))
 
-function ListTable({ rows, loading, byClient }: { rows: ClientStatusRow[]; loading: boolean; byClient: boolean }) {
+const GROUP_NOUN: Record<Exclude<AskGroup, ''>, [string, string]> = { client: ['client', 'clients'], recruiter: ['recruiter', 'recruiters'], job: ['job title', 'job titles'], stage: ['stage', 'stages'] }
+
+function ListTable({ rows, loading, group, searched }: { rows: ClientStatusRow[]; loading: boolean; group: AskGroup; searched: boolean }) {
   const clients = clientCount(rows)
-  // "All client wise": a line above each new client's first candidate
-  const firsts = useMemo(() => new Set(byClient ? rows.filter((row, at) => at > 0 && rows[at - 1].client !== row.client) : []), [rows, byClient])
+  const groups = group && group !== 'client' ? new Set(rows.map(row => groupKey(row, group))).size : 0
+  // grouped answers ("client wise", "recruiter wise"…): a line above each new group's first candidate
+  const firsts = useMemo(() => new Set(group ? rows.filter((row, at) => at > 0 && groupKey(rows[at - 1], group) !== groupKey(row, group)) : []), [rows, group])
   return <>
-    {!loading && <div className="rm-foot" aria-live="polite"><span>{rows.length.toLocaleString()} {rows.length === 1 ? 'candidate' : 'candidates'}{rows.length ? ` · ${clients} ${clients === 1 ? 'client' : 'clients'}` : ''}</span></div>}
+    {!loading && <div className="rm-foot" aria-live="polite"><span>{rows.length.toLocaleString()} {rows.length === 1 ? 'candidate' : 'candidates'}{rows.length ? ` · ${clients} ${clients === 1 ? 'client' : 'clients'}` : ''}{groups ? ` · ${groups} ${GROUP_NOUN[group as Exclude<AskGroup, ''>][groups === 1 ? 0 : 1]}` : ''}</span></div>}
     <div className="cs-table">
       <DataTable compact gridLines sticky maxHeight="60vh" pageSize={100} paginationPosition="top" loading={loading} rows={rows} columns={COLUMNS}
         rowKey={row => `${row.candidateId}:${row.applicationId ?? ''}`} rowClassName={row => firsts.has(row) ? 'ra-new-client' : undefined}
-        empty={<EmptyState title="No candidates" description="Nobody is at this step right now." />} />
+        empty={<EmptyState title="No candidates" description={searched ? 'No candidate matches those words. Check the spelling, or ask with fewer words.' : 'Nobody is at this step right now.'} />} />
     </div>
   </>
 }
