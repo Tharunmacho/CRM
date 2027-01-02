@@ -10,7 +10,7 @@ import { dataTableExcel } from '@/shared/ui/table-excel'
 import { excelFileName } from '@/shared/lib/excel-table'
 import { useReportData } from './report-api'
 import { CLIENT_STATUS_COLUMNS, cellText, type ClientStatusResult, type ClientStatusRow } from './client-status-model'
-import { NO_CLIENT, SUGGESTIONS, answerRows, clientCount, groupKey, namesOf, suggestionsFor, understand, type AskAnswer, type AskGroup } from './report-ask-model'
+import { NO_CLIENT, SUGGESTIONS, answerRows, clientCount, groupCounts, groupKey, namesOf, suggestionsFor, understand, type AskAnswer, type AskGroup } from './report-ask-model'
 import '@/styles/report-ask.css'
 
 const TOPICS = ['applications', 'candidates', 'orders', 'companies', 'designations', 'reference_agencies', 'users', 'tasks', 'remarks'] as const
@@ -92,7 +92,7 @@ export function ReportAsk({ slot }: { slot: HTMLElement | null }) {
       </div>
       {error && <div role="alert" className="rm-alert cs-alert"><span><AlertCircle size={15} aria-hidden="true" />{error}</span>
         <button type="button" onClick={() => { current.refresh(); travelled.refresh() }}>Try again</button></div>}
-      <ListTable rows={rows} loading={!ready && !error} group={shown.group} searched={shown.search.length > 0} />
+      <ListTable key={shown.title} rows={rows} loading={!ready && !error} group={shown.group} searched={shown.search.length > 0} />
     </div>}
     </>, slot)}
   </section>
@@ -106,14 +106,34 @@ const COLUMNS: Column<ClientStatusRow>[] = CLIENT_STATUS_COLUMNS.map(column => (
   ...(column.key === 'name' ? { render: (row: ClientStatusRow) => <strong className="cs-name">{row.name}</strong> } : {}),
 }))
 
-const GROUP_NOUN: Record<Exclude<AskGroup, ''>, [string, string]> = { client: ['client', 'clients'], recruiter: ['recruiter', 'recruiters'], job: ['job title', 'job titles'], stage: ['stage', 'stages'] }
+const GROUP_NOUN: Record<Exclude<AskGroup, ''>, [string, string]> = { client: ['client', 'clients'], recruiter: ['recruiter', 'recruiters'], job: ['job title', 'job titles'], stage: ['stage', 'stages'], agency: ['agency', 'agencies'], month: ['month', 'months'] }
+const GROUP_HEAD: Record<Exclude<AskGroup, ''>, string> = { client: 'Client', recruiter: 'Recruiter', job: 'Job title', stage: 'Stage', agency: 'Agency', month: 'Month' }
+type GroupCount = { key: string; label: string; count: number }
 
-function ListTable({ rows, loading, group, searched }: { rows: ClientStatusRow[]; loading: boolean; group: AskGroup; searched: boolean }) {
+/** A grouped answer's count table (S.No, the group, its candidates): a row opens that group's candidates below; again shows all. */
+function GroupTable({ rows, group, chosen, onChoose }: { rows: ClientStatusRow[]; group: Exclude<AskGroup, ''>; chosen: string; onChoose: (key: string) => void }) {
+  const counts = useMemo(() => groupCounts(rows, group), [rows, group])
+  const columns: Column<GroupCount>[] = [
+    { key: 'label', header: GROUP_HEAD[group], sortable: true, value: item => item.label, minWidth: '12rem',
+      render: item => <button type="button" className="ra-group-link" aria-pressed={chosen === item.key} onClick={() => onChoose(item.key)}>{item.label}</button> },
+    { key: 'count', header: 'Candidates', sortable: true, value: item => item.count, align: 'right' },
+  ]
+  if (counts.length < 2) return null
+  return <div className="cs-table ra-groups">
+    <DataTable compact gridLines rows={counts} columns={columns} rowKey={item => item.key} pageSize={100}
+      rowClassName={item => chosen === item.key ? 'ra-group-chosen' : undefined} />
+  </div>
+}
+
+function ListTable({ rows: all, loading, group, searched }: { rows: ClientStatusRow[]; loading: boolean; group: AskGroup; searched: boolean }) {
+  const [chosen, setChosen] = useState('')
+  const rows = useMemo(() => chosen && group ? all.filter(row => groupKey(row, group) === chosen) : all, [all, chosen, group])
   const clients = clientCount(rows)
   const groups = group && group !== 'client' ? new Set(rows.map(row => groupKey(row, group))).size : 0
   // grouped answers ("client wise", "recruiter wise"…): a line above each new group's first candidate
   const firsts = useMemo(() => new Set(group ? rows.filter((row, at) => at > 0 && groupKey(rows[at - 1], group) !== groupKey(row, group)) : []), [rows, group])
   return <>
+    {!loading && group && <GroupTable rows={all} group={group} chosen={chosen} onChoose={key => setChosen(current => current === key ? '' : key)} />}
     {!loading && <div className="rm-foot" aria-live="polite"><span>{rows.length.toLocaleString()} {rows.length === 1 ? 'candidate' : 'candidates'}{rows.length ? ` · ${clients} ${clients === 1 ? 'client' : 'clients'}` : ''}{groups ? ` · ${groups} ${GROUP_NOUN[group as Exclude<AskGroup, ''>][groups === 1 ? 0 : 1]}` : ''}</span></div>}
     <div className="cs-table">
       <DataTable compact gridLines sticky maxHeight="60vh" pageSize={100} paginationPosition="top" loading={loading} rows={rows} columns={COLUMNS}

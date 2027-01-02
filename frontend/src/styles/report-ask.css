@@ -41,3 +41,9 @@
   .ra-input { font-size: 16px; }   /* no zoom on a phone */
   .ra-bar .ui-button, .ra-bar button[type=submit] { min-height: 36px; }
 }
+
+/* A grouped answer's count table: each group opens its candidates below. */
+.ra-groups { margin-bottom: 12px; max-width: 560px; }
+.ra-group-link { color: var(--primary); font-weight: 600; text-align: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.ra-group-link:hover, .ra-group-link[aria-pressed="true"] { text-decoration: underline; }
+.ra-group-chosen td { background: var(--tint-1); }
