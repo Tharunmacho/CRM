@@ -1,11 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { BadgeCheck, ChevronLeft, ChevronRight, Download, FileCheck2, Plane, RefreshCw, TriangleAlert, UserSearch, Users, X } from 'lucide-react'
+import { BadgeCheck, ChevronLeft, ChevronRight, Download, FileCheck2, Plane, RefreshCw, TriangleAlert, UserSearch, Users } from 'lucide-react'
 import { useStore } from '@/shared/state/crm-store'
 import { isAdminLevel } from '@/shared/model/role-labels'
 import { downloadApiFile } from '@/shared/api/download'
 import { Button, IconButton, Input, Select } from '@/shared/ui/primitives'
 import { EmptyState } from '@/shared/ui/display'
+import { Sheet } from '@/shared/ui/overlay'
 import { SummaryCards } from '@/shared/ui/workspace'
 import { DataTable, useTableView, type Column } from '@/shared/ui/table'
 import { useReportData } from './report-api'
@@ -36,17 +37,20 @@ function Figure({ value, label, onOpen, active }: { value: number; label: string
 
 /** The candidates behind a number, with the Task report's cells; the name opens the candidate. */
 const ROW_COLUMNS: Column<StaffRow>[] = [
-  { key: 'date', header: 'Date', sortable: true, filterable: true, width: '9%', value: row => row.at, exportValue: row => dateText(row.date),
+  { key: 'date', header: 'Date', sortable: true, filterable: true, minWidth: '96px', width: '9%', value: row => row.at, exportValue: row => dateText(row.date),
     render: row => <span className="wr-date">{dateText(row.date)}</span> },
-  { key: 'employee', header: 'Employee', sortable: true, filterable: true, width: '10%', value: row => row.employee },
-  { key: 'stageLabel', header: 'Stage', sortable: true, filterable: true, width: '12%', value: row => row.stageLabel },
-  { key: 'outcome', header: 'Outcome', sortable: true, filterable: true, width: '11%', value: row => row.outcome },
-  { key: 'candidate', header: 'Candidate', sortable: true, width: '15%', value: row => row.candidate,
+  { key: 'employee', header: 'Employee', sortable: true, filterable: true, minWidth: '88px', width: '10%', value: row => row.employee },
+  { key: 'stageLabel', header: 'Stage', sortable: true, filterable: true, minWidth: '104px', width: '12%', value: row => row.stageLabel },
+  { key: 'outcome', header: 'Outcome', sortable: true, filterable: true, minWidth: '96px', width: '11%', value: row => row.outcome },
+  { key: 'candidate', header: 'Candidate', sortable: true, minWidth: '130px', width: '15%', value: row => row.candidate,
     render: row => <Link to={`/candidates/${encodeURIComponent(row.candidateId)}`} className="cs-name">{row.candidate || 'No name'}</Link> },
-  { key: 'passport', header: 'Passport', sortable: true, width: '10%', value: row => row.passport },
-  { key: 'client', header: 'Client', sortable: true, filterable: true, width: '15%', value: row => row.client },
-  { key: 'jobTitle', header: 'Job title', sortable: true, filterable: true, width: '13%', value: row => row.jobTitle },
+  { key: 'passport', header: 'Passport', sortable: true, minWidth: '90px', width: '10%', value: row => row.passport },
+  { key: 'client', header: 'Client', sortable: true, filterable: true, minWidth: '130px', width: '15%', value: row => row.client },
+  { key: 'jobTitle', header: 'Job title', sortable: true, filterable: true, minWidth: '120px', width: '13%', value: row => row.jobTitle },
 ]
+
+/** One employee's number: their name is the panel's title, so the list leaves the Employee column out. */
+const ONE_EMPLOYEE_COLUMNS = ROW_COLUMNS.filter(column => column.key !== 'employee')
 
 interface Props {
   /** The agency's day: the default period ends here and no later day can be chosen. */
@@ -77,6 +81,7 @@ export function StaffReport({ today, switcher }: Props) {
   const people = useMemo(() => userId ? everyone.filter(person => person.userId === userId) : everyone, [everyone, userId])
   const listed = useMemo(() => pickedRows(allRows, pick, people), [allRows, pick, people])
   const listedView = useTableView(listed)
+  const clientCount = useMemo(() => new Set(listed.map(row => row.clientId)).size, [listed])
   const loading = !data && !error
 
   const apply = (next: WorkRange) => {
@@ -92,7 +97,7 @@ export function StaffReport({ today, switcher }: Props) {
     apply(monthWorkRange(next, today))
   }
   const atThisMonth = !!today && shiftWorkMonth(range, 1) > today.slice(0, 7)
-  const open = (next: StaffPick) => setPick(previous => previous && previous.userId === next.userId && previous.figure === next.figure ? null : next)
+  const open = (next: StaffPick) => setPick(next)
   const isOpen = (who: string | null, figure: StaffPick['figure']) => !!pick && pick.userId === who && pick.figure === figure
 
   const total = (no: number) => figureOf({ userId: null, figure: no }, people, allRows)
@@ -177,16 +182,20 @@ export function StaffReport({ today, switcher }: Props) {
         </div>
       </section>
 
-      {pick && <section className="wr-section" aria-label="Candidates">
-        <h3 className="wr-section-head"><UserSearch size={15} aria-hidden="true" /> {pickTitle(pick, everyone, stages)} ({pick.figure === 'clients' && `${new Set(listed.map(row => row.clientId)).size} ${new Set(listed.map(row => row.clientId)).size === 1 ? 'client' : 'clients'}, `}{listed.length.toLocaleString('en-IN')} {listed.length === 1 ? 'candidate' : 'candidates'})
-          <Button size="sm" variant="ghost" icon={<X size={14} />} onClick={() => setPick(null)}>Close</Button>
-        </h3>
-        <div className="cs-table">
-          <DataTable compact gridLines sticky maxHeight="72vh" pageSize={100} paginationPosition="top" rows={listed} columns={ROW_COLUMNS}
-            rowKey={row => row.id} onView={listedView.onView} resetPageKey={`${range.from}:${range.to}:${pick.userId}:${pick.figure}`}
-            empty={<EmptyState icon={<UserSearch size={20} strokeWidth={1.6} />} title="No candidates" description="Nothing was counted here in these dates." />} />
-        </div>
-      </section>}
     </section>
+
+    {/* A number's candidates, in the side panel the Lead sheet and Task reports open (their period, the count and the Excel file). */}
+    <Sheet open={!!pick} onClose={() => setPick(null)} width="xl" title={pick ? pickTitle(pick, everyone, stages) : 'Candidates'}
+      description={pick ? `${rangeText(range)} · ${pick.figure === 'clients' ? `${clientCount} ${clientCount === 1 ? 'client' : 'clients'}, ` : ''}${listed.length.toLocaleString('en-IN')} ${listed.length === 1 ? 'candidate' : 'candidates'}` : undefined}
+      footer={pick ? <div className="stf-sheet-foot">
+        <Button size="sm" variant="secondary" icon={<Download aria-hidden="true" />} disabled={exporting || !listed.length} aria-busy={exporting || undefined}
+          onClick={() => void exportFile()}>{exporting ? 'Preparing Excel…' : 'Excel'}</Button>
+      </div> : undefined}>
+      {pick && <div className="stf stf-sheet" aria-label="Candidates">
+        <DataTable compact gridLines pageSize={100} rows={listed} columns={pick.userId ? ONE_EMPLOYEE_COLUMNS : ROW_COLUMNS} rowKey={row => row.id} onView={listedView.onView}
+          resetPageKey={`${range.from}:${range.to}:${pick.userId}:${pick.figure}`}
+          empty={<EmptyState icon={<UserSearch size={20} strokeWidth={1.6} />} title="No candidates" description="Nothing was counted here in these dates." />} />
+      </div>}
+    </Sheet>
   </div>
 }

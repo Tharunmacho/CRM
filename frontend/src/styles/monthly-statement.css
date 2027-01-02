@@ -109,3 +109,6 @@
 }
 /* The Staff report's stage table is narrow by design: on a phone it fits the screen (more employees scroll, the stage kept in view). */
 @media (max-width: 899px) { :root:root:root .wr.stf .stf-matrix .cs-table .ui-data-table .ui-table-scroll > table, :root:root:root .wr.stf .stf-matrix .cs-table .ui-data-table.is-grid table { min-width: var(--tbl-min, 0); } }
+/* The side panel of a number's candidates: its Excel button at the end of the footer. */
+.stf-sheet-foot { display: flex; justify-content: flex-end; width: 100%; }
+.stf-sheet { padding: 4px 20px 16px; } @media (max-width: 700px) { .stf-sheet { padding: 4px 12px 12px; } }
