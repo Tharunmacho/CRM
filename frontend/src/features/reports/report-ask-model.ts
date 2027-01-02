@@ -103,6 +103,10 @@ export function sameWord(typed: string, word: string): boolean {
 
 const has = (typed: string[], list: readonly string[]) => typed.some(word => list.some(item => sameWord(word, item)))
 
+/** A word of the question itself rather than a name: client words, group words, filler, topic words. */
+const plainWord = (word: string) => CLIENT_WORDS.includes(word) || CLIENT_WISE.includes(word) || WISE.includes(word) || FILLER.has(word)
+  || GROUPS.some(group => group.words.includes(word)) || TOPICS.some(topic => topic.words.includes(word))
+
 /** The client a question names: the longest client name whose words appear in it ("al noor visa" → "Al Noor Contracting"). */
 export function clientIn(text: string, clients: readonly string[]): string {
   const typed = words(text)
@@ -113,7 +117,8 @@ export function clientIn(text: string, clients: readonly string[]): string {
     if (!parts.length) continue
     const whole = ` ${words(name).join(' ')} `
     // every word of the name, or two of them ("gulf star" for Gulf Star Hospital); one word of two is not enough ("google review")
-    const matched = parts.filter(part => typed.some(word => sameWord(word, part))).length
+    // a question's own words ("clients", "list", "visa") name a client only when spelled exactly as in its name ("clients" is not Climents)
+    const matched = parts.filter(part => typed.some(word => word === part || (!plainWord(word) && sameWord(word, part)))).length
     const named = joined.includes(whole) || matched === parts.length || matched >= 2
     if (named && name.length > best.length) best = name
   }

@@ -71,6 +71,8 @@ test('any question: a recruiter, a job title, grouping and searched words, in an
   assert.deepEqual([q.stages, q.owner, q.search], [[7], 'Yuvaraj', []])
   const c = say('list of clients collected by yuvraj')           // "collected by" names the recruiter, not the passport stage
   assert.deepEqual([c.kind, c.group, c.owner, c.stages], ['clients', 'client', 'Yuvaraj', []])
+  // "clients" is not the client Climents (one letter off): the question's own words must match a name exactly
+  assert.equal(a.understand('list of clients collected by yuvaraj', [...CLIENTS, 'Climents'], NAMES).client, '')
   const w = say('welder visa recruiter wise')
   assert.deepEqual([w.position, w.stages, w.group], ['Welder', [10], 'recruiter'])
   assert.equal(say('Sangeetha al noor medical').owner, 'Sangeetha Ramesh')
