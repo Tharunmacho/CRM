@@ -9,7 +9,8 @@ import { EmptyState } from '@/shared/ui/display'
 import { SummaryCards } from '@/shared/ui/workspace'
 import { DataTable, useTableView, type Column } from '@/shared/ui/table'
 import { useReportData } from './report-api'
-import { dateText, defaultWorkRange, isWorkRange, monthWorkRange, rangeText, shiftWorkMonth, type WorkRange } from './daily-work-model'
+import { defaultStatementMonth } from './monthly-statement-model'
+import { dateText, isWorkRange, monthWorkRange, rangeText, shiftWorkMonth, type WorkRange } from './daily-work-model'
 import {
   STAFF_EXPORT_PATH, figureOf, pickTitle, pickedRows, staffExportBody, staffFileName, staffReportPath,
   type StaffPerson, type StaffPick, type StaffReportResult, type StaffRow, type StaffStage,
@@ -18,12 +19,9 @@ import '@/styles/report-mgmt-tabs.css'
 import '@/styles/client-status.css'
 import '@/styles/monthly-statement.css'
 
-/** The stage headings with break points (soft hyphens) inside the long words, so 13 stage columns fit a laptop screen on two lines. */
-const SHY = '\u00ad'
-const HEADINGS: Record<number, string> = {
-  1: `Pre${SHY}screened`, 2: `For${SHY}warded`, 3: `Inter${SHY}view sched${SHY}uled`, 4: `Inter${SHY}view result`, 5: `Offer letter re${SHY}ceived`,
-  6: `Ad${SHY}vance`, 7: `Pass${SHY}port`, 8: `Med${SHY}ical`, 9: 'PCC', 10: `Visa re${SHY}ceived`, 11: `Google re${SHY}view`, 12: `Visa stamp${SHY}ing`, 13: `Trav${SHY}elled`,
-}
+/** A heading of the Employees table: whole words, wrapping only between words, every one centred the same way (no sort arrows). */
+const Heading = ({ children }: { children: string }) => <span className="stf-th">{children}</span>
+
 const NO_PEOPLE: StaffPerson[] = []
 const NO_ROWS: StaffRow[] = []
 const NO_STAGES: StaffStage[] = []
@@ -59,14 +57,14 @@ interface Props {
 
 /**
  * Monthly statement > Staff report: per employee, the clients and the candidates taken through each stage in the dates, Prescreened up to
- * Travelled (the Task report's counting). Every employee: one row each (the owner's sheet: Employee, Clients, a column per stage, Total);
- * one employee (a recruiter, or one picked): the stages down the page ("Monthly report"). Each number opens its candidates below; Excel
+ * Travelled (the Task report's counting): the stages down the page, an employee per column and their Total (a recruiter: themself only).
+ * Each number opens its candidates below; Excel
  * downloads the table and the candidates open (all of them when none is).
  */
 export function StaffReport({ today, switcher }: Props) {
   const store = useStore()
   const admin = isAdminLevel(store.me.role)
-  const [range, setRange] = useState<WorkRange>(() => defaultWorkRange(today))
+  const [range, setRange] = useState<WorkRange>(() => monthWorkRange(defaultStatementMonth(today), today))
   const [draft, setDraft] = useState<WorkRange>(range)
   const [userId, setUserId] = useState('')
   const [pick, setPick] = useState<StaffPick | null>(null)
@@ -77,7 +75,6 @@ export function StaffReport({ today, switcher }: Props) {
   const stages = data?.stages ?? NO_STAGES
   const allRows = data?.rows ?? NO_ROWS
   const people = useMemo(() => userId ? everyone.filter(person => person.userId === userId) : everyone, [everyone, userId])
-  const one = people.length === 1 && (!admin || !!userId)
   const listed = useMemo(() => pickedRows(allRows, pick, people), [allRows, pick, people])
   const listedView = useTableView(listed)
   const loading = !data && !error
@@ -106,34 +103,27 @@ export function StaffReport({ today, switcher }: Props) {
     { label: 'Travelled', value: data ? total(13) : '–', icon: Plane, tone: 'green' as const },
   ]
 
-  // Every employee: a row each, a column per stage.
-  const columns = useMemo<Column<StaffPerson>[]>(() => [
-    { key: 'name', header: 'Employee', sortable: true, width: '8.5%', value: row => row.name, render: row => <strong>{row.name}</strong> },
-    { key: 'clients', header: `Cli${SHY}ents`, sortable: true, width: '5%', value: row => row.clients,
-      render: row => <Figure value={row.clients} label={`${row.name} · Clients`} active={isOpen(row.userId, 'clients')} onOpen={() => open({ userId: row.userId, figure: 'clients' })} /> },
-    ...stages.map((stage): Column<StaffPerson> => ({
-      key: `s${stage.no}`, header: HEADINGS[stage.no] ?? stage.label, sortable: true, width: stage.no === 1 ? '7%' : '5.9%', value: row => row.counts[String(stage.no)] ?? 0,
-      render: row => <Figure value={row.counts[String(stage.no)] ?? 0} label={`${row.name} · ${stage.label}`} active={isOpen(row.userId, stage.no)}
-        onOpen={() => open({ userId: row.userId, figure: stage.no })} />,
-    })),
-    { key: 'total', header: 'Total', sortable: true, width: '4.5%', value: row => row.total,
-      render: row => <Figure value={row.total} label={`${row.name} · All stages`} active={isOpen(row.userId, 'total')} onOpen={() => open({ userId: row.userId, figure: 'total' })} /> },
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [stages, pick])
-
-  // One employee: the stages down the page, as the owner's "Monthly report".
+  // The stages down the page (the owner's "Monthly report": No of clients, No of prescreened ... No of travelled), an employee per column
+  // and, with more than one, their Total: short headings, so the table fits any screen with every word whole and the figures in line.
   type Line = { key: string; label: string; figure: StaffPick['figure'] }
   const lines = useMemo<Line[]>(() => [{ key: 'clients', label: 'No of clients', figure: 'clients' },
-    ...stages.map(stage => ({ key: `s${stage.no}`, label: `No of ${/^[A-Z]{2}/.test(stage.label) ? stage.label : stage.label.toLowerCase()}`, figure: stage.no as StaffPick['figure'] })),
+    ...stages.map(stage => ({ key: `s${stage.no}`, label: `No of ${/^(PCC|Google)/.test(stage.label) ? stage.label : stage.label.charAt(0).toLowerCase() + stage.label.slice(1)}`, figure: stage.no as StaffPick['figure'] })),
     { key: 'total', label: 'Total', figure: 'total' }], [stages])
-  const person = one ? people[0] : null
-  const lineColumns = useMemo<Column<Line>[]>(() => person ? [
-    { key: 'label', header: 'Monthly report', width: '70%', value: line => line.label },
-    { key: 'count', header: person.name, width: '30%', value: line => figureOf({ userId: person.userId, figure: line.figure }, people, allRows),
-      render: line => <Figure value={figureOf({ userId: person.userId, figure: line.figure }, people, allRows)} label={`${person.name} · ${line.label}`}
-        active={isOpen(person.userId, line.figure)} onOpen={() => open({ userId: person.userId, figure: line.figure })} /> },
+  const cell = (who: string | null, name: string, line: Line) => {
+    const value = figureOf({ userId: who, figure: line.figure }, people, allRows)
+    return <Figure value={value} label={`${name} · ${line.label}`} active={isOpen(who, line.figure)} onOpen={() => open({ userId: who, figure: line.figure })} />
+  }
+  const columns = useMemo<Column<Line>[]>(() => [
+    { key: 'label', header: 'Monthly report', headerContent: <Heading>Monthly report</Heading>, align: 'text', minWidth: '150px', value: line => line.label,
+      render: line => line.figure === 'total' ? <strong>Total</strong> : line.label },
+    ...people.map((person): Column<Line> => ({
+      key: `u:${person.userId}`, header: person.name, headerContent: <Heading>{person.name}</Heading>, minWidth: '84px',
+      value: line => figureOf({ userId: person.userId, figure: line.figure }, people, allRows), render: line => cell(person.userId, person.name, line),
+    })),
+    ...(people.length > 1 ? [{ key: 'all', header: 'Total', headerContent: <Heading>Total</Heading>, minWidth: '72px',
+      value: (line: Line) => figureOf({ userId: null, figure: line.figure }, people, allRows), render: (line: Line) => cell(null, 'All employees', line) }] : []),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  ] : [], [person, people, allRows, pick])
+  ], [people, allRows, pick])
 
   const exportFile = async () => {
     setExporting(true)
@@ -142,7 +132,7 @@ export function StaffReport({ today, switcher }: Props) {
     finally { setExporting(false) }
   }
 
-  return <div className="rm cs wr stf" lang="en">
+  return <div className="rm cs wr stf">
     <div className="rm-cards"><SummaryCards items={cards} /></div>
 
     <section className="rm-panel cs-panel" aria-label="Staff report" aria-busy={loading || refreshing || undefined}>
@@ -180,12 +170,10 @@ export function StaffReport({ today, switcher }: Props) {
       {error && <div role="alert" className="rm-alert cs-alert"><span><TriangleAlert size={15} aria-hidden="true" />{error}</span><button type="button" onClick={refresh}>Try again</button></div>}
       {data && <div className="rm-foot"><span>Click a number to see its candidates. Stages are counted when completed in these dates, credited to whoever completed them.</span></div>}
 
-      <section className="wr-section" aria-label={one ? 'Monthly report' : 'Employees'}>
+      <section className="wr-section stf-matrix" aria-label="Monthly report">
         <div className="cs-table">
-          {one && person
-            ? <DataTable compact gridLines loading={loading} rows={lines} columns={lineColumns} rowKey={line => line.key} pageSize={50} />
-            : <DataTable compact gridLines sticky maxHeight="60vh" loading={loading} rows={people} columns={columns} rowKey={row => row.userId} pageSize={100}
-                empty={<EmptyState icon={<Users size={20} strokeWidth={1.6} />} title="No employees in these dates" description="The employees on the attendance roster appear here." />} />}
+          <DataTable compact gridLines loading={loading} rows={people.length ? lines : []} columns={columns} rowKey={line => line.key} pageSize={50}
+            empty={<EmptyState icon={<Users size={20} strokeWidth={1.6} />} title="No employees in these dates" description="The employees on the attendance roster appear here." />} />
         </div>
       </section>
 
