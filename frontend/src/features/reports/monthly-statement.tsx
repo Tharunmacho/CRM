@@ -10,6 +10,7 @@ import { SummaryCards } from '@/shared/ui/workspace'
 import { monthTitle } from '../attendance/format'
 import { useAgencyToday } from '../daily-report/use-agency-today'
 import { DailyWorkReport } from './daily-work'
+import { StaffReport } from './staff-report'
 import { useReportData } from './report-api'
 import {
   PAY_COLUMNS, STATEMENT_VIEWS, daysText, defaultStatementMonth, isStatementMonth, shiftMonth, statementExportPath, statementFileName, statementPath, statementTotals, statementViewFromParams,
@@ -83,6 +84,7 @@ export function MonthlyStatementReport() {
 
   // The Work report keeps its own From / To dates (1st of this month to today by default); Attendance and pay keeps its month.
   if (view === 'daily-work') return <DailyWorkReport today={today} switcher={switcher} />
+  if (view === 'staff-report') return <StaffReport today={today} switcher={switcher} />
 
   return <div className="rm ms">
     <div className="rm-cards"><SummaryCards items={cards} /></div>

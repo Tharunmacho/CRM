@@ -569,3 +569,64 @@ def test_current_rows_of_an_employee_follow_the_days_worked():
                "contact": "", "ref": "", "doc": "", "status": "Prescreening", "remarks": "", "stageNo": 1, "travelled": False}
               for c, client in (("c1", "Alpha"), ("c2", "Zeta"), ("c3", "Beta"))]
     assert [r["lastWork"] for r in service.current_rows(work, placed)] == ["2026-12-05", "2026-12-15", "2026-12-22"]
+
+
+# ------------------------------------------------------------------ the Staff report (Prescreened ... Travelled per employee)
+
+def test_the_staff_report_counts_each_stage_like_the_task_report():
+    from app.services.staff_stage_report import counted, stages
+    assert [s["label"] for s in stages()][:5] == ["Prescreened", "Forwarded", "Interview scheduled", "Interview result", "Offer letter received"]
+    assert [s["label"] for s in stages()][-4:] == ["Visa received", "Google review", "Visa stamping", "Travelled"] and len(stages()) == 13
+    assert counted(1, "Failed") and counted(1, "Passed")                       # every prescreening is screening work
+    assert counted(2, "Forwarded") and not counted(2, "Not forwarded")
+    assert counted(5, "Agreed") and counted(5, "Declined") and not counted(5, "Not received")
+    assert counted(10, "Arrived") and not counted(10, "Visa rejected") and counted(13, "Booked") and not counted(13, "Not travelling")
+    assert counted(8, "Fit") and not counted(8, "Unfit")                        # a stage the Task report does not name: it did not end the placement
+
+
+def test_the_staff_report_route_figures_candidates_and_scope(client):
+    url = "/api/reports/monthly-statement/staff-report"
+    period = {"from": "2026-11-01", "to": "2026-11-30"}
+    answer = client.get(url, params=period)
+    assert answer.status_code == 200 and answer.headers["cache-control"] == "private, no-store"
+    body = answer.json()
+    assert set(body) == {"from", "to", "timezone", "asOf", "monthComplete", "stages", "people", "rows"}
+    people = {p["userId"]: p for p in body["people"]}
+    assert [p["name"] for p in body["people"]] == ["Gayathri", "Yuvaraj", "Srivathsala"]      # the statement's roster, never the MD
+    asha, ravi = people["asha"], people["ravi"]
+    assert (asha["counts"]["2"], asha["counts"]["4"], asha["total"], asha["clients"]) == (1, 1, 2, 1)    # October's stage is left out
+    assert (ravi["counts"]["2"], ravi["total"], ravi["clients"]) == (1, 1, 1) and people["admin"]["total"] == 0
+    # every number's candidates are exactly its figure
+    for person in body["people"]:
+        for stage in body["stages"]:
+            listed = [r for r in body["rows"] if r["userId"] == person["userId"] and r["stage"] == stage["no"]]
+            assert len(listed) == person["counts"][str(stage["no"])]
+    row = next(r for r in body["rows"] if r["userId"] == "asha" and r["stage"] == 4)
+    assert (row["candidate"], row["passport"], row["client"], row["jobTitle"], row["stageLabel"], row["outcome"], row["date"]) == (
+        "Ravi Kumar", "P1234567", "Gulf Builders", "Welder", "Interview result", "Selected", "2026-11-04")
+    one = client.get(url, params={**period, "userId": "ravi"}).json()
+    assert [p["userId"] for p in one["people"]] == ["ravi"] and {r["userId"] for r in one["rows"]} == {"ravi"}
+    client.role[0] = "asha"                                                     # a recruiter: only themself
+    assert [p["userId"] for p in client.get(url, params=period).json()["people"]] == ["asha"]
+    assert client.get(url, params={**period, "userId": "ravi"}).status_code == 403
+    client.role[0] = "admin"
+    assert client.get(url, params={"from": "2026-11-30", "to": "2026-11-01"}).status_code == 422
+
+
+def test_the_staff_report_excel(client):
+    url = "/api/reports/monthly-statement/staff-report/export.xlsx"
+    answer = client.post(url, json={"from": "2026-11-01", "to": "2026-11-30"})
+    assert answer.status_code == 200 and answer.headers["content-type"] == XLSX
+    assert "staff-report-2026-11-01-to-2026-11-30.xlsx" in answer.headers["content-disposition"]
+    book = load_workbook(BytesIO(answer.content))
+    assert book.sheetnames == ["Staff report", "Candidates"]
+    table = [[cell.value for cell in row] for row in book["Staff report"].iter_rows()]
+    assert table[0][:4] == ["S.No", "Employee", "Clients", "Prescreened"] and table[0][-1] == "Total" and len(table[0]) == 17
+    assert table[2][1] == "Yuvaraj" and table[2][2] == 1 and table[2][4] == 1 and table[2][6] == 1 and table[2][-1] == 2
+    assert table[-1][1] == "Total" and table[-1][2] == 1 and table[-1][4] == 2 and table[-1][-1] == 3     # one client in all
+    listed = [[cell.value for cell in row] for row in book["Candidates"].iter_rows()]
+    assert listed[0] == ["S.No", "Date", "Employee", "Stage", "Outcome", "Candidate", "Passport", "Client", "Job title"] and len(listed) == 4
+    rows = client.get("/api/reports/monthly-statement/staff-report", params={"from": "2026-11-01", "to": "2026-11-30"}).json()["rows"]
+    picked = [r["id"] for r in rows if r["userId"] == "asha" and r["stage"] == 2]           # a number clicked: only its candidates
+    only = load_workbook(BytesIO(client.post(url, json={"from": "2026-11-01", "to": "2026-11-30", "rowIds": picked}).content))
+    assert [[c.value for c in row][3] for row in only["Candidates"].iter_rows()][1:] == ["Forwarded"]

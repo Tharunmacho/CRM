@@ -89,3 +89,16 @@
 :root:root:root .wr .cs-table .ui-data-table :is(th, td) { padding-left: 6px; padding-right: 6px; }
 :root:root:root .wr .cs-table .ui-data-table td { font-size: 13px; }
 :root:root:root .wr .cs-table .ui-data-table th { font-size: 12px; }
+
+/* Staff report: each figure opens its candidates; the open one is filled. Stage headings wrap on two lines. */
+.stf .stf-num { min-width: 30px; padding: 2px 8px; border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent); border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 8%, transparent); color: var(--primary); font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; }
+.stf .stf-num:hover { background: color-mix(in srgb, var(--primary) 16%, transparent); }
+.stf .stf-num.is-on { background: var(--primary); color: var(--bg-card); }
+.stf .stf-num:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.stf .stf-zero { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+:root:root:root .stf .cs-table .ui-data-table th { white-space: normal; line-height: 1.2; vertical-align: bottom; }
+:root:root:root .stf .cs-table .ui-data-table.is-grid th button { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: normal; word-break: normal; hyphens: manual; font-size: 11.5px; }
+:root:root:root .stf .cs-table .ui-data-table.is-grid th { padding-left: 4px; padding-right: 4px; font-size: 11.5px; }
+.stf .wr-section-head { display: flex; align-items: center; gap: 8px; }
+.stf .wr-section-head > button { margin-left: auto; }

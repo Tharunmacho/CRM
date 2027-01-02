@@ -26,7 +26,7 @@ from app.core.deps import current_user, require_admin_level
 from app.core.roles import is_admin_level
 from app.db.models import User
 from app.db.session import get_db
-from app.services import client_status, daily_work_month, lead_xlsx, monthly_statement, monthly_statement_export
+from app.services import client_status, daily_work_month, lead_xlsx, monthly_statement, monthly_statement_export, staff_stage_report
 
 # Included before `reports.router`: `/api/reports/monthly-statement/export` must not be read as `/api/reports/{report}/export`.
 router = APIRouter(prefix="/api/reports/monthly-statement", tags=["reports"])
@@ -135,4 +135,50 @@ def work_report_export(body: WorkReportExportIn, user: User = Depends(current_us
         sheets.append(daily_work_month.current_sheet([]))
     name = daily_work_month.work_export_name(date.fromisoformat(report["from"]), date.fromisoformat(report["to"]))
     return Response(lead_xlsx.build_workbook(sheets), media_type=XLSX, headers={
+        "Content-Disposition": f"attachment; filename=\"{name}\"; filename*=UTF-8''{quote(name)}", "Cache-Control": "private, no-store"})
+
+
+# ------------------------------------------------------------------ the Staff report
+
+def staff_report(db: Session, user: User, from_date: date | None, to_date: date | None, user_id: str | None) -> dict:
+    """Per employee, the candidates taken through each stage (Prescreened ... Travelled) in the period, and the clients (staff_stage_report).
+    Same period rules and people as the Work report: a recruiter only themself; the Admin / MD everyone, or the one `userId` names."""
+    user_id = (user_id or "").strip() or None
+    if user_id and not is_admin_level(user) and user_id != user.id:
+        raise HTTPException(403, "Only an admin or MD can choose another employee.")
+    first, last = client_status.report_period(from_date.isoformat() if from_date else None, to_date.isoformat() if to_date else None,
+                                              get_settings().agency_timezone)
+    if not is_admin_level(user):
+        keep = lambda person: person["userId"] == user.id          # noqa: E731
+    elif user_id:
+        keep = lambda person: person["userId"] == user_id          # noqa: E731
+    else:
+        keep = None
+    return staff_stage_report.build(db, user, first, last, keep=keep)
+
+
+@router.get("/staff-report")
+def staff_report_route(response: Response, from_date: date | None = Query(None, alias="from"), to_date: date | None = Query(None, alias="to"),
+                       userId: str | None = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    response.headers["Cache-Control"] = "private, no-store"
+    return staff_report(db, user, from_date, to_date, userId)
+
+
+class StaffReportExportIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    from_: date | None = Field(default=None, alias="from")
+    to: date | None = None
+    userId: str | None = Field(default=None, max_length=64)
+    # The Candidates sheet as the screen lists it (a number clicked, its filters and sort): the rows' ids in that order. Absent: every row.
+    rowIds: list[str] | None = Field(default=None, max_length=50_000)
+
+
+@router.post("/staff-report/export.xlsx")
+def staff_report_export(body: StaffReportExportIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> Response:
+    """The Staff report as one workbook: "Staff report" (the table, with a Total row) and "Candidates" (the candidates behind the numbers)."""
+    report = staff_report(db, user, body.from_, body.to, body.userId)
+    rows = _listed(report["rows"], body.rowIds)
+    name = staff_stage_report.export_name(date.fromisoformat(report["from"]), date.fromisoformat(report["to"]))
+    return Response(lead_xlsx.build_workbook(staff_stage_report.sheets(report, rows)), media_type=XLSX, headers={
         "Content-Disposition": f"attachment; filename=\"{name}\"; filename*=UTF-8''{quote(name)}", "Cache-Control": "private, no-store"})

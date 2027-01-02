@@ -19,17 +19,18 @@ export interface StatementResult {
 }
 
 /**
- * The statement's two views: attendance and pay (the default, no `?view=`), and the Work report (`?view=daily-work`, the key kept for old
+ * The statement's views: attendance and pay (the default, no `?view=`), the Staff report (`?view=staff-report`) and the Work report (`?view=daily-work`, the key kept for old
  * links): every item of work of the chosen dates, Tasks and Custom report in one list, kept apart from the attendance figures.
  */
-export type StatementView = 'pay' | 'daily-work'
+export type StatementView = 'pay' | 'daily-work' | 'staff-report'
 export const STATEMENT_VIEWS: readonly { key: StatementView; label: string }[] = [
-  { key: 'pay', label: 'Attendance and pay' }, { key: 'daily-work', label: 'Work report' },
+  { key: 'pay', label: 'Attendance and pay' }, { key: 'daily-work', label: 'Work report' }, { key: 'staff-report', label: 'Staff report' },
 ]
 
-/** The view the address asks for: `?view=daily-work`, anything else is attendance and pay. */
+/** The view the address asks for: `?view=daily-work` or `?view=staff-report` (per employee, the candidates through each stage); anything else is attendance and pay. */
 export function statementViewFromParams(params: URLSearchParams): StatementView {
-  return params.get('view') === 'daily-work' ? 'daily-work' : 'pay'
+  const view = params.get('view')
+  return view === 'daily-work' || view === 'staff-report' ? view : 'pay'
 }
 
 export interface StatementColumn {

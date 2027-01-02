@@ -56,8 +56,9 @@ test('the address and file name of a month, with the month as the server reads i
 })
 
 test('the statement has two views, Attendance and pay and the Work report, and the pay view ends in the days to deduct and the payable days', () => {
-  assert.deepEqual(m.STATEMENT_VIEWS.map((view) => view.key), ['pay', 'daily-work'])
-  assert.deepEqual(m.STATEMENT_VIEWS.map((view) => view.label), ['Attendance and pay', 'Work report'])
+  assert.deepEqual(m.STATEMENT_VIEWS.map((view) => view.key), ['pay', 'daily-work', 'staff-report'])
+  assert.deepEqual(m.STATEMENT_VIEWS.map((view) => view.label), ['Attendance and pay', 'Work report', 'Staff report'])
+  assert.equal(m.statementViewFromParams(q('tab=statement&view=staff-report')), 'staff-report')
   assert.equal(m.statementViewFromParams(q('tab=statement&view=daily-work')), 'daily-work')
   assert.equal(m.statementViewFromParams(q('tab=statement')), 'pay')
   assert.equal(m.statementViewFromParams(q('tab=statement&view=candidate-activity')), 'pay')
